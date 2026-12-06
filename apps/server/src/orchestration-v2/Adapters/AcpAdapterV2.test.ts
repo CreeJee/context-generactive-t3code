@@ -1194,7 +1194,7 @@ describe("AcpAdapterV2", () => {
               ...(switchesModelItself
                 ? {
                     switchesModelItself: true,
-                    applyModelSelection: () => Effect.succeed(undefined),
+                    applyModelSelection: () => Effect.undefined,
                   }
                 : {}),
               makeRuntime: makeMockRuntime({
@@ -11094,7 +11094,7 @@ describe("AcpAdapterV2", () => {
         }),
       );
       const laterTurn = yield* goalsUntil((type) => type === "turn.terminal");
-      assert.deepEqual(new Set(laterTurn.map((goal) => goal?.status)), new Set(["paused"]));
+      assert.deepEqual([...new Set(laterTurn.map((goal) => goal?.status))], ["paused"]);
 
       yield* report(null);
       assert.deepEqual(yield* goalsUntil((type) => type === "provider_thread.updated"), [null]);
