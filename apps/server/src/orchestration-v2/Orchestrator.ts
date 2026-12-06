@@ -4851,6 +4851,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     >,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+    /** `automatic`: the server settles the thread by itself, which only tidies the thread list. */
+    options: { readonly automatic?: boolean } = {},
   ) {
     const thread = yield* projectionStore.getThread(command.threadId).pipe(
       Effect.mapError(
@@ -6513,7 +6515,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 type: "provider-session.detach",
                 providerSessionId: session.id,
                 // A settled thread is put away like an archived one; the provider may end its work.
-                ...(command.type === "thread.archive" || command.type === "thread.settle"
+                // An automatic settle only tidies the list, so the provider keeps its work going.
+                ...(command.type === "thread.archive" ||
+                (command.type === "thread.settle" && options.automatic !== true)
                   ? { threadClosed: "archived" as const }
                   : {}),
                 detail:
@@ -17838,6 +17842,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
           events,
           effects,
+          { automatic: true },
         );
         break;
       }
