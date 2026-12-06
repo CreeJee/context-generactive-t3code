@@ -174,11 +174,13 @@ const lineageRowStatus = (row: LineageRow) =>
 const isFinishedAgentStatus = (status: string | null | undefined) =>
   ["completed", "failed", "error", "cancelled", "interrupted", "idle"].includes(status ?? "");
 
-function ThreadLineageGroup<Row extends LineageRow>(props: {
+export function ThreadLineageGroup<Row>(props: {
   readonly label: string | null;
   readonly rows: ReadonlyArray<Row>;
   readonly expanded: boolean;
   readonly onExpandedChange?: ((expanded: boolean) => void) | undefined;
+  /** Read for the heading's failed count. */
+  readonly statusOf: (row: Row) => string | null | undefined;
   readonly children: (rows: ReadonlyArray<Row>) => ReactNode;
 }) {
   const [uncontrolledExpanded, setUncontrolledExpanded] = useState(props.expanded);
@@ -186,7 +188,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
   const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
   const { visibleRows, hiddenCount } = resolveThreadLineageWindow(props.rows, visibleCount);
   const failedCount = props.rows.filter((row) => {
-    const status = lineageRowStatus(row);
+    const status = props.statusOf(row);
     return status === "failed" || status === "error";
   }).length;
   if (props.rows.length === 0) return null;
@@ -1221,6 +1223,7 @@ export function ThreadRelationshipsPanel(props: {
                   ? (expanded) => setExpandedPreviousKey(expanded ? threadScopeKey : null)
                   : undefined
               }
+              statusOf={lineageRowStatus}
             >
               {(visibleRows) =>
                 visibleRows.map((row) =>
@@ -1257,6 +1260,7 @@ export function ThreadRelationshipsPanel(props: {
             label={null}
             rows={sideChats}
             expanded
+            statusOf={lineageRowStatus}
           >
             {(visibleRows) => visibleRows.map(renderRelationshipRow)}
           </ThreadLineageGroup>
