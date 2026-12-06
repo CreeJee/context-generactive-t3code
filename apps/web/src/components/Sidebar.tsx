@@ -228,6 +228,7 @@ import {
   type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
+import { goalStopDeleteNotice, stopsGoal } from "./contextAgent/goalStopNotice";
 import {
   createSidebarCollisionDetection,
   createSidebarSortingStrategy,
@@ -3017,6 +3018,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 },
               )}`,
               gt`This permanently clears conversation history for these threads.`,
+              ...goalStopDeleteNotice(selectedThreads),
             ].join("\n"),
             { variant: "destructive" },
           ),
@@ -3320,7 +3322,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             copyThreadIdToClipboard(thread.id, { threadId: thread.id });
             return;
           case "archive": {
-            if (confirmThreadArchive) {
+            // The Goal notice asks the same question when the archive stops the thread's Goal.
+            if (confirmThreadArchive && !stopsGoal(thread)) {
               const confirmed = await settlePromise(() =>
                 api.dialogs.confirm(gt`Archive thread "${{ title: thread.title }}"?`),
               );
@@ -3354,6 +3357,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   [
                     gt`Delete thread "${{ title: thread.title }}"?`,
                     gt`This permanently clears conversation history for this thread.`,
+                    ...goalStopDeleteNotice([thread]),
                   ].join("\n"),
                   { variant: "destructive" },
                 ),

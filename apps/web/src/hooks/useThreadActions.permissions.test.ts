@@ -11,6 +11,7 @@ import { AsyncResult } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -39,6 +40,8 @@ const state = vi.hoisted(() => ({
     session: { status: "ready" | "stopped" } | null;
     runtime?: null;
     latestTurn: null;
+    providerInstanceId?: string;
+    goal?: { objective: string; status: "active" | "paused" | "complete" } | null;
   }[],
   archivedThreads: [] as ReturnType<typeof archivedShell>[],
   projects: [] as { environmentId: EnvironmentId; id: ProjectId; workspaceRoot: string }[],
@@ -60,6 +63,8 @@ const state = vi.hoisted(() => ({
   onArchivedSnapshotRead: undefined as (() => void) | undefined,
   archivedSnapshotFails: false,
   sessionLookupFails: false,
+  providers: new Map<string, { instanceId: string; driver: string }[]>(),
+  confirmThreadDelete: true,
 }));
 
 vi.mock("react", async (original) => ({
@@ -215,6 +220,9 @@ vi.mock("../lib/composerDraftUploads", () => ({
 vi.mock("../localApi", () => ({
   readLocalApi: () => ({ dialogs: { confirm: state.confirm } }),
 }));
+vi.mock("../state/environments", () => ({
+  readEnvironmentProviders: (environmentId: string) => state.providers.get(environmentId),
+}));
 vi.mock("../threadRoutes", () => ({
   resolveThreadRouteRef: () => null,
   buildThreadRouteParams: (ref: ScopedThreadRef) => ref,
@@ -232,7 +240,7 @@ vi.mock("./useSettings", () => ({
   useClientSettings: (select: (settings: unknown) => unknown) =>
     select({
       sidebarThreadSortOrder: "createdAt",
-      confirmThreadDelete: true,
+      confirmThreadDelete: state.confirmThreadDelete,
       confirmThreadUnpin: true,
     }),
 }));
@@ -364,6 +372,8 @@ beforeEach(() => {
   state.onArchivedSnapshotRead = undefined;
   state.archivedSnapshotFails = false;
   state.sessionLookupFails = false;
+  state.providers = new Map();
+  state.confirmThreadDelete = true;
   useRightPanelStore.setState(useRightPanelStore.getInitialState(), true);
   useDiffPanelStore.setState(useDiffPanelStore.getInitialState(), true);
   usePreviewMiniPlayerStore.setState(usePreviewMiniPlayerStore.getInitialState(), true);
@@ -655,5 +665,73 @@ describe("thread action permissions", () => {
     state.worktreeThreadIds = [target.threadId, archivedSideChatId];
     state.archivedProjects = [nestedProject];
     await expectWorktreeDelete("kept", "archived");
+  });
+});
+
+describe("the Goal stop notice", () => {
+  const withGoal = (providerInstanceId: string, status: "active" | "paused" | "complete") => {
+    state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
+    state.providers.set(secondary, [
+      { instanceId: "contextAgent", driver: "contextAgent" },
+      { instanceId: "codex", driver: "codex" },
+    ]);
+    state.threads[0] = {
+      ...state.threads[0]!,
+      providerInstanceId,
+      goal: { objective: "Ship the parser", status },
+    };
+  };
+
+  it.each(["archive", "settle"] as const)(
+    "asks before a %s stops a context-agent Goal, and cancelling keeps the thread",
+    async (action) => {
+      withGoal("contextAgent", "paused");
+      const run = (actions: ThreadActions) =>
+        action === "archive" ? actions.archiveThread(target) : actions.settleThread(target);
+      state.confirm.mockResolvedValue(false);
+      const kept = await run(useThreadActions());
+      expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("This also stops its Goal."),
+        { variant: "destructive" },
+      );
+      expect(isAtomCommandInterrupted(kept)).toBe(true);
+      expect(state.requests).toEqual([]);
+
+      state.confirm.mockResolvedValue(true);
+      expect((await run(useThreadActions()))._tag).toBe("Success");
+      expect(state.requests).toEqual([expect.objectContaining({ action })]);
+    },
+  );
+
+  it.each([
+    ["codex", "active"],
+    ["contextAgent", "complete"],
+  ] as const)("does not ask for a %s thread whose Goal is %s", async (instance, status) => {
+    withGoal(instance, status);
+    const actions = useThreadActions();
+    await actions.archiveThread(target);
+    await actions.settleThread(target);
+    expect(state.confirm).not.toHaveBeenCalled();
+    expect(state.requests.map((request) => request.action)).toEqual(["archive", "settle"]);
+  });
+
+  it("names the Goal in the delete confirmation, or asks about it alone without one", async () => {
+    withGoal("contextAgent", "active");
+    state.confirm.mockResolvedValue(false);
+    await useThreadActions().confirmAndDeleteThread(target);
+    expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/for this thread\.\nThis also stops its Goal\.$/),
+      { variant: "destructive" },
+    );
+
+    state.confirm.mockClear();
+    state.confirmThreadDelete = false;
+    const kept = await useThreadActions().confirmAndDeleteThread(target);
+    expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+      'Delete thread "Thread"?\nThis also stops its Goal.',
+      { variant: "destructive" },
+    );
+    expect(isAtomCommandInterrupted(kept)).toBe(true);
+    expect(state.requests).toEqual([]);
   });
 });
