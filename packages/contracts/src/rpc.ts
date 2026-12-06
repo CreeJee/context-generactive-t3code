@@ -515,6 +515,11 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import {
+  CONTEXT_AGENT_WS_METHODS,
+  ContextAgentBoardUpdate,
+  ContextAgentSubscribeBoardInput,
+} from "./contextAgentBoard.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -2485,6 +2490,13 @@ const WsOrchestrationV2SubscribePromptSuggestionRpc = Rpc.make(
   },
 );
 
+const WsContextAgentSubscribeBoardRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.subscribeBoard, {
+  payload: ContextAgentSubscribeBoardInput,
+  success: ContextAgentBoardUpdate,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsSubscribeTerminalMetadataRpc = Rpc.make(WS_METHODS.subscribeTerminalMetadata, {
   payload: Schema.Struct({}),
   success: TerminalMetadataStreamEvent,
@@ -2970,4 +2982,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
+  WsContextAgentSubscribeBoardRpc,
 ).middleware(RpcScopeAuthorization);
