@@ -530,6 +530,14 @@ import {
   ContextAgentSubscribeBoardInput,
   ContextAgentSubscribeCardAgentInput,
 } from "./contextAgentBoard.ts";
+import {
+  CONTEXT_AGENT_SETTINGS_WS_METHODS,
+  ContextAgentAccountCommandInput,
+  ContextAgentAccountCommandResult,
+  ContextAgentAccountError,
+  ContextAgentAccountsUpdate,
+  ContextAgentSubscribeAccountsInput,
+} from "./contextAgentSettings.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -2533,6 +2541,22 @@ const WsContextAgentSubscribeAttentionRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.su
   stream: true,
 });
 
+const WsContextAgentSubscribeAccountsRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts,
+  {
+    payload: ContextAgentSubscribeAccountsInput,
+    success: ContextAgentAccountsUpdate,
+    error: EnvironmentAuthorizationError,
+    stream: true,
+  },
+);
+
+const WsContextAgentAccountCommandRpc = Rpc.make(CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand, {
+  payload: ContextAgentAccountCommandInput,
+  success: ContextAgentAccountCommandResult,
+  error: Schema.Union([ContextAgentAccountError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeTerminalMetadataRpc = Rpc.make(WS_METHODS.subscribeTerminalMetadata, {
   payload: Schema.Struct({}),
   success: TerminalMetadataStreamEvent,
@@ -3023,4 +3047,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentCommandRpc,
   WsContextAgentReadCardRpc,
   WsContextAgentSubscribeAttentionRpc,
+  WsContextAgentSubscribeAccountsRpc,
+  WsContextAgentAccountCommandRpc,
 ).middleware(RpcScopeAuthorization);
