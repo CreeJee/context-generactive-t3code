@@ -13,6 +13,7 @@ import {
   FlaskConicalIcon,
   BotIcon,
   PlugIcon,
+  BrainCircuitIcon,
   createLucideIcon,
   CalendarClockIcon,
   FileDiffIcon,
@@ -67,6 +68,7 @@ import {
 import {
   useAvailableSettingsSearchItems,
   useHasMcpGatewayEnvironment,
+  useHasContextAgentEnvironment,
   useHasSecretProvidersEnvironment,
 } from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
@@ -109,6 +111,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/snap-shot": SnapShotIcon,
   "/settings/providers": BotIcon,
   "/settings/tools": PlugIcon,
+  "/settings/context-agent": BrainCircuitIcon,
   "/settings/threads": MessagesSquareIcon,
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,
@@ -159,6 +162,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const navGroups = settingsNavGroups(
     useHasSecretProvidersEnvironment(),
     useHasMcpGatewayEnvironment(),
+    useHasContextAgentEnvironment(),
   );
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
