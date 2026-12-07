@@ -16,6 +16,10 @@ import {
 } from "@electron/asar";
 
 import { fromYaml } from "@t3tools/shared/schemaYaml";
+import {
+  DESKTOP_DEVELOPMENT_SCHEME,
+  DESKTOP_PRODUCTION_SCHEME,
+} from "@t3tools/shared/desktopScheme";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -2955,7 +2959,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       protocols: [
         {
           name: "Context Agent",
-          schemes: ["t3code", "t3code-dev"],
+          schemes: [DESKTOP_PRODUCTION_SCHEME, DESKTOP_DEVELOPMENT_SCHEME],
         },
         {
           name: "Web site URL",
@@ -3008,7 +3012,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       protocols: [
         {
           name: "Context Agent",
-          schemes: ["t3code", "t3code-dev"],
+          schemes: [DESKTOP_PRODUCTION_SCHEME, DESKTOP_DEVELOPMENT_SCHEME],
         },
       ],
       desktop: {
