@@ -170,6 +170,20 @@ it("says why a context-agent session could not open", () => {
   };
 
   assert.equal(makeProviderFailure({ cause: Cause.fail(failure) }).message, missing.message);
+
+  const unavailable = {
+    _tag: "ContextAgentAppUnavailableError",
+    message: "The context-agent app stopped before it answered (exit code 1).",
+  };
+  const notStarted = {
+    _tag: "ProviderSessionOpenError",
+    cause: new ProviderAdapter.ProviderAdapterOpenSessionError({
+      driver: ProviderDriverKind.make("contextAgent"),
+      providerSessionId: ProviderSessionId.make("provider-session:context-agent"),
+      cause: { _tag: "AcpSpawnError", command: "context-agent", cause: unavailable },
+    }),
+  };
+  assert.equal(makeProviderFailure({ cause: Cause.fail(notStarted) }).message, unavailable.message);
 });
 
 it("surfaces Codex managed requirements rejections for simple and compound policy variants", () => {

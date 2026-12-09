@@ -24,7 +24,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
-import { engineMcpUrl } from "./engineMcpServer.ts";
+import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import { engineRefusalMessage } from "./engineRefusals.ts";
 import { normalizeAppUrl, REQUEST_TIMEOUT } from "./status.ts";
 
@@ -81,7 +81,10 @@ const COMPATIBLE_FIELDS = [
 
 export interface ContextAgentAuthOptions {
   readonly instanceId: ProviderInstanceId;
-  readonly appUrl: string;
+  /** The app's URL: the running app's, or one this server starts. */
+  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+  /** Names the app the sign-ins belong to: its storage folder, as its port changes. */
+  readonly credentialKey: string;
   readonly httpClient: HttpClient.HttpClient;
   /** Runs once a sign-in or sign-out changed what the app runs on, to refresh the snapshot. */
   readonly onChanged: Effect.Effect<void>;
@@ -97,27 +100,36 @@ export interface ContextAgentAuthOptions {
 export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* (
   options: ContextAgentAuthOptions,
 ) {
-  const appUrl = normalizeAppUrl(options.appUrl);
   const failure = (operation: string, detail: string) =>
     new ProviderSetupError({ instanceId: options.instanceId, operation, detail });
 
-  /** The app's answer to one request: its status and body. No request detail is kept on failure. */
-  const call = (operation: string, request: HttpClientRequest.HttpClientRequest) =>
-    options.httpClient.execute(request).pipe(
-      Effect.flatMap((response) =>
-        Effect.map(response.text, (text) => ({ status: response.status, text })),
-      ),
-      Effect.scoped,
-      Effect.timeout(REQUEST_TIMEOUT),
-      Effect.mapError(() =>
-        failure(operation, "The context-agent app is not reachable. Start the app and try again."),
+  /**
+   * The app's answer to one request made at its URL: its status and body. No request detail is
+   * kept on failure.
+   */
+  const call = (
+    operation: string,
+    request: (appUrl: string) => HttpClientRequest.HttpClientRequest,
+  ) =>
+    options.appUrl.pipe(
+      Effect.mapError((error) => failure(operation, error.message)),
+      Effect.flatMap((appUrl) =>
+        options.httpClient.execute(request(normalizeAppUrl(appUrl))).pipe(
+          Effect.flatMap((response) =>
+            Effect.map(response.text, (text) => ({ status: response.status, text })),
+          ),
+          Effect.scoped,
+          Effect.timeout(REQUEST_TIMEOUT),
+          Effect.mapError(() =>
+            failure(operation, "The context-agent app is not reachable. Try again."),
+          ),
+        ),
       ),
     );
   const refused = (operation: string, text: string) =>
     failure(operation, engineRefusalMessage(text));
   const post = (operation: string, path: string, body: object) =>
-    call(
-      operation,
+    call(operation, (appUrl) =>
       HttpClientRequest.post(`${appUrl}${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
     ).pipe(
       Effect.flatMap((answer) =>
@@ -131,7 +143,9 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
       failure(operation, "The context-agent app answered its accounts in an unknown form."),
     );
   const accounts = (provider: Subscription) =>
-    call("start", HttpClientRequest.get(`${appUrl}/api/accounts?provider=${provider}`)).pipe(
+    call("start", (appUrl) =>
+      HttpClientRequest.get(`${appUrl}/api/accounts?provider=${provider}`),
+    ).pipe(
       Effect.flatMap((answer) =>
         answer.status === 200
           ? accountsView("start", answer.text)
@@ -211,12 +225,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
   const registerEndpoint = Effect.fnUntraced(function* (
     context: ProviderAuthFlow.ProviderAuthFlowContext,
   ) {
-    // The key travels over plain HTTP, so only to an app on this machine.
-    if (Option.isNone(engineMcpUrl(appUrl)))
-      return yield* failure(
-        "start",
-        "A key is passed only to a context-agent app on this machine. Register the endpoint where the app runs.",
-      );
+    // The key travels over plain HTTP, which stays on this machine: the app listens on 127.0.0.1.
     // The flow posts each submitted form and hands the app's answer back to it, so a refused
     // endpoint can be corrected and sent again. Waking the form with the answer runs it to its
     // end at once, before the flow finishes and interrupts any response still running.
@@ -261,7 +270,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
 
   const flow = yield* ProviderAuthFlow.make({
     instanceId: options.instanceId,
-    credentialBinding: { owner: "provider", key: `context-agent:${appUrl}` },
+    credentialBinding: { owner: "provider", key: `context-agent:${options.credentialKey}` },
     methods: Effect.succeed(CONTEXT_AGENT_AUTH_METHODS),
     authenticate: Effect.fn("ContextAgentAuth.authenticate")(function* (
       methodId: string,
@@ -273,7 +282,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
       yield* options.onChanged;
     }),
     logout: Effect.gen(function* () {
-      const answer = yield* call("logout", HttpClientRequest.get(`${appUrl}/api/auth`));
+      const answer = yield* call("logout", (appUrl) => HttpClientRequest.get(`${appUrl}/api/auth`));
       if (answer.status !== 200) return yield* refused("logout", answer.text);
       const current = Option.getOrUndefined(decodeCurrentProvider(answer.text))?.provider;
       if (!isSubscription(current))

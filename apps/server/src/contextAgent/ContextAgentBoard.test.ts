@@ -1,12 +1,12 @@
 import { assert, it } from "@effect/vitest";
 import {
-  DEFAULT_SERVER_SETTINGS,
   type OrchestrationV2ProviderThread,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
   ThreadId,
 } from "@t3tools/contracts";
+import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,8 +17,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ServerSettingsService from "../serverSettings.ts";
-import { ContextAgentBoard, contextAgentBoardTarget, layer } from "./ContextAgentBoard.ts";
+import { ContextAgentBoard, contextAgentConversation, layer } from "./ContextAgentBoard.ts";
 
 const at = DateTime.makeUnsafe(0);
 
@@ -52,16 +51,9 @@ const providerThread = (input: {
   };
 };
 
-const instances = {
-  [ProviderInstanceId.make("contextAgent")]: {
-    driver: ProviderDriverKind.make("contextAgent"),
-    config: { appUrl: "http://127.0.0.1:5190" },
-  },
-};
-
 it("finds the engine conversation of the thread's latest context-agent provider thread", () => {
   const target = (threads: ReadonlyArray<OrchestrationV2ProviderThread>) =>
-    Option.getOrNull(contextAgentBoardTarget(threads, instances));
+    Option.getOrNull(contextAgentConversation(threads));
   const claude = providerThread({
     driver: "claudeAgent",
     instance: "claudeAgent",
@@ -96,9 +88,8 @@ it("finds the engine conversation of the thread's latest context-agent provider 
         lastRunOrdinal: 5,
       }),
     ]),
-    { appUrl: "http://127.0.0.1:5190", sessionId: "latest" },
+    { providerInstanceId: ProviderInstanceId.make("contextAgent"), sessionId: "latest" },
   );
-  // An instance left at its defaults has no entry in the settings.
   assert.deepEqual(
     target([
       providerThread({
@@ -108,7 +99,7 @@ it("finds the engine conversation of the thread's latest context-agent provider 
         lastRunOrdinal: 1,
       }),
     ]),
-    { appUrl: "http://127.0.0.1:5173", sessionId: "session" },
+    { providerInstanceId: ProviderInstanceId.make("contextAgentWork"), sessionId: "session" },
   );
 });
 
@@ -168,6 +159,9 @@ const threadId = ThreadId.make("thread");
 it.live("reads a decision again when its answer was refused for older facts", () =>
   Effect.gen(function* () {
     const engine = yield* factsMovingApp;
+    const app = yield* makeTestContextAgentApp({
+      [ProviderInstanceId.make("contextAgent")]: "http://127.0.0.1:5190",
+    });
     const boardLayer = layer.pipe(
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
@@ -184,14 +178,7 @@ it.live("reads a decision again when its answer was refused for older facts", ()
             } as never),
         }),
       ),
-      Layer.provide(
-        Layer.mock(ServerSettingsService.ServerSettingsService)({
-          getSettings: Effect.succeed({
-            ...DEFAULT_SERVER_SETTINGS,
-            providerInstances: instances,
-          }),
-        }),
-      ),
+      Layer.provide(app.layer),
       Layer.provide(Layer.succeed(HttpClient.HttpClient, engine.client)),
     );
     yield* Effect.gen(function* () {

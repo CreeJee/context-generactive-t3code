@@ -1,48 +1,17 @@
 import { assert, it } from "@effect/vitest";
-import {
-  type ContextAgentAccountsUpdate,
-  DEFAULT_SERVER_SETTINGS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { type ContextAgentAccountsUpdate, ProviderInstanceId } from "@t3tools/contracts";
+import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
+import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import * as ServerSettingsService from "../serverSettings.ts";
-import { ContextAgentAccounts, contextAgentAppUrl, layer } from "./ContextAgentAccounts.ts";
+import { ContextAgentAccounts, layer } from "./ContextAgentAccounts.ts";
 
 const WORK = ProviderInstanceId.make("contextAgentWork");
-
-const settingsWith = (providerInstances: ServerSettings["providerInstances"]): ServerSettings => ({
-  ...DEFAULT_SERVER_SETTINGS,
-  providerInstances,
-});
-
-const workInstance = {
-  [WORK]: {
-    driver: ProviderDriverKind.make("contextAgent"),
-    config: { appUrl: "http://127.0.0.1:5190" },
-  },
-};
-
-it("finds the app URL of a context-agent instance, its default one included", () => {
-  const appUrl = (settings: ServerSettings, instanceId: string) =>
-    Option.getOrNull(contextAgentAppUrl(settings, ProviderInstanceId.make(instanceId)));
-  // The default instance has no entry until the user changes it.
-  assert.strictEqual(appUrl(settingsWith({}), "contextAgent"), "http://127.0.0.1:5173");
-  assert.strictEqual(
-    appUrl(settingsWith(workInstance), "contextAgentWork"),
-    "http://127.0.0.1:5190",
-  );
-  assert.isNull(appUrl(settingsWith({}), "contextAgentWork"));
-  assert.isNull(appUrl(settingsWith({}), "claudeAgent"));
-});
 
 /** Apps answering by their address: each has one ChatGPT account the test can rename. */
 const makeApps = Effect.sync(() => {
@@ -94,26 +63,14 @@ const openaiLabel = (update: ContextAgentAccountsUpdate) =>
         ?.label
     : update._tag;
 
-const accountsLayer = (
-  client: HttpClient.HttpClient,
-  initial: ServerSettings,
-  changes: Queue.Queue<ServerSettings>,
-) =>
-  layer.pipe(
-    Layer.provide(
-      Layer.mock(ServerSettingsService.ServerSettingsService)({
-        getSettings: Effect.succeed(initial),
-        subscribeChanges: Effect.succeed(Stream.fromQueue(changes)),
-      }),
-    ),
-    Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
-  );
+const accountsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentApp>) =>
+  layer.pipe(Layer.provide(appLayer), Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
 
 // Live: the service waits a moment to gather a burst of the app's changes before reading.
-it.live("follows the instance's app as the settings add, move and remove it", () =>
+it.live("follows the instance's app as it registers, moves, stops and goes away", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const changes = yield* Queue.unbounded<ServerSettings>();
+    const app = yield* makeTestContextAgentApp();
     yield* Effect.gen(function* () {
       const accounts = yield* ContextAgentAccounts;
       const seen = yield* Queue.unbounded<ContextAgentAccountsUpdate>();
@@ -122,25 +79,23 @@ it.live("follows the instance's app as the settings add, move and remove it", ()
         Effect.forkScoped,
       );
       assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
-      yield* Queue.offer(changes, settingsWith(workInstance));
+      yield* app.set(WORK, "http://127.0.0.1:5190");
       assert.strictEqual(openaiLabel(yield* Queue.take(seen)), "Work");
-      yield* Queue.offer(
-        changes,
-        settingsWith({
-          [WORK]: { driver: ProviderDriverKind.make("contextAgent"), config: {} },
-        }),
-      );
+      // The app started again on another port.
+      yield* app.set(WORK, "http://127.0.0.1:5173");
       assert.strictEqual(openaiLabel(yield* Queue.take(seen)), "ChatGPT 1");
-      yield* Queue.offer(changes, settingsWith({}));
+      yield* app.set(WORK, null);
+      assert.strictEqual((yield* Queue.take(seen))._tag, "Unreachable");
+      yield* app.set(WORK, undefined);
       assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
-    }).pipe(Effect.provide(accountsLayer(apps.client, settingsWith({}), changes)), Effect.scoped);
+    }).pipe(Effect.provide(accountsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );
 
 it.live("a command's change reaches the open views without waiting for the app", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const changes = yield* Queue.unbounded<ServerSettings>();
+    const app = yield* makeTestContextAgentApp({ [WORK]: "http://127.0.0.1:5190" });
     yield* Effect.gen(function* () {
       const accounts = yield* ContextAgentAccounts;
       const seen = yield* Queue.unbounded<ContextAgentAccountsUpdate>();
@@ -165,9 +120,6 @@ it.live("a command's change reaches the open views without waiting for the app",
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");
       assert.lengthOf(apps.sent, 1);
-    }).pipe(
-      Effect.provide(accountsLayer(apps.client, settingsWith(workInstance), changes)),
-      Effect.scoped,
-    );
+    }).pipe(Effect.provide(accountsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );

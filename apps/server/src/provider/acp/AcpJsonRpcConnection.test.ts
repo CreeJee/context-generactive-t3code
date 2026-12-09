@@ -680,7 +680,8 @@ describe("AcpSessionRuntime", () => {
       );
       return Effect.gen(function* () {
         const runtime = yield* makeContextAgentAcpRuntime({
-          contextAgentSettings: { command, appUrl: "http://127.0.0.1:5173" },
+          contextAgentSettings: { command },
+          appUrl: "http://127.0.0.1:5173",
           environment: { T3_ACP_AUTH_METHOD_ID: "openai", T3_ACP_REQUIRE_AUTH: "1" },
           cwd: process.cwd(),
           clientInfo: { name: "t3-test", version: "0.0.0" },

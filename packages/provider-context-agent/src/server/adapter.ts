@@ -54,8 +54,8 @@ import {
   ContextAgentWork,
   makeContextAgentAcpRuntime,
 } from "./acpSupport.ts";
+import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import {
-  checkContextAgentAppAnswers,
   postContextAgentSessionClosed,
   postContextAgentSessionModel,
   postContextAgentSessionTitle,
@@ -78,6 +78,8 @@ export interface ContextAgentAdapterV2Options {
   readonly httpClient: HttpClient.HttpClient;
   /** Finds the engine's executable with the environment the bridge spawns with. */
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
+  /** The app's URL: the running app's, or one this server starts. */
+  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
   /** Shows what the engine does between turns: the board calling the planner, a wake. */
   readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
@@ -88,12 +90,10 @@ const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function
   sessionId: string,
   selection: ContextAgentSessionModel,
 ): Effect.fn.Return<void, EffectAcpErrors.AcpError> {
-  yield* postContextAgentSessionModel(
-    options.httpClient,
-    options.settings.appUrl,
-    sessionId,
-    selection,
-  ).pipe(
+  yield* options.appUrl.pipe(
+    Effect.flatMap((appUrl) =>
+      postContextAgentSessionModel(options.httpClient, appUrl, sessionId, selection),
+    ),
     Effect.mapError(
       (cause) =>
         new EffectAcpErrors.AcpRequestError({
@@ -161,14 +161,15 @@ const applyContextAgentModelSelection = Effect.fn("applyContextAgentModelSelecti
 });
 
 /**
- * Says why a session cannot open before the bridge is spawned. Without its executable the spawn
- * fails, and without the app the bridge exits; neither says so in words T3 can show.
+ * Finds the engine's executable and the app (starting it when none runs) before the bridge is
+ * spawned, and gives the app's URL for the bridge. Without its executable the spawn fails, and
+ * without the app the bridge exits; neither says so in words T3 can show.
  */
 export const preflightContextAgentSession = (
-  options: Pick<ContextAgentAdapterV2Options, "findExecutable" | "httpClient" | "settings">,
-): Effect.Effect<void, EffectAcpErrors.AcpSpawnError> =>
+  options: Pick<ContextAgentAdapterV2Options, "findExecutable" | "appUrl" | "settings">,
+): Effect.Effect<string, EffectAcpErrors.AcpSpawnError> =>
   options.findExecutable.pipe(
-    Effect.andThen(checkContextAgentAppAnswers(options.httpClient, options.settings.appUrl)),
+    Effect.andThen(options.appUrl),
     Effect.mapError(
       (cause) =>
         new EffectAcpErrors.AcpSpawnError({
@@ -195,8 +196,10 @@ export function makeContextAgentAcpAdapterFlavor(
       ...input
     }) =>
       preflightContextAgentSession(options).pipe(
-        Effect.andThen(engineSelectionFor(options, modelSelection)),
-        Effect.flatMap((model) =>
+        Effect.flatMap((appUrl) =>
+          Effect.map(engineSelectionFor(options, modelSelection), (model) => ({ appUrl, model })),
+        ),
+        Effect.flatMap(({ appUrl, model }) =>
           makeContextAgentAcpRuntime({
             ...input,
             // The engine leaves the skills turned off in T3 out of the conversation's runs.
@@ -208,6 +211,7 @@ export function makeContextAgentAcpAdapterFlavor(
               },
             }),
             contextAgentSettings: options.settings,
+            appUrl,
             environment: { ...options.environment, ...processEnvironment },
           }),
         ),
@@ -229,7 +233,10 @@ export function makeContextAgentAcpAdapterFlavor(
     // An archived or deleted thread stops the engine's Goal and archives its conversation. The
     // session closes either way; the server's ThreadClosedReactor tries a failed close again.
     onThreadClosed: ({ sessionId }) =>
-      postContextAgentSessionClosed(options.httpClient, options.settings.appUrl, sessionId).pipe(
+      options.appUrl.pipe(
+        Effect.flatMap((appUrl) =>
+          postContextAgentSessionClosed(options.httpClient, appUrl, sessionId),
+        ),
         Effect.mapError(
           (cause) =>
             new EffectAcpErrors.AcpRequestError({
@@ -242,12 +249,10 @@ export function makeContextAgentAcpAdapterFlavor(
       ),
     // A thread renamed in T3 renames the engine's conversation, which its own pages show.
     applyThreadTitle: ({ sessionId, title }) =>
-      postContextAgentSessionTitle(
-        options.httpClient,
-        options.settings.appUrl,
-        sessionId,
-        title,
-      ).pipe(
+      options.appUrl.pipe(
+        Effect.flatMap((appUrl) =>
+          postContextAgentSessionTitle(options.httpClient, appUrl, sessionId, title),
+        ),
         Effect.mapError(
           (cause) =>
             new EffectAcpErrors.AcpRequestError({
@@ -330,6 +335,7 @@ export const makeContextAgentAdapterV2Driver = (options: {
   readonly httpClient: HttpClient.HttpClient;
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
+  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
 }): ProviderAdapterDriver<ContextAgentSettings, ContextAgentAdapterV2DriverEnv> => ({
   driverKind: CONTEXT_AGENT_DRIVER_KIND,
   configSchema: ContextAgentSettings,
@@ -348,6 +354,7 @@ export const makeContextAgentAdapterV2Driver = (options: {
         httpClient: options.httpClient,
         engineCatalog: options.engineCatalog,
         findExecutable: options.findExecutable,
+        appUrl: options.appUrl,
         continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
         nativeLogging: (threadId) =>
           makeNativeLogger({

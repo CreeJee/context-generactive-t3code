@@ -1,4 +1,5 @@
-import { ThreadId } from "@t3tools/contracts";
+import { defaultInstanceIdForDriver, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ContextAgentDriver } from "@t3tools/provider-context-agent/server";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,14 +17,18 @@ export const GoalStopClosing = Schema.Literals(["archived", "settled", "deleted"
 export type GoalStopClosing = typeof GoalStopClosing.Type;
 
 /**
- * A Goal stop a person's close asked for that the context-agent app has not taken yet: the thread,
- * how it was put away, and the engine conversation as it was when the thread closed. A deleted
- * thread no longer says which conversation it ran as, so the conversation is kept here.
+ * A Goal stop a person's close asked for that the app has not taken yet. A deleted thread no longer
+ * says which conversation it ran as, so the conversation is kept: the instance whose app runs it,
+ * and its session. A stop kept with the app's URL, before ports could change, is the default's.
  */
 export const GoalStop = Schema.Struct({
   threadId: ThreadId,
   closing: GoalStopClosing,
-  appUrl: Schema.String,
+  providerInstanceId: ProviderInstanceId.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed(defaultInstanceIdForDriver(ContextAgentDriver.driverKind)),
+    ),
+  ),
   sessionId: Schema.String,
 });
 export type GoalStop = typeof GoalStop.Type;
