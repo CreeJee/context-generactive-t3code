@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -12,7 +12,7 @@ import * as GoalStopStore from "./GoalStopStore.ts";
 const stop = (name: string, closing: GoalStopStore.GoalStopClosing): GoalStopStore.GoalStop => ({
   threadId: ThreadId.make(`thread:${name}`),
   closing,
-  appUrl: "http://engine.test/",
+  providerInstanceId: ProviderInstanceId.make("contextAgentWork"),
   sessionId: `engine-${name}`,
 });
 
@@ -40,6 +40,37 @@ describe("GoalStopStore", () => {
         assert.deepEqual(yield* store.list, [stop("first", "archived"), stop("first", "settled")]);
       }).pipe(Effect.provide(GoalStopStore.layer));
       assert.deepEqual(yield* found, [stop("first", "archived"), stop("first", "settled")]);
+    }).pipe(Effect.provide(layerStateDirectory)),
+  );
+
+  it.effect("reads a stop kept with the app's URL as the default instance's", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      yield* fs.makeDirectory(stateDir, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(stateDir, "context-agent-goal-stops.json"),
+        `${JSON.stringify({
+          version: 1,
+          stops: [
+            {
+              threadId: "thread:old",
+              closing: "deleted",
+              appUrl: "http://127.0.0.1:5173",
+              sessionId: "engine-old",
+            },
+          ],
+        })}\n`,
+      );
+      assert.deepEqual(yield* found, [
+        {
+          threadId: ThreadId.make("thread:old"),
+          closing: "deleted",
+          providerInstanceId: ProviderInstanceId.make("contextAgent"),
+          sessionId: "engine-old",
+        },
+      ]);
     }).pipe(Effect.provide(layerStateDirectory)),
   );
 

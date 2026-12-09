@@ -4,3 +4,4 @@ export {
   CONTEXT_AGENT_WORK_NOTIFICATION,
   makeContextAgentAcpRuntime,
 } from "./server/acpSupport.ts";
+export { makeTestContextAgentApp } from "./server/engineAppTesting.ts";
