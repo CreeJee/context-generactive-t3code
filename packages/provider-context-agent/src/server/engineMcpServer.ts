@@ -1,5 +1,5 @@
 /**
- * The engine's MCP endpoint (`<appUrl>/mcp`) as the environment MCP server `context-agent`, so
+ * The engine's MCP endpoint (`<app URL>/mcp`) as the environment MCP server `context-agent`, so
  * Claude and Codex threads get its tools. The token the app keeps in its storage folder goes to
  * T3's secret store as a sensitive header, and never to a log.
  *
@@ -15,13 +15,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+import { contextAgentStorageRoot } from "./engineApp.ts";
 import { normalizeAppUrl } from "./status.ts";
 
 /** The server's name in T3's settings; agents see its tools as `mcp__context-agent__…`. */
 export const ENGINE_MCP_SERVER_NAME: McpServerName = "context-agent";
-
-/** The app's storage folder in the home folder, when `CONTEXT_AGENT_HOME` doesn't name one. */
-const DEFAULT_STORAGE_FOLDER = ".context-generactive-agent";
 
 /** The host names the endpoint answers to; it refuses every other `Host`. */
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -46,9 +44,7 @@ export const engineMcpTokenFile = Effect.fn("ContextAgent.engineMcpTokenFile")(f
   readonly home: string;
 }) {
   const path = yield* Path.Path;
-  const storage =
-    input.environment.CONTEXT_AGENT_HOME ?? path.join(input.home, DEFAULT_STORAGE_FOLDER);
-  return path.join(storage, "mcp-token");
+  return path.join(contextAgentStorageRoot(path, input), "mcp-token");
 });
 
 /** The token the file holds, if it holds one. */
@@ -84,10 +80,9 @@ const logResult = (result: ProviderMcpServerResult) =>
       : Effect.logInfo(`context-agent MCP server ${result}`, { server: ENGINE_MCP_SERVER_NAME });
 
 /**
- * Brings the engine's MCP server in line with the provider: kept at the app's endpoint and token
- * while the provider is on and the app answers on this machine, released otherwise. A token file
- * that is missing leaves the server as it is: the app makes one when it starts, and until then a
- * running app still takes the token it started with.
+ * Keeps the engine's MCP server at the endpoint of the app at `appUrl` (its port changes when it
+ * starts again) and its token while the provider is on, released otherwise. A missing token file
+ * leaves it as it is: the app makes one when it starts, and keeps taking the token it started with.
  */
 export const syncEngineMcpServer = Effect.fn("ContextAgent.syncEngineMcpServer")(
   function* (input: {

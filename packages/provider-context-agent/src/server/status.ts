@@ -18,6 +18,7 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -42,6 +43,7 @@ import {
   contextAgentEffortDescriptor,
   CONTEXT_AGENT_SUPPORTED_RUNTIME_MODES,
 } from "./acpSupport.ts";
+import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 
 /** The app's own selection and custom slugs follow the app, so they offer no effort choice. */
 const CONTEXT_AGENT_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
@@ -146,16 +148,6 @@ export class ContextAgentExecutableMissingError extends Schema.TaggedError<Conte
   }
 }
 
-/** Nothing answers HTTP at the App URL: the app is not running there. */
-export class ContextAgentAppUnreachableError extends Schema.TaggedError<ContextAgentAppUnreachableError>()(
-  "ContextAgentAppUnreachableError",
-  { appUrl: Schema.String },
-) {
-  override get message(): string {
-    return `The context-agent app is not answering at ${this.appUrl}. Start the app, or check its App URL in the provider settings.`;
-  }
-}
-
 /** The engine's executable as the bridge's spawn finds it, with the same environment. */
 export const findContextAgentExecutable = Effect.fn("contextAgent.findExecutable")(function* (
   command: string,
@@ -164,25 +156,6 @@ export const findContextAgentExecutable = Effect.fn("contextAgent.findExecutable
   const executable = yield* resolveCommandPath(command, { env: environment });
   return executable ?? (yield* new ContextAgentExecutableMissingError({ command }));
 });
-
-/** A refused connection answers at once; a host that drops it should not hold a session open. */
-const APP_ANSWER_TIMEOUT = "5 seconds";
-
-/**
- * Whether the app runs at the App URL. Any HTTP answer counts: an app older than `/api/version`
- * answers it 404.
- */
-export const checkContextAgentAppAnswers = (
-  httpClient: HttpClient.HttpClient,
-  appUrl: string,
-): Effect.Effect<void, ContextAgentAppUnreachableError> =>
-  Effect.scoped(
-    httpClient.execute(HttpClientRequest.get(`${normalizeAppUrl(appUrl)}/api/version`)),
-  ).pipe(
-    Effect.timeout(APP_ANSWER_TIMEOUT),
-    Effect.asVoid,
-    Effect.mapError(() => new ContextAgentAppUnreachableError({ appUrl: normalizeAppUrl(appUrl) })),
-  );
 
 /** The providers that run on a signed-in account; their model ids are unique across both. */
 const SUBSCRIPTION_PROVIDERS = ["openai", "anthropic"] as const;
@@ -593,10 +566,9 @@ export const buildInitialContextAgentSnapshot = (
   );
 
 /**
- * Finds the engine's executable, which every session spawns, then asks the app's HTTP API for its
- * model catalog, sign-in state and subscription quotas. Without the executable the provider is not
- * installed. The first two failing means the app is not reachable; a failing catalog alone
- * keeps the last learned slug map and falls back to the "Default" model.
+ * Finds the engine's executable (else not installed), then the app, started if none runs, and asks
+ * it for its model catalog, sign-in state and quotas. No app, or neither of the first two answers,
+ * is unreachable; a failing catalog alone keeps the last slug map and falls back to "Default".
  */
 export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProviderStatus")(
   function* (
@@ -604,6 +576,7 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
     httpClient: HttpClient.HttpClient,
     engineCatalog: Ref.Ref<ContextAgentEngineCatalog>,
     findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>,
+    appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>,
   ): Effect.fn.Return<ServerProviderDraft, never> {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     if (!settings.enabled) {
@@ -630,18 +603,22 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
       });
     }
 
-    const appUrl = settings.appUrl;
-    const models = yield* fetchEngineModels(httpClient, appUrl);
-    const authState = yield* fetchEngineAuth(httpClient, appUrl);
-
-    if (Option.isNone(models) && Option.isNone(authState)) {
-      return snapshot(settings, checkedAt, {
+    const unreachable = (message: string) =>
+      snapshot(settings, checkedAt, {
         installed: true,
         version: null,
         status: "error",
         auth: { status: "unknown" },
-        message: new ContextAgentAppUnreachableError({ appUrl: normalizeAppUrl(appUrl) }).message,
+        message,
       });
+    const app = yield* Effect.result(appUrl);
+    if (Result.isFailure(app)) return unreachable(app.failure.message);
+    const url = app.success;
+    const models = yield* fetchEngineModels(httpClient, url);
+    const authState = yield* fetchEngineAuth(httpClient, url);
+
+    if (Option.isNone(models) && Option.isNone(authState)) {
+      return unreachable(`The context-agent app at ${url} does not answer.`);
     }
 
     const catalog = Option.getOrNull(models);
@@ -666,11 +643,11 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
     }
     const usageLimits = yield* fetchUsageLimits(
       httpClient,
-      appUrl,
+      url,
       yield* Ref.get(engineCatalog),
       checkedAt,
     );
-    const version = yield* fetchEngineVersion(httpClient, appUrl);
+    const version = yield* fetchEngineVersion(httpClient, url);
 
     return snapshot(
       settings,

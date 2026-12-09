@@ -1,6 +1,7 @@
 /**
  * context-agent's server driver: the engine's `acp` bridge is spawned per
- * session, and the app's HTTP API answers the provider snapshot.
+ * session, and the app's HTTP API answers the provider snapshot. The app is the
+ * one running for the instance's storage folder, or one this server starts.
  *
  * @module provider-context-agent/server/driver
  */
@@ -8,15 +9,18 @@ import { ContextAgentSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { type ContextAgentAdapterV2DriverEnv, makeContextAgentAdapterV2Driver } from "./adapter.ts";
 import { CONTEXT_AGENT_DRIVER_KIND, contextAgentCommand } from "./acpSupport.ts";
 import { makeContextAgentAuth } from "./auth.ts";
+import { ContextAgentApp, type ContextAgentLaunch, contextAgentStorageRoot } from "./engineApp.ts";
 import { followEngineModelChanges } from "./engineEvents.ts";
 import {
   ENGINE_MCP_SERVER_NAME,
@@ -57,6 +61,7 @@ const MAINTENANCE = makeManualOnlyProviderMaintenanceCapabilities({
 
 export type ContextAgentDriverEnv =
   | ContextAgentAdapterV2DriverEnv
+  | ContextAgentApp
   | HttpClient.HttpClient
   | ProviderHost.ProviderHost;
 
@@ -78,6 +83,8 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
   }) {
     const httpClient = yield* HttpClient.HttpClient;
     const host = yield* ProviderHost.ProviderHost;
+    const app = yield* ContextAgentApp;
+    const home = yield* HostProcess.HomeDirectory;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const instanceEnvironment = yield* mergeProviderInstanceEnvironment(
@@ -98,8 +105,18 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
     const effectiveConfig = {
       ...config,
       enabled,
-      command: expandHomePath(config.command, yield* HostProcess.HomeDirectory),
+      command: expandHomePath(config.command, home),
     } satisfies ContextAgentSettings;
+    const launch: ContextAgentLaunch = {
+      command: contextAgentCommand(effectiveConfig),
+      environment: instanceEnvironment,
+      home,
+      storageRoot: contextAgentStorageRoot(path, { environment: instanceEnvironment, home }),
+      canStart: enabled,
+    };
+    // The server's own pages (the board, the app's settings) find the app by this instance.
+    yield* app.register(instanceId, launch);
+    const appUrl = app.url(launch);
     // Every session spawns the engine's bridge, so the status and each session start look for it.
     const findExecutable = findContextAgentExecutable(
       contextAgentCommand(effectiveConfig),
@@ -126,6 +143,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         httpClient,
         engineCatalog,
         findExecutable,
+        appUrl,
       ).pipe(Effect.map(stampIdentity)),
     }).pipe(
       Effect.mapError(
@@ -143,36 +161,46 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
     const engineMcpServer = host.mcpServer?.(ENGINE_MCP_SERVER_NAME);
     const engineMcpToken = yield* engineMcpTokenFile({
       environment: instanceEnvironment,
-      home: yield* HostProcess.HomeDirectory,
+      home,
     });
-    const syncMcpServer =
+    const syncMcpServer = (url: string) =>
       engineMcpServer === undefined
         ? Effect.void
         : syncEngineMcpServer({
             server: engineMcpServer,
             enabled,
-            appUrl: effectiveConfig.appUrl,
+            appUrl: url,
             tokenFile: engineMcpToken,
           }).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem));
+
+    // The app announces model and sign-in changes, so its models show here at once instead of at
+    // the next periodic check. A stream opens whenever the app answers at a new URL, and when the
+    // app starts, which is when it makes a new MCP token if its file was removed; each opening
+    // points the MCP server at the app again.
+    const followApp = enabled
+      ? app.follow(launch).pipe(
+          Stream.filter(Option.isSome),
+          Stream.switchMap((found) =>
+            Stream.fromEffect(
+              followEngineModelChanges(
+                httpClient,
+                found.value,
+                syncMcpServer(found.value).pipe(Effect.andThen(snapshot.refresh), Effect.asVoid),
+              ),
+            ),
+          ),
+          Stream.runDrain,
+        )
+      : syncMcpServer("");
     yield* (host.awaitServerReady ?? Effect.void).pipe(
-      Effect.andThen(syncMcpServer),
+      Effect.andThen(followApp),
       Effect.forkScoped,
     );
 
-    // The app announces model and sign-in changes, so its models show here at once instead of at
-    // the next periodic check. A stream also opens when the app starts, which is when it makes a
-    // new MCP token if its file was removed.
-    if (enabled) {
-      yield* followEngineModelChanges(
-        httpClient,
-        effectiveConfig.appUrl,
-        syncMcpServer.pipe(Effect.andThen(snapshot.refresh), Effect.asVoid),
-      ).pipe(Effect.forkScoped);
-    }
-
     const auth = yield* makeContextAgentAuth({
       instanceId,
-      appUrl: effectiveConfig.appUrl,
+      appUrl,
+      credentialKey: launch.storageRoot,
       httpClient,
       onChanged: snapshot.refresh.pipe(Effect.asVoid),
     });
@@ -182,6 +210,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       httpClient,
       engineCatalog: () => Ref.get(engineCatalog),
       findExecutable,
+      appUrl,
     })
       .create({
         instanceId,
@@ -217,7 +246,8 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           ? snapshot.getSnapshot
           : Effect.all([
               snapshot.getSnapshot,
-              fetchEngineSkills(httpClient, effectiveConfig.appUrl, cwd).pipe(
+              appUrl.pipe(
+                Effect.flatMap((url) => fetchEngineSkills(httpClient, url, cwd)),
                 Effect.catchCause((cause) =>
                   Effect.as(
                     Effect.logWarning("The context-agent app did not list its skills.", {
@@ -232,7 +262,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       auth,
       orchestrationAdapter,
       textGeneration: makeContextAgentTextGeneration({
-        settings: effectiveConfig,
+        appUrl,
         httpClient,
         engineCatalog: () => Ref.get(engineCatalog),
         resolveAttachmentPath: host.resolveAttachmentPath,

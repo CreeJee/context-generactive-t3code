@@ -22,8 +22,7 @@ import { ContextAgentDriver } from "@t3tools/provider-context-agent/server";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { forkParked } from "../serverActivation.ts";
-import * as ServerSettingsService from "../serverSettings.ts";
-import { ContextAgentBoard, contextAgentBoardTarget } from "./ContextAgentBoard.ts";
+import { ContextAgentBoard, contextAgentConversation } from "./ContextAgentBoard.ts";
 
 /**
  * Follows the boards of context-agent threads whose Goal is set, in the background: when a Goal
@@ -175,7 +174,6 @@ export function isUserSettle(event: OrchestrationV2DomainEvent): boolean {
 
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const serverSettings = yield* ServerSettingsService.ServerSettingsService;
   const board = yield* ContextAgentBoard;
   const random = yield* SecureRandom.SecureRandom;
   const told = yield* PubSub.unbounded<ContextAgentAttention>();
@@ -192,10 +190,7 @@ const make = Effect.gen(function* () {
     const key = `${shell.id}:${shell.providerInstanceId}`;
     if (otherProvider.has(key)) return false;
     const records = yield* orchestrator.getThreadRecords(shell.id, ["providerThreads"]);
-    const settings = yield* serverSettings.getSettings;
-    const found = Option.isSome(
-      contextAgentBoardTarget(records.providerThreads, settings.providerInstances),
-    );
+    const found = Option.isSome(contextAgentConversation(records.providerThreads));
     if (!found) otherProvider.add(key);
     return found;
   });

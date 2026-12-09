@@ -6,18 +6,18 @@ import {
   type ContextAgentCommandInput,
   ContextAgentCommandResult,
   type ContextAgentReadCardInput,
-  type ContextAgentReadError,
+  ContextAgentReadError,
   type ContextAgentSubscribeCardAgentInput,
   type OrchestrationV2ProviderThread,
-  type ServerSettings,
+  type ProviderInstanceId,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
   answerDecision,
   answerToolApproval,
   changeKanban,
+  ContextAgentApp,
   ContextAgentDriver,
-  ContextAgentSettings,
   makeContextAgentBoardFeeds,
   readCardDetails,
   sendAgentMessage,
@@ -29,12 +29,11 @@ import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ServerSettingsService from "../serverSettings.ts";
+import { contextAgentAppUrlOf, followContextAgentApp } from "./ContextAgentAccounts.ts";
 
 /**
  * The context-agent board of a thread: the engine conversation the thread runs as, followed while
@@ -59,20 +58,22 @@ export class ContextAgentBoard extends Context.Service<
   }
 >()("ca-desktop/contextAgent/ContextAgentBoard") {}
 
-const decodeSettings = Schema.decodeUnknownOption(ContextAgentSettings);
-const DEFAULT_SETTINGS = Schema.decodeSync(ContextAgentSettings)({});
-
 /** A thread that has not started its context-agent session yet is looked up again this often. */
 const LOOKUP_INTERVAL = "5 seconds";
 
+/** An engine conversation, and the provider instance whose app runs it. */
+export interface ContextAgentConversation {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly sessionId: string;
+}
+
 /**
  * The engine conversation a thread runs as: the context-agent provider thread's native id, the
- * most recently run one when the thread has several, and the app URL its instance is set to.
+ * most recently run one when the thread has several, and the instance it ran on.
  */
-export function contextAgentBoardTarget(
+export function contextAgentConversation(
   providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>,
-  providerInstances: ServerSettings["providerInstances"],
-): Option.Option<ContextAgentBoardTarget> {
+): Option.Option<ContextAgentConversation> {
   const latest = providerThreads
     .filter(
       (thread) =>
@@ -81,72 +82,89 @@ export function contextAgentBoardTarget(
     .toSorted((left, right) => (right.lastRunOrdinal ?? 0) - (left.lastRunOrdinal ?? 0))[0];
   const sessionId = latest?.nativeThreadRef?.nativeId;
   if (latest === undefined || sessionId == null) return Option.none();
-  const instance = Object.hasOwn(providerInstances, latest.providerInstanceId)
-    ? providerInstances[latest.providerInstanceId]
-    : undefined;
-  const settings = Option.getOrElse(decodeSettings(instance?.config ?? {}), () => DEFAULT_SETTINGS);
-  return Option.some({ appUrl: settings.appUrl, sessionId });
+  return Option.some({ providerInstanceId: latest.providerInstanceId, sessionId });
 }
 
-const sameTarget = (
-  left: Option.Option<ContextAgentBoardTarget>,
-  right: Option.Option<ContextAgentBoardTarget>,
+const sameConversation = (
+  left: Option.Option<ContextAgentConversation>,
+  right: Option.Option<ContextAgentConversation>,
 ) =>
   Option.isNone(left)
     ? Option.isNone(right)
     : Option.isSome(right) &&
-      left.value.appUrl === right.value.appUrl &&
+      left.value.providerInstanceId === right.value.providerInstanceId &&
       left.value.sessionId === right.value.sessionId;
 
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const serverSettings = yield* ServerSettingsService.ServerSettingsService;
+  const app = yield* ContextAgentApp;
   const httpClient = yield* HttpClient.HttpClient;
   const feeds = yield* makeContextAgentBoardFeeds(httpClient);
 
   const lookup = Effect.fn("ContextAgentBoard.lookup")(function* (threadId: ThreadId) {
     const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
-    const settings = yield* serverSettings.getSettings;
-    return contextAgentBoardTarget(records.providerThreads, settings.providerInstances);
+    return contextAgentConversation(records.providerThreads);
   });
 
-  const target = (threadId: ThreadId) =>
+  const conversation = (threadId: ThreadId) =>
     lookup(threadId).pipe(
       Effect.tapCause((cause) =>
         Effect.logDebug("Context-agent board lookup failed", { threadId, cause }),
       ),
-      Effect.orElseSucceed(Option.none<ContextAgentBoardTarget>),
+      Effect.orElseSucceed(Option.none<ContextAgentConversation>),
     );
 
-  /** A new thread has no session until its first turn, so it is looked up until it has one. */
+  /**
+   * A new thread has no session until its first turn, so it is looked up until it has one; then
+   * its app is followed to wherever it answers. Without the app there is no board to show.
+   */
   const follow = <A>(
     threadId: ThreadId,
     view: (found: ContextAgentBoardTarget) => Stream.Stream<A>,
   ): Stream.Stream<A | null> =>
-    Stream.fromEffect(target(threadId)).pipe(
+    Stream.fromEffect(conversation(threadId)).pipe(
       Stream.repeat(Schedule.spaced(LOOKUP_INTERVAL)),
       Stream.takeUntil(Option.isSome),
-      Stream.changesWith(sameTarget),
+      Stream.changesWith(sameConversation),
       Stream.switchMap(
         Option.match({
           onNone: () => Stream.succeed(null),
-          onSome: view,
+          onSome: ({ providerInstanceId, sessionId }) =>
+            followContextAgentApp(app, providerInstanceId).pipe(
+              Stream.switchMap((found) =>
+                found._tag === "Answering"
+                  ? view({ appUrl: found.url, sessionId })
+                  : Stream.succeed(null),
+              ),
+            ),
         }),
       ),
     );
+
+  /** Where the thread's conversation is: its session in the app it runs on, started if need be. */
+  const target = Effect.fn("ContextAgentBoard.target")(function* (found: ContextAgentConversation) {
+    const appUrl = yield* contextAgentAppUrlOf(app, found.providerInstanceId);
+    return { appUrl, sessionId: found.sessionId } satisfies ContextAgentBoardTarget;
+  });
 
   const command = Effect.fn("ContextAgentBoard.command")(function* ({
     threadId,
     command,
   }: ContextAgentCommandInput) {
-    const found = yield* target(threadId);
+    const found = yield* conversation(threadId);
     if (Option.isNone(found)) {
       return yield* new ContextAgentCommandError({
         reason: "unknown_thread",
         message: "This thread does not run on context-agent yet.",
       });
     }
-    const { appUrl, sessionId } = found.value;
+    const board = yield* target(found.value).pipe(
+      Effect.mapError(
+        (missing) =>
+          new ContextAgentCommandError({ reason: "unreachable", message: missing.message }),
+      ),
+    );
+    const { appUrl, sessionId } = board;
     const results = ContextAgentCommandResult.cases;
     return yield* Match.valueTags(command, {
       SendCardAgentMessage: (message) =>
@@ -159,7 +177,7 @@ const make = Effect.gen(function* () {
           // The person answered facts older than the request's: the viewers see the new ones.
           Effect.tapError((error) =>
             Effect.when(
-              feeds.refreshDecisions(found.value),
+              feeds.refreshDecisions(board),
               Effect.succeed(error.reason === "facts_changed"),
             ),
           ),
@@ -191,9 +209,12 @@ const make = Effect.gen(function* () {
     threadId,
     cardId,
   }: ContextAgentReadCardInput) {
-    const found = yield* target(threadId);
+    const found = yield* conversation(threadId);
     if (Option.isNone(found)) return null;
-    return yield* readCardDetails(httpClient, found.value.appUrl, found.value.sessionId, cardId);
+    const board = yield* target(found.value).pipe(
+      Effect.mapError((missing) => new ContextAgentReadError({ message: missing.message })),
+    );
+    return yield* readCardDetails(httpClient, board.appUrl, board.sessionId, cardId);
   });
 
   return ContextAgentBoard.of({

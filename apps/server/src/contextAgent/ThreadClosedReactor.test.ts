@@ -10,6 +10,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -113,17 +114,15 @@ const layerRuntime = Layer.mergeAll(
 const layerTest = Effect.gen(function* () {
   const { layer, ...app } = yield* engine;
   const saved = yield* Ref.make<ReadonlyArray<GoalStopStore.GoalStop>>([]);
+  // The context-agent instance's app answers here.
+  const contextAgentApp = yield* makeTestContextAgentApp({
+    [ProviderInstanceId.make("contextAgent")]: "http://engine.test/",
+  });
   const layerServices = Layer.mergeAll(
     layerRuntime,
     CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase)),
-    ServerSettings.layerTest({
-      providerInstances: {
-        [ProviderInstanceId.make("contextAgent")]: {
-          driver: contextAgent,
-          config: { appUrl: "http://engine.test/" },
-        },
-      },
-    }),
+    ServerSettings.layerTest({}),
+    contextAgentApp.layer,
     layer,
   );
   const layerReactor = ThreadClosedReactor.layer.pipe(

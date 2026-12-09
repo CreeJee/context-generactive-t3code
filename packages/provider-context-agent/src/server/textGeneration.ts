@@ -17,8 +17,8 @@ import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textG
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { toJsonSchemaObject } from "@t3tools/provider-core/server/textGenerationUtils";
 
-import type { ContextAgentSettings } from "../settings.ts";
 import { engineSelectionFor } from "./adapter.ts";
+import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import { type ContextAgentEngineCatalog, normalizeAppUrl } from "./status.ts";
 
 // The app gives up after two minutes; waiting a little longer hears it say so.
@@ -66,7 +66,8 @@ function refusalDetail(status: number, answer: string): string {
 }
 
 export interface ContextAgentTextGenerationInput {
-  readonly settings: ContextAgentSettings;
+  /** The app's URL: the running app's, or one this server starts. */
+  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
   readonly httpClient: HttpClient.HttpClient;
   /** The engine's catalog, as the status probe last saw it, keyed by T3 slug. */
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
@@ -104,8 +105,14 @@ export function makeContextAgentTextGeneration(
       // A slug the engine does not list leaves the choice to the app's own selection.
       const model = yield* engineSelectionFor(input, request.modelSelection);
       const images = yield* readImages(request.attachments);
+      const appUrl = yield* input.appUrl.pipe(
+        Effect.mapError(
+          (cause) =>
+            new TextGenerationError({ operation: request.operation, detail: cause.message, cause }),
+        ),
+      );
       const response = yield* input.httpClient.execute(
-        HttpClientRequest.post(`${normalizeAppUrl(input.settings.appUrl)}/api/generation`).pipe(
+        HttpClientRequest.post(`${normalizeAppUrl(appUrl)}/api/generation`).pipe(
           HttpClientRequest.bodyJsonUnsafe({
             prompt: request.prompt,
             schema: toJsonSchemaObject(request.outputSchema),
@@ -141,7 +148,7 @@ export function makeContextAgentTextGeneration(
             ? cause
             : new TextGenerationError({
                 operation: request.operation,
-                detail: "The context-agent app is not reachable. Start the app to generate text.",
+                detail: "The context-agent app is not reachable. Try again.",
                 cause,
               }),
         ),
