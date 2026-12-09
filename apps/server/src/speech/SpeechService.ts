@@ -181,7 +181,7 @@ export class SpeechService extends Context.Service<
       timeout: SpeechModelUnloadTimeout,
     ) => Effect.Effect<EnvironmentSpeechStatus, SpeechError>;
   }
->()("t3/speech/SpeechService") {}
+>()("ca-desktop/speech/SpeechService") {}
 
 const countCue = (text: string, cue: string) => {
   if (!cue) return 0;
