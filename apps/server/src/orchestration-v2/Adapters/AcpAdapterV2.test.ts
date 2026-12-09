@@ -9203,6 +9203,7 @@ describe("AcpAdapterV2", () => {
         httpClient: HttpClient.make((request) =>
           Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
         ),
+        findExecutable: Effect.succeed("context-agent"),
       });
       const makeRuntime = makeMockRuntime({
         childProcessSpawner,
@@ -9393,6 +9394,7 @@ describe("AcpAdapterV2", () => {
         httpClient: HttpClient.make((request) =>
           Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
         ),
+        findExecutable: Effect.succeed("context-agent"),
       });
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
