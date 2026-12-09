@@ -36,7 +36,7 @@ If you haven't added the Extras bucket, run `scoop bucket add extras` before ins
 
 ### Command line
 
-This installs the `ca-desktop` command. Run `ca-desktop` to start the server and open the web app.
+This installs the `ca-desktop` command. Run it at a terminal and the installer also sets Context Agent up as a background service that starts when you sign in, then opens it in your browser once the server answers.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CreeJee/context-generactive-t3code/main/scripts/install.sh | sh
@@ -47,6 +47,8 @@ On Windows, in PowerShell:
 ```powershell
 irm https://raw.githubusercontent.com/CreeJee/context-generactive-t3code/main/scripts/install.ps1 | iex
 ```
+
+Check the service with `ca-desktop service status` and remove it with `ca-desktop service uninstall`. Piped or non-interactive runs only install the command; run `ca-desktop service install` yourself for the background setup.
 
 ### Sign in to an agent
 
