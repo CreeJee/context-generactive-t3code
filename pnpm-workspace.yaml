@@ -348,8 +348,12 @@ peerDependencyRules:
 permissions:
   "@tanstack/router-plugin":
     skills: false
+  blume:
+    skills: [blume, blume-migrate, blume-update-docs, blume-write-skill]
   drizzle-kit:
     skills: false
+  e2e:
+    skills: true
   expo-sqlite:
     skills: false
   nitro-ui-cli:
@@ -441,3 +445,12 @@ minimumReleaseAgeExclude:
   - nitro-ui-runtime@0.4.0
   - knip@6.53.0
   - agent-device@0.22.0
+
+skills:
+  dirs:
+    - .agent/skills
+    - .agents/skills
+    - .claude/skills
+    - .cursor/skills
+    - .gemini/skills
+    - .github/skills
