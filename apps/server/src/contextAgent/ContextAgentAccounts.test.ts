@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { type ContextAgentAccountsUpdate, ProviderInstanceId } from "@t3tools/contracts";
+import { ContextAgentAccountsUpdate, ProviderInstanceId } from "@t3tools/contracts";
 import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
@@ -85,7 +85,7 @@ it.live("follows the instance's app as it registers, moves, stops and goes away"
       yield* app.set(WORK, "http://127.0.0.1:5173");
       assert.strictEqual(openaiLabel(yield* Queue.take(seen)), "ChatGPT 1");
       yield* app.set(WORK, null);
-      assert.strictEqual((yield* Queue.take(seen))._tag, "Unreachable");
+      assert.isTrue(ContextAgentAccountsUpdate.guards.Unreachable(yield* Queue.take(seen)));
       yield* app.set(WORK, undefined);
       assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
     }).pipe(Effect.provide(accountsLayer(apps.client, app.layer)), Effect.scoped);

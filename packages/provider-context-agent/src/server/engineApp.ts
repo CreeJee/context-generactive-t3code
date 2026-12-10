@@ -7,6 +7,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -93,9 +94,11 @@ const isRunning = (pid: number) =>
   );
 
 /** How a starting app's wait ended. */
-type StartOutcome =
-  | { readonly _tag: "Answered"; readonly url: string }
-  | { readonly _tag: "Exited"; readonly code: number | null };
+type StartOutcome = Data.TaggedEnum<{
+  Answered: { readonly url: string };
+  Exited: { readonly code: number | null };
+}>;
+const StartOutcome = Data.taggedEnum<StartOutcome>();
 
 export class ContextAgentApp extends Context.Service<
   ContextAgentApp,
@@ -254,11 +257,10 @@ const make = Effect.gen(function* () {
         // Checked first: an app that started meanwhile takes the folder, and this one hands over.
         const owner = yield* ownerUrl(launch.storageRoot);
         if (Option.isSome(owner) && (yield* answers(owner.value)))
-          return Option.some<StartOutcome>({ _tag: "Answered", url: owner.value });
-        return Option.map(yield* Ref.get(exitCode), (code): StartOutcome => ({
-          _tag: "Exited",
-          code,
-        }));
+          return Option.some<StartOutcome>(StartOutcome.Answered({ url: owner.value }));
+        return Option.map(yield* Ref.get(exitCode), (code): StartOutcome =>
+          StartOutcome.Exited({ code }),
+        );
       }),
     );
     const said = (yield* Ref.get(output)).trim();
@@ -267,15 +269,17 @@ const make = Effect.gen(function* () {
       return yield* failure(
         `The context-agent app did not answer within ${Duration.format(START_TIMEOUT)}.${saying}`,
       );
-    if (outcome.value._tag === "Exited")
-      return yield* failure(
-        `The context-agent app stopped before it answered (exit code ${outcome.value.code ?? "unknown"}).${saying}`,
-      );
-    yield* Effect.logInfo("Context Agent started the context-agent app", {
-      url: outcome.value.url,
-      storageRoot: launch.storageRoot,
+    return yield* StartOutcome.$match(outcome.value, {
+      Exited: ({ code }) =>
+        failure(
+          `The context-agent app stopped before it answered (exit code ${code ?? "unknown"}).${saying}`,
+        ),
+      Answered: ({ url }) =>
+        Effect.logInfo("Context Agent started the context-agent app", {
+          url,
+          storageRoot: launch.storageRoot,
+        }).pipe(Effect.as(url)),
     });
-    return outcome.value.url;
   });
 
   const url = (launch: ContextAgentLaunch) =>

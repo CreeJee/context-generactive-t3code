@@ -33,7 +33,11 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { contextAgentAppUrlOf, followContextAgentApp } from "./ContextAgentAccounts.ts";
+import {
+  contextAgentAppUrlOf,
+  FollowedContextAgentApp,
+  followContextAgentApp,
+} from "./ContextAgentAccounts.ts";
 
 /**
  * The context-agent board of a thread: the engine conversation the thread runs as, followed while
@@ -131,10 +135,12 @@ const make = Effect.gen(function* () {
           onNone: () => Stream.succeed(null),
           onSome: ({ providerInstanceId, sessionId }) =>
             followContextAgentApp(app, providerInstanceId).pipe(
-              Stream.switchMap((found) =>
-                found._tag === "Answering"
-                  ? view({ appUrl: found.url, sessionId })
-                  : Stream.succeed(null),
+              Stream.switchMap(
+                FollowedContextAgentApp.$match({
+                  UnknownInstance: () => Stream.succeed(null),
+                  Unreachable: () => Stream.succeed(null),
+                  Answering: ({ url }) => view({ appUrl: url, sessionId }),
+                }),
               ),
             ),
         }),
