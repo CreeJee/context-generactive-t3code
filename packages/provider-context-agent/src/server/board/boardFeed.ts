@@ -40,7 +40,9 @@ import {
   type EngineBoardAgent,
   type EngineGoal,
   type EngineKanban,
-  type EngineRead,
+  EngineRead,
+  isRead,
+  isUnknownSession,
   readAgentTranscript,
   readBoard,
   readBoardAgents,
@@ -166,9 +168,9 @@ function sessionChangeReader() {
 
 /** A read the app did not answer keeps the last answer. */
 const latestRead = <A>(previous: EngineRead<A>, next: EngineRead<A>): EngineRead<A> =>
-  next._tag === "unread" ? previous : next;
+  EngineRead.$is("unread")(next) ? previous : next;
 
-const UNREAD: EngineRead<never> = { _tag: "unread" };
+const UNREAD: EngineRead<never> = EngineRead.unread();
 
 interface BoardReads {
   readonly agents: EngineRead<ReadonlyArray<EngineBoardAgent>>;
@@ -254,7 +256,7 @@ function goalBoard(
   };
 }
 
-const readValue = <A>(read: EngineRead<A>): A | null => (read._tag === "read" ? read.value : null);
+const readValue = <A>(read: EngineRead<A>): A | null => (isRead(read) ? read.value : null);
 
 /**
  * The board viewers see: null once the app no longer knows the conversation, none until its
@@ -264,10 +266,10 @@ function boardSnapshot(
   sessionId: string,
   reads: BoardReads,
 ): Option.Option<ContextAgentBoardUpdate> {
-  if (Object.values(reads).some((read) => read._tag === "unknownSession")) {
+  if (Object.values(reads).some(isUnknownSession)) {
     return Option.some(null);
   }
-  if (reads.agents._tag !== "read") return Option.none();
+  if (!isRead(reads.agents)) return Option.none();
   const agents = reads.agents.value;
   const latestGoal = agents.reduce<EngineBoardAgent | undefined>(
     (latest, agent) =>
@@ -308,13 +310,13 @@ const UNKNOWN_AGENT: AgentView = { update: null, activeRunId: null };
  * is not the board's; none until its conversation was read.
  */
 function agentView(sessionId: string, reads: AgentReads): Option.Option<AgentView> {
-  if (reads.transcript._tag === "unknownSession" || reads.cards._tag === "unknownSession") {
+  if (isUnknownSession(reads.transcript) || isUnknownSession(reads.cards)) {
     return Option.some(UNKNOWN_AGENT);
   }
-  if (reads.transcript._tag !== "read") return Option.none();
+  if (!isRead(reads.transcript)) return Option.none();
   const transcript = reads.transcript.value;
   if (transcript === null) return Option.some(UNKNOWN_AGENT);
-  const titles = reads.cards._tag === "read" ? reads.cards.value : new Map<string, string>();
+  const titles = isRead(reads.cards) ? reads.cards.value : new Map<string, string>();
   return Option.some({
     update: {
       sessionId,

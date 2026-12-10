@@ -37,32 +37,34 @@ const decodeRefusal = Schema.decodeUnknownOption(
   ),
 );
 
+const REFUSALS: Readonly<Record<string, (issues: ReadonlyArray<string>) => string>> = {
+  model_selection_required: () =>
+    "Select a model in the context-agent app, or choose one for this text.",
+  login_required: () =>
+    "The context-agent app is not signed in to this model's provider. Sign in from the provider's settings.",
+  provider_unavailable: () => "The context-agent app cannot use this model's provider right now.",
+  model_unavailable: () =>
+    "The context-agent app does not list this model with that effort. Choose another model.",
+  model_list_failed: () => "The context-agent app could not read the provider's models.",
+  generation_failed: () => "The model failed to answer in the context-agent app.",
+  generation_timeout: () => "The model did not answer in time.",
+  output_schema_mismatch: (issues) =>
+    `The model's answer did not have the requested shape: ${issues.slice(0, 3).join("; ")}`,
+};
+
 function refusalDetail(status: number, answer: string): string {
   const refusal = Option.getOrUndefined(decodeRefusal(answer));
   // An app older than `/api/generation` answers its unknown route with an empty 404.
   if (refusal === undefined && status === 404) {
     return "This context-agent app cannot generate text. Update the app to use it here.";
   }
-  switch (refusal?.error) {
-    case "model_selection_required":
-      return "Select a model in the context-agent app, or choose one for this text.";
-    case "login_required":
-      return "The context-agent app is not signed in to this model's provider. Sign in from the provider's settings.";
-    case "provider_unavailable":
-      return "The context-agent app cannot use this model's provider right now.";
-    case "model_unavailable":
-      return "The context-agent app does not list this model with that effort. Choose another model.";
-    case "model_list_failed":
-      return "The context-agent app could not read the provider's models.";
-    case "generation_failed":
-      return "The model failed to answer in the context-agent app.";
-    case "generation_timeout":
-      return "The model did not answer in time.";
-    case "output_schema_mismatch":
-      return `The model's answer did not have the requested shape: ${(refusal.issues ?? []).slice(0, 3).join("; ")}`;
-    default:
-      return "The context-agent app refused the text generation request.";
-  }
+  const detail =
+    refusal !== undefined && Object.hasOwn(REFUSALS, refusal.error)
+      ? REFUSALS[refusal.error]
+      : undefined;
+  return detail === undefined
+    ? "The context-agent app refused the text generation request."
+    : detail(refusal?.issues ?? []);
 }
 
 export interface ContextAgentTextGenerationInput {

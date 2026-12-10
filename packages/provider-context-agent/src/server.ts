@@ -16,6 +16,7 @@ export {
   answerDecision,
   answerToolApproval,
   changeKanban,
+  EngineKanbanCommand,
   readCardDetails,
   readGoal,
   sendAgentMessage,
