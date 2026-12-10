@@ -60,7 +60,7 @@ const RunEventData = Schema.Union([
     toolCallId: Schema.String,
     content: Schema.String,
   }),
-]);
+]).pipe(Schema.toTaggedUnion("type"));
 type RunEventData = typeof RunEventData.Type;
 const decodeRunEvent = Schema.decodeUnknownOption(Schema.fromJsonString(RunEventData));
 
@@ -98,31 +98,23 @@ const toolEnded = (
   );
 
 /** The messages after one event of the run. */
-export const applyRunEvent = (messages: Messages, event: RunEventData): Messages => {
-  switch (event.type) {
-    case "TEXT_MESSAGE_START":
-      return writing(messages, event.messageId, (message) => message);
-    case "TEXT_MESSAGE_CONTENT":
-      return writing(messages, event.messageId, (message) => ({
+export const applyRunEvent = (messages: Messages, event: RunEventData): Messages =>
+  RunEventData.match(event, {
+    TEXT_MESSAGE_START: ({ messageId }) => writing(messages, messageId, (message) => message),
+    TEXT_MESSAGE_CONTENT: ({ messageId, delta }) =>
+      writing(messages, messageId, (message) => ({ ...message, text: message.text + delta })),
+    TOOL_CALL_START: ({ parentMessageId, toolCallId, toolCallName }) =>
+      writing(messages, parentMessageId ?? toolCallId, (message) => ({
         ...message,
-        text: message.text + event.delta,
-      }));
-    case "TOOL_CALL_START":
-      return writing(messages, event.parentMessageId ?? event.toolCallId, (message) => ({
-        ...message,
-        tools: [
-          ...message.tools,
-          { id: event.toolCallId, name: event.toolCallName, state: "running" },
-        ],
-      }));
-    case "TOOL_CALL_RESULT":
-      return toolEnded(
+        tools: [...message.tools, { id: toolCallId, name: toolCallName, state: "running" }],
+      })),
+    TOOL_CALL_RESULT: ({ toolCallId, content }) =>
+      toolEnded(
         messages,
-        event.toolCallId,
-        Option.isSome(decodeToolFailure(event.content)) ? "failed" : "done",
-      );
-  }
-};
+        toolCallId,
+        Option.isSome(decodeToolFailure(content)) ? "failed" : "done",
+      ),
+  });
 
 /** One SSE frame: what the app named the event, its id, and its data. */
 interface Frame {

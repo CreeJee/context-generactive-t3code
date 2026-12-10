@@ -12,6 +12,7 @@ import type {
 import type { ContextAgentSettings } from "../settings.ts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveCommandPath } from "@t3tools/shared/shell";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -44,6 +45,7 @@ import {
   CONTEXT_AGENT_SUPPORTED_RUNTIME_MODES,
 } from "./acpSupport.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import { engineUnion } from "./engineUnion.ts";
 
 /** The app's own selection and custom slugs follow the app, so they offer no effort choice. */
 const CONTEXT_AGENT_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
@@ -94,8 +96,9 @@ interface EngineCatalogResponse {
 }
 
 /** `GET /api/auth` answers the sign-in state of the provider the app currently runs on. */
-const EngineAuthStateSchema = Schema.Literals(["signed-out", "pending", "signed-in", "error"]);
-const EngineAuthSchema = Schema.Struct({ _tag: EngineAuthStateSchema, provider: Schema.String });
+const EngineAuthSchema = engineUnion(["signed-out", "pending", "signed-in", "error"], {
+  provider: Schema.String,
+});
 type EngineAuth = typeof EngineAuthSchema.Type;
 const EngineAuthResponseSchema = Schema.fromJsonString(EngineAuthSchema);
 const decodeEngineAuthResponse = Schema.decodeUnknownOption(EngineAuthResponseSchema);
@@ -272,38 +275,36 @@ const fetchEngineAuth = (
     Effect.catchCause(() => Effect.succeedNone),
   );
 
-/** Only a subscription account can be signed out; an endpoint is removed from the app's accounts. */
-function contextAgentAuth(state: Option.Option<EngineAuth>): {
+interface AuthView {
   readonly auth: ServerProviderAuth;
   readonly message?: string;
-} {
+}
+
+/** Only a subscription account can be signed out; an endpoint is removed from the app's accounts. */
+function contextAgentAuth(state: Option.Option<EngineAuth>): AuthView {
   if (Option.isNone(state)) {
     return {
       auth: { status: "unknown" },
       message: "The context-agent app's sign-in state could not be determined.",
     };
   }
-  switch (state.value._tag) {
-    case "signed-in":
-      return {
-        auth: {
-          status: "authenticated",
-          canLogout: SUBSCRIPTION_PROVIDERS.some((provider) => provider === state.value.provider),
-        },
-      };
-    case "signed-out":
-      return { auth: { status: "unauthenticated" } };
-    case "pending":
-      return {
-        auth: { status: "unknown" },
-        message: "The context-agent app is still signing in.",
-      };
-    case "error":
-      return {
-        auth: { status: "unknown" },
-        message: "The context-agent app reported an authentication error.",
-      };
-  }
+  return EngineAuthSchema.match(state.value, {
+    "signed-in": ({ provider }): AuthView => ({
+      auth: {
+        status: "authenticated",
+        canLogout: SUBSCRIPTION_PROVIDERS.some((subscription) => subscription === provider),
+      },
+    }),
+    "signed-out": (): AuthView => ({ auth: { status: "unauthenticated" } }),
+    pending: (): AuthView => ({
+      auth: { status: "unknown" },
+      message: "The context-agent app is still signing in.",
+    }),
+    error: (): AuthView => ({
+      auth: { status: "unknown" },
+      message: "The context-agent app reported an authentication error.",
+    }),
+  });
 }
 
 /** `GET /api/accounts/quota?provider=…`: each profile's windows as its provider reports them. */
@@ -314,17 +315,18 @@ const EngineQuotaWindowSchema = Schema.Struct({
   resetsAt: Schema.NullOr(Schema.String),
 });
 type EngineQuotaWindow = typeof EngineQuotaWindowSchema.Type;
+const EngineQuotaSchema = Schema.TaggedUnion({
+  observed: { windows: Schema.Array(EngineQuotaWindowSchema) },
+  // The last observation, kept after a newer lookup failed.
+  stale: { windows: Schema.Array(EngineQuotaWindowSchema) },
+  unavailable: { reason: Schema.String },
+});
 const EngineQuotaReportSchema = Schema.fromJsonString(
   Schema.Struct({
     accounts: Schema.Array(
       Schema.Struct({
         selected: Schema.Boolean,
-        quota: Schema.TaggedUnion({
-          observed: { windows: Schema.Array(EngineQuotaWindowSchema) },
-          // The last observation, kept after a newer lookup failed.
-          stale: { windows: Schema.Array(EngineQuotaWindowSchema) },
-          unavailable: { reason: Schema.String },
-        }),
+        quota: EngineQuotaSchema,
       }),
     ),
   }),
@@ -395,42 +397,40 @@ function usageWindow(
   };
 }
 
+/** The windows a subscription's profile reports, or why they are unknown. */
+type ProfileQuota = Data.TaggedEnum<{
+  known: { readonly windows: ReadonlyArray<ServerProviderUsageWindow> };
+  unknown: { readonly message: string };
+}>;
+const ProfileQuota = Data.taggedEnum<ProfileQuota>();
+
 /**
  * The windows of the profile a subscription's models run on, the selected one, or why they are
  * unknown. None when no profile is selected.
  */
 function selectedProfileQuota(
   subscription: ContextAgentSubscriptionQuota,
-): Option.Option<
-  | { readonly _tag: "known"; readonly windows: ReadonlyArray<ServerProviderUsageWindow> }
-  | { readonly _tag: "unknown"; readonly message: string }
-> {
+): Option.Option<ProfileQuota> {
   const name = SUBSCRIPTION_NAMES[subscription.provider];
-  const unread = {
-    _tag: "unknown",
+  const unread = ProfileQuota.unknown({
     message: `The context-agent app could not read the ${name} usage limits.`,
-  } as const;
+  });
   const report = Option.flatMap(subscription.answer, decodeEngineQuotaReport);
   if (Option.isNone(report)) return Option.some(unread);
   const selected = report.value.accounts.find((account) => account.selected);
   if (selected === undefined) return Option.none();
-  switch (selected.quota._tag) {
-    case "observed":
-    case "stale":
-      return Option.some({
-        _tag: "known",
-        windows: selected.quota.windows.map((window) => usageWindow(subscription, window)),
-      });
-    case "unavailable":
-      return Option.some(
-        selected.quota.reason === "credential_expired"
-          ? {
-              _tag: "unknown",
-              message: `Sign in to ${name} again to see its usage limits.`,
-            }
+  const known = ({ windows }: { readonly windows: ReadonlyArray<EngineQuotaWindow> }) =>
+    ProfileQuota.known({ windows: windows.map((window) => usageWindow(subscription, window)) });
+  return Option.some(
+    EngineQuotaSchema.match(selected.quota, {
+      observed: known,
+      stale: known,
+      unavailable: ({ reason }) =>
+        reason === "credential_expired"
+          ? ProfileQuota.unknown({ message: `Sign in to ${name} again to see its usage limits.` })
           : unread,
-      );
-  }
+    }),
+  );
 }
 
 /**
@@ -446,8 +446,12 @@ export function contextAgentUsageLimits(input: {
     Option.toArray(selectedProfileQuota(subscription)),
   );
   if (quotas.length === 0) return undefined;
-  const windows = quotas.flatMap((quota) => (quota._tag === "known" ? quota.windows : []));
-  const unknown = quotas.flatMap((quota) => (quota._tag === "unknown" ? [quota.message] : []));
+  const windows = quotas.flatMap(
+    ProfileQuota.$match({ known: ({ windows }) => windows, unknown: () => [] }),
+  );
+  const unknown = quotas.flatMap(
+    ProfileQuota.$match({ known: () => [], unknown: ({ message }) => [message] }),
+  );
   return windows.length === 0 && unknown.length > 0
     ? makeUnavailableUsageLimits({
         checkedAt: input.checkedAt,
@@ -687,6 +691,14 @@ class ContextAgentGoalNotStopped extends Schema.TaggedError<ContextAgentGoalNotS
   }
 }
 
+/** `POST /api/sessions/:session`: the changes this client makes to the engine's conversation. */
+const EngineSessionCommand = Schema.TaggedUnion({
+  Control: { workflowAction: Schema.Literal("stop") },
+  Archive: { archived: Schema.Boolean },
+  Rename: { title: Schema.String },
+});
+type EngineSessionCommand = typeof EngineSessionCommand.Type;
+
 /**
  * Settles the engine's conversation when its thread is archived or deleted: its Goal stops, then the
  * conversation is archived (the engine's delete would erase its memory). A stop the app did not take
@@ -697,7 +709,7 @@ export const postContextAgentSessionClosed = Effect.fn("contextAgent.postSession
   appUrl: string,
   sessionId: string,
 ) {
-  const post = (body: unknown) =>
+  const post = (body: EngineSessionCommand) =>
     Effect.scoped(
       httpClient
         .execute(
@@ -711,14 +723,14 @@ export const postContextAgentSessionClosed = Effect.fn("contextAgent.postSession
           ),
         ),
     ).pipe(Effect.timeout(REQUEST_TIMEOUT));
-  const stop = yield* post({ _tag: "Control", workflowAction: "stop" });
+  const stop = yield* post(EngineSessionCommand.cases.Control.make({ workflowAction: "stop" }));
   if (stop.status < 200 || stop.status >= 300) {
     const refusal = Option.getOrNull(Option.map(decodeRefusal(stop.text), ({ error }) => error));
     if (refusal === null || !isNothingToStop(refusal)) {
       return yield* new ContextAgentGoalNotStopped({ status: stop.status, refusal });
     }
   }
-  yield* post({ _tag: "Archive", archived: true });
+  yield* post(EngineSessionCommand.cases.Archive.make({ archived: true }));
 });
 
 /** Names the engine's conversation after the thread. */
@@ -733,7 +745,7 @@ export const postContextAgentSessionTitle = Effect.fn("contextAgent.postSessionT
       .execute(
         HttpClientRequest.post(
           `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}`,
-        ).pipe(HttpClientRequest.bodyJsonUnsafe({ _tag: "Rename", title })),
+        ).pipe(HttpClientRequest.bodyJsonUnsafe(EngineSessionCommand.cases.Rename.make({ title }))),
       )
       .pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),

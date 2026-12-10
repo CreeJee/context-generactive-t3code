@@ -19,7 +19,8 @@ import {
   type ContextAgentCommand,
   ContextAgentCommandError,
   type ContextAgentDecision,
-  type ContextAgentDecisionChoice,
+  ContextAgentDecisionChoice,
+  ContextAgentDecisionKind,
   ContextAgentDecisionQuestion,
   type ContextAgentGoalMerge,
   type ContextAgentGoalMergeState,
@@ -31,25 +32,34 @@ import {
   type ContextAgentTranscriptTool,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
+import { type CaseMap, engineUnion } from "../engineUnion.ts";
 import { normalizeAppUrl, REQUEST_TIMEOUT } from "../status.ts";
 
-/** What one read of the app answered. */
-export type EngineRead<A> =
-  | { readonly _tag: "read"; readonly value: A }
-  /** The app does not know the conversation. */
-  | { readonly _tag: "unknownSession" }
-  /** The app did not answer, or answered something unusable. */
-  | { readonly _tag: "unread" };
+/**
+ * What one read of the app answered: the value, a conversation the app does not know, or nothing
+ * usable (no answer, or one this client cannot read).
+ */
+export type EngineRead<A> = Data.TaggedEnum<{
+  read: { readonly value: A };
+  unknownSession: {};
+  unread: {};
+}>;
+interface EngineReadDefinition extends Data.TaggedEnum.WithGenerics<1> {
+  readonly taggedEnum: EngineRead<this["A"]>;
+}
+export const EngineRead = Data.taggedEnum<EngineReadDefinition>();
 
-const unread = { _tag: "unread" } as const;
+const unread = EngineRead.unread();
+export const isRead = EngineRead.$is("read");
+export const isUnknownSession = EngineRead.$is("unknownSession");
 
 /** A subagent the board started, as the app reports it (`SubagentView.board`). */
 export interface EngineBoardAgent {
@@ -161,13 +171,13 @@ const readSession = <A>(
         Effect.map(response.text, (body): EngineRead<A> => {
           if (response.status === 404) {
             return Option.exists(decodeRefusal(body), ({ error }) => gone.includes(error))
-              ? { _tag: "unknownSession" }
+              ? EngineRead.unknownSession()
               : unread;
           }
           if (response.status !== 200) return unread;
           return Option.match(decode(body), {
             onNone: () => unread,
-            onSome: (value) => ({ _tag: "read", value }),
+            onSome: (value) => EngineRead.read({ value }),
           });
         }),
       ),
@@ -239,26 +249,19 @@ type EnginePlanCard = typeof EnginePlanCard.Type;
 const decodePlanCard = Schema.decodeUnknownOption(EnginePlanCard);
 const isCardStatus = Schema.is(ContextAgentCardStatus);
 
-const EngineOutcomeTag = Schema.Literals([
-  "Unplanned",
-  "InProgress",
-  "AwaitingCheck",
-  "Met",
-  "NotMet",
-]);
+const EngineOutcomeStatus = engineUnion(
+  ["Unplanned", "InProgress", "AwaitingCheck", "Met", "NotMet"],
+  { summary: Schema.optional(Schema.String) },
+);
 const OUTCOME_STATES = {
-  Unplanned: "unplanned",
-  InProgress: "in_progress",
-  AwaitingCheck: "awaiting_check",
-  Met: "met",
-  NotMet: "not_met",
-} satisfies Record<typeof EngineOutcomeTag.Type, ContextAgentOutcomeState>;
+  Unplanned: () => "unplanned",
+  InProgress: () => "in_progress",
+  AwaitingCheck: () => "awaiting_check",
+  Met: () => "met",
+  NotMet: () => "not_met",
+} satisfies CaseMap<typeof EngineOutcomeStatus, ContextAgentOutcomeState>;
 const decodeOutcome = Schema.decodeUnknownOption(
-  Schema.Struct({
-    id: Schema.String,
-    text: Schema.String,
-    status: Schema.Struct({ _tag: EngineOutcomeTag, summary: Schema.optional(Schema.String) }),
-  }),
+  Schema.Struct({ id: Schema.String, text: Schema.String, status: EngineOutcomeStatus }),
 );
 
 /** A card of the Plan as the board shows it, before the kanban loop's view of it joins. */
@@ -323,7 +326,7 @@ export const readBoard = (
           Option.map(decodeOutcome(item), (outcome): ContextAgentBoardOutcome => ({
             id: outcome.id,
             text: cutOutcome(outcome.text),
-            state: OUTCOME_STATES[outcome.status._tag],
+            state: EngineOutcomeStatus.match(outcome.status, OUTCOME_STATES),
             summary:
               outcome.status.summary === undefined ? null : cutOutcome(outcome.status.summary),
           })),
@@ -338,69 +341,64 @@ export const readCardTitles = (
   appUrl: string,
   sessionId: string,
 ): Effect.Effect<EngineRead<ReadonlyMap<string, string>>> =>
-  Effect.map(readBoard(httpClient, appUrl, sessionId), (read) =>
-    read._tag === "read"
-      ? { _tag: "read", value: new Map(read.value.cards.map((card) => [card.id, card.title])) }
-      : read,
+  Effect.map(
+    readBoard(httpClient, appUrl, sessionId),
+    EngineRead.$match({
+      read: ({ value }) =>
+        EngineRead.read({ value: new Map(value.cards.map((card) => [card.id, card.title])) }),
+      unknownSession: () => EngineRead.unknownSession(),
+      unread: () => unread,
+    }),
   );
 
 /** Why a checker did not pass work: only a rejection carries its words, and a change its files. */
 const EngineVerdict = Schema.Struct({
-  _tag: Schema.String,
   note: Schema.optional(Schema.String),
   files: Schema.optional(Schema.Array(Schema.String)),
 });
 type EngineVerdict = typeof EngineVerdict.Type;
 
-const EngineFailureTag = Schema.Literals([
-  "Agent",
-  "CutOff",
-  "Worktree",
-  "Verification",
-  "GoalBranchKeptMoving",
-  "Defect",
-]);
+const EngineFailure = engineUnion(
+  ["Agent", "CutOff", "Worktree", "Verification", "GoalBranchKeptMoving", "Defect"],
+  { verdict: Schema.optional(EngineVerdict) },
+);
 const FAILURES = {
-  Agent: "agent",
-  CutOff: "cut_off",
-  Worktree: "worktree",
-  Verification: "verification",
-  GoalBranchKeptMoving: "goal_branch_kept_moving",
-  Defect: "defect",
-} satisfies Record<typeof EngineFailureTag.Type, ContextAgentCardFailure>;
-const EngineFailure = Schema.Struct({
-  _tag: EngineFailureTag,
-  verdict: Schema.optional(EngineVerdict),
-});
+  Agent: () => "agent",
+  CutOff: () => "cut_off",
+  Worktree: () => "worktree",
+  Verification: () => "verification",
+  GoalBranchKeptMoving: () => "goal_branch_kept_moving",
+  Defect: () => "defect",
+} satisfies CaseMap<typeof EngineFailure, ContextAgentCardFailure>;
 
-const EngineHoldTag = Schema.Literals([
-  "RetryBackoff",
-  "ReplanRequested",
-  "RepeatedFailure",
-  "MergeConflict",
-  "DeadLettered",
-  "GoalChanged",
-  "UpstreamRegressed",
-]);
-const STOP_REASONS = {
-  RetryBackoff: "retry_backoff",
-  ReplanRequested: "replan_requested",
-  RepeatedFailure: "repeated_failure",
-  MergeConflict: "merge_conflict",
-  DeadLettered: "unreadable",
-  GoalChanged: "goal_changed",
-  UpstreamRegressed: "upstream_regressed",
-} satisfies Record<typeof EngineHoldTag.Type, ContextAgentCardStopReason>;
-/** `KanbanCardView.reason`: the hold's tag, and what it carries. */
-const decodeHoldReason = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: EngineHoldTag,
+/** `KanbanCardView.reason`: the hold, and what it carries. */
+const EngineHold = engineUnion(
+  [
+    "RetryBackoff",
+    "ReplanRequested",
+    "RepeatedFailure",
+    "MergeConflict",
+    "DeadLettered",
+    "GoalChanged",
+    "UpstreamRegressed",
+  ],
+  {
     failure: Schema.optional(Schema.NullOr(Schema.Unknown)),
     verdict: Schema.optional(EngineVerdict),
     files: Schema.optional(Schema.Array(Schema.String)),
     note: Schema.optional(Schema.String),
-  }),
+  },
 );
+const STOP_REASONS = {
+  RetryBackoff: () => "retry_backoff",
+  ReplanRequested: () => "replan_requested",
+  RepeatedFailure: () => "repeated_failure",
+  MergeConflict: () => "merge_conflict",
+  DeadLettered: () => "unreadable",
+  GoalChanged: () => "goal_changed",
+  UpstreamRegressed: () => "upstream_regressed",
+} satisfies CaseMap<typeof EngineHold, ContextAgentCardStopReason>;
+const decodeHoldReason = Schema.decodeUnknownOption(EngineHold);
 const decodeFailure = Schema.decodeUnknownOption(EngineFailure);
 
 const fileList = (files: ReadonlyArray<string>) => cutNote(files.join(", "));
@@ -422,8 +420,8 @@ const cardStop = (reason: unknown): ContextAgentCardStop | null =>
         Option.flatMap(Option.fromNullishOr(hold.failure), decodeFailure),
       );
       return {
-        reason: STOP_REASONS[hold._tag],
-        failure: failure === undefined ? null : FAILURES[failure._tag],
+        reason: EngineHold.match(hold, STOP_REASONS),
+        failure: failure === undefined ? null : EngineFailure.match(failure, FAILURES),
         note:
           hold.note !== undefined
             ? cutNote(hold.note)
@@ -434,63 +432,63 @@ const cardStop = (reason: unknown): ContextAgentCardStop | null =>
     }),
   );
 
-const EngineMergeTag = Schema.Literals([
-  "ResolvingConflict",
-  "Verifying",
-  "VerifyFailed",
-  "WaitingWorktree",
-  "TargetMoving",
-  "AwaitingDecision",
-  "Merged",
-  "ManualMerge",
-  "PullRequestPending",
-  "PullRequestCreated",
-  "PullRequestUncertain",
-  "PullRequestFailed",
-  "Stopped",
-]);
-const MERGE_STATES = {
-  ResolvingConflict: "resolving_conflict",
-  Verifying: "verifying",
-  VerifyFailed: "verify_failed",
-  WaitingWorktree: "waiting_worktree",
-  TargetMoving: "target_moving",
-  AwaitingDecision: "awaiting_decision",
-  Merged: "merged",
-  ManualMerge: "manual_merge",
-  PullRequestPending: "pull_request_pending",
-  PullRequestCreated: "pull_request_created",
-  PullRequestUncertain: "pull_request_uncertain",
-  PullRequestFailed: "pull_request_failed",
-  Stopped: "stopped",
-} satisfies Record<typeof EngineMergeTag.Type, ContextAgentGoalMergeState>;
-const decodeMerge = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: EngineMergeTag,
+const EngineMerge = engineUnion(
+  [
+    "ResolvingConflict",
+    "Verifying",
+    "VerifyFailed",
+    "WaitingWorktree",
+    "TargetMoving",
+    "AwaitingDecision",
+    "Merged",
+    "ManualMerge",
+    "PullRequestPending",
+    "PullRequestCreated",
+    "PullRequestUncertain",
+    "PullRequestFailed",
+    "Stopped",
+  ],
+  {
     url: Schema.optional(Schema.String),
     files: Schema.optional(Schema.Array(Schema.String)),
     verdict: Schema.optional(EngineVerdict),
-  }),
+  },
 );
+const MERGE_STATES = {
+  ResolvingConflict: () => "resolving_conflict",
+  Verifying: () => "verifying",
+  VerifyFailed: () => "verify_failed",
+  WaitingWorktree: () => "waiting_worktree",
+  TargetMoving: () => "target_moving",
+  AwaitingDecision: () => "awaiting_decision",
+  Merged: () => "merged",
+  ManualMerge: () => "manual_merge",
+  PullRequestPending: () => "pull_request_pending",
+  PullRequestCreated: () => "pull_request_created",
+  PullRequestUncertain: () => "pull_request_uncertain",
+  PullRequestFailed: () => "pull_request_failed",
+  Stopped: () => "stopped",
+} satisfies CaseMap<typeof EngineMerge, ContextAgentGoalMergeState>;
+const decodeMerge = Schema.decodeUnknownOption(EngineMerge);
 
 const goalMerge = (merge: unknown): ContextAgentGoalMerge | null =>
   Option.getOrNull(
     Option.map(decodeMerge(merge), (state) => ({
-      state: MERGE_STATES[state._tag],
+      state: EngineMerge.match(state, MERGE_STATES),
       url: state.url ?? null,
       note: state.files !== undefined ? fileList(state.files) : verdictNote(state.verdict),
     })),
   );
 
-const EngineLoopTag = Schema.Literals(["Healthy", "Retrying", "Exhausted", "Defected"]);
-const isEngineLoopTag = Schema.is(EngineLoopTag);
+const EngineLoop = engineUnion(["Healthy", "Retrying", "Exhausted", "Defected"], {});
+const decodeLoop = Schema.decodeUnknownOption(EngineLoop);
 /** A loop that ran out of retries or hit a bug stops alike: it waits for a person to restart it. */
 const LOOPS = {
-  Healthy: "healthy",
-  Retrying: "retrying",
-  Exhausted: "stopped",
-  Defected: "stopped",
-} satisfies Record<typeof EngineLoopTag.Type, ContextAgentBoardLoop>;
+  Healthy: () => "healthy",
+  Retrying: () => "retrying",
+  Exhausted: () => "stopped",
+  Defected: () => "stopped",
+} satisfies CaseMap<typeof EngineLoop, ContextAgentBoardLoop>;
 
 /**
  * `GET /api/sessions/:session/kanban`. Every field past `active` is optional, so a board that
@@ -502,7 +500,7 @@ const decodeKanbanView = Schema.decodeUnknownOption(
       active: Schema.Boolean,
       goalInstanceId: Schema.optional(Schema.String),
       cards: Schema.optional(Schema.Array(Schema.Unknown)),
-      loop: Schema.optional(Schema.Struct({ _tag: Schema.String })),
+      loop: Schema.optional(Schema.Unknown),
       plannerStalled: Schema.optional(Schema.Boolean),
       goalPaused: Schema.optional(Schema.Boolean),
       schedule: Schema.optional(
@@ -550,10 +548,12 @@ export const readKanban = (
 ): Effect.Effect<EngineRead<EngineKanban>> =>
   readSession(httpClient, appUrl, sessionId, "kanban", (body) =>
     Option.map(decodeKanbanView(body), (kanban) => {
-      const loop = kanban.loop?._tag;
       return {
         goalInstanceId: kanban.active ? (kanban.goalInstanceId ?? null) : null,
-        loop: loop !== undefined && isEngineLoopTag(loop) ? LOOPS[loop] : "healthy",
+        loop: Option.match(decodeLoop(kanban.loop), {
+          onNone: (): ContextAgentBoardLoop => "healthy",
+          onSome: EngineLoop.match(LOOPS),
+        }),
         plannerStalled: kanban.plannerStalled ?? false,
         paused: kanban.goalPaused ?? false,
         targetBranch: kanban.schedule?.targetBranch ?? null,
@@ -655,8 +655,8 @@ export const readCardDetails = Effect.fn("ContextAgentEngineBoard.readCardDetail
     ],
     { concurrency: "unbounded" },
   );
-  if (board._tag === "unknownSession" || folder._tag === "unknownSession") return null;
-  if (board._tag === "unread" || folder._tag === "unread") {
+  if (isUnknownSession(board) || isUnknownSession(folder)) return null;
+  if (!isRead(board) || !isRead(folder)) {
     return yield* new ContextAgentReadError({ message: "The context-agent app did not answer." });
   }
   const card = board.value;
@@ -794,27 +794,17 @@ export const readAgentTranscript = (
     ["session_not_found", "subagent_not_found"],
   );
 
-const EngineDecisionKind = Schema.Union([
-  Schema.TaggedStruct("IntegrationConflict", { files: Schema.Array(Schema.String) }),
-  Schema.TaggedStruct("ImpactUnclear", {
-    fromGoalVersion: Schema.Finite,
-    toGoalVersion: Schema.Finite,
-  }),
-  Schema.TaggedStruct("RetryExhausted", { attempts: Schema.Finite }),
-  Schema.TaggedStruct("ProtectedBranchMerge", {
-    targetBranch: Schema.String,
-    prAvailable: Schema.Boolean,
-  }),
-  Schema.TaggedStruct("MergeConflict", {
-    targetBranch: Schema.String,
-    files: Schema.Array(Schema.String),
-  }),
-  Schema.TaggedStruct("FileOverlap", {
-    otherCardId: Schema.String,
-    files: Schema.Array(Schema.String),
-  }),
-]);
+const EngineDecisionKind = Schema.TaggedUnion({
+  IntegrationConflict: { files: Schema.Array(Schema.String) },
+  ImpactUnclear: { fromGoalVersion: Schema.Finite, toGoalVersion: Schema.Finite },
+  RetryExhausted: { attempts: Schema.Finite },
+  ProtectedBranchMerge: { targetBranch: Schema.String, prAvailable: Schema.Boolean },
+  MergeConflict: { targetBranch: Schema.String, files: Schema.Array(Schema.String) },
+  FileOverlap: { otherCardId: Schema.String, files: Schema.Array(Schema.String) },
+});
 type EngineDecisionKind = typeof EngineDecisionKind.Type;
+/** Only a decision that still waits for a person is shown; the others are closed. */
+const isPendingDecision = Schema.is(Schema.TaggedStruct("Pending", {}));
 
 /** `GET …/decisions`: each request decodes on its own, so one of a newer kind leaves out itself. */
 const decodeDecisionList = Schema.decodeUnknownOption(
@@ -829,7 +819,7 @@ const decodeDecision = Schema.decodeUnknownOption(
     factsSeq: Schema.Finite,
     factsChanged: Schema.Boolean,
     createdAt: Schema.Finite,
-    state: Schema.Struct({ _tag: Schema.String }),
+    state: Schema.Unknown,
   }),
 );
 
@@ -850,7 +840,7 @@ const asked = (
 
 /** What a decision asks, and the answers it takes in the order the engine's own page offers them. */
 const decisionQuestion = (kind: EngineDecisionKind) =>
-  Match.valueTags(kind, {
+  EngineDecisionKind.match(kind, {
     IntegrationConflict: ({ files }) =>
       asked(
         ContextAgentDecisionQuestion.cases.IntegrationConflict.make({
@@ -909,7 +899,7 @@ export const readDecisions = (
     Option.map(decodeDecisionList(body), (items) =>
       items
         .flatMap((item) => Option.toArray(decodeDecision(item)))
-        .filter((request) => request.state._tag === "Pending")
+        .filter((request) => isPendingDecision(request.state))
         .toSorted((left, right) => left.createdAt - right.createdAt)
         .map((request): ContextAgentDecision => ({
           requestId: request.requestId,
@@ -930,13 +920,17 @@ const decodeApprovalList = Schema.decodeUnknownOption(
 const decodeApproval = Schema.decodeUnknownOption(
   Schema.Struct({
     id: Schema.String,
-    requester: Schema.Struct({ _tag: Schema.String, subagentId: Schema.optional(Schema.String) }),
+    requester: Schema.Unknown,
     toolName: Schema.String,
     argumentsJson: Schema.String,
     reason: Schema.String,
     askedBy: Schema.String,
     createdAt: Schema.Finite,
   }),
+);
+/** A call one of the conversation's agents asked for; an outside agent's requests read as none. */
+const decodeSubagentRequester = Schema.decodeUnknownOption(
+  Schema.TaggedStruct("subagent", { subagentId: Schema.String }),
 );
 /** The argument that says most about what a call does, when the call has one. */
 const decodeCallSubject = Schema.decodeUnknownOption(
@@ -990,36 +984,34 @@ export const readToolApprovals = (
       items
         .flatMap((item) => Option.toArray(decodeApproval(item)))
         .toSorted((left, right) => left.createdAt - right.createdAt)
-        .flatMap(({ requester, ...approval }): ReadonlyArray<ContextAgentToolApproval> =>
-          requester._tag === "subagent" && requester.subagentId !== undefined
-            ? [
-                {
-                  id: approval.id,
-                  subagentId: requester.subagentId,
-                  toolName: cutTitle(approval.toolName),
-                  detail: callDetail(approval.argumentsJson),
-                  reason: cutDetail(approval.reason),
-                  askedBy: approval.askedBy === "every_call" ? "every_call" : "review",
-                  askedAt: isoTime(approval.createdAt),
-                },
-              ]
-            : [],
+        .flatMap(({ requester, ...approval }) =>
+          Option.toArray(
+            Option.map(
+              decodeSubagentRequester(requester),
+              ({ subagentId }): ContextAgentToolApproval => ({
+                id: approval.id,
+                subagentId,
+                toolName: cutTitle(approval.toolName),
+                detail: callDetail(approval.argumentsJson),
+                reason: cutDetail(approval.reason),
+                askedBy: approval.askedBy === "every_call" ? "every_call" : "review",
+                askedAt: isoTime(approval.createdAt),
+              }),
+            ),
+          ),
         ),
     ),
   );
 
-/** `POST …/subagents/:subagent/messages`: which way the message went, by the answer's tag. */
-const decodeMessageSent = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({ _tag: Schema.Literals(["Queued", "CardReopened", "SentToPlanner"]) }),
-  ),
-);
+/** `POST …/subagents/:subagent/messages`: which way the message went. */
+const EngineMessageSent = engineUnion(["Queued", "CardReopened", "SentToPlanner"], {});
+const decodeMessageSent = Schema.decodeUnknownOption(Schema.fromJsonString(EngineMessageSent));
 
 const DELIVERIES = {
-  Queued: "queued",
-  CardReopened: "card_reopened",
-  SentToPlanner: "sent_to_planner",
-} satisfies Record<string, ContextAgentCardAgentMessageDelivery>;
+  Queued: () => "queued",
+  CardReopened: () => "card_reopened",
+  SentToPlanner: () => "sent_to_planner",
+} satisfies CaseMap<typeof EngineMessageSent, ContextAgentCardAgentMessageDelivery>;
 
 /** The app's refusals a person can act on; any other is `refused`. */
 const REFUSALS = {
@@ -1099,7 +1091,7 @@ export const sendAgentMessage = (
     refusals: REFUSALS,
     accept: (status, body) =>
       status === 201 || status === 202
-        ? Option.map(decodeMessageSent(body), ({ _tag }) => DELIVERIES[_tag])
+        ? Option.map(decodeMessageSent(body), EngineMessageSent.match(DELIVERIES))
         : Option.none(),
   });
 
@@ -1128,6 +1120,11 @@ const DECISION_REFUSALS = {
 
 const anyAnswer = () => Option.some(undefined);
 
+/** A decision's answer as the app takes it: the choice, under the decision's kind. */
+const EngineDecisionAnswer = engineUnion(ContextAgentDecisionKind.literals, {
+  choice: ContextAgentDecisionChoice,
+});
+
 /**
  * Answers a card's decision for the facts the person saw. A 409 `facts_changed` means the request
  * has newer facts: the person looks again before answering.
@@ -1136,7 +1133,7 @@ export const answerDecision = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
-  answer: Extract<ContextAgentCommand, { readonly _tag: "AnswerDecision" }>,
+  answer: typeof ContextAgentCommand.cases.AnswerDecision.Type,
 ): Effect.Effect<void, ContextAgentCommandError> =>
   postCommand(httpClient, {
     appUrl,
@@ -1146,7 +1143,7 @@ export const answerDecision = (
       goalInstanceId: answer.goalInstanceId,
       cardId: answer.cardId,
       factsSeq: answer.factsSeq,
-      answer: { _tag: answer.kind, choice: answer.choice },
+      answer: EngineDecisionAnswer.cases[answer.kind].make({ choice: answer.choice }),
     },
     what: "the answer",
     refusals: DECISION_REFUSALS,
@@ -1154,18 +1151,24 @@ export const answerDecision = (
   });
 
 /** `POST …/kanban`: a board change applied (200), or stored for the Goal's planner (202). */
-const decodeBoardChange = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ _tag: Schema.Literals(["Applied", "Requested"]) })),
-);
+const EngineBoardChange = engineUnion(["Applied", "Requested"], {});
+const decodeBoardChange = Schema.decodeUnknownOption(Schema.fromJsonString(EngineBoardChange));
+const BOARD_CHANGES = {
+  Applied: () => "applied",
+  Requested: () => "requested",
+} satisfies CaseMap<typeof EngineBoardChange, "applied" | "requested">;
 const decodeLoopRestarted = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ restarted: Schema.Literal(true) })),
 );
 
 /** What a person does to a card or the board's loop, as `POST …/kanban` takes it. */
-export type EngineKanbanCommand =
-  | { readonly _tag: "Approve"; readonly cardId: string }
-  | { readonly _tag: "Cancel"; readonly cardId: string }
-  | { readonly _tag: "RestartLoop" };
+export const EngineKanbanCommand = Schema.TaggedUnion({
+  Approve: { cardId: Schema.String },
+  Cancel: { cardId: Schema.String },
+  RestartLoop: {},
+});
+export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
+const isRestartLoop = EngineKanbanCommand.guards.RestartLoop;
 
 /**
  * Approves or cancels a card, or restarts the board's loop. A card's answer says whether the
@@ -1182,14 +1185,12 @@ export const changeKanban = (
     sessionId,
     path: "kanban",
     body: command,
-    what: command._tag === "RestartLoop" ? "the restart" : "the card change",
+    what: isRestartLoop(command) ? "the restart" : "the card change",
     refusals: NOT_WAITING,
     accept: (_status, body) =>
-      command._tag === "RestartLoop"
+      isRestartLoop(command)
         ? Option.as(decodeLoopRestarted(body), "applied" as const)
-        : Option.map(decodeBoardChange(body), ({ _tag }) =>
-            _tag === "Applied" ? ("applied" as const) : ("requested" as const),
-          ),
+        : Option.map(decodeBoardChange(body), EngineBoardChange.match(BOARD_CHANGES)),
   });
 
 /** Answers a board agent's tool call that waits for a person. */
