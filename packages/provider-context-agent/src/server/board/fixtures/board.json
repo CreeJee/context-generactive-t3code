@@ -23,7 +23,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T13:32:18.650Z"
@@ -124,7 +124,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-06T06:39:44.551Z"
@@ -161,7 +161,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "01a24756-75cd-72ec-b79d-cd7481d1b2a1",
           "toolCallId": "call_83a571da5ca84a3aa2c5631c"
         },
@@ -188,7 +188,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T09:29:38.283Z"
@@ -214,7 +214,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T08:05:07.607Z"
@@ -241,7 +241,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T13:26:24.200Z"
@@ -267,7 +267,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T13:08:28.499Z"
@@ -294,7 +294,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T09:57:05.110Z"
@@ -319,7 +319,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T18:26:56.955Z"
@@ -345,7 +345,7 @@
       },
       "lastChange": {
         "author": {
-          "_tag": "Orchestrator",
+          "type": "Orchestrator",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T10:17:21.039Z"
@@ -391,7 +391,7 @@
       "revisionId": 3439,
       "at": "2026-12-06T06:39:44.551Z",
       "author": {
-        "_tag": "Orchestrator",
+        "type": "Orchestrator",
         "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
       },
       "detail": "card s6 waits for a decision: RetryExhausted",
@@ -401,7 +401,7 @@
       "revisionId": 3438,
       "at": "2026-12-06T06:39:43.270Z",
       "author": {
-        "_tag": "Orchestrator",
+        "type": "Orchestrator",
         "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
       },
       "detail": "card s6 assigned",

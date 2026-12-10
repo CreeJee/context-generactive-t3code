@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
+import { JsonTaggedUnion } from "../engineUnion.ts";
 import { getAppSettingAnswer, postAppSetting, readAppSettingAnswer } from "./appSettingsHttp.ts";
 
 export const IMPROVEMENTS_PATH = "/api/settings/improvements";
@@ -57,7 +58,7 @@ const ScanStateView = Schema.TaggedUnion({
   failed: { reason: Schema.String, at: Schema.String },
   stopped: { at: Schema.String },
 });
-const InterpretationView = Schema.TaggedUnion({
+const InterpretationView = JsonTaggedUnion({
   interpreted: { title: Schema.String, rule: Schema.String },
   failed: {},
 });

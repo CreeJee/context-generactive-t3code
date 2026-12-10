@@ -495,7 +495,7 @@ describe("context-agent board feed", () => {
         sessionId: SESSION,
         goalInstanceId: "goal-1",
         cardId: "c1",
-        kind: { _tag: "IntegrationConflict", files: ["src/parser.ts"] },
+        kind: { type: "IntegrationConflict", files: ["src/parser.ts"] },
         factsSeq,
         factsChanged: factsSeq > 1,
         createdAt: Date.UTC(2026, 11, 6, 12),
@@ -503,7 +503,7 @@ describe("context-agent board feed", () => {
       });
       const call = (id: string, subagentId: string) => ({
         id,
-        requester: { _tag: "subagent", subagentId, name: subagentId },
+        requester: { type: "subagent", subagentId, name: subagentId },
         toolName: "run_command",
         argumentsJson: JSON.stringify({ command: "rm -rf dist" }),
         reason: "Deletes files.",
@@ -749,7 +749,7 @@ describe("context-agent board feed", () => {
           {
             cardId: "a",
             status: "backlog",
-            reason: { _tag: "MergeConflict", files: ["src/lexer.ts", "src/token.ts"] },
+            reason: { type: "MergeConflict", files: ["src/lexer.ts", "src/token.ts"] },
             failures: 1,
             replans: 0,
             conflictRounds: 1,
@@ -759,7 +759,7 @@ describe("context-agent board feed", () => {
           targetBranch: "main",
           dependsOn: [],
           waitingOn: [],
-          merge: { _tag: "PullRequestCreated", url: "https://forge.test/pr/7" },
+          merge: { type: "PullRequestCreated", url: "https://forge.test/pr/7" },
           upstreamPending: false,
           otherGoals: [],
         },
