@@ -28,6 +28,7 @@ import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
+import { JsonTaggedUnion } from "../engineUnion.ts";
 import { getAppSetting } from "./appSettingsHttp.ts";
 
 const EmbeddingMode = Schema.Literals(["cpu", "gpu"]);
@@ -56,7 +57,7 @@ const EmbeddingView = Schema.Struct({
     other: {},
   }),
   next: EmbeddingMode,
-  gpu: Schema.TaggedUnion({
+  gpu: JsonTaggedUnion({
     available: { checkedAt: Schema.String },
     unavailable: { checkedAt: Schema.String, reason: Schema.String },
     unchecked: {},

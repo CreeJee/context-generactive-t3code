@@ -40,7 +40,13 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { type CaseMap, engineUnion } from "../engineUnion.ts";
+import {
+  type CaseMap,
+  engineJsonUnion,
+  engineUnion,
+  JsonTaggedStruct,
+  JsonTaggedUnion,
+} from "../engineUnion.ts";
 import { normalizeAppUrl, REQUEST_TIMEOUT } from "../status.ts";
 
 /**
@@ -358,7 +364,7 @@ const EngineVerdict = Schema.Struct({
 });
 type EngineVerdict = typeof EngineVerdict.Type;
 
-const EngineFailure = engineUnion(
+const EngineFailure = engineJsonUnion(
   ["Agent", "CutOff", "Worktree", "Verification", "GoalBranchKeptMoving", "Defect"],
   { verdict: Schema.optional(EngineVerdict) },
 );
@@ -372,7 +378,7 @@ const FAILURES = {
 } satisfies CaseMap<typeof EngineFailure, ContextAgentCardFailure>;
 
 /** `KanbanCardView.reason`: the hold, and what it carries. */
-const EngineHold = engineUnion(
+const EngineHold = engineJsonUnion(
   [
     "RetryBackoff",
     "ReplanRequested",
@@ -432,7 +438,7 @@ const cardStop = (reason: unknown): ContextAgentCardStop | null =>
     }),
   );
 
-const EngineMerge = engineUnion(
+const EngineMerge = engineJsonUnion(
   [
     "ResolvingConflict",
     "Verifying",
@@ -794,7 +800,7 @@ export const readAgentTranscript = (
     ["session_not_found", "subagent_not_found"],
   );
 
-const EngineDecisionKind = Schema.TaggedUnion({
+const EngineDecisionKind = JsonTaggedUnion({
   IntegrationConflict: { files: Schema.Array(Schema.String) },
   ImpactUnclear: { fromGoalVersion: Schema.Finite, toGoalVersion: Schema.Finite },
   RetryExhausted: { attempts: Schema.Finite },
@@ -930,7 +936,7 @@ const decodeApproval = Schema.decodeUnknownOption(
 );
 /** A call one of the conversation's agents asked for; an outside agent's requests read as none. */
 const decodeSubagentRequester = Schema.decodeUnknownOption(
-  Schema.TaggedStruct("subagent", { subagentId: Schema.String }),
+  JsonTaggedStruct("subagent", { subagentId: Schema.String }),
 );
 /** The argument that says most about what a call does, when the call has one. */
 const decodeCallSubject = Schema.decodeUnknownOption(
@@ -1121,9 +1127,10 @@ const DECISION_REFUSALS = {
 const anyAnswer = () => Option.some(undefined);
 
 /** A decision's answer as the app takes it: the choice, under the decision's kind. */
-const EngineDecisionAnswer = engineUnion(ContextAgentDecisionKind.literals, {
+const EngineDecisionAnswer = engineJsonUnion(ContextAgentDecisionKind.literals, {
   choice: ContextAgentDecisionChoice,
 });
+const encodeDecisionAnswer = Schema.encodeEffect(EngineDecisionAnswer);
 
 /**
  * Answers a card's decision for the facts the person saw. A 409 `facts_changed` means the request
@@ -1135,20 +1142,27 @@ export const answerDecision = (
   sessionId: string,
   answer: typeof ContextAgentCommand.cases.AnswerDecision.Type,
 ): Effect.Effect<void, ContextAgentCommandError> =>
-  postCommand(httpClient, {
-    appUrl,
-    sessionId,
-    path: `decisions/${encodeURIComponent(answer.requestId)}`,
-    body: {
-      goalInstanceId: answer.goalInstanceId,
-      cardId: answer.cardId,
-      factsSeq: answer.factsSeq,
-      answer: EngineDecisionAnswer.cases[answer.kind].make({ choice: answer.choice }),
-    },
-    what: "the answer",
-    refusals: DECISION_REFUSALS,
-    accept: anyAnswer,
-  });
+  encodeDecisionAnswer(
+    EngineDecisionAnswer.cases[answer.kind].make({ choice: answer.choice }),
+  ).pipe(
+    Effect.orDie,
+    Effect.flatMap((engineAnswer) =>
+      postCommand(httpClient, {
+        appUrl,
+        sessionId,
+        path: `decisions/${encodeURIComponent(answer.requestId)}`,
+        body: {
+          goalInstanceId: answer.goalInstanceId,
+          cardId: answer.cardId,
+          factsSeq: answer.factsSeq,
+          answer: engineAnswer,
+        },
+        what: "the answer",
+        refusals: DECISION_REFUSALS,
+        accept: anyAnswer,
+      }),
+    ),
+  );
 
 /** `POST …/kanban`: a board change applied (200), or stored for the Goal's planner (202). */
 const EngineBoardChange = engineUnion(["Applied", "Requested"], {});
