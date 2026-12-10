@@ -1,7 +1,7 @@
 import {
   ContextAgentAccountError,
   type ContextAgentAccountCommandInput,
-  type ContextAgentAccountCommandResult,
+  ContextAgentAccountCommandResult,
   ContextAgentAccountsUpdate,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
@@ -11,6 +11,7 @@ import {
   runContextAgentAccountCommand,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -36,10 +37,12 @@ export class ContextAgentAccounts extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentAccounts") {}
 
 /** Where a context-agent instance's app answers: no such instance, no app, or the app's URL. */
-export type FollowedContextAgentApp =
-  | { readonly _tag: "UnknownInstance" }
-  | { readonly _tag: "Unreachable" }
-  | { readonly _tag: "Answering"; readonly url: string };
+export type FollowedContextAgentApp = Data.TaggedEnum<{
+  UnknownInstance: {};
+  Unreachable: {};
+  Answering: { readonly url: string };
+}>;
+export const FollowedContextAgentApp = Data.taggedEnum<FollowedContextAgentApp>();
 
 /**
  * The app of a context-agent instance now and whenever it moves: the instance registers or goes
@@ -52,13 +55,15 @@ export const followContextAgentApp = (
   app.followLaunch(instanceId).pipe(
     Stream.switchMap(
       Option.match({
-        onNone: () => Stream.succeed<FollowedContextAgentApp>({ _tag: "UnknownInstance" }),
+        onNone: () =>
+          Stream.succeed<FollowedContextAgentApp>(FollowedContextAgentApp.UnknownInstance()),
         onSome: (launch) =>
           app.follow(launch).pipe(
             Stream.map(
               Option.match({
-                onNone: (): FollowedContextAgentApp => ({ _tag: "Unreachable" }),
-                onSome: (url): FollowedContextAgentApp => ({ _tag: "Answering", url }),
+                onNone: (): FollowedContextAgentApp => FollowedContextAgentApp.Unreachable(),
+                onSome: (url): FollowedContextAgentApp =>
+                  FollowedContextAgentApp.Answering({ url }),
               }),
             ),
           ),
@@ -102,16 +107,14 @@ const make = Effect.gen(function* () {
 
   const subscribe = (instanceId: ProviderInstanceId) =>
     followContextAgentApp(app, instanceId).pipe(
-      Stream.switchMap((found) => {
-        switch (found._tag) {
-          case "UnknownInstance":
-            return Stream.succeed(ContextAgentAccountsUpdate.cases.UnknownInstance.make({}));
-          case "Unreachable":
-            return Stream.succeed(ContextAgentAccountsUpdate.cases.Unreachable.make({}));
-          case "Answering":
-            return feeds.subscribe(found.url);
-        }
-      }),
+      Stream.switchMap(
+        FollowedContextAgentApp.$match({
+          UnknownInstance: () =>
+            Stream.succeed(ContextAgentAccountsUpdate.cases.UnknownInstance.make({})),
+          Unreachable: () => Stream.succeed(ContextAgentAccountsUpdate.cases.Unreachable.make({})),
+          Answering: ({ url }) => feeds.subscribe(url),
+        }),
+      ),
     );
 
   const command = Effect.fn("ContextAgentAccounts.command")(function* ({
@@ -123,7 +126,7 @@ const make = Effect.gen(function* () {
     );
     const result = yield* runContextAgentAccountCommand(httpClient, appUrl, command);
     // The app also announces the change; reading at once shows it without that wait.
-    if (result._tag === "Changed") yield* feeds.refresh(appUrl);
+    if (ContextAgentAccountCommandResult.guards.Changed(result)) yield* feeds.refresh(appUrl);
     return result;
   });
 
