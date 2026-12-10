@@ -1,5 +1,5 @@
 import {
-  type CardAgentSendOutcome,
+  CardAgentSendOutcome,
   cardAgentRoleLabel,
   cardAgentSendOutcomeText,
   cardAgentTakesMessages,
@@ -8,14 +8,17 @@ import {
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
-  ContextAgentCommandError,
   type ContextAgentBoardAgent,
   type ContextAgentCardAgentUpdate,
+  ContextAgentCommand,
+  ContextAgentCommandError,
+  ContextAgentCommandResult,
   type ContextAgentTranscriptMessage,
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";
@@ -145,20 +148,25 @@ function CardAgentComposer(props: {
       environmentId: props.environmentId,
       input: {
         threadId: props.threadId,
-        command: { _tag: "SendCardAgentMessage", subagentId: agent.id, text },
+        command: ContextAgentCommand.cases.SendCardAgentMessage.make({
+          subagentId: agent.id,
+          text,
+        }),
       },
     });
     setSending(false);
-    if (result._tag === "Success") {
+    if (AsyncResult.isSuccess(result)) {
       // A message is answered with where it went.
-      if (result.value._tag !== "CardAgentMessageSent") return;
+      if (!ContextAgentCommandResult.guards.CardAgentMessageSent(result.value)) return;
       setDraft("");
-      setOutcome({ _tag: "Sent", delivery: result.value.delivery });
+      setOutcome(CardAgentSendOutcome.Sent({ delivery: result.value.delivery }));
       return;
     }
     if (isAtomCommandInterrupted(result)) return;
     const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-    setOutcome({ _tag: "Failed", reason: isCommandError(error) ? error.reason : null });
+    setOutcome(
+      CardAgentSendOutcome.Failed({ reason: isCommandError(error) ? error.reason : null }),
+    );
   };
 
   return (
@@ -191,7 +199,9 @@ function CardAgentComposer(props: {
           role="status"
           className={cn(
             "min-w-0 flex-1 text-xs",
-            outcome?._tag === "Failed" && !closed ? "text-destructive" : "text-muted-foreground",
+            CardAgentSendOutcome.$is("Failed")(outcome) && !closed
+              ? "text-destructive"
+              : "text-muted-foreground",
           )}
         >
           {closed

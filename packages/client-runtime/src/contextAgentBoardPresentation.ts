@@ -3,30 +3,31 @@
  * labels of what the board holds, its agents, what becomes of a person's answer, the question
  * before a Goal stops with its thread, and which of the Goal's waits a client already told.
  */
-import type {
-  ContextAgentAttention,
-  ContextAgentAttentionReason,
-  ContextAgentBoardAgent,
-  ContextAgentBoardAgentRole,
-  ContextAgentBoardCard,
-  ContextAgentBoardSnapshot,
-  ContextAgentCardAgentMessageDelivery,
-  ContextAgentCardFailure,
-  ContextAgentCardStatus,
-  ContextAgentCardStopReason,
-  ContextAgentCommandError,
+import {
+  type ContextAgentAttention,
+  type ContextAgentAttentionReason,
+  type ContextAgentBoardAgent,
+  type ContextAgentBoardAgentRole,
+  type ContextAgentBoardCard,
+  type ContextAgentBoardSnapshot,
+  type ContextAgentCardAgentMessageDelivery,
+  type ContextAgentCardFailure,
+  type ContextAgentCardStatus,
+  type ContextAgentCardStopReason,
+  type ContextAgentCommandError,
   ContextAgentCommandResult,
-  ContextAgentDecisionChoice,
-  ContextAgentDecisionKind,
+  type ContextAgentDecisionChoice,
+  type ContextAgentDecisionKind,
   ContextAgentDecisionQuestion,
-  ContextAgentGoalBoard,
-  ContextAgentGoalMergeState,
-  ContextAgentOutcomeState,
-  ContextAgentTranscriptTool,
-  EnvironmentId,
-  ServerProvider,
+  type ContextAgentGoalBoard,
+  type ContextAgentGoalMergeState,
+  type ContextAgentOutcomeState,
+  type ContextAgentTranscriptTool,
+  type EnvironmentId,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import { groupBy } from "effect/Array";
+import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
@@ -167,6 +168,19 @@ export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | u
   return (snapshot.decisions?.length ?? 0) + approvalCards + (snapshot.approvals?.length ?? 0);
 }
 
+const DECISION_KINDS = {
+  IntegrationConflict: () => "IntegrationConflict",
+  ImpactUnclear: () => "ImpactUnclear",
+  RetryExhausted: () => "RetryExhausted",
+  ProtectedBranchMerge: () => "ProtectedBranchMerge",
+  MergeConflict: () => "MergeConflict",
+  FileOverlap: () => "FileOverlap",
+} satisfies { readonly [Kind in ContextAgentDecisionKind]: () => Kind };
+
+/** The kind of decision a question asks, as an answer names it. */
+export const decisionKind = (question: ContextAgentDecisionQuestion): ContextAgentDecisionKind =>
+  ContextAgentDecisionQuestion.match(question, DECISION_KINDS);
+
 export const DECISION_TITLES = {
   IntegrationConflict: msg("The card conflicts with the Goal branch"),
   ImpactUnclear: msg("The Goal changed; does the card still fit?"),
@@ -257,44 +271,48 @@ export function decisionDetailText(
 }
 
 /** What became of a person's answer on the board, or why it did nothing. */
-export type BoardCommandOutcome =
-  | { readonly _tag: "Done"; readonly result: ContextAgentCommandResult }
-  | { readonly _tag: "Failed"; readonly reason: ContextAgentCommandError["reason"] | null };
+export type BoardCommandOutcome = Data.TaggedEnum<{
+  Done: { readonly result: ContextAgentCommandResult };
+  Failed: { readonly reason: ContextAgentCommandError["reason"] | null };
+}>;
+export const BoardCommandOutcome = Data.taggedEnum<BoardCommandOutcome>();
 
 /** What became of an answer, in a line; null when it needs no words. */
 export function boardCommandOutcomeText(
   outcome: BoardCommandOutcome,
   resolve: M = mFallback,
 ): string | null {
-  if (outcome._tag === "Done") {
-    return outcome.result._tag === "CardCancelled" && outcome.result.requested
-      ? resolve(msg("The card is running; the Goal's planner will cancel it."))
-      : null;
-  }
-  return Match.value(outcome.reason).pipe(
-    Match.when("unreachable", () => resolve(msg("context-agent did not answer. Try again."))),
-    Match.when("facts_changed", () =>
-      resolve(msg("The situation changed while you looked. Read it again and choose.")),
-    ),
-    Match.when("answer_conflict", () => resolve(msg("Another answer was recorded first."))),
-    Match.when("not_waiting", () => resolve(msg("This no longer waits for you."))),
-    Match.orElse(() => resolve(msg("context-agent refused the answer."))),
-  );
+  return BoardCommandOutcome.$match(outcome, {
+    Done: ({ result }) =>
+      ContextAgentCommandResult.guards.CardCancelled(result) && result.requested
+        ? resolve(msg("The card is running; the Goal's planner will cancel it."))
+        : null,
+    Failed: ({ reason }) =>
+      Match.value(reason).pipe(
+        Match.when("unreachable", () => resolve(msg("context-agent did not answer. Try again."))),
+        Match.when("facts_changed", () =>
+          resolve(msg("The situation changed while you looked. Read it again and choose.")),
+        ),
+        Match.when("answer_conflict", () => resolve(msg("Another answer was recorded first."))),
+        Match.when("not_waiting", () => resolve(msg("This no longer waits for you."))),
+        Match.orElse(() => resolve(msg("context-agent refused the answer."))),
+      ),
+  });
 }
 
 /** What the agent is for: the card it works on, or what it checks or resolves. */
 export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mFallback): string {
   const card = agent.cardTitle ?? agent.cardId ?? agent.name;
-  switch (agent.role) {
-    case "card":
-      return card;
-    case "card_verify":
-      return resolve(msg({ context: "a context-agent agent checking a card" })`Check ${{ card }}`);
-    case "outcome_verify":
-    case "goal_verify":
-    case "goal_merge":
-      return cardAgentRoleLabel(agent.role, resolve);
-  }
+  return Match.value(agent.role).pipe(
+    Match.when("card", () => card),
+    Match.when("card_verify", () =>
+      resolve(msg({ context: "a context-agent agent checking a card" })`Check ${{ card }}`),
+    ),
+    Match.whenOr("outcome_verify", "goal_verify", "goal_merge", (role) =>
+      cardAgentRoleLabel(role, resolve),
+    ),
+    Match.exhaustive,
+  );
 }
 
 /** The agent's role alone, without the card it belongs to. */
@@ -302,26 +320,28 @@ export function cardAgentRoleLabel(
   role: ContextAgentBoardAgentRole,
   resolve: M = mFallback,
 ): string {
-  switch (role) {
-    case "card":
-      return resolve(msg({ context: "a context-agent agent doing a card's work" })`Card agent`);
-    case "card_verify":
-      return resolve(msg({ context: "a context-agent agent checking a card" })`Card check`);
-    case "outcome_verify":
-      return resolve(
-        msg({ context: "a context-agent agent checking a Goal outcome" })`Outcome check`,
-      );
-    case "goal_verify":
-      return resolve(
-        msg({ context: "a context-agent agent checking the Goal branch" })`Goal check`,
-      );
-    case "goal_merge":
-      return resolve(
+  return Match.value(role).pipe(
+    Match.when("card", () =>
+      resolve(msg({ context: "a context-agent agent doing a card's work" })`Card agent`),
+    ),
+    Match.when("card_verify", () =>
+      resolve(msg({ context: "a context-agent agent checking a card" })`Card check`),
+    ),
+    Match.when("outcome_verify", () =>
+      resolve(msg({ context: "a context-agent agent checking a Goal outcome" })`Outcome check`),
+    ),
+    Match.when("goal_verify", () =>
+      resolve(msg({ context: "a context-agent agent checking the Goal branch" })`Goal check`),
+    ),
+    Match.when("goal_merge", () =>
+      resolve(
         msg({
           context: "a context-agent agent resolving the Goal branch's merge conflicts",
         })`Branch conflicts`,
-      );
-  }
+      ),
+    ),
+    Match.exhaustive,
+  );
 }
 
 // The order agents take within a group: the agents doing a card's work first.
@@ -354,58 +374,63 @@ export function cardAgentTakesMessages(agent: ContextAgentBoardAgent): boolean {
 }
 
 /** What became of a message to a board agent, or why it was not sent. */
-export type CardAgentSendOutcome =
-  | { readonly _tag: "Sent"; readonly delivery: ContextAgentCardAgentMessageDelivery }
-  | { readonly _tag: "Failed"; readonly reason: ContextAgentCommandError["reason"] | null };
+export type CardAgentSendOutcome = Data.TaggedEnum<{
+  Sent: { readonly delivery: ContextAgentCardAgentMessageDelivery };
+  Failed: { readonly reason: ContextAgentCommandError["reason"] | null };
+}>;
+export const CardAgentSendOutcome = Data.taggedEnum<CardAgentSendOutcome>();
 
 export function cardAgentSendOutcomeText(
   outcome: CardAgentSendOutcome,
   resolve: M = mFallback,
 ): string {
-  if (outcome._tag === "Sent") {
-    switch (outcome.delivery) {
-      case "queued":
-        return resolve(msg("Queued. The agent reads it when its current tool call returns."));
-      case "card_reopened":
-        return resolve(msg("The card was reopened. The agent continues from your message."));
-      case "sent_to_planner":
-        return resolve(msg("The card cannot reopen, so your message went to the Goal's planner."));
-    }
-  }
-  switch (outcome.reason) {
-    case "unknown_thread":
-      return resolve(msg("This thread does not run on context-agent yet."));
-    case "unreachable":
-      return resolve(msg("context-agent did not answer. Try again."));
-    case "agent_not_found":
-      return resolve(msg("context-agent no longer knows this agent."));
-    case "agent_finished":
-      return resolve(msg("This agent has ended, and a message does not wake it."));
-    case "empty_message":
-      return resolve(msg("Write a message first."));
-    // Refusals of answers, which a message does not get.
-    case "facts_changed":
-    case "answer_conflict":
-    case "not_waiting":
-    case "refused":
-      return resolve(msg("context-agent refused the message."));
-    case null:
-      return resolve(msg("Could not send the message."));
-  }
+  return CardAgentSendOutcome.$match(outcome, {
+    Sent: ({ delivery }) =>
+      Match.value(delivery).pipe(
+        Match.when("queued", () =>
+          resolve(msg("Queued. The agent reads it when its current tool call returns.")),
+        ),
+        Match.when("card_reopened", () =>
+          resolve(msg("The card was reopened. The agent continues from your message.")),
+        ),
+        Match.when("sent_to_planner", () =>
+          resolve(msg("The card cannot reopen, so your message went to the Goal's planner.")),
+        ),
+        Match.exhaustive,
+      ),
+    Failed: ({ reason }) =>
+      Match.value(reason).pipe(
+        Match.when("unknown_thread", () =>
+          resolve(msg("This thread does not run on context-agent yet.")),
+        ),
+        Match.when("unreachable", () => resolve(msg("context-agent did not answer. Try again."))),
+        Match.when("agent_not_found", () =>
+          resolve(msg("context-agent no longer knows this agent.")),
+        ),
+        Match.when("agent_finished", () =>
+          resolve(msg("This agent has ended, and a message does not wake it.")),
+        ),
+        Match.when("empty_message", () => resolve(msg("Write a message first."))),
+        // Refusals of answers, which a message does not get.
+        Match.whenOr("facts_changed", "answer_conflict", "not_waiting", "refused", () =>
+          resolve(msg("context-agent refused the message.")),
+        ),
+        Match.when(null, () => resolve(msg("Could not send the message."))),
+        Match.exhaustive,
+      ),
+  });
 }
 
 export function transcriptToolStateLabel(
   state: ContextAgentTranscriptTool["state"],
   resolve: M = mFallback,
 ): string {
-  switch (state) {
-    case "running":
-      return resolve(msg({ context: "state of a tool call" })`Running`);
-    case "done":
-      return resolve(msg({ context: "state of a tool call" })`Done`);
-    case "failed":
-      return resolve(msg({ context: "state of a tool call" })`Failed`);
-  }
+  return Match.value(state).pipe(
+    Match.when("running", () => resolve(msg({ context: "state of a tool call" })`Running`)),
+    Match.when("done", () => resolve(msg({ context: "state of a tool call" })`Done`)),
+    Match.when("failed", () => resolve(msg({ context: "state of a tool call" })`Failed`)),
+    Match.exhaustive,
+  );
 }
 
 /**
@@ -432,31 +457,29 @@ export function goalStopQuestion(
   resolve: M = mFallback,
 ): { readonly title: string; readonly message: string } {
   const title = threadTitle;
-  switch (action) {
-    case "archive":
-      return {
-        title: resolve(msg`Archive thread "${{ title }}"?`),
-        message: resolve(
-          msg(
-            "This also stops its Goal. Unarchiving the thread later brings the thread back, but not its Goal.",
-          ),
+  return Match.value(action).pipe(
+    Match.when("archive", () => ({
+      title: resolve(msg`Archive thread "${{ title }}"?`),
+      message: resolve(
+        msg(
+          "This also stops its Goal. Unarchiving the thread later brings the thread back, but not its Goal.",
         ),
-      };
-    case "settle":
-      return {
-        title: resolve(msg`Settle thread "${{ title }}"?`),
-        message: resolve(
-          msg(
-            "This also stops its Goal. Un-settling the thread later brings the thread back, but not its Goal.",
-          ),
+      ),
+    })),
+    Match.when("settle", () => ({
+      title: resolve(msg`Settle thread "${{ title }}"?`),
+      message: resolve(
+        msg(
+          "This also stops its Goal. Un-settling the thread later brings the thread back, but not its Goal.",
         ),
-      };
-    case "delete":
-      return {
-        title: resolve(msg`Delete thread "${{ title }}"?`),
-        message: resolve(msg("This also stops its Goal.")),
-      };
-  }
+      ),
+    })),
+    Match.when("delete", () => ({
+      title: resolve(msg`Delete thread "${{ title }}"?`),
+      message: resolve(msg("This also stops its Goal.")),
+    })),
+    Match.exhaustive,
+  );
 }
 
 /** The sentence a delete confirmation adds when deleting `count` threads stops a Goal. */
