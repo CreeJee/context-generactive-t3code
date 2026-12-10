@@ -17,13 +17,14 @@ export const GoalStopClosing = Schema.Literals(["archived", "settled", "deleted"
 export type GoalStopClosing = typeof GoalStopClosing.Type;
 
 /**
- * A Goal stop a person's close asked for that the app has not taken yet. A deleted thread no longer
- * says which conversation it ran as, so the conversation is kept: the instance whose app runs it,
- * and its session. A stop kept with the app's URL, before ports could change, is the default's.
+ * A Goal stop a person's close asked for that the context-agent app has not taken yet: the thread,
+ * how it was put away, and the engine conversation as it was when the thread closed. A deleted
+ * thread no longer says which conversation it ran as, so the conversation is kept here.
  */
 export const GoalStop = Schema.Struct({
   threadId: ThreadId,
   closing: GoalStopClosing,
+  // Stops kept before this field held the app's URL instead; they belong to the default instance.
   providerInstanceId: ProviderInstanceId.pipe(
     Schema.withDecodingDefault(
       Effect.succeed(defaultInstanceIdForDriver(ContextAgentDriver.driverKind)),

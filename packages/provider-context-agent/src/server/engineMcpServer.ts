@@ -1,5 +1,5 @@
 /**
- * The engine's MCP endpoint (`<app URL>/mcp`) as the environment MCP server `context-agent`, so
+ * The engine's MCP endpoint (`<appUrl>/mcp`) as the environment MCP server `context-agent`, so
  * Claude and Codex threads get its tools. The token the app keeps in its storage folder goes to
  * T3's secret store as a sensitive header, and never to a log.
  *
@@ -80,9 +80,10 @@ const logResult = (result: ProviderMcpServerResult) =>
       : Effect.logInfo(`context-agent MCP server ${result}`, { server: ENGINE_MCP_SERVER_NAME });
 
 /**
- * Keeps the engine's MCP server at the endpoint of the app at `appUrl` (its port changes when it
- * starts again) and its token while the provider is on, released otherwise. A missing token file
- * leaves it as it is: the app makes one when it starts, and keeps taking the token it started with.
+ * Brings the engine's MCP server in line with the provider: kept at the app's endpoint and token
+ * while the provider is on and the app answers on this machine, released otherwise. A token file
+ * that is missing leaves the server as it is: the app makes one when it starts, and until then a
+ * running app still takes the token it started with.
  */
 export const syncEngineMcpServer = Effect.fn("ContextAgent.syncEngineMcpServer")(
   function* (input: {

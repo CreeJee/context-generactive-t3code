@@ -18,13 +18,13 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 /**
- * The accounts of the context-agent app a provider instance works through, as its settings show
- * them. The app keeps every account and key; nothing here is persisted.
+ * The accounts of the context-agent app a provider instance is set to, as its settings show them.
+ * The app keeps every account and key; nothing here is persisted.
  */
 export class ContextAgentAccounts extends Context.Service<
   ContextAgentAccounts,
   {
-    /** The app's accounts now and after every change, following the instance's app. */
+    /** The app's accounts now and after every change, following the instance's app URL. */
     readonly subscribe: (
       instanceId: ProviderInstanceId,
     ) => Stream.Stream<ContextAgentAccountsUpdate>;
