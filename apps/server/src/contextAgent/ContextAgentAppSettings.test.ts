@@ -32,7 +32,7 @@ const PART_ANSWERS: Readonly<Record<string, object>> = {
     choice: "auto",
     running: { _tag: "other" },
     next: "gpu",
-    gpu: { _tag: "unchecked" },
+    gpu: { type: "unchecked" },
     unindexed: 0,
     maintenance: {
       version: 3,

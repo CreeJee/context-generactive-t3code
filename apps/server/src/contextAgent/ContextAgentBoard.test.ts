@@ -142,7 +142,7 @@ const factsMovingApp = Effect.gen(function* () {
             sessionId: "session-1",
             goalInstanceId: "goal-1",
             cardId: "c1",
-            kind: { _tag: "RetryExhausted", attempts: 3 },
+            kind: { type: "RetryExhausted", attempts: 3 },
             factsSeq: state.factsSeq,
             factsChanged: state.factsSeq > 1,
             createdAt: 0,
@@ -215,7 +215,7 @@ it.live("reads a decision again when its answer was refused for older facts", ()
           goalInstanceId: "goal-1",
           cardId: "c1",
           factsSeq: 1,
-          answer: { _tag: "RetryExhausted", choice: "requeue" },
+          answer: { type: "RetryExhausted", choice: "requeue" },
         },
       ]);
       // Without any change from the app, the viewer now sees the newer facts to answer.

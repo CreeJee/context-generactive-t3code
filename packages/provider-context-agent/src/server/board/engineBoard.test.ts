@@ -179,7 +179,7 @@ describe("context-agent decisions and approvals", () => {
             goalInstanceId: "goal-1",
             cardId: "s6",
             factsSeq: 2,
-            answer: { _tag: "RetryExhausted", choice: "requeue" },
+            answer: { type: "RetryExhausted", choice: "requeue" },
           },
         },
       ]);
@@ -303,7 +303,7 @@ describe("context-agent decisions and approvals", () => {
         sessionId: "session-1",
         goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
         cardId: "s6",
-        kind: { _tag: "RetryExhausted", attempts: 8 },
+        kind: { type: "RetryExhausted", attempts: 8 },
         factsSeq: 1,
         factsChanged: false,
         createdAt: 1796539184553,
@@ -318,7 +318,7 @@ describe("context-agent decisions and approvals", () => {
                 ...retry,
                 requestId: "merge",
                 cardId: "goal",
-                kind: { _tag: "ProtectedBranchMerge", targetBranch: "main", prAvailable: false },
+                kind: { type: "ProtectedBranchMerge", targetBranch: "main", prAvailable: false },
                 createdAt: retry.createdAt + 1,
               },
               retry,
@@ -367,7 +367,7 @@ describe("context-agent decisions and approvals", () => {
     Effect.gen(function* () {
       const asked = {
         id: "a1",
-        requester: { _tag: "subagent", subagentId: "card-s6-g2", name: "card-s6-g2" },
+        requester: { type: "subagent", subagentId: "card-s6-g2", name: "card-s6-g2" },
         toolName: "run_command",
         argumentsJson: JSON.stringify({ command: "pnpm   install\n--offline", timeout: 60 }),
         reason: "Installs packages from the network.",
