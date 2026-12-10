@@ -566,9 +566,10 @@ export const buildInitialContextAgentSnapshot = (
   );
 
 /**
- * Finds the engine's executable (else not installed), then the app, started if none runs, and asks
- * it for its model catalog, sign-in state and quotas. No app, or neither of the first two answers,
- * is unreachable; a failing catalog alone keeps the last slug map and falls back to "Default".
+ * Finds the engine's executable, which every session spawns, then asks the app, started when none
+ * runs, for its model catalog, sign-in state and subscription quotas. Without the executable the
+ * provider is not installed. The first two failing means the app is not reachable; a failing
+ * catalog alone keeps the last learned slug map and falls back to the "Default" model.
  */
 export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProviderStatus")(
   function* (
