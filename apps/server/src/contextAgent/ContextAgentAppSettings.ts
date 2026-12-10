@@ -29,7 +29,7 @@ import { contextAgentAppUrlOf, followContextAgentApp } from "./ContextAgentAccou
 export class ContextAgentAppSettings extends Context.Service<
   ContextAgentAppSettings,
   {
-    /** The app's settings now and after every change, following the instance's app. */
+    /** The app's settings now and after every change, following the instance's app URL. */
     readonly subscribe: (
       instanceId: ProviderInstanceId,
     ) => Stream.Stream<ContextAgentAppSettingsUpdate>;
