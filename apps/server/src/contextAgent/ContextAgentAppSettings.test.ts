@@ -1,5 +1,9 @@
 import { assert, it } from "@effect/vitest";
-import { type ContextAgentAppSettingsUpdate, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  ContextAgentAppSettingsCommand,
+  ContextAgentAppSettingsUpdate,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
 import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
@@ -141,9 +145,12 @@ it.live("follows the instance's app, and a command's change reaches the open vie
       assert.lengthOf(apps.sent, 1);
 
       yield* app.set(WORK, null);
-      assert.strictEqual((yield* Queue.take(seen))._tag, "Unreachable");
+      assert.isTrue(ContextAgentAppSettingsUpdate.guards.Unreachable(yield* Queue.take(seen)));
       const stopped = yield* appSettings
-        .command({ instanceId: WORK, command: { _tag: "SetConcurrency", concurrency: 2 } })
+        .command({
+          instanceId: WORK,
+          command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 2 }),
+        })
         .pipe(Effect.flip);
       assert.strictEqual(stopped.reason, "unreachable");
     }).pipe(Effect.provide(appSettingsLayer(apps.client, app.layer)), Effect.scoped);

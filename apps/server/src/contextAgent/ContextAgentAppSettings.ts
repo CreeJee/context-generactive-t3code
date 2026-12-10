@@ -20,7 +20,11 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
-import { contextAgentAppUrlOf, followContextAgentApp } from "./ContextAgentAccounts.ts";
+import {
+  contextAgentAppUrlOf,
+  FollowedContextAgentApp,
+  followContextAgentApp,
+} from "./ContextAgentAccounts.ts";
 
 /**
  * The context-agent app's own settings, as T3's page for the app shows them: how it runs Goals and
@@ -55,16 +59,15 @@ const make = Effect.gen(function* () {
 
   const subscribe = (instanceId: ProviderInstanceId) =>
     followContextAgentApp(app, instanceId).pipe(
-      Stream.switchMap((found) => {
-        switch (found._tag) {
-          case "UnknownInstance":
-            return Stream.succeed(ContextAgentAppSettingsUpdate.cases.UnknownInstance.make({}));
-          case "Unreachable":
-            return Stream.succeed(ContextAgentAppSettingsUpdate.cases.Unreachable.make({}));
-          case "Answering":
-            return feeds.subscribe(found.url);
-        }
-      }),
+      Stream.switchMap(
+        FollowedContextAgentApp.$match({
+          UnknownInstance: () =>
+            Stream.succeed(ContextAgentAppSettingsUpdate.cases.UnknownInstance.make({})),
+          Unreachable: () =>
+            Stream.succeed(ContextAgentAppSettingsUpdate.cases.Unreachable.make({})),
+          Answering: ({ url }) => feeds.subscribe(url),
+        }),
+      ),
     );
 
   const appUrlOf = (instanceId: ProviderInstanceId) =>
