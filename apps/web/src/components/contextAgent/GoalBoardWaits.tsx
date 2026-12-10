@@ -1,23 +1,25 @@
 import {
-  type BoardCommandOutcome,
+  BoardCommandOutcome,
   boardCommandOutcomeText,
   cardAgentTitle,
   DECISION_TITLES,
   decisionChoiceLabel,
   decisionDetailText,
+  decisionKind,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
-  ContextAgentCommandError,
   type ContextAgentBoardAgent,
   type ContextAgentBoardCard,
-  type ContextAgentCommand,
+  ContextAgentCommand,
+  ContextAgentCommandError,
   type ContextAgentDecision,
   type ContextAgentToolApproval,
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
@@ -56,13 +58,13 @@ function useBoardCommand(context: WaitContext) {
       input: { threadId: context.threadId, command },
     });
     setBusy(false);
-    if (result._tag === "Success") {
-      setOutcome({ _tag: "Done", result: result.value });
+    if (AsyncResult.isSuccess(result)) {
+      setOutcome(BoardCommandOutcome.Done({ result: result.value }));
       return;
     }
     if (isAtomCommandInterrupted(result)) return;
     const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-    setOutcome({ _tag: "Failed", reason: isCommandError(error) ? error.reason : null });
+    setOutcome(BoardCommandOutcome.Failed({ reason: isCommandError(error) ? error.reason : null }));
   };
   const text = outcome === null ? null : boardCommandOutcomeText(outcome, m);
   const status =
@@ -71,7 +73,7 @@ function useBoardCommand(context: WaitContext) {
         role="status"
         className={cn(
           "text-xs",
-          outcome?._tag === "Failed" ? "text-destructive" : "text-muted-foreground",
+          BoardCommandOutcome.$is("Failed")(outcome) ? "text-destructive" : "text-muted-foreground",
         )}
       >
         {text}
@@ -96,7 +98,7 @@ export function DecisionPrompt(props: WaitContext & { readonly decision: Context
   const gt = useGT();
   const m = useMessages();
   const command = useBoardCommand(props);
-  const kind = decision.question._tag;
+  const kind = decisionKind(decision.question);
   return (
     <div
       role="group"
@@ -118,15 +120,16 @@ export function DecisionPrompt(props: WaitContext & { readonly decision: Context
               variant="outline"
               disabled={command.busy}
               onClick={() =>
-                void command.run({
-                  _tag: "AnswerDecision",
-                  requestId: decision.requestId,
-                  goalInstanceId: decision.goalInstanceId,
-                  cardId: decision.cardId,
-                  factsSeq: decision.factsSeq,
-                  kind,
-                  choice,
-                })
+                void command.run(
+                  ContextAgentCommand.cases.AnswerDecision.make({
+                    requestId: decision.requestId,
+                    goalInstanceId: decision.goalInstanceId,
+                    cardId: decision.cardId,
+                    factsSeq: decision.factsSeq,
+                    kind,
+                    choice,
+                  }),
+                )
               }
             >
               {m(decisionChoiceLabel(kind, choice))}
@@ -163,7 +166,9 @@ export function CardApprovalPrompt(props: WaitContext & { readonly card: Context
           <Button
             size="xs"
             disabled={command.busy}
-            onClick={() => void command.run({ _tag: "ApproveCard", cardId: card.id })}
+            onClick={() =>
+              void command.run(ContextAgentCommand.cases.ApproveCard.make({ cardId: card.id }))
+            }
           >
             {gt({ context: "lets a context-agent card the planner added run" })`Approve`}
           </Button>
@@ -171,7 +176,9 @@ export function CardApprovalPrompt(props: WaitContext & { readonly card: Context
             size="xs"
             variant="outline"
             disabled={command.busy}
-            onClick={() => void command.run({ _tag: "CancelCard", cardId: card.id })}
+            onClick={() =>
+              void command.run(ContextAgentCommand.cases.CancelCard.make({ cardId: card.id }))
+            }
           >
             {gt({ context: "refuses a context-agent card the planner added" })`Cancel card`}
           </Button>
@@ -217,11 +224,12 @@ function ToolApprovalRow(
               size="xs"
               disabled={command.busy}
               onClick={() =>
-                void command.run({
-                  _tag: "AnswerApproval",
-                  approvalId: approval.id,
-                  approved: true,
-                })
+                void command.run(
+                  ContextAgentCommand.cases.AnswerApproval.make({
+                    approvalId: approval.id,
+                    approved: true,
+                  }),
+                )
               }
             >
               {gt({ context: "lets a context-agent agent's tool call run" })`Allow`}
@@ -231,11 +239,12 @@ function ToolApprovalRow(
               variant="outline"
               disabled={command.busy}
               onClick={() =>
-                void command.run({
-                  _tag: "AnswerApproval",
-                  approvalId: approval.id,
-                  approved: false,
-                })
+                void command.run(
+                  ContextAgentCommand.cases.AnswerApproval.make({
+                    approvalId: approval.id,
+                    approved: false,
+                  }),
+                )
               }
             >
               {gt({ context: "refuses a context-agent agent's tool call" })`Deny`}
@@ -304,7 +313,7 @@ export function RestartLoopAction(props: WaitContext) {
     <span className="ms-1 inline-flex flex-col">
       <InlineButton
         disabled={command.busy}
-        onClick={() => void command.run({ _tag: "RestartLoop" })}
+        onClick={() => void command.run(ContextAgentCommand.cases.RestartLoop.make({}))}
       >
         {gt({ context: "restarts a context-agent board's stopped loop" })`Restart`}
       </InlineButton>

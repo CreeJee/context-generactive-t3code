@@ -1,14 +1,17 @@
 import {
   AuthProvidersManageScope,
   type ContextAgentAccounts,
+  ContextAgentAccountsUpdate,
   type ContextAgentAppSettings,
-  type ContextAgentAppSettingsCommand,
+  ContextAgentAppSettingsCommand,
+  ContextAgentAppSettingsUpdate,
   type ContextAgentGoalRole,
   type ContextAgentGoalSettings,
   type ContextAgentModelSelection,
   type EnvironmentId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
@@ -34,6 +37,10 @@ import { ImprovementScanRows } from "./ContextAgentImprovementSettings";
 import { ImageSections, ToolSections } from "./ContextAgentToolSettings";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+
+const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
+const isUnreachableApp = ContextAgentAppSettingsUpdate.guards.Unreachable;
+const isAvailableAccounts = ContextAgentAccountsUpdate.guards.Available;
 
 /** What every page of the app's settings works with, read once for all of them. */
 interface AppSettingsContextValue {
@@ -141,11 +148,11 @@ function AppSettings(props: {
     const result = await send({ ...target, input: { instanceId: props.instanceId, command } });
     setPending(false);
     toastCommandFailure(result, failureTitle);
-    return result._tag === "Success";
+    return AsyncResult.isSuccess(result);
   };
 
   const update = query.data;
-  if (update === null || update._tag !== "Available")
+  if (update === null || !isAvailableSettings(update))
     return (
       <PageNotice>
         {update === null ? (
@@ -157,7 +164,7 @@ function AppSettings(props: {
           ) : (
             <T>Could not read the context-agent app's settings.</T>
           )
-        ) : update._tag === "Unreachable" ? (
+        ) : isUnreachableApp(update) ? (
           <T>
             The context-agent app did not answer. Check that it is running; this page follows it
             once it answers.
@@ -172,7 +179,7 @@ function AppSettings(props: {
       value={{
         target,
         settings: update.settings,
-        accounts: accountsQuery.data?._tag === "Available" ? accountsQuery.data.accounts : null,
+        accounts: isAvailableAccounts(accountsQuery.data) ? accountsQuery.data.accounts : null,
         controls: { run, disabled: pending },
       }}
     >
@@ -228,7 +235,9 @@ export function ContextAgentToolsPage() {
               selection={settings.goals.skillRouterModel}
               accounts={accounts}
               controls={controls}
-              onChange={(selection) => ({ _tag: "SetSkillRouterModel", selection })}
+              onChange={(selection) =>
+                ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({ selection })
+              }
             />
           </SettingsSection>
           <ToolSections kagi={settings.kagi} controls={controls} />
@@ -254,7 +263,9 @@ export function ContextAgentImprovementsPage() {
             selection={settings.goals.improvementModel}
             accounts={accounts}
             controls={controls}
-            onChange={(selection) => ({ _tag: "SetImprovementModel", selection })}
+            onChange={(selection) =>
+              ContextAgentAppSettingsCommand.cases.SetImprovementModel.make({ selection })
+            }
           />
           <ImprovementScanRows target={target} />
         </SettingsSection>
@@ -304,7 +315,9 @@ function GoalsSection(props: {
           selection={props.goals.roleModels[role]}
           accounts={props.accounts}
           controls={props.controls}
-          onChange={(selection) => ({ _tag: "SetRoleModel", role, selection })}
+          onChange={(selection) =>
+            ContextAgentAppSettingsCommand.cases.SetRoleModel.make({ role, selection })
+          }
         />
       ))}
     </SettingsSection>
@@ -326,7 +339,7 @@ function ConcurrencyRow(props: {
   const save = async (value: number | null) => {
     if (
       await props.controls.run(
-        { _tag: "SetConcurrency", concurrency: value },
+        ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: value }),
         gt`Could not change how many cards run at once`,
       )
     )
@@ -391,7 +404,7 @@ function ProjectOrderRow(props: {
   const ordered = props.goals.projectOrder;
   const move = (projectId: string, before: string | null) =>
     void props.controls.run(
-      { _tag: "MoveProject", projectId, before },
+      ContextAgentAppSettingsCommand.cases.MoveProject.make({ projectId, before }),
       gt`Could not move the project`,
     );
   return (

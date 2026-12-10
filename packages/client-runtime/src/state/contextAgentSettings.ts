@@ -1,4 +1,8 @@
-import { CONTEXT_AGENT_SETTINGS_WS_METHODS } from "@t3tools/contracts";
+import {
+  CONTEXT_AGENT_SETTINGS_WS_METHODS,
+  ContextAgentImprovements,
+  ContextAgentImprovementScanState,
+} from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -43,7 +47,8 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       idleTtlMs: 0,
       refreshIntervalMs: 2_000,
       isFinal: (improvements) =>
-        improvements._tag === "Unreadable" || improvements.state._tag !== "Running",
+        !ContextAgentImprovements.guards.Read(improvements) ||
+        !ContextAgentImprovementScanState.guards.Running(improvements.state),
     }),
     // Starts or stops the app's improvement scan.
     improvementScan: createEnvironmentRpcCommand(runtime, {

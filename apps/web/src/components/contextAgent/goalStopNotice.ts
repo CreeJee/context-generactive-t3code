@@ -48,6 +48,6 @@ export async function askBeforeStoppingGoal(
       variant: "destructive",
     }),
   );
-  if (answer._tag === "Failure") return AsyncResult.failure(answer.cause);
+  if (AsyncResult.isFailure(answer)) return AsyncResult.failure(answer.cause);
   return answer.value ? null : AsyncResult.failure(Cause.interrupt());
 }
