@@ -5,6 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { m } from "../../i18n/messages";
@@ -28,7 +29,7 @@ export function toastCommandFailure(
   result: AtomCommandResult<unknown, unknown>,
   failureTitle: string,
 ) {
-  if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+  if (AsyncResult.isSuccess(result) || isAtomCommandInterrupted(result)) return;
   const error = squashAtomCommandFailure(result);
   toastManager.add({
     type: "error",

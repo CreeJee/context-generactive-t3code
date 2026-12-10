@@ -1,9 +1,10 @@
 import {
   AuthProvidersManageScope,
-  type ContextAgentAccountCommand,
-  type ContextAgentAccountCommandResult,
+  ContextAgentAccountCommand,
+  ContextAgentAccountCommandResult,
   type ContextAgentAccountProvider,
   type ContextAgentAccounts,
+  ContextAgentAccountsUpdate,
   type ContextAgentDefaultModelChoice,
   type ContextAgentDiscoveredModel,
   type ContextAgentEndpoint,
@@ -14,6 +15,8 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
+import * as Data from "effect/Data";
+import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT } from "gt-react";
 import { type ReactNode, useState } from "react";
 
@@ -39,6 +42,9 @@ import {
 import { modelChoiceKey, modelChoiceLabel, SUBSCRIPTION_NAMES } from "./contextAgentModelChoices";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+
+const isUnreachable = ContextAgentAccountsUpdate.guards.Unreachable;
+const isUnknownInstance = ContextAgentAccountsUpdate.guards.UnknownInstance;
 
 /** Runs one account command; a failure is told in a toast and answers null. */
 type RunCommand = (
@@ -87,7 +93,7 @@ export function ContextAgentAccountsSection(props: {
     });
     setPending(false);
     toastCommandFailure(result, failureTitle);
-    return result._tag === "Success" ? result.value : null;
+    return AsyncResult.isSuccess(result) ? result.value : null;
   };
   const controls: Controls = { run, disabled: props.readOnly || pending };
 
@@ -104,14 +110,14 @@ export function ContextAgentAccountsSection(props: {
           <T>Could not read the context-agent app's accounts.</T>
         )}
       </Notice>
-    ) : update._tag === "Unreachable" ? (
+    ) : isUnreachable(update) ? (
       <Notice>
         <T>
           The context-agent app did not answer or could not list its accounts. Check that it is
           running; this list follows it once it answers.
         </T>
       </Notice>
-    ) : update._tag === "UnknownInstance" ? null : (
+    ) : isUnknownInstance(update) ? null : (
       <AccountsBody
         environmentId={props.environmentId}
         instanceId={props.instanceId}
@@ -193,13 +199,12 @@ function DefaultModelRow(props: {
     modelChoiceLabel(choice, endpoints);
   const select = (choice: ContextAgentDefaultModelChoice, reasoningEffort: string) =>
     void props.controls.run(
-      {
-        _tag: "SelectDefaultModel",
+      ContextAgentAccountCommand.cases.SelectDefaultModel.make({
         provider: choice.provider,
         endpointId: choice.endpointId,
         model: choice.model,
         reasoningEffort,
-      },
+      }),
       gt`Could not change the default model`,
     );
   return (
@@ -323,7 +328,10 @@ function AccountActions(props: {
     );
     if (!confirmed) return;
     await props.controls.run(
-      { _tag: "RemoveAccount", provider: props.provider, accountId: props.accountId },
+      ContextAgentAccountCommand.cases.RemoveAccount.make({
+        provider: props.provider,
+        accountId: props.accountId,
+      }),
       gt`Could not remove the account`,
     );
   };
@@ -337,7 +345,10 @@ function AccountActions(props: {
           disabled={props.controls.disabled}
           onClick={() =>
             void props.controls.run(
-              { _tag: "SelectAccount", provider: props.provider, accountId: props.accountId },
+              ContextAgentAccountCommand.cases.SelectAccount.make({
+                provider: props.provider,
+                accountId: props.accountId,
+              }),
               gt`Could not switch accounts`,
             )
           }
@@ -431,12 +442,11 @@ function SubscriptionAccounts(props: {
                   disabled={props.controls.disabled}
                   onSave={async (label) =>
                     (await props.controls.run(
-                      {
-                        _tag: "RenameAccount",
+                      ContextAgentAccountCommand.cases.RenameAccount.make({
                         provider: props.subscription.provider,
                         accountId: account.id,
                         label,
-                      },
+                      }),
                       gt`Could not rename the account`,
                     )) !== null
                   }
@@ -506,13 +516,18 @@ function EndpointList(props: {
   );
 }
 
-type EndpointPanel =
-  | { readonly _tag: "None" }
-  | { readonly _tag: "Rename" }
-  | { readonly _tag: "Connection" }
-  | { readonly _tag: "Model"; readonly model: ContextAgentEndpointModel | null };
+type EndpointPanel = Data.TaggedEnum<{
+  None: {};
+  Rename: {};
+  Connection: {};
+  Model: { readonly model: ContextAgentEndpointModel | null };
+}>;
+const EndpointPanel = Data.taggedEnum<EndpointPanel>();
+const isRenamePanel = EndpointPanel.$is("Rename");
+const isConnectionPanel = EndpointPanel.$is("Connection");
+const isModelPanel = EndpointPanel.$is("Model");
 
-const NO_PANEL: EndpointPanel = { _tag: "None" };
+const NO_PANEL: EndpointPanel = EndpointPanel.None();
 
 function EndpointItem(props: {
   readonly endpoint: ContextAgentEndpoint;
@@ -529,19 +544,18 @@ function EndpointItem(props: {
         aria-label={endpoint.label}
         className="flex min-w-0 items-center justify-between gap-3"
       >
-        {panel._tag === "Rename" ? (
+        {isRenamePanel(panel) ? (
           <RenameForm
             label={endpoint.label}
             ariaLabel={gt`New name for ${{ label: endpoint.label }}`}
             disabled={props.controls.disabled}
             onSave={async (label) =>
               (await props.controls.run(
-                {
-                  _tag: "RenameAccount",
+                ContextAgentAccountCommand.cases.RenameAccount.make({
                   provider: "openai-compatible",
                   accountId: endpoint.id,
                   label,
-                },
+                }),
                 gt`Could not rename the endpoint`,
               )) !== null
             }
@@ -565,14 +579,14 @@ function EndpointItem(props: {
               label={endpoint.label}
               selected={endpoint.selected}
               controls={props.controls}
-              onRename={() => setPanel({ _tag: "Rename" })}
+              onRename={() => setPanel(EndpointPanel.Rename())}
             >
               <Button
                 type="button"
                 size="xs"
                 variant="ghost-muted"
                 disabled={props.controls.disabled}
-                onClick={() => setPanel({ _tag: "Connection" })}
+                onClick={() => setPanel(EndpointPanel.Connection())}
               >
                 {gt({ context: "an endpoint's address and key" })`Connection`}
               </Button>
@@ -580,12 +594,12 @@ function EndpointItem(props: {
           </>
         )}
       </div>
-      {panel._tag === "Connection" ? (
+      {isConnectionPanel(panel) ? (
         <ConnectionForm endpoint={endpoint} controls={props.controls} onClose={close} />
       ) : null}
       <div className="grid gap-1 ps-3">
         {endpoint.models.map((model) =>
-          panel._tag === "Model" && panel.model?.id === model.id ? (
+          isModelPanel(panel) && panel.model?.id === model.id ? (
             <ModelForm
               key={model.id}
               endpointId={endpoint.id}
@@ -599,11 +613,11 @@ function EndpointItem(props: {
               endpointId={endpoint.id}
               model={model}
               controls={props.controls}
-              onEdit={() => setPanel({ _tag: "Model", model })}
+              onEdit={() => setPanel(EndpointPanel.Model({ model }))}
             />
           ),
         )}
-        {panel._tag === "Model" && panel.model === null ? (
+        {isModelPanel(panel) && panel.model === null ? (
           <ModelForm
             endpointId={endpoint.id}
             model={null}
@@ -617,7 +631,7 @@ function EndpointItem(props: {
             variant="ghost-muted"
             className="w-fit"
             disabled={props.controls.disabled}
-            onClick={() => setPanel({ _tag: "Model", model: null })}
+            onClick={() => setPanel(EndpointPanel.Model({ model: null }))}
           >
             <T>Add a model</T>
           </Button>
@@ -634,13 +648,11 @@ function AddEndpointForm(props: { readonly controls: Controls; readonly onClose:
   const [apiKey, setApiKey] = useState("");
   const add = async () => {
     const result = await props.controls.run(
-      {
-        _tag: "AddEndpoint",
-        // Left empty, the app names the endpoint.
+      ContextAgentAccountCommand.cases.AddEndpoint.make({
         ...(label.trim() === "" ? {} : { label: label.trim() }),
         baseUrl: baseUrl.trim(),
         apiKey: apiKey === "" ? null : apiKey,
-      },
+      }),
       gt`Could not add the endpoint`,
     );
     if (result !== null) props.onClose();
@@ -707,13 +719,11 @@ function ConnectionForm(props: {
   const [removeKey, setRemoveKey] = useState(false);
   const save = async () => {
     const result = await props.controls.run(
-      {
-        _tag: "ConnectEndpoint",
+      ContextAgentAccountCommand.cases.ConnectEndpoint.make({
         endpointId: props.endpoint.id,
         baseUrl: baseUrl.trim(),
-        // Left empty, the saved key stays.
         ...(removeKey ? { apiKey: null } : apiKey === "" ? {} : { apiKey }),
-      },
+      }),
       gt`Could not save the connection`,
     );
     if (result !== null) props.onClose();
@@ -799,13 +809,19 @@ function ModelItem(props: {
     );
     if (!confirmed) return;
     await props.controls.run(
-      { _tag: "RemoveEndpointModel", endpointId: props.endpointId, modelId: model.id },
+      ContextAgentAccountCommand.cases.RemoveEndpointModel.make({
+        endpointId: props.endpointId,
+        modelId: model.id,
+      }),
       gt`Could not remove the model`,
     );
   };
   const test = async () => {
     const result = await props.controls.run(
-      { _tag: "TestEndpointModel", endpointId: props.endpointId, modelId: model.id },
+      ContextAgentAccountCommand.cases.TestEndpointModel.make({
+        endpointId: props.endpointId,
+        modelId: model.id,
+      }),
       gt`The model did not answer`,
     );
     if (result !== null) toastManager.add({ type: "success", title: gt`The model answered` });
@@ -939,10 +955,12 @@ function ModelForm(props: {
     setDraft((current) => ({ ...current, ...update }));
   const discover = async () => {
     const result = await props.controls.run(
-      { _tag: "DiscoverEndpointModels", endpointId: props.endpointId },
+      ContextAgentAccountCommand.cases.DiscoverEndpointModels.make({
+        endpointId: props.endpointId,
+      }),
       gt`Could not read the endpoint's models`,
     );
-    if (result?._tag === "Discovered") setFound(result.models);
+    if (ContextAgentAccountCommandResult.guards.Discovered(result)) setFound(result.models);
   };
   const suggest = (model: ContextAgentDiscoveredModel) =>
     change({
@@ -957,7 +975,10 @@ function ModelForm(props: {
       return;
     }
     const result = await props.controls.run(
-      { _tag: "SaveEndpointModel", endpointId: props.endpointId, model: input.model },
+      ContextAgentAccountCommand.cases.SaveEndpointModel.make({
+        endpointId: props.endpointId,
+        model: input.model,
+      }),
       gt`Could not save the model`,
     );
     if (result !== null) props.onClose();

@@ -1,18 +1,21 @@
-import type {
-  ContextAgentAppSettings,
-  ContextAgentEmbeddingMode,
-  ContextAgentEmbeddingSettings,
+import {
+  type ContextAgentAppSettings,
+  ContextAgentAppSettingsCommand,
+  type ContextAgentEmbeddingMode,
+  ContextAgentEmbeddingRunner,
+  type ContextAgentEmbeddingSettings,
   ContextAgentImportActivity,
-  ContextAgentImportFailureReason,
-  ContextAgentImportSettings,
-  ContextAgentImportSource,
+  type ContextAgentImportFailureReason,
+  type ContextAgentImportSettings,
+  type ContextAgentImportSource,
   ContextAgentImportWatch,
-  ContextAgentMemoryRepair,
+  type ContextAgentMemoryRepair,
   ContextAgentModelDownload,
-  ContextAgentModelPurpose,
-  ContextAgentRecallProject,
-  ContextAgentUnplacedReason,
-  ContextAgentWebGpuFailure,
+  type ContextAgentModelPurpose,
+  type ContextAgentRecallProject,
+  type ContextAgentUnplacedReason,
+  ContextAgentWebGpuCheck,
+  type ContextAgentWebGpuFailure,
 } from "@t3tools/contracts";
 import { part, plural, T, useGT } from "gt-react";
 import { useState } from "react";
@@ -88,7 +91,7 @@ function SummaryStartRow(props: { readonly percent: number; readonly controls: C
             if (!valid || typed === props.percent) return;
             void props.controls
               .run(
-                { _tag: "SetSummaryStart", percent: typed },
+                ContextAgentAppSettingsCommand.cases.SetSummaryStart.make({ percent: typed }),
                 gt`Could not change when summaries start`,
               )
               .then((saved) => {
@@ -136,7 +139,9 @@ function CrossProjectRecallRow(props: { readonly enabled: boolean; readonly cont
           aria-label={row.title}
           onCheckedChange={(checked) =>
             void props.controls.run(
-              { _tag: "SetCrossProjectRecall", enabled: Boolean(checked) },
+              ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make({
+                enabled: Boolean(checked),
+              }),
               gt`Could not change where memory search looks`,
             )
           }
@@ -178,11 +183,10 @@ function ProjectsFoundByOthersRow(props: {
                 aria-label={gt`Let other projects find ${{ project: project.name }}'s memory`}
                 onCheckedChange={(checked) =>
                   void props.controls.run(
-                    {
-                      _tag: "SetProjectFoundByOthers",
+                    ContextAgentAppSettingsCommand.cases.SetProjectFoundByOthers.make({
                       projectId: project.id,
                       found: Boolean(checked),
-                    },
+                    }),
                     gt`Could not change whether other projects find this project`,
                   )
                 }
@@ -195,9 +199,14 @@ function ProjectsFoundByOthersRow(props: {
   );
 }
 
+const isLocalRunner = ContextAgentEmbeddingRunner.guards.Local;
+const isCheckingWebGpu = ContextAgentWebGpuCheck.guards.Checking;
+const isFailedDownload = ContextAgentModelDownload.guards.Failed;
+const isRunningImport = ContextAgentImportActivity.guards.Running;
+
 const runnerText = (embedding: ContextAgentEmbeddingSettings, gt: Translate) => {
   const { runner } = embedding;
-  if (runner._tag === "Other") return null;
+  if (ContextAgentEmbeddingRunner.guards.Other(runner)) return null;
   if (runner.device === null)
     return gt`${{ mode: runner.mode.toUpperCase() }} mode, not loaded yet. The model loads with the first statement it embeds.`;
   if (runner.mode === "cpu") return gt`Running on the CPU.`;
@@ -219,8 +228,7 @@ function EmbeddingModeRow(props: {
     cpu: "CPU",
     gpu: gt`GPU (faster)`,
   };
-  const restarts =
-    embedding.runner._tag === "Local" && embedding.runner.mode !== embedding.nextMode;
+  const restarts = isLocalRunner(embedding.runner) && embedding.runner.mode !== embedding.nextMode;
   const status = [
     runnerText(embedding, gt),
     restarts
@@ -248,7 +256,7 @@ function EmbeddingModeRow(props: {
           onValueChange={(mode) => {
             if (mode === null || mode === embedding.mode) return;
             void props.controls.run(
-              { _tag: "SetEmbeddingMode", mode },
+              ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode }),
               gt`Could not change where embedding runs`,
             );
           }}
@@ -285,15 +293,15 @@ function WebGpuRow(props: {
   const searchable = useSearchableSetting();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const check = props.embedding.webGpu;
-  const checking = check._tag === "Checking";
-  const description =
-    check._tag === "Unchecked"
-      ? gt`Not checked yet.`
-      : check._tag === "Checking"
-        ? gt`Checking. The first check downloads the GPU model, about 570 MB.`
-        : check._tag === "Available"
-          ? gt`Available, checked ${{ time: formatDateTimeTimestamp(check.checkedAt, timestampFormat) }}.`
-          : gt`Unavailable, checked ${{ time: formatDateTimeTimestamp(check.checkedAt, timestampFormat) }}. ${{ reason: webGpuFailureText(check.failure, gt) }}`;
+  const checking = isCheckingWebGpu(check);
+  const description = ContextAgentWebGpuCheck.match(check, {
+    Unchecked: () => gt`Not checked yet.`,
+    Checking: () => gt`Checking. The first check downloads the GPU model, about 570 MB.`,
+    Available: ({ checkedAt }) =>
+      gt`Available, checked ${{ time: formatDateTimeTimestamp(checkedAt, timestampFormat) }}.`,
+    Unavailable: ({ checkedAt, failure }) =>
+      gt`Unavailable, checked ${{ time: formatDateTimeTimestamp(checkedAt, timestampFormat) }}. ${{ reason: webGpuFailureText(failure, gt) }}`,
+  });
   return (
     <SettingsRow
       {...searchable("context-agent-webgpu")}
@@ -304,7 +312,10 @@ function WebGpuRow(props: {
           variant="outline"
           disabled={props.controls.disabled || checking}
           onClick={() =>
-            void props.controls.run({ _tag: "CheckWebGpu" }, gt`Could not check WebGPU`)
+            void props.controls.run(
+              ContextAgentAppSettingsCommand.cases.CheckWebGpu.make({}),
+              gt`Could not check WebGPU`,
+            )
           }
         >
           {checking ? <Spinner size="sm" /> : null}
@@ -337,7 +348,7 @@ function ModelDownloadRow(props: {
   const gt = useGT();
   const { download } = props;
   const title = purposeName(download.purpose, gt);
-  if (download._tag === "Failed")
+  if (isFailedDownload(download))
     return (
       <SettingsRow
         title={title}
@@ -349,7 +360,9 @@ function ModelDownloadRow(props: {
             disabled={props.controls.disabled}
             onClick={() =>
               void props.controls.run(
-                { _tag: "RetryModelDownload", purpose: download.purpose },
+                ContextAgentAppSettingsCommand.cases.RetryModelDownload.make({
+                  purpose: download.purpose,
+                }),
                 gt`Could not download the model again`,
               )
             }
@@ -429,7 +442,7 @@ function FailedInterpretationsRow(props: { readonly failed: number; readonly con
           disabled={props.controls.disabled}
           onClick={() =>
             void props.controls.run(
-              { _tag: "RetryInterpretation" },
+              ContextAgentAppSettingsCommand.cases.RetryInterpretation.make({}),
               gt`Could not interpret the statements again`,
             )
           }
@@ -450,7 +463,7 @@ const activityText = (
   time: (iso: string) => string,
 ) => {
   if (activity === null) return null;
-  if (activity._tag === "Crashed")
+  if (ContextAgentImportActivity.guards.Crashed(activity))
     return gt`The import stopped partway at ${{ time: time(activity.finishedAt) }}. ${{
       reason: {
         start: gt`It could not start.`,
@@ -469,21 +482,22 @@ const activityText = (
           },
         )}`
       : null;
-  const progress =
-    activity._tag === "Running"
-      ? gt`Reading conversations: ${{ checked: activity.checked.toLocaleString() }} of ${{ total: activity.total.toLocaleString() }} checked, ${{ written: activity.written.toLocaleString() }} memory nodes added.`
-      : gt`At ${{ time: time(activity.finishedAt) }}, checked ${{ checked: activity.checked.toLocaleString() }} conversations and added ${{ written: activity.written.toLocaleString() }} memory nodes.`;
+  const progress = isRunningImport(activity)
+    ? gt`Reading conversations: ${{ checked: activity.checked.toLocaleString() }} of ${{ total: activity.total.toLocaleString() }} checked, ${{ written: activity.written.toLocaleString() }} memory nodes added.`
+    : gt`At ${{ time: time(activity.finishedAt) }}, checked ${{ checked: activity.checked.toLocaleString() }} conversations and added ${{ written: activity.written.toLocaleString() }} memory nodes.`;
   return failed === null ? progress : `${progress} ${failed}`;
 };
 
 const watchText = (watch: ContextAgentImportWatch, gt: Translate) =>
-  watch._tag === "Healthy"
-    ? gt`Watching.`
-    : watch._tag === "Retrying"
-      ? gt`Retrying, ${{ attempt: watch.attempt }} of ${{ of: watch.of }}.`
-      : watch._tag === "Exhausted"
-        ? gt`Stopped retrying after the same failure kept coming. Find the cause, then restart it.`
-        : gt`Stopped by a fault.`;
+  ContextAgentImportWatch.match(watch, {
+    Healthy: () => gt`Watching.`,
+    Retrying: ({ attempt, of }) => gt`Retrying, ${{ attempt }} of ${{ of }}.`,
+    Exhausted: () =>
+      gt`Stopped retrying after the same failure kept coming. Find the cause, then restart it.`,
+    Defected: () => gt`Stopped by a fault.`,
+  });
+
+const isStalledWatch = ContextAgentImportWatch.isAnyOf(["Exhausted", "Defected"]);
 
 const unplacedText = (reason: ContextAgentUnplacedReason, gt: Translate) =>
   ({
@@ -517,10 +531,10 @@ function ImportsSection(props: {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const time = (iso: string) => formatDateTimeTimestamp(iso, timestampFormat);
   const { imports, controls } = props;
-  const reading = imports.activity?._tag === "Running";
+  const reading = isRunningImport(imports.activity);
   const watchRow = searchable("context-agent-import-watch");
   const interpretRow = searchable("context-agent-import-interpret");
-  const stalled = imports.watch?._tag === "Exhausted" || imports.watch?._tag === "Defected";
+  const stalled = imports.watch != null && isStalledWatch(imports.watch);
   const importStatus = [
     activityText(imports.activity, gt, time),
     imports.unindexed > 0
@@ -544,7 +558,12 @@ function ImportsSection(props: {
             size="xs"
             variant="outline"
             disabled={controls.disabled || reading}
-            onClick={() => void controls.run({ _tag: "RunImport" }, gt`Could not start the import`)}
+            onClick={() =>
+              void controls.run(
+                ContextAgentAppSettingsCommand.cases.RunImport.make({}),
+                gt`Could not start the import`,
+              )
+            }
           >
             {reading ? <Spinner size="sm" /> : null}
             {reading ? gt`Importing` : gt`Import now`}
@@ -566,7 +585,7 @@ function ImportsSection(props: {
                 disabled={controls.disabled}
                 onClick={() =>
                   void controls.run(
-                    { _tag: "RestartImportWatch" },
+                    ContextAgentAppSettingsCommand.cases.RestartImportWatch.make({}),
                     gt`Could not restart the import`,
                   )
                 }
@@ -580,7 +599,9 @@ function ImportsSection(props: {
               aria-label={watchRow.title}
               onCheckedChange={(checked) =>
                 void controls.run(
-                  { _tag: "SetImportWatch", enabled: Boolean(checked) },
+                  ContextAgentAppSettingsCommand.cases.SetImportWatch.make({
+                    enabled: Boolean(checked),
+                  }),
                   gt`Could not change the import`,
                 )
               }
@@ -598,7 +619,9 @@ function ImportsSection(props: {
             aria-label={interpretRow.title}
             onCheckedChange={(checked) =>
               void controls.run(
-                { _tag: "SetImportInterpret", interpret: Boolean(checked) },
+                ContextAgentAppSettingsCommand.cases.SetImportInterpret.make({
+                  interpret: Boolean(checked),
+                }),
                 gt`Could not change the import`,
               )
             }

@@ -1,10 +1,13 @@
-import type {
-  ContextAgentClaudeImageConsent,
-  ContextAgentImageSettings,
+import {
+  ContextAgentAppSettingsCommand,
+  type ContextAgentClaudeImageConsent,
+  type ContextAgentImageSettings,
   ContextAgentKagiSettings,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
+
+const isKeyRegistered = ContextAgentKagiSettings.guards.KeyRegistered;
 
 import { ensureLocalApi } from "../../localApi";
 import { Button } from "../ui/button";
@@ -24,7 +27,7 @@ export function ToolSections(props: {
   return (
     <SettingsSection title={gt`Web search`}>
       <KagiRow kagi={props.kagi} controls={props.controls} />
-      {props.kagi._tag === "KeyRegistered" ? (
+      {isKeyRegistered(props.kagi) ? (
         <KagiKeyRow controls={props.controls} />
       ) : (
         <KagiKeyForm controls={props.controls} />
@@ -68,7 +71,7 @@ function ImageGenerationRow(props: {
           aria-label={row.title}
           onCheckedChange={(checked) =>
             void props.controls.run(
-              { _tag: "SetImageGeneration", enabled: checked },
+              ContextAgentAppSettingsCommand.cases.SetImageGeneration.make({ enabled: checked }),
               checked
                 ? gt`Could not turn image generation on`
                 : gt`Could not turn image generation off`,
@@ -105,7 +108,7 @@ function ClaudeImagesRow(props: {
           onValueChange={(consent) => {
             if (consent === null || consent === image.claudeConsent) return;
             void props.controls.run(
-              { _tag: "SetClaudeImageConsent", consent },
+              ContextAgentAppSettingsCommand.cases.SetClaudeImageConsent.make({ consent }),
               gt`Could not change images in Claude conversations`,
             );
           }}
@@ -133,21 +136,20 @@ function KagiRow(props: { readonly kagi: ContextAgentKagiSettings; readonly cont
     <SettingsRow
       {...row}
       description={gt`Models search the web and read pages with Kagi when they need to, in every project. Kagi charges for every call. A failed call is not tried again, and turning this off stops the very next call.`}
-      status={
-        kagi._tag === "NoKey"
-          ? gt`Register an API key below to turn it on.`
-          : kagi._tag === "KeychainUnavailable"
-            ? gt`The context-agent app could not read this computer's keychain, so it cannot tell whether a key is saved.`
-            : undefined
-      }
+      status={ContextAgentKagiSettings.match(kagi, {
+        NoKey: () => gt`Register an API key below to turn it on.`,
+        KeychainUnavailable: () =>
+          gt`The context-agent app could not read this computer's keychain, so it cannot tell whether a key is saved.`,
+        KeyRegistered: () => undefined,
+      })}
       control={
         <Switch
-          checked={kagi._tag === "KeyRegistered" && kagi.enabled}
-          disabled={props.controls.disabled || kagi._tag !== "KeyRegistered"}
+          checked={isKeyRegistered(kagi) && kagi.enabled}
+          disabled={props.controls.disabled || !isKeyRegistered(kagi)}
           aria-label={row.title}
           onCheckedChange={(checked) =>
             void props.controls.run(
-              { _tag: "SetKagiEnabled", enabled: checked },
+              ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: checked }),
               checked ? gt`Could not turn web search on` : gt`Could not turn web search off`,
             )
           }
@@ -179,7 +181,10 @@ function KagiKeyForm(props: { readonly controls: Controls }) {
             event.preventDefault();
             if (typed === "") return;
             void props.controls
-              .run({ _tag: "RegisterKagiKey", key: typed }, gt`Could not save the Kagi key`)
+              .run(
+                ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make({ key: typed }),
+                gt`Could not save the Kagi key`,
+              )
               .then((saved) => {
                 if (saved) setKey("");
               });
@@ -213,7 +218,10 @@ function KagiKeyRow(props: { readonly controls: Controls }) {
       { variant: "destructive" },
     );
     if (!confirmed) return;
-    await props.controls.run({ _tag: "RemoveKagiKey" }, gt`Could not remove the Kagi key`);
+    await props.controls.run(
+      ContextAgentAppSettingsCommand.cases.RemoveKagiKey.make({}),
+      gt`Could not remove the Kagi key`,
+    );
   };
   return (
     <SettingsRow

@@ -5,6 +5,7 @@ import type {
   ProviderAuthState,
   ProviderInstanceId,
 } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { CopyIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { useId, useState } from "react";
@@ -65,7 +66,7 @@ export function useAccountSignIn(props: {
     const result = await command();
     setPending(false);
     toastCommandFailure(result, failureTitle);
-    return result._tag === "Success";
+    return AsyncResult.isSuccess(result);
   };
 
   return {
