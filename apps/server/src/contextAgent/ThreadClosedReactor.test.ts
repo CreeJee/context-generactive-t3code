@@ -77,15 +77,13 @@ const engine = Effect.gen(function* () {
           }),
         });
       }
-      const body: unknown =
-        request.body._tag === "Uint8Array"
-          ? JSON.parse(new TextDecoder().decode(request.body.body))
-          : null;
+      const body: unknown = Predicate.isTagged(request.body, "Uint8Array")
+        ? JSON.parse(new TextDecoder().decode(request.body.body))
+        : null;
       // Chosen before the request is seen: a test that changes it on seeing one changes the next.
-      const answer: Answer =
-        Predicate.hasProperty(body, "_tag") && body._tag === "Control"
-          ? yield* Ref.get(stopAnswer)
-          : { status: 200, body: {} };
+      const answer: Answer = Predicate.isTagged(body, "Control")
+        ? yield* Ref.get(stopAnswer)
+        : { status: 200, body: {} };
       yield* Queue.offer(sent, { url: request.url, body });
       return HttpClientResponse.fromWeb(
         request,

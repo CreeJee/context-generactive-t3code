@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ContextAgentAccountCommand } from "@t3tools/contracts";
+import { ContextAgentAccountCommand, ContextAgentAccountCommandResult } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
@@ -34,8 +35,9 @@ const app = (
     Effect.sync(() => {
       const url = new URL(request.url);
       const path = `${url.pathname}${url.search}`;
-      const text =
-        request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+      const text = Predicate.isTagged(request.body, "Uint8Array")
+        ? new TextDecoder().decode(request.body.body)
+        : "";
       sent.push({
         method: request.method,
         path,
@@ -152,19 +154,30 @@ describe("context-agent accounts", () => {
 describe("context-agent account commands", () => {
   const changes: ReadonlyArray<readonly [ContextAgentAccountCommand, object]> = [
     [
-      { _tag: "SelectAccount", provider: "anthropic", accountId: "p2" },
+      ContextAgentAccountCommand.cases.SelectAccount.make({
+        provider: "anthropic",
+        accountId: "p2",
+      }),
       { provider: "anthropic", intent: "select", accountId: "p2" },
     ],
     [
-      { _tag: "RenameAccount", provider: "openai-compatible", accountId: "e1", label: "Lab" },
+      ContextAgentAccountCommand.cases.RenameAccount.make({
+        provider: "openai-compatible",
+        accountId: "e1",
+        label: "Lab",
+      }),
       { provider: "openai-compatible", intent: "rename", accountId: "e1", label: "Lab" },
     ],
     [
-      { _tag: "RemoveAccount", provider: "openai", accountId: "p1" },
+      ContextAgentAccountCommand.cases.RemoveAccount.make({ provider: "openai", accountId: "p1" }),
       { provider: "openai", intent: "remove", accountId: "p1" },
     ],
     [
-      { _tag: "AddEndpoint", label: "Lab", baseUrl: "http://localhost:9000/v1", apiKey: null },
+      ContextAgentAccountCommand.cases.AddEndpoint.make({
+        label: "Lab",
+        baseUrl: "http://localhost:9000/v1",
+        apiKey: null,
+      }),
       {
         provider: "openai-compatible",
         intent: "create",
@@ -175,7 +188,10 @@ describe("context-agent account commands", () => {
     ],
     [
       // Without a name, the app names the endpoint.
-      { _tag: "AddEndpoint", baseUrl: "http://localhost:9000/v1", apiKey: null },
+      ContextAgentAccountCommand.cases.AddEndpoint.make({
+        baseUrl: "http://localhost:9000/v1",
+        apiKey: null,
+      }),
       {
         provider: "openai-compatible",
         intent: "create",
@@ -184,7 +200,10 @@ describe("context-agent account commands", () => {
       },
     ],
     [
-      { _tag: "ConnectEndpoint", endpointId: "e1", baseUrl: "http://localhost:9000/v1" },
+      ContextAgentAccountCommand.cases.ConnectEndpoint.make({
+        endpointId: "e1",
+        baseUrl: "http://localhost:9000/v1",
+      }),
       {
         provider: "openai-compatible",
         intent: "connect",
@@ -193,11 +212,10 @@ describe("context-agent account commands", () => {
       },
     ],
     [
-      {
-        _tag: "SaveEndpointModel",
+      ContextAgentAccountCommand.cases.SaveEndpointModel.make({
         endpointId: "e1",
         model: { id: "m", contextWindow: 131072, outputBudget: null, toolCalling: true },
-      },
+      }),
       {
         provider: "openai-compatible",
         intent: "save-model",
@@ -206,7 +224,7 @@ describe("context-agent account commands", () => {
       },
     ],
     [
-      { _tag: "RemoveEndpointModel", endpointId: "e1", modelId: "m" },
+      ContextAgentAccountCommand.cases.RemoveEndpointModel.make({ endpointId: "e1", modelId: "m" }),
       { provider: "openai-compatible", intent: "remove-model", accountId: "e1", modelId: "m" },
     ],
   ];
@@ -216,7 +234,7 @@ describe("context-agent account commands", () => {
       Effect.gen(function* () {
         const { client, sent } = app();
         const result = yield* runContextAgentAccountCommand(client, LOOPBACK_APP, command);
-        assert.strictEqual(result._tag, "Changed");
+        assert.isTrue(ContextAgentAccountCommandResult.guards.Changed(result));
         assert.deepEqual(sent, [{ method: "POST", path: "/api/accounts", body }]);
       }),
     ),
@@ -224,12 +242,11 @@ describe("context-agent account commands", () => {
 
   it.effect("a new key goes only to an app on this machine", () =>
     Effect.gen(function* () {
-      const command = {
-        _tag: "ConnectEndpoint",
+      const command = ContextAgentAccountCommand.cases.ConnectEndpoint.make({
         endpointId: "e1",
         baseUrl: "http://localhost:9000/v1",
         apiKey: "sk-secret",
-      } as const;
+      });
       const remote = app();
       const refused = yield* runContextAgentAccountCommand(
         remote.client,
@@ -252,11 +269,10 @@ describe("context-agent account commands", () => {
 
   it.effect("a new endpoint's key goes only to an app on this machine", () =>
     Effect.gen(function* () {
-      const command = {
-        _tag: "AddEndpoint",
+      const command = ContextAgentAccountCommand.cases.AddEndpoint.make({
         baseUrl: "http://localhost:9000/v1",
         apiKey: "sk-secret",
-      } as const;
+      });
       const remote = app();
       const refused = yield* runContextAgentAccountCommand(
         remote.client,
@@ -277,12 +293,12 @@ describe("context-agent account commands", () => {
   it.effect("tests a model and reads the models an endpoint lists", () =>
     Effect.gen(function* () {
       const tested = app({ answer: { status: 200, body: { ok: true } } });
-      const test = yield* runContextAgentAccountCommand(tested.client, LOOPBACK_APP, {
-        _tag: "TestEndpointModel",
-        endpointId: "e1",
-        modelId: "m",
-      });
-      assert.strictEqual(test._tag, "Tested");
+      const test = yield* runContextAgentAccountCommand(
+        tested.client,
+        LOOPBACK_APP,
+        ContextAgentAccountCommand.cases.TestEndpointModel.make({ endpointId: "e1", modelId: "m" }),
+      );
+      assert.isTrue(ContextAgentAccountCommandResult.guards.Tested(test));
       assert.deepEqual(tested.sent[0]?.body, {
         provider: "openai-compatible",
         intent: "test",
@@ -297,27 +313,33 @@ describe("context-agent account commands", () => {
           },
         },
       });
-      const discovered = yield* runContextAgentAccountCommand(listed.client, LOOPBACK_APP, {
-        _tag: "DiscoverEndpointModels",
-        endpointId: "e1",
-      });
-      assert.deepEqual(discovered, {
-        _tag: "Discovered",
-        models: [{ id: "m", contextWindow: 32768, reasoning: { options: ["low", "high"] } }],
-      });
+      const discovered = yield* runContextAgentAccountCommand(
+        listed.client,
+        LOOPBACK_APP,
+        ContextAgentAccountCommand.cases.DiscoverEndpointModels.make({ endpointId: "e1" }),
+      );
+      assert.deepEqual(
+        discovered,
+        ContextAgentAccountCommandResult.cases.Discovered.make({
+          models: [{ id: "m", contextWindow: 32768, reasoning: { options: ["low", "high"] } }],
+        }),
+      );
     }),
   );
 
   it.effect("an endpoint's default model selects its endpoint first", () =>
     Effect.gen(function* () {
       const { client, sent } = app();
-      yield* runContextAgentAccountCommand(client, LOOPBACK_APP, {
-        _tag: "SelectDefaultModel",
-        provider: "openai-compatible",
-        endpointId: "endpoint-2",
-        model: "vendor/model 1",
-        reasoningEffort: "high",
-      });
+      yield* runContextAgentAccountCommand(
+        client,
+        LOOPBACK_APP,
+        ContextAgentAccountCommand.cases.SelectDefaultModel.make({
+          provider: "openai-compatible",
+          endpointId: "endpoint-2",
+          model: "vendor/model 1",
+          reasoningEffort: "high",
+        }),
+      );
       assert.deepEqual(sent, [
         {
           method: "POST",
@@ -331,13 +353,16 @@ describe("context-agent account commands", () => {
         },
       ]);
       const subscription = app();
-      yield* runContextAgentAccountCommand(subscription.client, LOOPBACK_APP, {
-        _tag: "SelectDefaultModel",
-        provider: "anthropic",
-        endpointId: null,
-        model: "claude-opus-5-5",
-        reasoningEffort: "high",
-      });
+      yield* runContextAgentAccountCommand(
+        subscription.client,
+        LOOPBACK_APP,
+        ContextAgentAccountCommand.cases.SelectDefaultModel.make({
+          provider: "anthropic",
+          endpointId: null,
+          model: "claude-opus-5-5",
+          reasoningEffort: "high",
+        }),
+      );
       assert.deepEqual(
         subscription.sent.map(({ path }) => path),
         ["/api/models/claude-opus-5-5"],
@@ -348,11 +373,14 @@ describe("context-agent account commands", () => {
   it.effect("says why the app refused a change", () =>
     Effect.gen(function* () {
       const { client } = app({ answer: { status: 409, body: { error: "oauth_profile_in_use" } } });
-      const refused = yield* runContextAgentAccountCommand(client, LOOPBACK_APP, {
-        _tag: "RemoveAccount",
-        provider: "openai",
-        accountId: "p1",
-      }).pipe(Effect.flip);
+      const refused = yield* runContextAgentAccountCommand(
+        client,
+        LOOPBACK_APP,
+        ContextAgentAccountCommand.cases.RemoveAccount.make({
+          provider: "openai",
+          accountId: "p1",
+        }),
+      ).pipe(Effect.flip);
       assert.deepEqual(
         { reason: refused.reason, message: refused.message },
         { reason: "refused", message: "This account is in use. Use another account first." },

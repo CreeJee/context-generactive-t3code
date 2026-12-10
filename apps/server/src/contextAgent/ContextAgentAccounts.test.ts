@@ -1,8 +1,15 @@
 import { assert, it } from "@effect/vitest";
-import { ContextAgentAccountsUpdate, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  ContextAgentAccountCommand,
+  ContextAgentAccountCommandResult,
+  ContextAgentAccountsUpdate,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
 import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Match from "effect/Match";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -34,34 +41,39 @@ const makeApps = Effect.sync(() => {
         );
       if (request.method === "POST") {
         sent.push(`${url.host}${path}`);
-        const text =
-          request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "{}";
+        const text = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "{}";
         labels[url.host] = JSON.parse(text).label;
         return answer({ _tag: "subscription", profiles: [] });
       }
-      switch (path) {
-        case "/api/accounts?provider=openai":
-          return answer({
+      return Match.value(path).pipe(
+        Match.when("/api/accounts?provider=openai", () =>
+          answer({
             _tag: "subscription",
             profiles: [{ id: "p1", label: labels[url.host], selected: true }],
-          });
-        case "/api/accounts?provider=anthropic":
-          return answer({ _tag: "subscription", profiles: [] });
-        case "/api/accounts?provider=openai-compatible":
-          return answer({ _tag: "compatible-endpoint", accounts: [] });
-        default:
-          return answer({ error: "login_required" }, 401);
-      }
+          }),
+        ),
+        Match.when("/api/accounts?provider=anthropic", () =>
+          answer({ _tag: "subscription", profiles: [] }),
+        ),
+        Match.when("/api/accounts?provider=openai-compatible", () =>
+          answer({ _tag: "compatible-endpoint", accounts: [] }),
+        ),
+        Match.orElse(() => answer({ error: "login_required" }, 401)),
+      );
     }),
   );
   return { client, sent };
 });
 
 const openaiLabel = (update: ContextAgentAccountsUpdate) =>
-  update._tag === "Available"
-    ? update.accounts.subscriptions.find(({ provider }) => provider === "openai")?.accounts[0]
-        ?.label
-    : update._tag;
+  ContextAgentAccountsUpdate.match(update, {
+    Available: ({ accounts }) =>
+      accounts.subscriptions.find(({ provider }) => provider === "openai")?.accounts[0]?.label,
+    Unreachable: () => "Unreachable",
+    UnknownInstance: () => "UnknownInstance",
+  });
 
 const accountsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentApp>) =>
   layer.pipe(Layer.provide(appLayer), Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
@@ -78,7 +90,7 @@ it.live("follows the instance's app as it registers, moves, stops and goes away"
         Stream.runForEach((update) => Queue.offer(seen, update)),
         Effect.forkScoped,
       );
-      assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
+      assert.isTrue(ContextAgentAccountsUpdate.guards.UnknownInstance(yield* Queue.take(seen)));
       yield* app.set(WORK, "http://127.0.0.1:5190");
       assert.strictEqual(openaiLabel(yield* Queue.take(seen)), "Work");
       // The app started again on another port.
@@ -87,7 +99,7 @@ it.live("follows the instance's app as it registers, moves, stops and goes away"
       yield* app.set(WORK, null);
       assert.isTrue(ContextAgentAccountsUpdate.guards.Unreachable(yield* Queue.take(seen)));
       yield* app.set(WORK, undefined);
-      assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
+      assert.isTrue(ContextAgentAccountsUpdate.guards.UnknownInstance(yield* Queue.take(seen)));
     }).pipe(Effect.provide(accountsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );
@@ -106,16 +118,23 @@ it.live("a command's change reaches the open views without waiting for the app",
       assert.strictEqual(openaiLabel(yield* Queue.take(seen)), "Work");
       const result = yield* accounts.command({
         instanceId: WORK,
-        command: { _tag: "RenameAccount", provider: "openai", accountId: "p1", label: "Lab" },
+        command: ContextAgentAccountCommand.cases.RenameAccount.make({
+          provider: "openai",
+          accountId: "p1",
+          label: "Lab",
+        }),
       });
-      assert.strictEqual(result._tag, "Changed");
+      assert.isTrue(ContextAgentAccountCommandResult.guards.Changed(result));
       assert.strictEqual(openaiLabel(yield* Queue.take(seen)), "Lab");
       assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/accounts"]);
 
       const unknown = yield* accounts
         .command({
           instanceId: ProviderInstanceId.make("claudeAgent"),
-          command: { _tag: "RemoveAccount", provider: "openai", accountId: "p1" },
+          command: ContextAgentAccountCommand.cases.RemoveAccount.make({
+            provider: "openai",
+            accountId: "p1",
+          }),
         })
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");

@@ -1,16 +1,25 @@
 import {
   type ContextAgentAccounts,
-  type ContextAgentAccountsUpdate,
+  ContextAgentAccountsUpdate,
   type ContextAgentAppSettings,
-  type ContextAgentAppSettingsUpdate,
-  type ContextAgentGoalSettings,
-  type ContextAgentImprovements,
-  type ContextAgentKagiSettings,
+  ContextAgentAppSettingsCommand,
   ContextAgentAppSettingsError,
+  ContextAgentAppSettingsUpdate,
+  ContextAgentEmbeddingRunner,
+  type ContextAgentGoalSettings,
+  ContextAgentImportWatch,
+  ContextAgentImprovementReading,
+  ContextAgentImprovements,
+  ContextAgentImprovementScanCommand,
+  ContextAgentImprovementScanState,
+  ContextAgentKagiSettings,
+  ContextAgentModelDownload,
+  ContextAgentWebGpuCheck,
   EnvironmentId,
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";
@@ -178,9 +187,12 @@ const others: Omit<ContextAgentAppSettings, "goals"> = {
   },
   embedding: {
     mode: "auto",
-    runner: { _tag: "Local", mode: "gpu", device: "cpu" },
+    runner: ContextAgentEmbeddingRunner.cases.Local.make({ mode: "gpu", device: "cpu" }),
     nextMode: "cpu",
-    webGpu: { _tag: "Unavailable", checkedAt: "2026-11-12T10:53:25.370Z", failure: "noDevice" },
+    webGpu: ContextAgentWebGpuCheck.cases.Unavailable.make({
+      checkedAt: "2026-11-12T10:53:25.370Z",
+      failure: "noDevice",
+    }),
     unindexed: 0,
     repair: {
       status: "completed",
@@ -191,15 +203,14 @@ const others: Omit<ContextAgentAppSettings, "goals"> = {
     },
   },
   modelDownloads: [
-    {
-      _tag: "Downloading",
+    ContextAgentModelDownload.cases.Downloading.make({
       purpose: "rerank",
       model: "rerank-model",
       loadedBytes: 0,
       totalBytes: 0,
       secondsLeft: null,
-    },
-    { _tag: "Failed", purpose: "gpuCheck", model: "gpu-model" },
+    }),
+    ContextAgentModelDownload.cases.Failed.make({ purpose: "gpuCheck", model: "gpu-model" }),
   ],
   interpretation: { failed: 3 },
   imports: {
@@ -225,9 +236,9 @@ const others: Omit<ContextAgentAppSettings, "goals"> = {
     ],
     unindexed: 0,
     activity: null,
-    watch: { _tag: "Exhausted", error: "WatchFailed" },
+    watch: ContextAgentImportWatch.cases.Exhausted.make({ error: "WatchFailed" }),
   },
-  kagi: { _tag: "KeyRegistered", enabled: false },
+  kagi: ContextAgentKagiSettings.cases.KeyRegistered.make({ enabled: false }),
   image: { enabled: true, claudeConsent: "ask" },
 };
 
@@ -241,20 +252,23 @@ const panel = (page: ReactNode) => (
 
 function setup() {
   state.scopes = new Set(["providers:manage"]);
-  state.appSettings = { _tag: "Available", settings: { goals, ...others } };
-  state.accounts = { _tag: "Available", accounts };
-  state.improvements = { _tag: "Read", state: { _tag: "Idle" }, scan: null };
+  state.appSettings = ContextAgentAppSettingsUpdate.cases.Available.make({
+    settings: { goals, ...others },
+  });
+  state.accounts = ContextAgentAccountsUpdate.cases.Available.make({ accounts });
+  state.improvements = ContextAgentImprovements.cases.Read.make({
+    state: ContextAgentImprovementScanState.cases.Idle.make({}),
+    scan: null,
+  });
   state.refresh.mockReset();
   state.providers = [{ instanceId: "contextAgent", driver: "contextAgent" }];
-  state.command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
+  state.command.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.toast.mockReset();
   state.confirm.mockReset().mockResolvedValue(true);
 }
 
-const withKagi = (kagi: ContextAgentKagiSettings): ContextAgentAppSettingsUpdate => ({
-  _tag: "Available",
-  settings: { goals, ...others, kagi },
-});
+const withKagi = (kagi: ContextAgentKagiSettings): ContextAgentAppSettingsUpdate =>
+  ContextAgentAppSettingsUpdate.cases.Available.make({ settings: { goals, ...others, kagi } });
 
 describe("ContextAgentSettingsPanel", () => {
   it("saves how many cards run at once, or goes back to the device's default", async () => {
@@ -270,9 +284,13 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(save).toBeDisabled();
     await count.fill("4");
     await save.click();
-    expect(sent()).toEqual({ _tag: "SetConcurrency", concurrency: 4 });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 4 }),
+    );
     await screen.getByRole("button", { name: "Use default" }).click();
-    expect(sent(1)).toEqual({ _tag: "SetConcurrency", concurrency: null });
+    expect(sent(1)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: null }),
+    );
   });
 
   it("moves a project up or down the order Goals run in", async () => {
@@ -281,10 +299,14 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(screen.getByRole("button", { name: "Move web up" })).toBeDisabled();
     await expect.element(screen.getByRole("button", { name: "Move docs down" })).toBeDisabled();
     await screen.getByRole("button", { name: "Move api up" }).click();
-    expect(sent()).toEqual({ _tag: "MoveProject", projectId: "api", before: "web" });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.MoveProject.make({ projectId: "api", before: "web" }),
+    );
     await screen.getByRole("button", { name: "Move api down" }).click();
     // Moving down the second to last project puts it last.
-    expect(sent(1)).toEqual({ _tag: "MoveProject", projectId: "api", before: null });
+    expect(sent(1)).toEqual(
+      ContextAgentAppSettingsCommand.cases.MoveProject.make({ projectId: "api", before: null }),
+    );
   });
 
   it("chooses each role's model, account and effort, and sends nothing for the one set", async () => {
@@ -301,24 +323,31 @@ describe("ContextAgentSettingsPanel", () => {
     expect(state.command).not.toHaveBeenCalled();
     await screen.getByRole("combobox", { name: "Planner model's reasoning effort" }).click();
     await browserPage.getByRole("option", { name: "low" }).click();
-    expect(sent()).toEqual({
-      _tag: "SetRoleModel",
-      role: "planner",
-      selection: {
-        provider: "openai-compatible",
-        account: "e1",
-        model: "glm",
-        reasoningEffort: "low",
-      },
-    });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetRoleModel.make({
+        role: "planner",
+        selection: {
+          provider: "openai-compatible",
+          account: "e1",
+          model: "glm",
+          reasoningEffort: "low",
+        },
+      }),
+    );
 
     await screen.getByRole("combobox", { name: "Executor model", exact: true }).click();
     await browserPage.getByRole("option", { name: "GPT-5.5 · ChatGPT" }).click();
-    expect(sent(1)).toEqual({
-      _tag: "SetRoleModel",
-      role: "executor",
-      selection: { provider: "openai", account: null, model: "gpt-5.5", reasoningEffort: "medium" },
-    });
+    expect(sent(1)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetRoleModel.make({
+        role: "executor",
+        selection: {
+          provider: "openai",
+          account: null,
+          model: "gpt-5.5",
+          reasoningEffort: "medium",
+        },
+      }),
+    );
     await userEvent.keyboard("{Escape}");
   });
 
@@ -327,13 +356,21 @@ describe("ContextAgentSettingsPanel", () => {
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await screen.getByRole("combobox", { name: "Skill picker model's account" }).click();
     await browserPage.getByRole("option", { name: "Work" }).click();
-    expect(sent()).toEqual({
-      _tag: "SetSkillRouterModel",
-      selection: { provider: "openai", account: "p2", model: "gpt-5.5", reasoningEffort: "medium" },
-    });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({
+        selection: {
+          provider: "openai",
+          account: "p2",
+          model: "gpt-5.5",
+          reasoningEffort: "medium",
+        },
+      }),
+    );
     await screen.getByRole("combobox", { name: "Skill picker model", exact: true }).click();
     await browserPage.getByRole("option", { name: "Off" }).click();
-    expect(sent(1)).toEqual({ _tag: "SetSkillRouterModel", selection: null });
+    expect(sent(1)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({ selection: null }),
+    );
     await userEvent.keyboard("{Escape}");
   });
 
@@ -348,16 +385,25 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await percent.fill("30");
     await screen.getByRole("button", { name: "Save" }).click();
-    expect(sent()).toEqual({ _tag: "SetSummaryStart", percent: 30 });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetSummaryStart.make({ percent: 30 }),
+    );
     await screen.getByRole("switch", { name: "Search other projects' memory" }).click();
-    expect(sent(1)).toEqual({ _tag: "SetCrossProjectRecall", enabled: false });
+    expect(sent(1)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make({ enabled: false }),
+    );
     const web = screen.getByRole("switch", { name: "Let other projects find web's memory" });
     await expect.element(web).not.toBeChecked();
     await expect
       .element(screen.getByRole("switch", { name: "Let other projects find api's memory" }))
       .toBeChecked();
     await web.click();
-    expect(sent(2)).toEqual({ _tag: "SetProjectFoundByOthers", projectId: "p-web", found: true });
+    expect(sent(2)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetProjectFoundByOthers.make({
+        projectId: "p-web",
+        found: true,
+      }),
+    );
   });
 
   it("chooses where embedding runs, checks WebGPU and retries what failed", async () => {
@@ -372,15 +418,19 @@ describe("ContextAgentSettingsPanel", () => {
 
     await screen.getByRole("combobox", { name: "Embedding runs on" }).click();
     await browserPage.getByRole("option", { name: "CPU" }).click();
-    expect(sent()).toEqual({ _tag: "SetEmbeddingMode", mode: "cpu" });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode: "cpu" }),
+    );
     await screen.getByRole("button", { name: "Check again" }).click();
-    expect(sent(1)).toEqual({ _tag: "CheckWebGpu" });
+    expect(sent(1)).toEqual(ContextAgentAppSettingsCommand.cases.CheckWebGpu.make({}));
     // The failed download comes before the statements not interpreted.
     await screen.getByRole("button", { name: "Try again" }).nth(0).click();
-    expect(sent(2)).toEqual({ _tag: "RetryModelDownload", purpose: "gpuCheck" });
+    expect(sent(2)).toEqual(
+      ContextAgentAppSettingsCommand.cases.RetryModelDownload.make({ purpose: "gpuCheck" }),
+    );
     await expect.element(screen.getByText("3 statements not interpreted")).toBeVisible();
     await screen.getByRole("button", { name: "Try again" }).nth(1).click();
-    expect(sent(3)).toEqual({ _tag: "RetryInterpretation" });
+    expect(sent(3)).toEqual(ContextAgentAppSettingsCommand.cases.RetryInterpretation.make({}));
   });
 
   it("imports conversations, restarts a stalled watch and lists what was not imported", async () => {
@@ -404,18 +454,22 @@ describe("ContextAgentSettingsPanel", () => {
       .toBeVisible();
 
     await screen.getByRole("button", { name: "Import now" }).click();
-    expect(sent()).toEqual({ _tag: "RunImport" });
+    expect(sent()).toEqual(ContextAgentAppSettingsCommand.cases.RunImport.make({}));
     await screen.getByRole("button", { name: "Restart" }).click();
-    expect(sent(1)).toEqual({ _tag: "RestartImportWatch" });
+    expect(sent(1)).toEqual(ContextAgentAppSettingsCommand.cases.RestartImportWatch.make({}));
     await screen.getByRole("switch", { name: "Keep importing" }).click();
-    expect(sent(2)).toEqual({ _tag: "SetImportWatch", enabled: false });
+    expect(sent(2)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetImportWatch.make({ enabled: false }),
+    );
     await screen.getByRole("switch", { name: "Interpret imported statements" }).click();
-    expect(sent(3)).toEqual({ _tag: "SetImportInterpret", interpret: true });
+    expect(sent(3)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetImportInterpret.make({ interpret: true }),
+    );
   });
 
   it("saves a Kagi key without showing it, and turns search on only once a key is saved", async () => {
     setup();
-    state.appSettings = withKagi({ _tag: "NoKey" });
+    state.appSettings = withKagi(ContextAgentKagiSettings.cases.NoKey.make({}));
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await expect
       .element(screen.getByText("Register an API key below to turn it on."))
@@ -427,7 +481,9 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(save).toBeDisabled();
     await key.fill("  kagi-key  ");
     await save.click();
-    expect(sent()).toEqual({ _tag: "RegisterKagiKey", key: "kagi-key" });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make({ key: "kagi-key" }),
+    );
     await expect.element(key).toHaveValue("");
   });
 
@@ -440,18 +496,20 @@ describe("ContextAgentSettingsPanel", () => {
       )
       .toBeVisible();
     await screen.getByRole("switch", { name: "Kagi web search" }).click();
-    expect(sent()).toEqual({ _tag: "SetKagiEnabled", enabled: true });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: true }),
+    );
     state.confirm.mockResolvedValueOnce(false);
     await screen.getByRole("button", { name: "Remove key" }).click();
     expect(state.confirm).toHaveBeenCalledTimes(1);
     expect(state.command).toHaveBeenCalledTimes(1);
     await screen.getByRole("button", { name: "Remove key" }).click();
-    expect(sent(1)).toEqual({ _tag: "RemoveKagiKey" });
+    expect(sent(1)).toEqual(ContextAgentAppSettingsCommand.cases.RemoveKagiKey.make({}));
   });
 
   it("says when the app cannot read the keychain, and still takes a key", async () => {
     setup();
-    state.appSettings = withKagi({ _tag: "KeychainUnavailable" });
+    state.appSettings = withKagi(ContextAgentKagiSettings.cases.KeychainUnavailable.make({}));
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await expect.element(screen.getByText(/could not read this computer's keychain/)).toBeVisible();
     await expect.element(screen.getByRole("switch", { name: "Kagi web search" })).toBeDisabled();
@@ -465,17 +523,20 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(claude).toHaveTextContent("Ask each time");
     await claude.click();
     await browserPage.getByRole("option", { name: "Always allow" }).click();
-    expect(sent()).toEqual({ _tag: "SetClaudeImageConsent", consent: "always" });
+    expect(sent()).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetClaudeImageConsent.make({ consent: "always" }),
+    );
     await screen.getByRole("switch", { name: "Use image generation" }).click();
-    expect(sent(1)).toEqual({ _tag: "SetImageGeneration", enabled: false });
+    expect(sent(1)).toEqual(
+      ContextAgentAppSettingsCommand.cases.SetImageGeneration.make({ enabled: false }),
+    );
   });
 
   it("keeps the Claude choice until image generation is on", async () => {
     setup();
-    state.appSettings = {
-      _tag: "Available",
+    state.appSettings = ContextAgentAppSettingsUpdate.cases.Available.make({
       settings: { goals, ...others, image: { enabled: false, claudeConsent: "disabled" } },
-    };
+    });
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await expect.element(screen.getByText("Turn image generation on first.")).toBeVisible();
     await expect
@@ -485,9 +546,8 @@ describe("ContextAgentSettingsPanel", () => {
 
   it("lists the last scan's work specifications and starts a scan again", async () => {
     setup();
-    state.improvements = {
-      _tag: "Read",
-      state: { _tag: "Idle" },
+    state.improvements = ContextAgentImprovements.cases.Read.make({
+      state: ContextAgentImprovementScanState.cases.Idle.make({}),
       scan: {
         generatedAt: "2026-12-06T09:00:00.000Z",
         reports: [
@@ -501,17 +561,16 @@ describe("ContextAgentSettingsPanel", () => {
                 source: "correction",
                 title: "Tests run too widely",
                 count: 3,
-                reading: {
-                  _tag: "Interpreted",
+                reading: ContextAgentImprovementReading.cases.Interpreted.make({
                   rule: "Run only the tests of the files you changed.",
-                },
+                }),
               },
               {
                 id: "tool-1",
                 source: "toolFailure",
                 title: "pnpm test kept failing",
                 count: 1,
-                reading: { _tag: "NotInterpreted" },
+                reading: ContextAgentImprovementReading.cases.NotInterpreted.make({}),
               },
             ],
           },
@@ -523,7 +582,7 @@ describe("ContextAgentSettingsPanel", () => {
           },
         ],
       },
-    };
+    });
     await using screen = await render(panel(<ContextAgentImprovementsPage />));
     await expect.element(screen.getByText(/These are the results of the scan at/)).toBeVisible();
     await expect.element(screen.getByText("2 items")).toBeVisible();
@@ -541,22 +600,20 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(screen.getByText("# web improvements")).toBeVisible();
 
     await screen.getByRole("button", { name: "Find again" }).click();
-    expect(sent()).toEqual({ _tag: "Start" });
+    expect(sent()).toEqual(ContextAgentImprovementScanCommand.cases.Start.make({}));
     expect(state.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("follows a running scan, stops it, and says why a scan or a read failed", async () => {
     setup();
-    state.improvements = {
-      _tag: "Read",
-      state: {
-        _tag: "Running",
+    state.improvements = ContextAgentImprovements.cases.Read.make({
+      state: ContextAgentImprovementScanState.cases.Running.make({
         startedAt: "2026-12-07T09:00:00.000Z",
         repositories: { done: 1, total: 2 },
         items: { done: 3, total: 5 },
-      },
+      }),
       scan: null,
-    };
+    });
     {
       await using screen = await render(panel(<ContextAgentImprovementsPage />));
       await expect
@@ -567,13 +624,14 @@ describe("ContextAgentSettingsPanel", () => {
         )
         .toBeVisible();
       await screen.getByRole("button", { name: "Stop" }).click();
-      expect(sent()).toEqual({ _tag: "Stop" });
+      expect(sent()).toEqual(ContextAgentImprovementScanCommand.cases.Stop.make({}));
     }
-    state.improvements = {
-      _tag: "Read",
-      state: { _tag: "Stopped", at: "2026-12-07T09:00:30.000Z" },
+    state.improvements = ContextAgentImprovements.cases.Read.make({
+      state: ContextAgentImprovementScanState.cases.Stopped.make({
+        at: "2026-12-07T09:00:30.000Z",
+      }),
       scan: null,
-    };
+    });
     {
       // With no earlier result there is none to keep.
       await using screen = await render(panel(<ContextAgentImprovementsPage />));
@@ -581,17 +639,19 @@ describe("ContextAgentSettingsPanel", () => {
         .element(screen.getByText("The scan was stopped. No scan has run yet."))
         .toBeVisible();
     }
-    state.improvements = {
-      _tag: "Read",
-      state: { _tag: "Failed", failure: "modelUnavailable", at: "2026-12-07T09:01:00.000Z" },
+    state.improvements = ContextAgentImprovements.cases.Read.make({
+      state: ContextAgentImprovementScanState.cases.Failed.make({
+        failure: "modelUnavailable",
+        at: "2026-12-07T09:01:00.000Z",
+      }),
       scan: null,
-    };
+    });
     {
       await using screen = await render(panel(<ContextAgentImprovementsPage />));
       await expect.element(screen.getByText(/No model can read the items/)).toBeVisible();
       await expect.element(screen.getByRole("button", { name: "Find improvements" })).toBeEnabled();
     }
-    state.improvements = { _tag: "Unreadable", failure: "storage" };
+    state.improvements = ContextAgentImprovements.cases.Unreadable.make({ failure: "storage" });
     await using screen = await render(panel(<ContextAgentImprovementsPage />));
     await expect
       .element(screen.getByText("The context-agent app could not read the projects' history."))
@@ -600,15 +660,16 @@ describe("ContextAgentSettingsPanel", () => {
 
   it("says what the app answered when it refuses a change", async () => {
     setup();
-    state.command.mockResolvedValueOnce({
-      _tag: "Failure",
-      cause: Cause.fail(
-        new ContextAgentAppSettingsError({
-          reason: "refused",
-          message: "The context-agent app no longer has this project.",
-        }),
+    state.command.mockResolvedValueOnce(
+      AsyncResult.failure(
+        Cause.fail(
+          new ContextAgentAppSettingsError({
+            reason: "refused",
+            message: "The context-agent app no longer has this project.",
+          }),
+        ),
       ),
-    });
+    );
     await using screen = await render(panel(<ContextAgentGoalsPage />));
     await screen.getByRole("button", { name: "Move docs up" }).click();
     expect(state.toast).toHaveBeenCalledWith(
@@ -622,7 +683,7 @@ describe("ContextAgentSettingsPanel", () => {
 
   it("says when the app does not answer, and when the connection may not manage providers", async () => {
     setup();
-    state.appSettings = { _tag: "Unreachable" };
+    state.appSettings = ContextAgentAppSettingsUpdate.cases.Unreachable.make({});
     {
       await using screen = await render(panel(<ContextAgentGoalsPage />));
       await expect

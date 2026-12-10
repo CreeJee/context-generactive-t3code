@@ -6,9 +6,10 @@ import {
   type ContextAgentBoardUpdate,
   type ContextAgentCardAgentUpdate,
   type ContextAgentCardDetailsResult,
-  type ContextAgentCommand,
+  ContextAgentCommand,
   ContextAgentCommandError,
-  type ContextAgentCommandResult,
+  ContextAgentCommandResult,
+  ContextAgentDecisionQuestion,
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -16,6 +17,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -94,20 +96,22 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
       const reason = state.refusal;
       state.refusal = null;
       if (reason !== null) {
-        return Promise.resolve({
-          _tag: "Failure",
-          cause: Cause.fail(new ContextAgentCommandError({ reason, message: reason })),
-        });
+        return Promise.resolve(
+          AsyncResult.failure(
+            Cause.fail(new ContextAgentCommandError({ reason, message: reason })),
+          ),
+        );
       }
-      const result: ContextAgentCommandResult = {
-        SendCardAgentMessage: { _tag: "CardAgentMessageSent", delivery: "queued" } as const,
-        AnswerDecision: { _tag: "DecisionAnswered" } as const,
-        ApproveCard: { _tag: "CardApproved" } as const,
-        CancelCard: { _tag: "CardCancelled", requested: false } as const,
-        AnswerApproval: { _tag: "ApprovalAnswered" } as const,
-        RestartLoop: { _tag: "LoopRestarted" } as const,
-      }[value.input.command._tag];
-      return Promise.resolve({ _tag: "Success", value: result });
+      const results = ContextAgentCommandResult.cases;
+      const result: ContextAgentCommandResult = ContextAgentCommand.match(value.input.command, {
+        SendCardAgentMessage: () => results.CardAgentMessageSent.make({ delivery: "queued" }),
+        AnswerDecision: () => results.DecisionAnswered.make({}),
+        ApproveCard: () => results.CardApproved.make({}),
+        CancelCard: () => results.CardCancelled.make({ requested: false }),
+        AnswerApproval: () => results.ApprovalAnswered.make({}),
+        RestartLoop: () => results.LoopRestarted.make({}),
+      });
+      return Promise.resolve(AsyncResult.success(result));
     }) as never,
 }));
 vi.mock(import("../../state/session"), async (original) => ({
@@ -360,7 +364,10 @@ it("opens an agent's conversation from its row and sends the agent a message", a
   expect(state.commands).toEqual([
     {
       threadId,
-      command: { _tag: "SendCardAgentMessage", subagentId: "worker", text: "Use v2." },
+      command: ContextAgentCommand.cases.SendCardAgentMessage.make({
+        subagentId: "worker",
+        text: "Use v2.",
+      }),
     },
   ]);
   await expect
@@ -487,7 +494,7 @@ function withWaits() {
         cardId: "c2",
         factsSeq: 1,
         factsChanged: false,
-        question: { _tag: "RetryExhausted", attempts: 3 },
+        question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
         choices: ["requeue", "stop"],
         askedAt: "2026-12-06T10:10:00.000Z",
       },
@@ -497,11 +504,10 @@ function withWaits() {
         cardId: "goal-merge",
         factsSeq: 2,
         factsChanged: true,
-        question: {
-          _tag: "ProtectedBranchMerge",
+        question: ContextAgentDecisionQuestion.cases.ProtectedBranchMerge.make({
           targetBranch: "main",
           pullRequestAvailable: true,
-        },
+        }),
         choices: ["create_pr", "manual_merge"],
         askedAt: "2026-12-06T10:11:00.000Z",
       },
@@ -545,17 +551,16 @@ it("answers a card's decision on its row and asks again when the facts changed",
     .toBeVisible();
   await decision.getByRole("button", { name: "Stop the card" }).click();
   expect(state.commands).toEqual(
-    ["requeue", "stop"].map((choice) => ({
+    (["requeue", "stop"] as const).map((choice) => ({
       threadId,
-      command: {
-        _tag: "AnswerDecision",
+      command: ContextAgentCommand.cases.AnswerDecision.make({
         requestId: "r-c2",
         goalInstanceId: "goal-1",
         cardId: "c2",
         factsSeq: 1,
         kind: "RetryExhausted",
         choice,
-      },
+      }),
     })),
   );
 
@@ -566,9 +571,9 @@ it("answers a card's decision on its row and asks again when the facts changed",
   });
   await expect.element(merge.getByText("The facts changed since it first asked.")).toBeVisible();
   await merge.getByRole("button", { name: "Open a pull request" }).click();
-  expect(state.commands.at(-1)).toMatchObject({
-    command: { _tag: "AnswerDecision", requestId: "r-merge", factsSeq: 2, choice: "create_pr" },
-  });
+  const answered = (state.commands.at(-1) as { readonly command: unknown } | undefined)?.command;
+  expect(ContextAgentCommand.guards.AnswerDecision(answered)).toBe(true);
+  expect(answered).toMatchObject({ requestId: "r-merge", factsSeq: 2, choice: "create_pr" });
 });
 
 it("approves and cancels a card, answers a tool call and restarts a stopped loop", async () => {
@@ -606,10 +611,10 @@ it("approves and cancels a card, answers a tool call and restarts a stopped loop
   await board.getByRole("button", { name: "Restart" }).click();
 
   expect(state.commands.map((input) => (input as { command: unknown }).command)).toEqual([
-    { _tag: "ApproveCard", cardId: "c3" },
-    { _tag: "CancelCard", cardId: "c3" },
-    { _tag: "AnswerApproval", approvalId: "call-1", approved: false },
-    { _tag: "RestartLoop" },
+    ContextAgentCommand.cases.ApproveCard.make({ cardId: "c3" }),
+    ContextAgentCommand.cases.CancelCard.make({ cardId: "c3" }),
+    ContextAgentCommand.cases.AnswerApproval.make({ approvalId: "call-1", approved: false }),
+    ContextAgentCommand.cases.RestartLoop.make({}),
   ]);
 });
 

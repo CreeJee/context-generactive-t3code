@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
+  ContextAgentCommand,
   type OrchestrationV2ProviderThread,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -9,6 +10,7 @@ import {
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -125,7 +127,9 @@ const factsMovingApp = Effect.gen(function* () {
         return HttpClientResponse.fromWeb(request, new Response(body, { status: 200 }));
       }
       if (request.method === "POST" && path === "/decisions/r1") {
-        const sent = request.body._tag === "Uint8Array" ? request.body.body : new Uint8Array();
+        const sent = Predicate.isTagged(request.body, "Uint8Array")
+          ? request.body.body
+          : new Uint8Array();
         state.answers.push(JSON.parse(new TextDecoder().decode(sent)));
         // The board asked again with newer facts while the person looked at the old ones.
         state.factsSeq = 2;
@@ -195,15 +199,14 @@ it.live("reads a decision again when its answer was refused for older facts", ()
       const refused = yield* Effect.flip(
         board.command({
           threadId,
-          command: {
-            _tag: "AnswerDecision",
+          command: ContextAgentCommand.cases.AnswerDecision.make({
             requestId: "r1",
             goalInstanceId: "goal-1",
             cardId: "c1",
             factsSeq: 1,
             kind: "RetryExhausted",
             choice: "requeue",
-          },
+          }),
         }),
       );
       assert.strictEqual(refused.reason, "facts_changed");

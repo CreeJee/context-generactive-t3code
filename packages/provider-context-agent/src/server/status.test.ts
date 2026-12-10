@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
@@ -243,17 +244,17 @@ describe("context-agent status", () => {
       const json = (body: object, status = 200) =>
         Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })));
       const provider = url.searchParams.get("provider");
-      switch (url.pathname) {
-        case "/api/auth":
-          return json({ _tag: "signed-in", provider: current });
-        case "/api/accounts":
-          return json({ _tag: "compatible-endpoint", accounts: [{ id: "local", label: "Local" }] });
-        case "/api/accounts/quota":
-          return json(quota.body, quota.status);
-        case "/api/version":
-          return release === undefined ? json({}, 404) : json({ release });
-        case "/api/models":
-          return provider === "anthropic"
+      return Match.value(url.pathname).pipe(
+        Match.when("/api/auth", () => json({ _tag: "signed-in", provider: current })),
+        Match.when("/api/accounts", () =>
+          json({ _tag: "compatible-endpoint", accounts: [{ id: "local", label: "Local" }] }),
+        ),
+        Match.when("/api/accounts/quota", () => json(quota.body, quota.status)),
+        Match.when("/api/version", () =>
+          release === undefined ? json({}, 404) : json({ release }),
+        ),
+        Match.when("/api/models", () =>
+          provider === "anthropic"
             ? json({
                 models: [
                   { id: "claude-opus-5-5", displayName: "Claude Opus 5.5", provider: "anthropic" },
@@ -270,10 +271,10 @@ describe("context-agent status", () => {
                     reasoningEffort: "default",
                   },
                 })
-              : json({ error: "login_required" }, 401);
-        default:
-          return json({}, 404);
-      }
+              : json({ error: "login_required" }, 401),
+        ),
+        Match.orElse(() => json({}, 404)),
+      );
     });
     return { client, asked };
   };
@@ -428,15 +429,11 @@ describe("closing a context-agent conversation", () => {
   const app = (stop: { readonly status: number; readonly body: object }) => {
     const sent: Array<unknown> = [];
     const client = HttpClient.make((request) => {
-      const body: unknown =
-        request.body._tag === "Uint8Array"
-          ? JSON.parse(new TextDecoder().decode(request.body.body))
-          : null;
+      const body: unknown = Predicate.isTagged(request.body, "Uint8Array")
+        ? JSON.parse(new TextDecoder().decode(request.body.body))
+        : null;
       sent.push(body);
-      const answer =
-        Predicate.hasProperty(body, "_tag") && body._tag === "Control"
-          ? stop
-          : { status: 200, body: {} };
+      const answer = Predicate.isTagged(body, "Control") ? stop : { status: 200, body: {} };
       return Effect.succeed(
         HttpClientResponse.fromWeb(request, Response.json(answer.body, { status: answer.status })),
       );

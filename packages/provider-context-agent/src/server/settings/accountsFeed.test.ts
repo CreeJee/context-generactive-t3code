@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ContextAgentAccountsUpdate } from "@t3tools/contracts";
+import { ContextAgentAccountsUpdate } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
@@ -81,10 +81,12 @@ const watch = (subscribe: Stream.Stream<ContextAgentAccountsUpdate>, scope: Scop
   });
 
 const openaiLabel = (update: ContextAgentAccountsUpdate) =>
-  update._tag === "Available"
-    ? update.accounts.subscriptions.find(({ provider }) => provider === "openai")?.accounts[0]
-        ?.label
-    : update._tag;
+  ContextAgentAccountsUpdate.match(update, {
+    Available: ({ accounts }) =>
+      accounts.subscriptions.find(({ provider }) => provider === "openai")?.accounts[0]?.label,
+    Unreachable: () => "Unreachable",
+    UnknownInstance: () => "UnknownInstance",
+  });
 
 const options = { debounce: 0, idleTimeToLive: 0 };
 
@@ -123,7 +125,7 @@ describe("context-agent accounts feed", () => {
       const feeds = yield* makeContextAgentAccountsFeeds(app.client, options);
       const scope = yield* Scope.make();
       const view = yield* watch(feeds.subscribe(APP_URL), scope);
-      assert.strictEqual((yield* Queue.take(view))._tag, "Unreachable");
+      assert.isTrue(ContextAgentAccountsUpdate.guards.Unreachable(yield* Queue.take(view)));
       app.state.running = true;
       // The event stream connects again after its wait and opens with `ready`.
       yield* TestClock.adjust("5 seconds");

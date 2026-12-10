@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -36,7 +37,9 @@ const app = (status: number, body: object) => {
   const asked: Array<Asked> = [];
   const client = HttpClient.make((request) =>
     Effect.sync(() => {
-      const sent = request.body._tag === "Uint8Array" ? request.body.body : new Uint8Array();
+      const sent = Predicate.isTagged(request.body, "Uint8Array")
+        ? request.body.body
+        : new Uint8Array();
       asked.push({
         path: new URL(request.url).pathname,
         body: JSON.parse(new TextDecoder().decode(sent)),
