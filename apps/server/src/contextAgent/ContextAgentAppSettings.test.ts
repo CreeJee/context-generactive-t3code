@@ -2,11 +2,15 @@ import { assert, it } from "@effect/vitest";
 import {
   ContextAgentAppSettingsCommand,
   ContextAgentAppSettingsUpdate,
+  ContextAgentImprovements,
+  ContextAgentImprovementScanCommand,
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -76,38 +80,44 @@ const makeApps = Effect.sync(() => {
         );
       if (request.method === "POST") {
         sent.push(`${url.host}${url.pathname}`);
-        const text =
-          request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "{}";
+        const text = Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "{}";
         concurrency[url.host] = JSON.parse(text).concurrency;
         return answer({});
       }
-      switch (url.pathname) {
-        case "/api/settings/kanban":
-          return answer({
+      return Match.value(url.pathname).pipe(
+        Match.when("/api/settings/kanban", () =>
+          answer({
             configured: concurrency[url.host],
             effective: concurrency[url.host],
             projectOrder: [],
             roleModels: { planner: null, executor: null, verifier: null },
-          });
-        case "/api/settings/skill-router":
-        case "/api/settings/improvement-model":
-          return answer(NO_MODEL);
-        case "/api/projects":
-          return answer([]);
-        case "/api/settings/improvements":
-          return answer({ state: { _tag: "idle" }, scan: null });
-        default: {
-          const part = PART_ANSWERS[url.pathname];
+          }),
+        ),
+        Match.whenOr("/api/settings/skill-router", "/api/settings/improvement-model", () =>
+          answer(NO_MODEL),
+        ),
+        Match.when("/api/projects", () => answer([])),
+        Match.when("/api/settings/improvements", () =>
+          answer({ state: { _tag: "idle" }, scan: null }),
+        ),
+        Match.orElse((pathname) => {
+          const part = PART_ANSWERS[pathname];
           return part === undefined ? answer({ error: "not_found" }, 404) : answer(part);
-        }
-      }
+        }),
+      );
     }),
   );
   return { client, sent };
 });
 
 const concurrency = (update: ContextAgentAppSettingsUpdate) =>
-  update._tag === "Available" ? update.settings.goals.concurrency : update._tag;
+  ContextAgentAppSettingsUpdate.match(update, {
+    Available: ({ settings }) => settings.goals.concurrency,
+    Unreachable: () => "Unreachable",
+    UnknownInstance: () => "UnknownInstance",
+  });
 
 const appSettingsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentApp>) =>
   layer.pipe(Layer.provide(appLayer), Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
@@ -124,13 +134,13 @@ it.live("follows the instance's app, and a command's change reaches the open vie
         Stream.runForEach((update) => Queue.offer(seen, update)),
         Effect.forkScoped,
       );
-      assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
+      assert.isTrue(ContextAgentAppSettingsUpdate.guards.UnknownInstance(yield* Queue.take(seen)));
       yield* app.set(WORK, WORK_APP);
       assert.strictEqual(concurrency(yield* Queue.take(seen)), 6);
 
       yield* appSettings.command({
         instanceId: WORK,
-        command: { _tag: "SetConcurrency", concurrency: 3 },
+        command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 3 }),
       });
       assert.strictEqual(concurrency(yield* Queue.take(seen)), 3);
       assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/settings/kanban"]);
@@ -138,7 +148,7 @@ it.live("follows the instance's app, and a command's change reaches the open vie
       const unknown = yield* appSettings
         .command({
           instanceId: ProviderInstanceId.make("claudeAgent"),
-          command: { _tag: "SetConcurrency", concurrency: null },
+          command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: null }),
         })
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");
@@ -163,12 +173,14 @@ it.effect("reads improvements from the instance's app and starts its scan there"
     const app = yield* makeTestContextAgentApp({ [WORK]: WORK_APP });
     yield* Effect.gen(function* () {
       const appSettings = yield* ContextAgentAppSettings;
-      assert.deepEqual(yield* appSettings.readImprovements({ instanceId: WORK }), {
-        _tag: "Read",
-        state: { _tag: "Idle" },
-        scan: null,
+      assert.deepEqual(
+        yield* appSettings.readImprovements({ instanceId: WORK }),
+        ContextAgentImprovements.cases.Read.make({ state: { _tag: "Idle" }, scan: null }),
+      );
+      yield* appSettings.improvementScan({
+        instanceId: WORK,
+        command: ContextAgentImprovementScanCommand.cases.Start.make({}),
       });
-      yield* appSettings.improvementScan({ instanceId: WORK, command: { _tag: "Start" } });
       assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/settings/improvements"]);
 
       const unknown = yield* appSettings

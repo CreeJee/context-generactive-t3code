@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
@@ -73,7 +74,7 @@ describe("context-agent skills", () => {
         ),
       );
       const result = yield* Effect.result(fetchEngineSkills(client, "http://app", "/work"));
-      assert.strictEqual(result._tag, "Failure");
+      assert.isTrue(Result.isFailure(result));
     }),
   );
 });

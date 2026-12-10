@@ -11,7 +11,10 @@ import { AsyncResult } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import {
+  type AtomCommandResult,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -535,7 +538,7 @@ describe("the Goal stop notice", () => {
     "asks before a %s stops a context-agent Goal, and cancelling keeps the thread",
     async (action) => {
       withGoal("contextAgent", "paused");
-      const run = (actions: ThreadActions) =>
+      const run = (actions: ThreadActions): Promise<AtomCommandResult<unknown, unknown>> =>
         action === "archive" ? actions.archiveThread(target) : actions.settleThread(target);
       state.confirm.mockResolvedValue(false);
       const kept = await run(useThreadActions());
@@ -547,7 +550,7 @@ describe("the Goal stop notice", () => {
       expect(state.requests).toEqual([]);
 
       state.confirm.mockResolvedValue(true);
-      expect((await run(useThreadActions()))._tag).toBe("Success");
+      expect(AsyncResult.isSuccess(await run(useThreadActions()))).toBe(true);
       expect(state.requests).toEqual([expect.objectContaining({ action })]);
     },
   );

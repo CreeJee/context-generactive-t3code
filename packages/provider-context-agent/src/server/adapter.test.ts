@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -50,7 +51,7 @@ describe("context-agent session preflight", () => {
           appUrl: Effect.as(Ref.set(looked, true), "http://127.0.0.1:5173"),
         }),
       );
-      assert.strictEqual(error._tag, "AcpSpawnError");
+      assert.isTrue(Predicate.isTagged(error, "AcpSpawnError"));
       assert.isTrue(isExecutableMissing(error.cause));
       assert.isFalse(yield* Ref.get(looked));
     }),

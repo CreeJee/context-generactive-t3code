@@ -1,9 +1,10 @@
 import {
-  EnvironmentId,
-  ThreadId,
   type ContextAgentBoardAgent,
   type ContextAgentBoardCard,
+  ContextAgentDecisionQuestion,
   type ContextAgentGoalBoard,
+  EnvironmentId,
+  ThreadId,
 } from "@t3tools/contracts";
 import { mFallback as m } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
@@ -144,7 +145,7 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
           cardId: "c2",
           factsSeq: 1,
           factsChanged: false,
-          question: { _tag: "RetryExhausted", attempts: 2 },
+          question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 2 }),
           choices: ["requeue", "stop"],
           askedAt: "2026-12-06T10:00:00.000Z",
         },
