@@ -9,13 +9,12 @@ import {
   type ContextAgentAppSettingsError,
   type ContextAgentImprovementFailure,
   ContextAgentImprovementReading,
-  type ContextAgentImprovementScanCommand,
+  ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
   type ContextAgentImprovementSource,
   ContextAgentImprovements,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
@@ -52,14 +51,22 @@ const sources = {
   card_failure: "cardFailure",
 } satisfies Record<typeof SourceView.Type, ContextAgentImprovementSource>;
 
+const ScanStateView = Schema.TaggedUnion({
+  idle: {},
+  running: { startedAt: Schema.String, repositories: ProgressView, items: ProgressView },
+  failed: { reason: Schema.String, at: Schema.String },
+  stopped: { at: Schema.String },
+});
+const InterpretationView = Schema.TaggedUnion({
+  interpreted: { title: Schema.String, rule: Schema.String },
+  failed: {},
+});
+/** `POST` to the improvements route: what the scan should do. */
+const ScanCommandBody = Schema.TaggedUnion({ start: {}, stop: {} });
+
 /** What T3 shows of the app's answer; the evidence stays in the app and its documents. */
 const ImprovementsView = Schema.Struct({
-  state: Schema.TaggedUnion({
-    idle: {},
-    running: { startedAt: Schema.String, repositories: ProgressView, items: ProgressView },
-    failed: { reason: Schema.String, at: Schema.String },
-    stopped: { at: Schema.String },
-  }),
+  state: ScanStateView,
   scan: Schema.NullOr(
     Schema.Struct({
       generatedAt: Schema.String,
@@ -74,10 +81,7 @@ const ImprovementsView = Schema.Struct({
               source: SourceView,
               title: Schema.String,
               count: Schema.Int,
-              interpretation: Schema.TaggedUnion({
-                interpreted: { title: Schema.String, rule: Schema.String },
-                failed: {},
-              }),
+              interpretation: InterpretationView,
             }),
           ),
         }),
@@ -103,7 +107,7 @@ const improvements = ContextAgentImprovements.cases;
 
 const toImprovements = (view: ImprovementsView): ContextAgentImprovements =>
   improvements.Read.make({
-    state: Match.valueTags(view.state, {
+    state: ScanStateView.match(view.state, {
       idle: () => states.Idle.make({}),
       running: ({ startedAt, repositories, items }) =>
         states.Running.make({ startedAt, repositories, items }),
@@ -124,7 +128,7 @@ const toImprovements = (view: ImprovementsView): ContextAgentImprovements =>
                 id,
                 source: sources[source],
                 count,
-                ...Match.valueTags(interpretation, {
+                ...InterpretationView.match(interpretation, {
                   interpreted: (reading) => ({
                     title: reading.title,
                     reading: readings.Interpreted.make({ rule: reading.rule }),
@@ -158,6 +162,12 @@ export const runImprovementScan = (
   appUrl: string,
   command: ContextAgentImprovementScanCommand,
 ) =>
-  postAppSetting(httpClient, appUrl, IMPROVEMENTS_PATH, {
-    _tag: Match.valueTags(command, { Start: () => "start", Stop: () => "stop" }),
-  });
+  postAppSetting(
+    httpClient,
+    appUrl,
+    IMPROVEMENTS_PATH,
+    ContextAgentImprovementScanCommand.match(command, {
+      Start: () => ScanCommandBody.cases.start.make({}),
+      Stop: () => ScanCommandBody.cases.stop.make({}),
+    }),
+  );

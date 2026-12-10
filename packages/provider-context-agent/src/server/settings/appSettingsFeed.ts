@@ -128,7 +128,9 @@ const followApp = Effect.fn("ContextAgentAppSettingsFeeds.followApp")(function* 
     const wanted = yield* Ref.getAndSet(pending, new Set());
     const current = yield* SubscriptionRef.get(latest);
     const known = Option.flatMap(current, (update) =>
-      update._tag === "Available" ? Option.some(update.settings) : Option.none(),
+      ContextAgentAppSettingsUpdate.guards.Available(update)
+        ? Option.some(update.settings)
+        : Option.none(),
     );
     const next = yield* readSettings(httpClient, appUrl, wanted, known).pipe(
       Effect.match({

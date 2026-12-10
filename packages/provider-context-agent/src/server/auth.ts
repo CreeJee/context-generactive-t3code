@@ -61,6 +61,7 @@ const AccountLogin = Schema.TaggedUnion({
   pending: { authorizationUrl: Schema.String },
   error: { error: Schema.String },
 });
+const isPendingLogin = AccountLogin.guards.pending;
 const SubscriptionAccounts = Schema.fromJsonString(
   Schema.Struct({
     profiles: Schema.Array(Schema.Struct({ id: Schema.String })),
@@ -160,23 +161,22 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
   /** How a login the app no longer waits on ended, as a failure when it did not add the account. */
   const settledLogin = (provider: Subscription, view: SubscriptionAccounts) => {
     const name = SUBSCRIPTION_NAMES[provider];
-    switch (view.login._tag) {
-      case "completed":
-        return Effect.void;
-      case "error":
-        return Effect.fail(
+    const stopped = () =>
+      Effect.fail(failure("start", `The ${name} sign-in was stopped in the context-agent app.`));
+    return AccountLogin.match(view.login, {
+      completed: () => Effect.void,
+      error: ({ error }) =>
+        Effect.fail(
           failure(
             "start",
-            view.login.error === "credential_unavailable"
+            error === "credential_unavailable"
               ? `The context-agent app could not save the ${name} account in this computer's keychain.`
               : `The ${name} sign-in failed. Start again.`,
           ),
-        );
-      default:
-        return Effect.fail(
-          failure("start", `The ${name} sign-in was stopped in the context-agent app.`),
-        );
-    }
+        ),
+      idle: stopped,
+      pending: stopped,
+    });
   };
 
   const addSubscription = Effect.fnUntraced(function* (
@@ -187,7 +187,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
     // The app names each account; the user can rename it there later.
     const label = `${name} ${(yield* accounts(provider)).profiles.length + 1}`;
     const started = yield* accountCommand("start", { provider, intent: "add", label });
-    if (started.login._tag !== "pending") return yield* settledLogin(provider, started);
+    if (!isPendingLogin(started.login)) return yield* settledLogin(provider, started);
     const url = started.login.authorizationUrl;
     const waited = Effect.gen(function* () {
       yield* context.setInteraction(
@@ -207,7 +207,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
       return yield* accounts(provider).pipe(
         Effect.repeat({
           schedule: Schedule.spaced(options.pollInterval ?? "1 second"),
-          until: (view) => view.login._tag !== "pending",
+          until: (view) => !isPendingLogin(view.login),
         }),
       );
     }).pipe(

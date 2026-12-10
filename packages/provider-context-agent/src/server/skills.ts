@@ -27,18 +27,14 @@ const EngineSkillCatalog = Schema.fromJsonString(
 const decodeEngineSkillCatalog = Schema.decodeUnknownEffect(EngineSkillCatalog);
 
 /** T3's word for where a skill comes from (`resolveProviderSkillSourceKind`). */
+const SOURCES: Readonly<Record<string, string>> = {
+  builtin: "system",
+  global: "user",
+  project: "project",
+  promoted: "project",
+};
 const sourceOf = (scope: string): string | undefined => {
-  switch (scope) {
-    case "builtin":
-      return "system";
-    case "global":
-      return "user";
-    case "project":
-    case "promoted":
-      return "project";
-    default:
-      return undefined;
-  }
+  return Object.hasOwn(SOURCES, scope) ? SOURCES[scope] : undefined;
 };
 
 /** Each skill of the catalog with a name, enabled: T3 applies the user's own switches. */

@@ -8,13 +8,15 @@
 import {
   ContextAgentAccountProvider,
   type ContextAgentAppSettings,
-  type ContextAgentAppSettingsCommand,
+  ContextAgentAppSettingsCommand,
   type ContextAgentAppSettingsError,
+  ContextAgentClaudeImageConsent,
+  ContextAgentEmbeddingMode,
+  ContextAgentGoalRole,
   type ContextAgentGoalSettings,
   type ContextAgentModelSelection,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
@@ -145,6 +147,34 @@ export const contextAgentAppSettingsReaders: {
   image: readImageSettings,
 };
 
+/** The bodies of the app's settings routes, as each route takes its changes. */
+const KanbanChange = Schema.TaggedUnion({
+  SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
+  MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
+  SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(EngineModelSelection) },
+});
+const EmbeddingChange = Schema.TaggedUnion({
+  choose: { choice: ContextAgentEmbeddingMode },
+  check: {},
+});
+const ImportChange = Schema.TaggedUnion({
+  run: {},
+  enable: {},
+  disable: {},
+  restart_watch: {},
+  interpret: { interpret: Schema.Boolean },
+});
+const KagiChange = Schema.TaggedUnion({
+  register: { key: Schema.String },
+  remove: {},
+  enable: {},
+  disable: {},
+});
+const ImageChange = Schema.TaggedUnion({
+  image_generation: { enabled: Schema.Boolean },
+  cross_provider_media: { mode: ContextAgentClaudeImageConsent },
+});
+
 /**
  * Carries out one settings command in the app, answering the part of the settings it changed;
  * the change reaches clients as an update.
@@ -156,20 +186,25 @@ export const runContextAgentAppSettingsCommand = (
 ): Effect.Effect<ContextAgentAppSettingsPart, ContextAgentAppSettingsError> => {
   const post = (part: ContextAgentAppSettingsPart, path: string, body?: object) =>
     Effect.as(postAppSetting(httpClient, appUrl, path, body), part);
-  const kanban = (body: object) => post("goals", "/api/settings/kanban", body);
+  const kanban = (body: typeof KanbanChange.Type) => post("goals", "/api/settings/kanban", body);
   const model = (path: string, selection: ContextAgentModelSelection | null) =>
     Effect.flatMap(selectionToEngine(selection), (engine) =>
       post("goals", path, { model: engine }),
     );
-  const imports = (body: object) => post("imports", "/api/settings/imports", body);
-  const kagi = (body: object) => post("kagi", KAGI_SETTINGS_PATH, body);
-  const image = (body: object) => post("image", IMAGE_SETTINGS_PATH, body);
-  return Match.valueTags(command, {
-    SetConcurrency: ({ concurrency }) => kanban({ _tag: "SetConcurrency", concurrency }),
-    MoveProject: ({ projectId, before }) => kanban({ _tag: "MoveProject", projectId, before }),
+  const embedding = (body: typeof EmbeddingChange.Type) =>
+    post("embedding", "/api/settings/embedding", body);
+  const imports = (body: typeof ImportChange.Type) =>
+    post("imports", "/api/settings/imports", body);
+  const kagi = (body: typeof KagiChange.Type) => post("kagi", KAGI_SETTINGS_PATH, body);
+  const image = (body: typeof ImageChange.Type) => post("image", IMAGE_SETTINGS_PATH, body);
+  return ContextAgentAppSettingsCommand.match(command, {
+    SetConcurrency: ({ concurrency }) =>
+      kanban(KanbanChange.cases.SetConcurrency.make({ concurrency })),
+    MoveProject: ({ projectId, before }) =>
+      kanban(KanbanChange.cases.MoveProject.make({ projectId, before })),
     SetRoleModel: ({ role, selection }) =>
       Effect.flatMap(selectionToEngine(selection), (engine) =>
-        kanban({ _tag: "SetRoleModel", role, selection: engine }),
+        kanban(KanbanChange.cases.SetRoleModel.make({ role, selection: engine })),
       ),
     SetSkillRouterModel: ({ selection }) => model("/api/settings/skill-router", selection),
     SetImprovementModel: ({ selection }) => model("/api/settings/improvement-model", selection),
@@ -181,23 +216,27 @@ export const runContextAgentAppSettingsCommand = (
       post("recall", `/api/projects/${encodeURIComponent(projectId)}`, {
         crossRecallExcluded: !found,
       }),
-    SetEmbeddingMode: ({ mode }) =>
-      post("embedding", "/api/settings/embedding", { _tag: "choose", choice: mode }),
-    CheckWebGpu: () => post("embedding", "/api/settings/embedding", { _tag: "check" }),
+    SetEmbeddingMode: ({ mode }) => embedding(EmbeddingChange.cases.choose.make({ choice: mode })),
+    CheckWebGpu: () => embedding(EmbeddingChange.cases.check.make({})),
     RetryModelDownload: ({ purpose }) =>
       post("modelDownloads", "/api/settings/model-downloads/retry", {
         purpose: enginePurposes[purpose],
       }),
     RetryInterpretation: () => post("interpretation", "/api/settings/interpretation/retry"),
-    RunImport: () => imports({ _tag: "run" }),
-    SetImportWatch: ({ enabled }) => imports({ _tag: enabled ? "enable" : "disable" }),
-    RestartImportWatch: () => imports({ _tag: "restart_watch" }),
-    SetImportInterpret: ({ interpret }) => imports({ _tag: "interpret", interpret }),
+    RunImport: () => imports(ImportChange.cases.run.make({})),
+    SetImportWatch: ({ enabled }) =>
+      imports(enabled ? ImportChange.cases.enable.make({}) : ImportChange.cases.disable.make({})),
+    RestartImportWatch: () => imports(ImportChange.cases.restart_watch.make({})),
+    SetImportInterpret: ({ interpret }) =>
+      imports(ImportChange.cases.interpret.make({ interpret })),
     RegisterKagiKey: ({ key }) =>
-      Effect.andThen(keyGoesToThisMachine(appUrl), kagi({ _tag: "register", key })),
-    RemoveKagiKey: () => kagi({ _tag: "remove" }),
-    SetKagiEnabled: ({ enabled }) => kagi({ _tag: enabled ? "enable" : "disable" }),
-    SetImageGeneration: ({ enabled }) => image({ _tag: "image_generation", enabled }),
-    SetClaudeImageConsent: ({ consent }) => image({ _tag: "cross_provider_media", mode: consent }),
+      Effect.andThen(keyGoesToThisMachine(appUrl), kagi(KagiChange.cases.register.make({ key }))),
+    RemoveKagiKey: () => kagi(KagiChange.cases.remove.make({})),
+    SetKagiEnabled: ({ enabled }) =>
+      kagi(enabled ? KagiChange.cases.enable.make({}) : KagiChange.cases.disable.make({})),
+    SetImageGeneration: ({ enabled }) =>
+      image(ImageChange.cases.image_generation.make({ enabled })),
+    SetClaudeImageConsent: ({ consent }) =>
+      image(ImageChange.cases.cross_provider_media.make({ mode: consent })),
   });
 };
