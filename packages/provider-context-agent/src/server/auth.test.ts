@@ -2,6 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId, type ProviderAuthState } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
@@ -44,27 +46,30 @@ const fakeApp = (input: { readonly current?: string } = {}) => {
       return URL.canParse(String(sent.body.baseUrl))
         ? { status: 200, body: { _tag: "compatible-endpoint", accounts: [] } }
         : { status: 400, body: { error: "invalid_settings" } };
-    switch (intent) {
-      case "add":
+    return Match.value(intent).pipe(
+      Match.when("add", () => {
         login = { _tag: "pending", authorizationUrl: AUTHORIZATION_URL };
         return { status: 200, body: view() };
-      case "cancel":
+      }),
+      Match.when("cancel", () => {
         login = { _tag: "idle" };
         return { status: 200, body: view() };
-      case "complete":
+      }),
+      Match.when("complete", () => {
         if (!String(sent.body?.callbackUrl).includes("state=good"))
           return { status: 400, body: { error: "callback_state_mismatch" } };
         login = { _tag: "completed" };
         return { status: 200, body: view() };
-      default:
-        return { status: 404, body: { error: "not_found" } };
-    }
+      }),
+      Match.orElse(() => ({ status: 404, body: { error: "not_found" } })),
+    );
   };
   const client = HttpClient.make((request) =>
     Effect.sync(() => {
       const url = new URL(request.url);
-      const text =
-        request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+      const text = Predicate.isTagged(request.body, "Uint8Array")
+        ? new TextDecoder().decode(request.body.body)
+        : "";
       const entry: Sent = {
         method: request.method,
         path: `${url.pathname}${url.search}`,

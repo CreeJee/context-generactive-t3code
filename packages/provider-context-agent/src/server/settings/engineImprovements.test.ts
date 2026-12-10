@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
+import {
+  ContextAgentImprovements,
+  ContextAgentImprovementScanCommand,
+  ContextAgentImprovementScanState,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
@@ -15,7 +21,9 @@ const app = (status: number, body: object) => {
       sent.push({
         method: request.method,
         path: new URL(request.url).pathname,
-        body: request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+        body: Predicate.isTagged(request.body, "Uint8Array")
+          ? new TextDecoder().decode(request.body.body)
+          : "",
       });
       return HttpClientResponse.fromWeb(request, Response.json(body, { status }));
     }),
@@ -88,51 +96,53 @@ describe("context-agent app improvements", () => {
       });
       const improvements = yield* readImprovements(client, APP_URL);
       assert.deepEqual(sent, [{ method: "GET", path: "/api/settings/improvements", body: "" }]);
-      assert.deepEqual(improvements, {
-        _tag: "Read",
-        state: {
-          _tag: "Running",
-          startedAt: "2026-12-07T09:00:00.000Z",
-          repositories: { done: 1, total: 2 },
-          items: { done: 3, total: 5 },
-        },
-        scan: {
-          generatedAt: "2026-12-06T09:00:00.000Z",
-          reports: [
-            {
-              repository: "/Users/me/work/web",
-              file: "/Users/me/.context-agent/improvements/web.md",
-              markdown: "# web",
-              items: [
-                {
-                  id: "correction-1",
-                  source: "correction",
-                  count: 3,
-                  title: "Tests run too widely",
-                  reading: {
-                    _tag: "Interpreted",
-                    rule: "Run only the tests of the files you changed.",
+      assert.deepEqual(
+        improvements,
+        ContextAgentImprovements.cases.Read.make({
+          state: {
+            _tag: "Running",
+            startedAt: "2026-12-07T09:00:00.000Z",
+            repositories: { done: 1, total: 2 },
+            items: { done: 3, total: 5 },
+          },
+          scan: {
+            generatedAt: "2026-12-06T09:00:00.000Z",
+            reports: [
+              {
+                repository: "/Users/me/work/web",
+                file: "/Users/me/.context-agent/improvements/web.md",
+                markdown: "# web",
+                items: [
+                  {
+                    id: "correction-1",
+                    source: "correction",
+                    count: 3,
+                    title: "Tests run too widely",
+                    reading: {
+                      _tag: "Interpreted",
+                      rule: "Run only the tests of the files you changed.",
+                    },
                   },
-                },
-                {
-                  id: "tool-1",
-                  source: "toolFailure",
-                  count: 2,
-                  title: "pnpm test kept failing",
-                  reading: { _tag: "NotInterpreted" },
-                },
-                {
-                  id: "goal-1/card-2",
-                  source: "cardFailure",
-                  count: 1,
-                  title: "Card failed",
-                  reading: { _tag: "NotInterpreted" },
-                },
-              ],
-            },
-          ],
-        },
-      });
+                  {
+                    id: "tool-1",
+                    source: "toolFailure",
+                    count: 2,
+                    title: "pnpm test kept failing",
+                    reading: { _tag: "NotInterpreted" },
+                  },
+                  {
+                    id: "goal-1/card-2",
+                    source: "cardFailure",
+                    count: 1,
+                    title: "Card failed",
+                    reading: { _tag: "NotInterpreted" },
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
     }),
   );
 
@@ -148,18 +158,30 @@ describe("context-agent app improvements", () => {
         (state) => readImprovements(app(200, { state, scan: null }).client, APP_URL),
       );
       assert.deepEqual(states, [
-        { _tag: "Read", state: { _tag: "Idle" }, scan: null },
-        {
-          _tag: "Read",
-          state: { _tag: "Failed", failure: "modelUnreachable", at: "2026-12-07T09:00:00.000Z" },
+        ContextAgentImprovements.cases.Read.make({
+          state: ContextAgentImprovementScanState.cases.Idle.make({}),
           scan: null,
-        },
-        {
-          _tag: "Read",
-          state: { _tag: "Failed", failure: "other", at: "2026-12-07T09:00:00.000Z" },
+        }),
+        ContextAgentImprovements.cases.Read.make({
+          state: ContextAgentImprovementScanState.cases.Failed.make({
+            failure: "modelUnreachable",
+            at: "2026-12-07T09:00:00.000Z",
+          }),
           scan: null,
-        },
-        { _tag: "Read", state: { _tag: "Stopped", at: "2026-12-07T09:01:00.000Z" }, scan: null },
+        }),
+        ContextAgentImprovements.cases.Read.make({
+          state: ContextAgentImprovementScanState.cases.Failed.make({
+            failure: "other",
+            at: "2026-12-07T09:00:00.000Z",
+          }),
+          scan: null,
+        }),
+        ContextAgentImprovements.cases.Read.make({
+          state: ContextAgentImprovementScanState.cases.Stopped.make({
+            at: "2026-12-07T09:01:00.000Z",
+          }),
+          scan: null,
+        }),
       ]);
     }),
   );
@@ -175,9 +197,9 @@ describe("context-agent app improvements", () => {
         (body) => readImprovements(app(500, body).client, APP_URL),
       );
       assert.deepEqual(unreadable, [
-        { _tag: "Unreadable", failure: "storage" },
-        { _tag: "Unreadable", failure: "report" },
-        { _tag: "Unreadable", failure: "other" },
+        ContextAgentImprovements.cases.Unreadable.make({ failure: "storage" }),
+        ContextAgentImprovements.cases.Unreadable.make({ failure: "report" }),
+        ContextAgentImprovements.cases.Unreadable.make({ failure: "other" }),
       ]);
 
       const refusal = yield* Effect.flip(
@@ -197,8 +219,16 @@ describe("context-agent app improvements", () => {
   it.effect("starts and stops the scan", () =>
     Effect.gen(function* () {
       const { client, sent } = app(200, { state: { _tag: "idle" } });
-      yield* runImprovementScan(client, APP_URL, { _tag: "Start" });
-      yield* runImprovementScan(client, APP_URL, { _tag: "Stop" });
+      yield* runImprovementScan(
+        client,
+        APP_URL,
+        ContextAgentImprovementScanCommand.cases.Start.make({}),
+      );
+      yield* runImprovementScan(
+        client,
+        APP_URL,
+        ContextAgentImprovementScanCommand.cases.Stop.make({}),
+      );
       assert.deepEqual(sent, [
         { method: "POST", path: "/api/settings/improvements", body: '{"_tag":"start"}' },
         { method: "POST", path: "/api/settings/improvements", body: '{"_tag":"stop"}' },

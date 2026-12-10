@@ -6,6 +6,7 @@ import * as NetService from "@t3tools/shared/Net";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -323,9 +324,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       if (input.json !== undefined) {
         expect(JSON.parse(lines.join("\n"))).toMatchObject(input.json);
       }
-      expect(exit._tag).toBe(
-        input.restartFails === true || input.fails === true ? "Failure" : "Success",
-      );
+      expect(Exit.isFailure(exit)).toBe(input.restartFails === true || input.fails === true);
       expect({ installs, restarts }).toEqual({
         installs: input.installs,
         restarts: input.restarts,

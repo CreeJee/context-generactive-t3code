@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ContextAgentAppSettingsUpdate } from "@t3tools/contracts";
+import { ContextAgentAppSettingsUpdate } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
@@ -85,7 +85,11 @@ const watch = (subscribe: Stream.Stream<ContextAgentAppSettingsUpdate>, scope: S
   });
 
 const concurrency = (update: ContextAgentAppSettingsUpdate) =>
-  update._tag === "Available" ? update.settings.goals.concurrency : update._tag;
+  ContextAgentAppSettingsUpdate.match(update, {
+    Available: ({ settings }) => settings.goals.concurrency,
+    Unreachable: () => "Unreachable",
+    UnknownInstance: () => "UnknownInstance",
+  });
 
 /** Lets the feed's fibers run until the app has answered `count` reads of `path`. */
 const untilReads = (app: Effect.Success<typeof makeApp>, count: number, path = KANBAN) =>
@@ -136,7 +140,7 @@ describe("context-agent app settings feed", () => {
       const feeds = yield* makeContextAgentAppSettingsFeeds(app.client, options);
       const scope = yield* Scope.make();
       const view = yield* watch(feeds.subscribe(APP_URL), scope);
-      assert.strictEqual((yield* Queue.take(view))._tag, "Unreachable");
+      assert.isTrue(ContextAgentAppSettingsUpdate.guards.Unreachable(yield* Queue.take(view)));
       app.state.running = true;
       // The event stream connects again after its wait and opens with `ready`.
       yield* TestClock.adjust("5 seconds");

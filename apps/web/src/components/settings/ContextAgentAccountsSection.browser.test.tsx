@@ -1,12 +1,15 @@
 import {
-  type ContextAgentAccounts,
-  type ContextAgentAccountsUpdate,
+  ContextAgentAccountCommand,
+  ContextAgentAccountCommandResult,
   ContextAgentAccountError,
+  type ContextAgentAccounts,
+  ContextAgentAccountsUpdate,
   EnvironmentId,
   type ProviderAuthState,
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";
 
@@ -147,7 +150,7 @@ const accounts: ContextAgentAccounts = {
   ],
 };
 
-const changed = { _tag: "Success", value: { _tag: "Changed" } } as const;
+const changed = AsyncResult.success(ContextAgentAccountCommandResult.cases.Changed.make({}));
 
 function authState(patch: Partial<ProviderAuthState> = {}): ProviderAuthState {
   return {
@@ -192,11 +195,11 @@ const section = () => (
 
 function setup() {
   state.scopes = new Set(["providers:manage"]);
-  state.update = { _tag: "Available", accounts };
+  state.update = ContextAgentAccountsUpdate.cases.Available.make({ accounts });
   state.auth = authState();
   state.command.mockReset().mockResolvedValue(changed);
   for (const command of [state.startAuth, state.completeAuth, state.cancelAuth])
-    command.mockReset().mockResolvedValue({ _tag: "Success", value: authState() });
+    command.mockReset().mockResolvedValue(AsyncResult.success(authState()));
   state.toast.mockReset();
   state.confirm.mockReset().mockResolvedValue(true);
   state.openExternal.mockReset().mockResolvedValue(undefined);
@@ -227,7 +230,10 @@ describe("ContextAgentAccountsSection", () => {
       environmentId,
       input: {
         instanceId,
-        command: { _tag: "SelectAccount", provider: "openai", accountId: "p2" },
+        command: ContextAgentAccountCommand.cases.SelectAccount.make({
+          provider: "openai",
+          accountId: "p2",
+        }),
       },
     });
   });
@@ -241,12 +247,13 @@ describe("ContextAgentAccountsSection", () => {
     await name.clear();
     await name.fill("  Personal ");
     await screen.getByRole("button", { name: "Save" }).click();
-    expect(sent()).toEqual({
-      _tag: "RenameAccount",
-      provider: "openai",
-      accountId: "p2",
-      label: "Personal",
-    });
+    expect(sent()).toEqual(
+      ContextAgentAccountCommand.cases.RenameAccount.make({
+        provider: "openai",
+        accountId: "p2",
+        label: "Personal",
+      }),
+    );
     await expect.element(name).not.toBeInTheDocument();
 
     state.confirm.mockResolvedValueOnce(false);
@@ -259,7 +266,9 @@ describe("ContextAgentAccountsSection", () => {
       .getByRole("group", { name: "Work" })
       .getByRole("button", { name: "Remove" })
       .click();
-    expect(sent(1)).toEqual({ _tag: "RemoveAccount", provider: "openai", accountId: "p2" });
+    expect(sent(1)).toEqual(
+      ContextAgentAccountCommand.cases.RemoveAccount.make({ provider: "openai", accountId: "p2" }),
+    );
   });
 
   it("adds a subscription account through the provider's sign-in, followed under its group", async () => {
@@ -335,12 +344,13 @@ describe("ContextAgentAccountsSection", () => {
       .fill("http://localhost:9000/v1");
     await screen.getByLabelText("New endpoint's key").fill("sk-home");
     await screen.getByRole("button", { name: "Add", exact: true }).click();
-    expect(sent()).toEqual({
-      _tag: "AddEndpoint",
-      label: "Home",
-      baseUrl: "http://localhost:9000/v1",
-      apiKey: "sk-home",
-    });
+    expect(sent()).toEqual(
+      ContextAgentAccountCommand.cases.AddEndpoint.make({
+        label: "Home",
+        baseUrl: "http://localhost:9000/v1",
+        apiKey: "sk-home",
+      }),
+    );
     await expect
       .element(screen.getByRole("textbox", { name: "New endpoint's base URL" }))
       .not.toBeInTheDocument();
@@ -350,11 +360,12 @@ describe("ContextAgentAccountsSection", () => {
       .getByRole("textbox", { name: "New endpoint's base URL" })
       .fill("http://localhost:9001/v1");
     await screen.getByRole("button", { name: "Add", exact: true }).click();
-    expect(sent(1)).toEqual({
-      _tag: "AddEndpoint",
-      baseUrl: "http://localhost:9001/v1",
-      apiKey: null,
-    });
+    expect(sent(1)).toEqual(
+      ContextAgentAccountCommand.cases.AddEndpoint.make({
+        baseUrl: "http://localhost:9001/v1",
+        apiKey: null,
+      }),
+    );
   });
 
   it("keeps, replaces or removes an endpoint's key as the user chooses", async () => {
@@ -363,11 +374,12 @@ describe("ContextAgentAccountsSection", () => {
     const lab = screen.getByRole("group", { name: "Lab" });
     await lab.getByRole("button", { name: "Connection" }).click();
     await screen.getByRole("button", { name: "Save" }).click();
-    expect(sent()).toEqual({
-      _tag: "ConnectEndpoint",
-      endpointId: "e1",
-      baseUrl: "http://localhost:8080/v1",
-    });
+    expect(sent()).toEqual(
+      ContextAgentAccountCommand.cases.ConnectEndpoint.make({
+        endpointId: "e1",
+        baseUrl: "http://localhost:8080/v1",
+      }),
+    );
 
     await lab.getByRole("button", { name: "Connection" }).click();
     await screen.getByLabelText("New key for Lab").fill("sk-new");
@@ -383,14 +395,12 @@ describe("ContextAgentAccountsSection", () => {
   it("registers a model the endpoint lists, and checks the form first", async () => {
     setup();
     state.command.mockImplementation(async ({ input }) =>
-      input.command._tag === "DiscoverEndpointModels"
-        ? {
-            _tag: "Success",
-            value: {
-              _tag: "Discovered",
+      ContextAgentAccountCommand.guards.DiscoverEndpointModels(input.command)
+        ? AsyncResult.success(
+            ContextAgentAccountCommandResult.cases.Discovered.make({
               models: [{ id: "qwen", contextWindow: 32768, imageInput: true }],
-            },
-          }
+            }),
+          )
         : changed,
     );
     await using screen = await render(section());
@@ -406,18 +416,19 @@ describe("ContextAgentAccountsSection", () => {
     await screen.getByRole("textbox", { name: "Reasoning efforts" }).fill("low, high");
     await screen.getByRole("textbox", { name: "Default reasoning effort" }).fill("high");
     await screen.getByRole("button", { name: "Save" }).click();
-    expect(sent(1)).toEqual({
-      _tag: "SaveEndpointModel",
-      endpointId: "e1",
-      model: {
-        id: "qwen",
-        contextWindow: 32768,
-        outputBudget: null,
-        toolCalling: true,
-        imageInput: true,
-        userReasoning: { options: ["low", "high"], default: "high" },
-      },
-    });
+    expect(sent(1)).toEqual(
+      ContextAgentAccountCommand.cases.SaveEndpointModel.make({
+        endpointId: "e1",
+        model: {
+          id: "qwen",
+          contextWindow: 32768,
+          outputBudget: null,
+          toolCalling: true,
+          imageInput: true,
+          userReasoning: { options: ["low", "high"], default: "high" },
+        },
+      }),
+    );
   });
 
   it("tests a model and says what the app answered when it refuses", async () => {
@@ -425,20 +436,23 @@ describe("ContextAgentAccountsSection", () => {
     await using screen = await render(section());
     const glm = screen.getByRole("group", { name: "glm" });
     await glm.getByRole("button", { name: "Test" }).click();
-    expect(sent()).toEqual({ _tag: "TestEndpointModel", endpointId: "e1", modelId: "glm" });
+    expect(sent()).toEqual(
+      ContextAgentAccountCommand.cases.TestEndpointModel.make({ endpointId: "e1", modelId: "glm" }),
+    );
     expect(state.toast).toHaveBeenCalledWith(
       expect.objectContaining({ type: "success", title: "The model answered" }),
     );
 
-    state.command.mockResolvedValueOnce({
-      _tag: "Failure",
-      cause: Cause.fail(
-        new ContextAgentAccountError({
-          reason: "refused",
-          message: "The endpoint did not answer.",
-        }),
+    state.command.mockResolvedValueOnce(
+      AsyncResult.failure(
+        Cause.fail(
+          new ContextAgentAccountError({
+            reason: "refused",
+            message: "The endpoint did not answer.",
+          }),
+        ),
       ),
-    });
+    );
     await glm.getByRole("button", { name: "Test" }).click();
     expect(state.toast).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -459,19 +473,20 @@ describe("ContextAgentAccountsSection", () => {
     expect(state.command).not.toHaveBeenCalled();
     await model.click();
     await browserPage.getByRole("option", { name: "glm · Lab" }).click();
-    expect(sent()).toEqual({
-      _tag: "SelectDefaultModel",
-      provider: "openai-compatible",
-      endpointId: "e1",
-      model: "glm",
-      reasoningEffort: "high",
-    });
+    expect(sent()).toEqual(
+      ContextAgentAccountCommand.cases.SelectDefaultModel.make({
+        provider: "openai-compatible",
+        endpointId: "e1",
+        model: "glm",
+        reasoningEffort: "high",
+      }),
+    );
     await userEvent.keyboard("{Escape}");
   });
 
   it("says when the app does not answer, and shows nothing without the providers scope", async () => {
     setup();
-    state.update = { _tag: "Unreachable" };
+    state.update = ContextAgentAccountsUpdate.cases.Unreachable.make({});
     {
       await using screen = await render(section());
       await expect

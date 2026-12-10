@@ -148,6 +148,7 @@ Read the matching doc before changing code in that area; code review enforces th
 - Complexity belongs at the adapter boundary. Orchestration stays pure, UI stays dumb.
 - Client mutations use `createEnvironmentRpcCommand`, declare protected methods in `CLIENT_GUARDED_RPC_SCOPES`, and gate UI with `permissionAtom` (server stays authoritative). Keep raw RPC clients inside `rpc/`.
 - Server features are Effect services using `Effect.fn("Service.operation")` with thin transport handlers; see [02_effect-services.md](docs/internals/02_effect-services.md).
+- Context Agent's own code (the context-agent provider, server services, clients and their tests) never writes `_tag` by hand or `switch`es: unions are `Data.taggedEnum` or `Schema.TaggedUnion`, made with their constructors, branched with `$match`/`match` (`Match.value` for plain values), checked with `$is`/`guards`, and Effect's types go through their modules (`Exit.isFailure`, `AsyncResult.isSuccess`, `Predicate.isTagged`). `_tag` stays only in the context-agent app's JSON fixtures and at library boundaries.
 - `apps/web/src/components/ui` exports own their look (`shadcn/no-restyle` enforces this); see [10_web-ui.md](docs/internals/10_web-ui.md).
 - Inferred types over annotations. `any` is the enemy.
 - Default to no comment. Write one only for a constraint, external quirk, or invariant the code can't show (1–4 lines max; `t3code/no-low-value-comments` enforces this).

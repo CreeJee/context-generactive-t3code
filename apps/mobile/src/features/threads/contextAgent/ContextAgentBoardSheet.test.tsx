@@ -1,9 +1,13 @@
 import {
-  EnvironmentId,
-  ThreadId,
   type ContextAgentBoardCard,
   type ContextAgentBoardSnapshot,
+  ContextAgentCommand,
+  ContextAgentCommandResult,
+  ContextAgentDecisionQuestion,
+  EnvironmentId,
+  ThreadId,
 } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -62,7 +66,7 @@ vi.mock("../../../state/session", () => ({ useEnvironmentScope: () => board.canO
 vi.mock("../../../state/use-atom-command", () => ({
   useAtomCommand: () => async (request: unknown) => {
     board.sent.push(request);
-    return { _tag: "Success", value: { _tag: "DecisionAnswered" } };
+    return AsyncResult.success(ContextAgentCommandResult.cases.DecisionAnswered.make({}));
   },
 }));
 
@@ -113,7 +117,7 @@ const snapshot: ContextAgentBoardSnapshot = {
       cardId: "c1",
       factsSeq: 3,
       factsChanged: false,
-      question: { _tag: "RetryExhausted", attempts: 2 },
+      question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 2 }),
       choices: ["requeue", "stop"],
       askedAt: "2026-12-06T10:00:00.000Z",
     },
@@ -123,7 +127,10 @@ const snapshot: ContextAgentBoardSnapshot = {
       cardId: "goal-merge",
       factsSeq: 1,
       factsChanged: false,
-      question: { _tag: "MergeConflict", targetBranch: "main", files: ["a.ts"] },
+      question: ContextAgentDecisionQuestion.cases.MergeConflict.make({
+        targetBranch: "main",
+        files: ["a.ts"],
+      }),
       choices: ["resolved", "stop"],
       askedAt: "2026-12-06T10:00:00.000Z",
     },
@@ -194,15 +201,14 @@ it("answers a card's decision on its row and a merge's under Waiting for you", a
         environmentId,
         input: {
           threadId,
-          command: {
-            _tag: "AnswerDecision",
+          command: ContextAgentCommand.cases.AnswerDecision.make({
             requestId: "r1",
             goalInstanceId: "goal-1",
             cardId: "c1",
             factsSeq: 3,
             kind: "RetryExhausted",
             choice: "requeue",
-          },
+          }),
         },
       },
     ]);
