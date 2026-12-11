@@ -59,7 +59,7 @@ on:
         type: string
       # Whether the job also builds the self-contained CLI archive for its own
       # platform/arch, on this runner, and smoke-tests it here. Every archive
-      # is built on hardware of its own architecture.
+      # is built on hardware of its own architecture, unless `cross_build` is set.
       cli_archive:
         required: false
         default: false
@@ -83,6 +83,13 @@ on:
         required: false
         default: ""
         type: string
+      # Whether `runner` is a Mac of the other architecture than `arch`, with no
+      # `verify_runner`: the CLI executable is cross-built and its smoke test is
+      # skipped. Pass launch_check false with it.
+      cross_build:
+        required: false
+        default: false
+        type: boolean
       # Whether this job saves the workspace pnpm store. Release's two Macs
       # install the same store on the same runner type, so only one saves it.
       save_pnpm_store:
@@ -396,7 +403,7 @@ jobs:
           # The executable bundles the server again, so it needs the same stamp
           # as release.yml's JS bundle.
           T3CODE_TELEMETRY_CHANNEL: ${{ github.repository == 'pingdotgg/t3code' && inputs.release_channel || 'dev' }}
-        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || '' }}
+        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || inputs.cross_build && format('--target darwin-{0}', inputs.arch) || '' }}
 
       - name: Import macOS signing certificate for the CLI archive
         if: inputs.cli_archive && inputs.platform == 'mac'
@@ -495,7 +502,7 @@ jobs:
             ${extra_args[@]+"${extra_args[@]}"}
 
       - name: Smoke-test CLI archive
-        if: inputs.cli_archive && inputs.verify_runner == ''
+        if: inputs.cli_archive && inputs.verify_runner == '' && !inputs.cross_build
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
 
