@@ -13668,6 +13668,15 @@
     ]
   ],
   "7f07dbeb56cf7789": ["Projekte konnten nicht erneut geprüft werden. ", ["error"]],
+  "612aa3c5d2e60323": "Automatisch",
+  "5ccaefe2cf58f665": "GPU (schneller)",
+  "95fcb39c7e56b24e": ["Nach einem Neustart der App läuft sie im ", ["mode"], "-Modus."],
+  "ec355b29d07ff126": "Das Modell wurde nicht heruntergeladen. Versuche es erneut unter Einstellungen, Context Agent, Gedächtnis.",
+  "3755aa9da8ffdbee": "Das Modell wird heruntergeladen…",
+  "8ce1fcdaceeabfcc": ["Das Modell wird heruntergeladen (", ["percent"], " %)."],
+  "3ad5625a6a668bd9": "Der Ort der Einbettung konnte nicht geändert werden",
+  "9a7160012020a576": "Arbeitsspeicher",
+  "29f8fd7582d47896": "Wo das Embedding läuft",
   "37594e7aadec2c39": "Smartphone",
   "a561dea696a57dbd": "T3-Code-App für iPhone und Android",
   "d555ef79e7e50037": "T3 Connect prüfen",
@@ -13724,6 +13733,13 @@
     ]
   ],
   "e91952ce5869d80c": "jetzt",
+  "a6d8ef45cc64dc46": [
+    ["mode"],
+    "-Modus, noch nicht geladen. Das Modell lädt mit der ersten Äußerung, die es einbettet."
+  ],
+  "9c213fcc6e95f609": "Läuft auf der CPU.",
+  "026caf9c090869a1": "Läuft auf der GPU über WebGPU.",
+  "199f6a147fba3f97": "GPU-Modus, läuft auf der CPU: WebGPU fehlt, daher erzeugt das GPU-Modell dieselben Vektoren langsamer.",
   "216ab7514aea1d61": "Ohne Agenten starten",
   "f77d000c0710f066": "Aktivieren",
   "867aad9fa51d58df": "Alle einrichten",
@@ -13763,6 +13779,8 @@
     },
     "-Verlauf"
   ],
+  "b34c8bc4668006ff": "Gedächtnis nach Bedeutung durchsuchen",
+  "8208a4f1cfc6cd9b": "context-agent erzeugt Vektoren aus deinen Äußerungen und denen des Modells und findet frühere Unterhaltungen so nach Bedeutung. Die GPU ist etwa fünfmal schneller als die CPU und lässt sie frei; Automatisch nutzt die GPU, wenn WebGPU funktioniert.",
   "0070a15f6b693068": "T3 Code auf dem Smartphone nutzen",
   "37c66042ce1906da": "Scanne mit deinem Smartphone, um die App zu holen.",
   "1b4364ef89b07f35": "T3 Connect konnte nicht geprüft werden.",
@@ -17161,6 +17179,9 @@
   "4937277515f5f99b": "Arbeitsspezifikation anzeigen",
   "18834485ee3ffcf0": "Gedächtnis",
   "5ce2a3502eefde80": "Gedächtnissuche",
+  "3c50f0d0a8bb363c": "Unterhaltungen",
+  "3fe760cd0794b402": "Unterhaltungen der App als Threads importieren",
+  "15cd1b507490ca7a": "Jede offene Unterhaltung der App wird zu einem Thread in ihrem Projekt und setzt dieselbe Unterhaltung fort, mit ihrem Gedächtnis und Goal. Eine Unterhaltung, die schon ein Thread hält, wird nicht erneut importiert; die aus Claude Code oder Codex importierten kommen aus ihren eigenen Transkripten.",
   "7d844ddcef5a5967": "Beiträge gehen unverändert an das Modell, bis sein Kontext so weit gefüllt ist, in Prozent. Danach gehen frühere Beiträge als Zusammenfassung, und der volle Text bleibt im Gedächtnis, damit das Modell ihn erneut lesen kann. 0 fasst von Anfang an zusammen; höchstens 50. Gilt ab der nächsten Antwort.",
   "cc6fbd7fc6c43b42": "Der Beginn der Zusammenfassung konnte nicht geändert werden",
   "853c7a7f32317e19": "Beginn der Zusammenfassung, in Prozent des Kontexts",
@@ -17173,8 +17194,6 @@
     " zu finden"
   ],
   "e5cb676c70a3a50f": "Konnte nicht ändern, ob andere Projekte dieses Projekt finden",
-  "612aa3c5d2e60323": "Automatisch",
-  "5ccaefe2cf58f665": "GPU (schneller)",
   "9d0cd204eb85bfff": [
     "Nach einem Neustart der App läuft sie im ",
     ["mode"],
@@ -17192,7 +17211,6 @@
     " Neuere Unterhaltungen kommen zuerst."
   ],
   "04cc6b7862ed933b": "Die Gedächtnissuche findet deine Äußerungen und die des Modells über Vektoren nach Bedeutung; Werkzeugprotokolle werden über ihren Text gefunden. Die CPU nutzt beim Erzeugen der Vektoren mehrere Kerne. Die GPU belastet die CPU viel weniger und ist etwa fünfmal schneller. Automatisch ist die GPU und führt dasselbe Modell auf der CPU aus, wenn WebGPU fehlt. Eine Änderung gilt ab dem nächsten Start der App.",
-  "3ad5625a6a668bd9": "Der Ort der Einbettung konnte nicht geändert werden",
   "f4b6814a17f0b01a": "Noch nicht geprüft.",
   "6b70d7ef4d19c299": "Wird geprüft. Die erste Prüfung lädt das GPU-Modell herunter, etwa 570 MB.",
   "f9fe1d9366116e13": ["Verfügbar, geprüft am ", ["time"], "."],
@@ -17288,13 +17306,6 @@
   ],
   "77cf81cea80508d5": "Nicht gelesene Unterhaltungen",
   "ef2f95d763ef5761": "Der nächste Import versucht sie erneut.",
-  "a6d8ef45cc64dc46": [
-    ["mode"],
-    "-Modus, noch nicht geladen. Das Modell lädt mit der ersten Äußerung, die es einbettet."
-  ],
-  "9c213fcc6e95f609": "Läuft auf der CPU.",
-  "026caf9c090869a1": "Läuft auf der GPU über WebGPU.",
-  "199f6a147fba3f97": "GPU-Modus, läuft auf der CPU: WebGPU fehlt, daher erzeugt das GPU-Modell dieselben Vektoren langsamer.",
   "e18e01275e4d6bfd": "Es wurde kein WebGPU-Gerät gefunden.",
   "f1d884753ea5c714": "Der Einbettungs-Worker konnte das Modell nicht laden.",
   "3485bea0bb07803a": "Der Einbettungs-Worker konnte keine Testäußerung einbetten.",
@@ -17349,6 +17360,7 @@
   "99407b103f37c954": "Ein unerwarteter Fehler ist aufgetreten.",
   "99db7859169b029b": "Der Import wurde unterbrochen.",
   "be9b2a0675bb2762": "Sie konnte nicht importiert werden.",
+  "eb576a5feda7b535": "Öffnen",
   "35ced012e68e3992": "Die context-agent-App hat noch keine Projekte.",
   "0d5d2abcca6568ad": "Anbieter",
   "8738d2ebd73ffd2e": "context-agent-Anbieter",
@@ -17596,7 +17608,6 @@
   "f12e33ac6932d443": "Unterprozesse",
   "ba2773577c0b84a6": "CPU",
   "943e8f73326031c1": "Gesamte CPU-Last aller laufenden Unterprozesse des aktuellen Serverprozesses. Die Desktop-Shell und andere übergeordnete Prozesse sind nicht enthalten.",
-  "9a7160012020a576": "Arbeitsspeicher",
   "63bef48529d7bdb4": "Gesamter residenter Speicher aller laufenden Unterprozesse des aktuellen Serverprozesses. Die Desktop-Shell und andere übergeordnete Prozesse sind nicht enthalten.",
   "7497c00d5a23b600": "Server-PID",
   "a62a2e067932d7f9": "Laufende Prozesse werden geladen...",
@@ -18881,7 +18892,6 @@
   "fcb5f3c4d4753326": "Über diese Verbindung lassen sich keine Befehle genehmigen. Verwende einen Client, der das Terminal verwenden darf.",
   "8e312c92e9aaa529": "Wähle ein Projekt, um Name, Symbol, Checkouts und Aktionen zu verwalten.",
   "067beea7d8f6e2c9": "Alle Umgebungen anzeigen",
-  "eb576a5feda7b535": "Öffnen",
   "e134599f9e75ef5e": "Farbton der Akzentfarbe",
   "340fc68974240080": "Eigene Akzentfarbe als Hex-Wert",
   "85d7a63aefd8fb99": ["Akzentfarbe für ", ["provider"], " ändern"],
