@@ -2,15 +2,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { ContextAgentSettings } from "../settings.ts";
 import type { ContextAgentEngineCatalog } from "./status.ts";
 import { makeContextAgentTextGeneration } from "./textGeneration.ts";
 
-const settings = Schema.decodeSync(ContextAgentSettings)({ enabled: true });
 const catalog: ContextAgentEngineCatalog = new Map([
   [
     "claude-opus-5-5",
@@ -48,7 +45,7 @@ const app = (status: number, body: object) => {
     }),
   );
   const textGeneration = makeContextAgentTextGeneration({
-    settings,
+    appUrl: Effect.succeed("http://127.0.0.1:5173"),
     httpClient: client,
     engineCatalog: () => Effect.succeed(catalog),
     resolveAttachmentPath: (attachment) => `/attachments/${attachment.id}`,

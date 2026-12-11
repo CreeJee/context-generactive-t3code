@@ -257,7 +257,7 @@ export const contextAgentCommand = (settings: Pick<ContextAgentSettings, "comman
 
 /**
  * The bridge's arguments. `acp` talks to the app on 127.0.0.1 at its `--port`, 5173 without one,
- * so it gets the port of the App URL that the status and the session's preflight ask.
+ * so it gets the port of the app the session's preflight found or started.
  */
 export const contextAgentAcpArgs = (appUrl: string): ReadonlyArray<string> => {
   const trimmed = appUrl.trim();
@@ -272,7 +272,9 @@ interface ContextAgentAcpRuntimeInput extends Omit<
   AcpSessionRuntime.AcpSessionRuntimeOptions,
   "authMethodId" | "authenticateOnAuthRequired" | "spawn" | "cancelBehavior"
 > {
-  readonly contextAgentSettings: Pick<ContextAgentSettings, "command" | "appUrl">;
+  readonly contextAgentSettings: Pick<ContextAgentSettings, "command">;
+  /** The app the bridge works through. */
+  readonly appUrl: string;
   readonly environment?: NodeJS.ProcessEnv;
 }
 
@@ -283,13 +285,13 @@ export const makeContextAgentAcpRuntime = Effect.fn("makeContextAgentAcpRuntime"
   EffectAcpErrors.AcpError,
   ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
 > {
-  const { contextAgentSettings, environment, ...runtimeOptions } = input;
+  const { contextAgentSettings, appUrl, environment, ...runtimeOptions } = input;
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...runtimeOptions,
       spawn: {
         command: contextAgentCommand(contextAgentSettings),
-        args: contextAgentAcpArgs(contextAgentSettings.appUrl),
+        args: contextAgentAcpArgs(appUrl),
         cwd: input.cwd,
         env: { ...environment },
       },

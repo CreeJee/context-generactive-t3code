@@ -18,20 +18,14 @@ export const ContextAgentSettings = makeProviderSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed(false)),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
+    // No App URL: the app records its port in its storage folder, and Context Agent starts the app
+    // there when none runs.
     command: makeBinaryPathSetting("context-agent").pipe(
       Schema.annotateKey({
         title: "Command",
         description:
-          "Path to the context-agent executable. It serves both the app and the ACP bridge (`<command> acp`).",
+          "Path to the context-agent executable. It serves both the app and the ACP bridge (`<command> acp`). Context Agent uses the app already running for the storage folder (`CONTEXT_AGENT_HOME`, else ~/.context-generactive-agent), or starts one and stops it when Context Agent stops.",
         providerSettingsForm: { placeholder: "context-agent", clearWhenEmpty: "omit" },
-      }),
-    ),
-    appUrl: Schema.NonEmptyString.pipe(
-      Schema.withDecodingDefault(Effect.succeed("http://127.0.0.1:5173")),
-      Schema.annotateKey({
-        title: "App URL",
-        description: "Where the context-agent app's HTTP API answers.",
-        providerSettingsForm: { placeholder: "http://127.0.0.1:5173", clearWhenEmpty: "omit" },
       }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
@@ -40,7 +34,7 @@ export const ContextAgentSettings = makeProviderSettingsSchema(
     ),
   },
   {
-    order: ["command", "appUrl"],
+    order: ["command"],
   },
 );
 export type ContextAgentSettings = typeof ContextAgentSettings.Type;

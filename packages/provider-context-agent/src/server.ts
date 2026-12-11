@@ -1,6 +1,12 @@
 export { ContextAgentDriver, type ContextAgentDriverEnv } from "./server/driver.ts";
 export { ContextAgentSettings } from "./settings.ts";
 export {
+  ContextAgentApp,
+  ContextAgentAppUnavailableError,
+  type ContextAgentLaunch,
+  layer as contextAgentAppLayer,
+} from "./server/engineApp.ts";
+export {
   makeContextAgentBoardFeeds,
   type ContextAgentBoardFeeds,
   type ContextAgentBoardTarget,

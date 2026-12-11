@@ -20,13 +20,13 @@ const policy = (runtimeMode: ProviderAdapterV2RuntimePolicy["runtimeMode"]) =>
   ProviderAdapterV2RuntimePolicy.make({ runtimeMode, interactionMode: "default", cwd: "/work" });
 
 describe("context-agent bridge arguments", () => {
-  it("points the bridge at the App URL's port", () => {
+  it("points the bridge at the port of the app it works through", () => {
     assert.deepEqual(contextAgentAcpArgs("http://127.0.0.1:5180/"), ["acp", "--port", "5180"]);
     assert.deepEqual(contextAgentAcpArgs(" http://localhost:5173 "), ["acp", "--port", "5173"]);
     assert.deepEqual(contextAgentAcpArgs("http://127.0.0.1"), ["acp", "--port", "80"]);
   });
 
-  it("leaves the bridge's own port for an App URL it cannot read", () => {
+  it("leaves the bridge's own port for an app URL it cannot read", () => {
     assert.deepEqual(contextAgentAcpArgs("not a url"), ["acp"]);
     assert.deepEqual(contextAgentAcpArgs("file:///tmp/app"), ["acp"]);
   });

@@ -1,4 +1,5 @@
-import { ThreadId } from "@t3tools/contracts";
+import { defaultInstanceIdForDriver, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ContextAgentDriver } from "@t3tools/provider-context-agent/server";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -23,7 +24,12 @@ export type GoalStopClosing = typeof GoalStopClosing.Type;
 export const GoalStop = Schema.Struct({
   threadId: ThreadId,
   closing: GoalStopClosing,
-  appUrl: Schema.String,
+  // Stops kept before this field held the app's URL instead; they belong to the default instance.
+  providerInstanceId: ProviderInstanceId.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed(defaultInstanceIdForDriver(ContextAgentDriver.driverKind)),
+    ),
+  ),
   sessionId: Schema.String,
 });
 export type GoalStop = typeof GoalStop.Type;

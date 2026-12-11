@@ -10,6 +10,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { CONTEXT_AGENT_AUTH_METHODS, makeContextAgentAuth } from "./auth.ts";
+import { ContextAgentAppUnavailableError } from "./engineApp.ts";
 
 const instanceId = ProviderInstanceId.make("contextAgent");
 const AUTHORIZATION_URL = "https://auth.openai.com/oauth/authorize?state=good";
@@ -85,13 +86,17 @@ const fakeApp = (input: { readonly current?: string } = {}) => {
 };
 
 const harness = Effect.fnUntraced(function* (
-  input: { readonly appUrl?: string; readonly current?: string } = {},
+  input: {
+    readonly appUrl?: Effect.Effect<string, ContextAgentAppUnavailableError>;
+    readonly current?: string;
+  } = {},
 ) {
   const app = fakeApp(input);
   const changed = yield* Ref.make(0);
   const controller = yield* makeContextAgentAuth({
     instanceId,
-    appUrl: input.appUrl ?? "http://127.0.0.1:5173/",
+    appUrl: input.appUrl ?? Effect.succeed("http://127.0.0.1:5173/"),
+    credentialKey: "/home/me/.context-generactive-agent",
     httpClient: app.client,
     onChanged: Ref.update(changed, (count) => count + 1),
     pollInterval: "5 millis",
@@ -263,16 +268,22 @@ describe("context-agent sign-in", () => {
     ),
   );
 
-  it.live("a key is never sent to an app on another machine", () =>
+  it.live("says why a sign-in cannot start without the app", () =>
     run(
       Effect.gen(function* () {
-        const { app, controller, phase } = yield* harness({ appUrl: "http://192.168.0.5:5173" });
-        yield* controller.start("owner", Effect.void, "openai-compatible");
+        const { app, controller, phase } = yield* harness({
+          appUrl: Effect.fail(
+            new ContextAgentAppUnavailableError({
+              detail: "The context-agent app stopped before it answered (exit code 1).",
+            }),
+          ),
+        });
+        yield* controller.start("owner", Effect.void, "anthropic");
         assert.strictEqual(
           (yield* phase("failed")).message,
-          "A key is passed only to a context-agent app on this machine. Register the endpoint where the app runs.",
+          "The context-agent app stopped before it answered (exit code 1).",
         );
-        assert.isFalse(app.sent.some((sent) => sent.method === "POST"));
+        assert.deepEqual(app.sent, []);
       }),
     ),
   );

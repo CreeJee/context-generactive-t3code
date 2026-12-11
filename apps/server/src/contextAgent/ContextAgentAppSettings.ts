@@ -8,6 +8,7 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import {
+  ContextAgentApp,
   makeContextAgentAppSettingsFeeds,
   readImprovements,
   runContextAgentAppSettingsCommand,
@@ -16,12 +17,14 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
-import * as ServerSettingsService from "../serverSettings.ts";
-import { currentContextAgentAppUrl, followContextAgentAppUrl } from "./ContextAgentAccounts.ts";
+import {
+  contextAgentAppUrlOf,
+  FollowedContextAgentApp,
+  followContextAgentApp,
+} from "./ContextAgentAccounts.ts";
 
 /**
  * The context-agent app's own settings, as T3's page for the app shows them: how it runs Goals and
@@ -50,33 +53,27 @@ export class ContextAgentAppSettings extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentAppSettings") {}
 
 const make = Effect.gen(function* () {
-  const serverSettings = yield* ServerSettingsService.ServerSettingsService;
+  const app = yield* ContextAgentApp;
   const httpClient = yield* HttpClient.HttpClient;
   const feeds = yield* makeContextAgentAppSettingsFeeds(httpClient);
 
   const subscribe = (instanceId: ProviderInstanceId) =>
-    followContextAgentAppUrl(serverSettings, instanceId).pipe(
+    followContextAgentApp(app, instanceId).pipe(
       Stream.switchMap(
-        Option.match({
-          onNone: () =>
+        FollowedContextAgentApp.$match({
+          UnknownInstance: () =>
             Stream.succeed(ContextAgentAppSettingsUpdate.cases.UnknownInstance.make({})),
-          onSome: feeds.subscribe,
+          Unreachable: () =>
+            Stream.succeed(ContextAgentAppSettingsUpdate.cases.Unreachable.make({})),
+          Answering: ({ url }) => feeds.subscribe(url),
         }),
       ),
     );
 
-  const appUrlOf = Effect.fn("ContextAgentAppSettings.appUrlOf")(function* (
-    instanceId: ProviderInstanceId,
-  ) {
-    const found = yield* currentContextAgentAppUrl(serverSettings, instanceId);
-    if (Option.isNone(found)) {
-      return yield* new ContextAgentAppSettingsError({
-        reason: "unknown_instance",
-        message: "No context-agent provider has this id.",
-      });
-    }
-    return found.value;
-  });
+  const appUrlOf = (instanceId: ProviderInstanceId) =>
+    contextAgentAppUrlOf(app, instanceId).pipe(
+      Effect.mapError((missing) => new ContextAgentAppSettingsError(missing)),
+    );
 
   const command = Effect.fn("ContextAgentAppSettings.command")(function* ({
     instanceId,

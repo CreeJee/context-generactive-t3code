@@ -4,7 +4,10 @@ import type {
   OrchestrationV2ThreadShell,
   ThreadId,
 } from "@t3tools/contracts";
-import { postContextAgentSessionClosed } from "@t3tools/provider-context-agent/server";
+import {
+  ContextAgentApp,
+  postContextAgentSessionClosed,
+} from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -21,8 +24,8 @@ import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { forkParked, ServerActivation, withoutParentSpan } from "../serverActivation.ts";
-import * as ServerSettingsService from "../serverSettings.ts";
-import { contextAgentBoardTarget } from "./ContextAgentBoard.ts";
+import { contextAgentAppUrlOf } from "./ContextAgentAccounts.ts";
+import { contextAgentConversation } from "./ContextAgentBoard.ts";
 import * as GoalStopStore from "./GoalStopStore.ts";
 
 /**
@@ -74,7 +77,7 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
-  const serverSettings = yield* ServerSettingsService.ServerSettingsService;
+  const app = yield* ContextAgentApp;
   const httpClient = yield* HttpClient.HttpClient;
   const store = yield* GoalStopStore.GoalStopStore;
   /** The stops still being tried, one for each way a thread was put away, and the start's look. */
@@ -91,15 +94,16 @@ const make = Effect.gen(function* () {
 
   const engineConversation = Effect.fnUntraced(function* (threadId: ThreadId) {
     const { providerThreads } = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
-    const settings = yield* serverSettings.getSettings;
-    return contextAgentBoardTarget(providerThreads, settings.providerInstances);
+    return contextAgentConversation(providerThreads);
   });
 
   /** One try: nothing once the thread is back. */
   const attempt = Effect.fnUntraced(function* (stop: GoalStopStore.GoalStop) {
     if (!stillClosed(stop.closing, yield* orchestrator.getThreadShell(stop.threadId))) return;
-    // Safe to repeat: the open session's own close may have stopped the Goal already.
-    yield* postContextAgentSessionClosed(httpClient, stop.appUrl, stop.sessionId);
+    // Safe to repeat: the open session's own close may have stopped the Goal already. The app is
+    // the instance's as it runs now, started if need be: its port changes when it starts again.
+    const appUrl = yield* contextAgentAppUrlOf(app, stop.providerInstanceId);
+    yield* postContextAgentSessionClosed(httpClient, appUrl, stop.sessionId);
   });
 
   /**

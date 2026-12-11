@@ -15,13 +15,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+import { contextAgentStorageRoot } from "./engineApp.ts";
 import { normalizeAppUrl } from "./status.ts";
 
 /** The server's name in T3's settings; agents see its tools as `mcp__context-agent__…`. */
 export const ENGINE_MCP_SERVER_NAME: McpServerName = "context-agent";
-
-/** The app's storage folder in the home folder, when `CONTEXT_AGENT_HOME` doesn't name one. */
-const DEFAULT_STORAGE_FOLDER = ".context-generactive-agent";
 
 /** The host names the endpoint answers to; it refuses every other `Host`. */
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -46,9 +44,7 @@ export const engineMcpTokenFile = Effect.fn("ContextAgent.engineMcpTokenFile")(f
   readonly home: string;
 }) {
   const path = yield* Path.Path;
-  const storage =
-    input.environment.CONTEXT_AGENT_HOME ?? path.join(input.home, DEFAULT_STORAGE_FOLDER);
-  return path.join(storage, "mcp-token");
+  return path.join(contextAgentStorageRoot(path, input), "mcp-token");
 });
 
 /** The token the file holds, if it holds one. */

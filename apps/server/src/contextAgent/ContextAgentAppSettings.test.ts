@@ -1,35 +1,22 @@
 import { assert, it } from "@effect/vitest";
 import {
-  type ContextAgentAppSettingsUpdate,
-  DEFAULT_SERVER_SETTINGS,
-  ProviderDriverKind,
+  ContextAgentAppSettingsCommand,
+  ContextAgentAppSettingsUpdate,
   ProviderInstanceId,
-  type ServerSettings,
 } from "@t3tools/contracts";
+import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
+import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import * as ServerSettingsService from "../serverSettings.ts";
 import { ContextAgentAppSettings, layer } from "./ContextAgentAppSettings.ts";
 
 const WORK = ProviderInstanceId.make("contextAgentWork");
-
-const settingsWith = (providerInstances: ServerSettings["providerInstances"]): ServerSettings => ({
-  ...DEFAULT_SERVER_SETTINGS,
-  providerInstances,
-});
-
-const workInstance = {
-  [WORK]: {
-    driver: ProviderDriverKind.make("contextAgent"),
-    config: { appUrl: "http://127.0.0.1:5190" },
-  },
-};
+const WORK_APP = "http://127.0.0.1:5190";
 
 const NO_MODEL = { model: null };
 
@@ -122,34 +109,14 @@ const makeApps = Effect.sync(() => {
 const concurrency = (update: ContextAgentAppSettingsUpdate) =>
   update._tag === "Available" ? update.settings.goals.concurrency : update._tag;
 
-/** Server settings that start empty and change as the test saves them. */
-const makeSettings = Effect.gen(function* () {
-  const current = yield* Ref.make(settingsWith({}));
-  const changes = yield* Queue.unbounded<ServerSettings>();
-  const save = (settings: ServerSettings) =>
-    Effect.andThen(Ref.set(current, settings), Queue.offer(changes, settings));
-  return { current, changes, save };
-});
-
-const appSettingsLayer = (
-  client: HttpClient.HttpClient,
-  settings: Effect.Success<typeof makeSettings>,
-) =>
-  layer.pipe(
-    Layer.provide(
-      Layer.mock(ServerSettingsService.ServerSettingsService)({
-        getSettings: Ref.get(settings.current),
-        subscribeChanges: Effect.succeed(Stream.fromQueue(settings.changes)),
-      }),
-    ),
-    Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
-  );
+const appSettingsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentApp>) =>
+  layer.pipe(Layer.provide(appLayer), Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
 
 // Live: the service waits a moment to gather a burst of the app's changes before reading.
 it.live("follows the instance's app, and a command's change reaches the open views", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const settings = yield* makeSettings;
+    const app = yield* makeTestContextAgentApp();
     yield* Effect.gen(function* () {
       const appSettings = yield* ContextAgentAppSettings;
       const seen = yield* Queue.unbounded<ContextAgentAppSettingsUpdate>();
@@ -158,7 +125,7 @@ it.live("follows the instance's app, and a command's change reaches the open vie
         Effect.forkScoped,
       );
       assert.strictEqual((yield* Queue.take(seen))._tag, "UnknownInstance");
-      yield* settings.save(settingsWith(workInstance));
+      yield* app.set(WORK, WORK_APP);
       assert.strictEqual(concurrency(yield* Queue.take(seen)), 6);
 
       yield* appSettings.command({
@@ -176,15 +143,24 @@ it.live("follows the instance's app, and a command's change reaches the open vie
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");
       assert.lengthOf(apps.sent, 1);
-    }).pipe(Effect.provide(appSettingsLayer(apps.client, settings)), Effect.scoped);
+
+      yield* app.set(WORK, null);
+      assert.isTrue(ContextAgentAppSettingsUpdate.guards.Unreachable(yield* Queue.take(seen)));
+      const stopped = yield* appSettings
+        .command({
+          instanceId: WORK,
+          command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 2 }),
+        })
+        .pipe(Effect.flip);
+      assert.strictEqual(stopped.reason, "unreachable");
+    }).pipe(Effect.provide(appSettingsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );
 
 it.effect("reads improvements from the instance's app and starts its scan there", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const settings = yield* makeSettings;
-    yield* settings.save(settingsWith(workInstance));
+    const app = yield* makeTestContextAgentApp({ [WORK]: WORK_APP });
     yield* Effect.gen(function* () {
       const appSettings = yield* ContextAgentAppSettings;
       assert.deepEqual(yield* appSettings.readImprovements({ instanceId: WORK }), {
@@ -199,6 +175,6 @@ it.effect("reads improvements from the instance's app and starts its scan there"
         .readImprovements({ instanceId: ProviderInstanceId.make("claudeAgent") })
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");
-    }).pipe(Effect.provide(appSettingsLayer(apps.client, settings)), Effect.scoped);
+    }).pipe(Effect.provide(appSettingsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );

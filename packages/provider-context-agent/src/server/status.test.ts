@@ -9,6 +9,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { ContextAgentSettings } from "../settings.ts";
+import { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import {
   checkContextAgentProviderStatus,
   type ContextAgentEngineCatalog,
@@ -283,10 +284,19 @@ describe("context-agent status", () => {
     findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError> = Effect.succeed(
       "/usr/local/bin/context-agent",
     ),
+    appUrl: Effect.Effect<string, ContextAgentAppUnavailableError> = Effect.succeed(
+      "http://127.0.0.1:5173",
+    ),
   ) =>
     Effect.gen(function* () {
       const catalog = yield* Ref.make<ContextAgentEngineCatalog>(new Map());
-      return yield* checkContextAgentProviderStatus(settings, client, catalog, findExecutable);
+      return yield* checkContextAgentProviderStatus(
+        settings,
+        client,
+        catalog,
+        findExecutable,
+        appUrl,
+      );
     });
 
   it.effect("is not installed without the engine's executable, and asks the app nothing", () =>
@@ -306,7 +316,26 @@ describe("context-agent status", () => {
     }),
   );
 
-  it.effect("names the App URL nothing answers at", () =>
+  it.effect("says why no app could be found or started, and asks no app", () =>
+    Effect.gen(function* () {
+      const { client, asked } = app({ status: 200, body: {} }, "1.2.3");
+      const provider = yield* check(
+        client,
+        undefined,
+        Effect.fail(
+          new ContextAgentAppUnavailableError({
+            detail: "The context-agent app did not answer within 1m.",
+          }),
+        ),
+      );
+      assert.isTrue(provider.installed);
+      assert.strictEqual(provider.status, "error");
+      assert.strictEqual(provider.message, "The context-agent app did not answer within 1m.");
+      assert.deepEqual(asked, []);
+    }),
+  );
+
+  it.effect("names the URL of an app that stopped answering", () =>
     Effect.gen(function* () {
       const provider = yield* check(
         HttpClient.make((request) =>
@@ -324,7 +353,7 @@ describe("context-agent status", () => {
       assert.strictEqual(provider.status, "error");
       assert.strictEqual(
         provider.message,
-        "The context-agent app is not answering at http://127.0.0.1:5173. Start the app, or check its App URL in the provider settings.",
+        "The context-agent app at http://127.0.0.1:5173 does not answer.",
       );
     }),
   );
