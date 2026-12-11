@@ -63,7 +63,11 @@ const fakeAppImage = (canMount = true, app = REPORTER) => {
       "",
     ].join("\n"),
   );
-  const shim = writeShim(root, { kind: "appimage", appImage, executableName: "Context Agent (Beta)" });
+  const shim = writeShim(root, {
+    kind: "appimage",
+    appImage,
+    executableName: "Context Agent (Beta)",
+  });
   return { root, image, appImage, shim };
 };
 
@@ -95,7 +99,10 @@ describe("renderCliShim", () => {
     const root = tempRoot();
     const image = NodePath.join(root, "image");
     // The CLI empties the mount, as the server's files leave it once the image is unmounted.
-    writeExecutable(NodePath.join(image, "Context Agent (Beta)"), '#!/bin/sh\nrm -f "$0"\nexit 3\n');
+    writeExecutable(
+      NodePath.join(image, "Context Agent (Beta)"),
+      '#!/bin/sh\nrm -f "$0"\nexit 3\n',
+    );
     const runtime = NodePath.join(root, "runtime");
     writeExecutable(
       runtime,
@@ -121,7 +128,11 @@ describe("renderCliShim", () => {
         "",
       ].join("\n"),
     );
-    const shim = writeShim(root, { kind: "appimage", appImage, executableName: "Context Agent (Beta)" });
+    const shim = writeShim(root, {
+      kind: "appimage",
+      appImage,
+      executableName: "Context Agent (Beta)",
+    });
     const pids: Array<number> = [];
     try {
       expect(run(shim, ["--version"]).status).toBe(3);
@@ -149,7 +160,10 @@ describe("renderCliShim", () => {
     });
     expect(run(shim, []).stdout).toContain(`home=${root}/home`);
     expect(run(shim, [], { T3CODE_HOME: "/elsewhere" }).stdout).toContain("home=/elsewhere");
-    const relative = NodeChildProcess.spawnSync("./bin/ca-desktop", [], { cwd: root, encoding: "utf8" });
+    const relative = NodeChildProcess.spawnSync("./bin/ca-desktop", [], {
+      cwd: root,
+      encoding: "utf8",
+    });
     expect(relative.stdout).toContain(`cli=${shim}`);
   });
 
@@ -187,6 +201,8 @@ describe("renderCliShim", () => {
       (line) => line.includes("whoami") && !/"[^"]*whoami[^"]*"/.test(line),
     );
     expect(bare).toEqual([]);
-    expect(lines).toContain('set "T3CODE_CLI_PATH=C:\\Users\\José\\.context-agent-desktop\\bin\\ca-desktop.cmd"');
+    expect(lines).toContain(
+      'set "T3CODE_CLI_PATH=C:\\Users\\José\\.context-agent-desktop\\bin\\ca-desktop.cmd"',
+    );
   });
 });
