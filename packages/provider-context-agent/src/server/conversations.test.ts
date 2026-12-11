@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Result from "effect/Result";
 
 import { listContextAgentConversations } from "./conversations.ts";
 
@@ -93,7 +94,7 @@ describe("context-agent conversations", () => {
         ),
       );
       const result = yield* Effect.result(listContextAgentConversations(client, "http://app"));
-      assert.strictEqual(result._tag, "Failure");
+      assert.isTrue(Result.isFailure(result));
     }),
   );
 });
