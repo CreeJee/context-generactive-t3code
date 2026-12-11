@@ -28,7 +28,11 @@ describe("ExecutionEnvironmentDescriptor", () => {
         }).capabilities.serverInstallation,
       ).toEqual(installation);
     }
-    const spaced = { kind: "ca-desktop-launcher", launcher: "/opt/bin/ca-desktop ", baseDir: " /data/ca-desktop " };
+    const spaced = {
+      kind: "ca-desktop-launcher",
+      launcher: "/opt/bin/ca-desktop ",
+      baseDir: " /data/ca-desktop ",
+    };
     expect(
       decodeDescriptor({
         ...descriptor,

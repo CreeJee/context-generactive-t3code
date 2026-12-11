@@ -359,7 +359,11 @@ it.effect(
       yield* fs.writeFileString(
         launcher,
         DesktopCliShim.renderCliShim({
-          target: { kind: "appimage", appImage: removedAppImage, executableName: "Context Agent (Beta)" },
+          target: {
+            kind: "appimage",
+            appImage: removedAppImage,
+            executableName: "Context Agent (Beta)",
+          },
           shimPath: launcher,
           caDesktopHome: baseDir,
         }),

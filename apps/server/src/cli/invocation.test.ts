@@ -228,7 +228,11 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
         );
       const baseDir = path.join(root, ".t3");
 
-      expect(yield* resolve("ca-desktop")).toEqual({ kind: "ca-desktop-launcher", launcher, baseDir });
+      expect(yield* resolve("ca-desktop")).toEqual({
+        kind: "ca-desktop-launcher",
+        launcher,
+        baseDir,
+      });
       expect(yield* resolve(launcher)).toEqual({ kind: "ca-desktop-launcher", launcher, baseDir });
       expect(yield* resolve(executable)).toBeNull();
       expect(yield* resolve(copy)).toBeNull();

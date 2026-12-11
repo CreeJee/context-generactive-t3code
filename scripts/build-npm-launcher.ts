@@ -70,7 +70,10 @@ export const buildNpmLauncher = Effect.fn("buildNpmLauncher")(function* (input: 
       npmLauncherPackageManifest(input.version, yield* latestServerMigrationId()),
     )}\n`,
   );
-  yield* fs.copyFile(path.join(sourceDir, "ca-desktop.mjs"), path.join(stageDir, "bin/ca-desktop.mjs"));
+  yield* fs.copyFile(
+    path.join(sourceDir, "ca-desktop.mjs"),
+    path.join(stageDir, "bin/ca-desktop.mjs"),
+  );
   yield* fs.chmod(path.join(stageDir, "bin/ca-desktop.mjs"), 0o755);
   yield* fs.copyFile(path.join(sourceDir, "bin.mjs"), path.join(stageDir, "dist/bin.mjs"));
   const readme = yield* path.fromFileUrl(new URL("../apps/server/README.md", import.meta.url));
@@ -89,7 +92,7 @@ export const buildNpmLauncher = Effect.fn("buildNpmLauncher")(function* (input: 
       stderr: "inherit",
     }),
   );
-  const exitCode = Number((yield* child.exitCode));
+  const exitCode = Number(yield* child.exitCode);
   if (exitCode !== 0) {
     return yield* new NpmLauncherCommandFailedError({ command: `tar (${tarball})`, exitCode });
   }
