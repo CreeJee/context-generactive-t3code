@@ -6,6 +6,10 @@ name: Release (fork)
 # runners: the macOS arm64 desktop app with its updater feed, the macOS arm64 CLI archive,
 # SHA256SUMS and release-manifest.json. Builds are unsigned unless the signing secrets exist.
 #
+# The macOS job runs on an Intel runner and cross-builds the arm64 app: this fork gets no
+# arm64 macOS runners (their jobs go unclaimed and are cancelled), while Intel ones start at once.
+# A cross build cannot run what it builds, so the CLI smoke test and the launch check are skipped.
+#
 # Pushing a v1.2.3 tag releases it. Run by hand, "Use workflow from" picks what is built: a tag
 # builds and publishes that tag's release; a branch builds the same files as workflow artifacts
 # only, with no release.
@@ -19,11 +23,13 @@ on:
   workflow_dispatch:
     inputs:
       mac_runner:
-        description: "GitHub-hosted macOS arm64 runner. Pick the other one when a run waits for a runner and is cancelled."
+        description: "GitHub-hosted macOS runner. An Intel one cross-builds the arm64 app; an arm64 one also smoke-tests it."
         required: false
-        default: macos-26
+        default: macos-26-intel
         type: choice
         options:
+          - macos-26-intel
+          - macos-15-intel
           - macos-26
           - macos-15
 
@@ -173,14 +179,15 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.preflight.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.preflight.outputs.relay_url }}
       label: macOS arm64
-      runner: ${{ inputs.mac_runner || 'macos-26' }}
+      runner: ${{ inputs.mac_runner || 'macos-26-intel' }}
       platform: mac
       target: dmg
       arch: arm64
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
       cli_archive: true
-      launch_check: true
+      cross_build: ${{ endsWith(inputs.mac_runner || 'macos-26-intel', '-intel') }}
+      launch_check: ${{ !endsWith(inputs.mac_runner || 'macos-26-intel', '-intel') }}
 
   release:
     name: Publish GitHub Release
