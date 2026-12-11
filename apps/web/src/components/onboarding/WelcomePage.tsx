@@ -25,6 +25,10 @@ import {
   AuthTerminalOperateScope,
   CommandId,
   AuthOrchestrationOperateScope,
+  ContextAgentAppSettingsCommand,
+  ContextAgentAppSettingsUpdate,
+  ContextAgentEmbeddingRunner,
+  ContextAgentModelDownload,
   isManagedDriverAllowed,
   ProviderDriverKind,
   ThreadId,
@@ -1171,6 +1175,10 @@ function MemorySection({ environmentId }: { readonly environmentId: EnvironmentI
   );
 }
 
+const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
+const isLocalRunner = ContextAgentEmbeddingRunner.guards.Local;
+const isFailedDownload = ContextAgentModelDownload.guards.Failed;
+
 function MemoryEmbeddingSection({
   environmentId,
   instanceId,
@@ -1186,7 +1194,7 @@ function MemoryEmbeddingSection({
   });
   const [pending, setPending] = useState(false);
   const update = query.data;
-  if (update === null || update._tag !== "Available") return null;
+  if (update === null || !isAvailableSettings(update)) return null;
   const { embedding, modelDownloads } = update.settings;
   const download = modelDownloads.find((candidate) => candidate.purpose === "embedding");
   const modes: { readonly [Mode in ContextAgentEmbeddingMode]: string } = {
@@ -1196,12 +1204,12 @@ function MemoryEmbeddingSection({
   };
   const status = [
     runnerText(embedding, gt),
-    embedding.runner._tag === "Local" && embedding.runner.mode !== embedding.nextMode
+    isLocalRunner(embedding.runner) && embedding.runner.mode !== embedding.nextMode
       ? gt`It runs in ${{ mode: embedding.nextMode.toUpperCase() }} mode once the app restarts.`
       : null,
     download === undefined
       ? null
-      : download._tag === "Failed"
+      : isFailedDownload(download)
         ? gt`The model did not download. Try again in Settings, Context Agent, Memory.`
         : download.totalBytes === 0
           ? gt`Downloading the model…`
@@ -1211,13 +1219,18 @@ function MemoryEmbeddingSection({
     setPending(true);
     const result = await send({
       ...target,
-      input: { instanceId, command: { _tag: "SetEmbeddingMode", mode } },
+      input: {
+        instanceId,
+        command: ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode }),
+      },
     });
     setPending(false);
     toastCommandFailure(result, gt`Could not change where embedding runs`);
   };
   return (
-    <WelcomeSection title={gt`Memory`}>
+    <WelcomeSection
+      title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
+    >
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
         <RowIcon>
           <BrainIcon className="size-4" />
