@@ -63,7 +63,7 @@ describe("context-agent app improvements", () => {
                   count: 3,
                   ...evidence,
                   interpretation: {
-                    _tag: "interpreted",
+                    type: "interpreted",
                     title: "Tests run too widely",
                     problem: "The agent ran every test.",
                     rule: "Run only the tests of the files you changed.",
@@ -78,7 +78,7 @@ describe("context-agent app improvements", () => {
                   title: "pnpm test kept failing",
                   count: 2,
                   ...evidence,
-                  interpretation: { _tag: "failed", reason: "invalid_answer" },
+                  interpretation: { type: "failed", reason: "invalid_answer" },
                 },
                 {
                   id: "goal-1/card-2",
@@ -87,7 +87,7 @@ describe("context-agent app improvements", () => {
                   title: "Card failed",
                   count: 1,
                   ...evidence,
-                  interpretation: { _tag: "failed", reason: "model_failed" },
+                  interpretation: { type: "failed", reason: "model_failed" },
                 },
               ],
             },
