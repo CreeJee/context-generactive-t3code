@@ -195,10 +195,11 @@ export function makeContextAgentAcpAdapterFlavor(
       disabledSkills,
       ...input
     }) =>
-      preflightContextAgentSession(options).pipe(
-        Effect.flatMap((appUrl) =>
-          Effect.map(engineSelectionFor(options, modelSelection), (model) => ({ appUrl, model })),
-        ),
+      Effect.zipWith(
+        preflightContextAgentSession(options),
+        engineSelectionFor(options, modelSelection),
+        (appUrl, model) => ({ appUrl, model }),
+      ).pipe(
         Effect.flatMap(({ appUrl, model }) =>
           makeContextAgentAcpRuntime({
             ...input,
