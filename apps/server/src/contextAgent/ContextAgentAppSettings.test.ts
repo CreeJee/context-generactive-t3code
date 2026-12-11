@@ -30,7 +30,7 @@ const PART_ANSWERS: Readonly<Record<string, object>> = {
   "/api/settings/recall": { crossProjectRecall: false, externalAgentMemory: false },
   "/api/settings/embedding": {
     choice: "auto",
-    running: { _tag: "other" },
+    running: { type: "other" },
     next: "gpu",
     gpu: { type: "unchecked" },
     unindexed: 0,
@@ -100,7 +100,7 @@ const makeApps = Effect.sync(() => {
         ),
         Match.when("/api/projects", () => answer([])),
         Match.when("/api/settings/improvements", () =>
-          answer({ state: { _tag: "idle" }, scan: null }),
+          answer({ state: { type: "idle" }, scan: null }),
         ),
         Match.orElse((pathname) => {
           const part = PART_ANSWERS[pathname];

@@ -42,7 +42,7 @@ describe("context-agent app improvements", () => {
     Effect.gen(function* () {
       const { client, sent } = app(200, {
         state: {
-          _tag: "running",
+          type: "running",
           startedAt: "2026-12-07T09:00:00.000Z",
           repositories: { done: 1, total: 2 },
           items: { done: 3, total: 5 },
@@ -150,10 +150,10 @@ describe("context-agent app improvements", () => {
     Effect.gen(function* () {
       const states = yield* Effect.forEach(
         [
-          { _tag: "idle" },
-          { _tag: "failed", reason: "model_unreachable", at: "2026-12-07T09:00:00.000Z" },
-          { _tag: "failed", reason: "disk_full", at: "2026-12-07T09:00:00.000Z" },
-          { _tag: "stopped", at: "2026-12-07T09:01:00.000Z" },
+          { type: "idle" },
+          { type: "failed", reason: "model_unreachable", at: "2026-12-07T09:00:00.000Z" },
+          { type: "failed", reason: "disk_full", at: "2026-12-07T09:00:00.000Z" },
+          { type: "stopped", at: "2026-12-07T09:01:00.000Z" },
         ],
         (state) => readImprovements(app(200, { state, scan: null }).client, APP_URL),
       );
@@ -207,7 +207,7 @@ describe("context-agent app improvements", () => {
       );
       assert.strictEqual(refusal.reason, "refused");
       const unreadableAnswer = yield* Effect.flip(
-        readImprovements(app(200, { state: { _tag: "paused" }, scan: null }).client, APP_URL),
+        readImprovements(app(200, { state: { type: "paused" }, scan: null }).client, APP_URL),
       );
       assert.strictEqual(
         unreadableAnswer.message,
@@ -218,7 +218,7 @@ describe("context-agent app improvements", () => {
 
   it.effect("starts and stops the scan", () =>
     Effect.gen(function* () {
-      const { client, sent } = app(200, { state: { _tag: "idle" } });
+      const { client, sent } = app(200, { state: { type: "idle" } });
       yield* runImprovementScan(
         client,
         APP_URL,
@@ -230,8 +230,8 @@ describe("context-agent app improvements", () => {
         ContextAgentImprovementScanCommand.cases.Stop.make({}),
       );
       assert.deepEqual(sent, [
-        { method: "POST", path: "/api/settings/improvements", body: '{"_tag":"start"}' },
-        { method: "POST", path: "/api/settings/improvements", body: '{"_tag":"stop"}' },
+        { method: "POST", path: "/api/settings/improvements", body: '{"type":"start"}' },
+        { method: "POST", path: "/api/settings/improvements", body: '{"type":"stop"}' },
       ]);
     }),
   );

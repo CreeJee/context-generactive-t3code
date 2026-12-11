@@ -52,7 +52,7 @@ const sources = {
   card_failure: "cardFailure",
 } satisfies Record<typeof SourceView.Type, ContextAgentImprovementSource>;
 
-const ScanStateView = Schema.TaggedUnion({
+const ScanStateView = JsonTaggedUnion({
   idle: {},
   running: { startedAt: Schema.String, repositories: ProgressView, items: ProgressView },
   failed: { reason: Schema.String, at: Schema.String },
@@ -63,7 +63,8 @@ const InterpretationView = JsonTaggedUnion({
   failed: {},
 });
 /** `POST` to the improvements route: what the scan should do. */
-const ScanCommandBody = Schema.TaggedUnion({ start: {}, stop: {} });
+const ScanCommandBody = JsonTaggedUnion({ start: {}, stop: {} });
+const encodeScanCommand = Schema.encodeEffect(ScanCommandBody);
 
 /** What T3 shows of the app's answer; the evidence stays in the app and its documents. */
 const ImprovementsView = Schema.Struct({
@@ -163,12 +164,12 @@ export const runImprovementScan = (
   appUrl: string,
   command: ContextAgentImprovementScanCommand,
 ) =>
-  postAppSetting(
-    httpClient,
-    appUrl,
-    IMPROVEMENTS_PATH,
+  encodeScanCommand(
     ContextAgentImprovementScanCommand.match(command, {
       Start: () => ScanCommandBody.cases.start.make({}),
       Stop: () => ScanCommandBody.cases.stop.make({}),
     }),
+  ).pipe(
+    Effect.orDie,
+    Effect.flatMap((body) => postAppSetting(httpClient, appUrl, IMPROVEMENTS_PATH, body)),
   );

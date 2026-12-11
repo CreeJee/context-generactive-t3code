@@ -178,24 +178,24 @@ describe("context-agent app settings", () => {
           {
             method: "POST",
             path: "/api/settings/kanban",
-            body: { _tag: "SetConcurrency", concurrency: 4 },
+            body: { type: "SetConcurrency", concurrency: 4 },
           },
           {
             method: "POST",
             path: "/api/settings/kanban",
-            body: { _tag: "SetConcurrency", concurrency: null },
+            body: { type: "SetConcurrency", concurrency: null },
           },
           {
             method: "POST",
             path: "/api/settings/kanban",
-            body: { _tag: "MoveProject", projectId: "project-docs", before: "project-web" },
+            body: { type: "MoveProject", projectId: "project-docs", before: "project-web" },
           },
           {
             method: "POST",
             path: "/api/settings/kanban",
             // The selected account is the app's own choice: no account is named.
             body: {
-              _tag: "SetRoleModel",
+              type: "SetRoleModel",
               role: "executor",
               selection: { provider: "openai", model: "gpt-5.5", reasoningEffort: "low" },
             },
@@ -390,9 +390,9 @@ describe("context-agent app settings", () => {
           {
             method: "POST",
             path: "/api/settings/embedding",
-            body: { _tag: "choose", choice: "cpu" },
+            body: { type: "choose", choice: "cpu" },
           },
-          { method: "POST", path: "/api/settings/embedding", body: { _tag: "check" } },
+          { method: "POST", path: "/api/settings/embedding", body: { type: "check" } },
           {
             method: "POST",
             path: "/api/settings/model-downloads/retry",
@@ -400,13 +400,13 @@ describe("context-agent app settings", () => {
           },
           // The app's retry takes no body.
           { method: "POST", path: "/api/settings/interpretation/retry" },
-          { method: "POST", path: "/api/settings/imports", body: { _tag: "run" } },
-          { method: "POST", path: "/api/settings/imports", body: { _tag: "disable" } },
-          { method: "POST", path: "/api/settings/imports", body: { _tag: "restart_watch" } },
+          { method: "POST", path: "/api/settings/imports", body: { type: "run" } },
+          { method: "POST", path: "/api/settings/imports", body: { type: "disable" } },
+          { method: "POST", path: "/api/settings/imports", body: { type: "restart_watch" } },
           {
             method: "POST",
             path: "/api/settings/imports",
-            body: { _tag: "interpret", interpret: false },
+            body: { type: "interpret", interpret: false },
           },
         ],
       );
@@ -461,11 +461,11 @@ describe("context-agent app settings", () => {
           {
             method: "POST",
             path: "/api/settings/kagi",
-            body: { _tag: "register", key: "kagi-key" },
+            body: { type: "register", key: "kagi-key" },
           },
-          { method: "POST", path: "/api/settings/kagi", body: { _tag: "enable" } },
-          { method: "POST", path: "/api/settings/kagi", body: { _tag: "disable" } },
-          { method: "POST", path: "/api/settings/kagi", body: { _tag: "remove" } },
+          { method: "POST", path: "/api/settings/kagi", body: { type: "enable" } },
+          { method: "POST", path: "/api/settings/kagi", body: { type: "disable" } },
+          { method: "POST", path: "/api/settings/kagi", body: { type: "remove" } },
         ],
       );
 
@@ -536,12 +536,12 @@ describe("context-agent app settings", () => {
           {
             method: "POST",
             path: "/api/settings/image",
-            body: { _tag: "image_generation", enabled: true },
+            body: { type: "image_generation", enabled: true },
           },
           {
             method: "POST",
             path: "/api/settings/image",
-            body: { _tag: "cross_provider_media", mode: "always" },
+            body: { type: "cross_provider_media", mode: "always" },
           },
         ],
       );

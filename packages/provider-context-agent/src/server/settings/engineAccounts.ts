@@ -21,6 +21,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { engineMcpUrl } from "../engineMcpServer.ts";
+import { JsonTaggedStruct } from "../engineUnion.ts";
 import { normalizeAppUrl } from "../status.ts";
 import {
   acceptEngineAnswer,
@@ -37,7 +38,7 @@ const Levels = Schema.Struct({
   default: Schema.optionalKey(Schema.String),
 });
 
-const SubscriptionAccountsView = Schema.TaggedStruct("subscription", {
+const SubscriptionAccountsView = JsonTaggedStruct("subscription", {
   profiles: Schema.Array(
     Schema.Struct({ id: Schema.String, label: Schema.String, selected: Schema.Boolean }),
   ),
@@ -54,7 +55,7 @@ const EndpointModelView = Schema.Struct({
   userReasoning: Schema.optionalKey(Levels),
 });
 
-const CompatibleAccountsView = Schema.TaggedStruct("compatible-endpoint", {
+const CompatibleAccountsView = JsonTaggedStruct("compatible-endpoint", {
   accounts: Schema.Array(
     Schema.Struct({
       id: Schema.String,

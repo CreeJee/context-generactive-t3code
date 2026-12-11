@@ -13,7 +13,6 @@ import {
   type ContextAgentImportFailureReason,
   type ContextAgentImportSettings,
   type ContextAgentImportSource,
-  ContextAgentImportWatch,
   ContextAgentInterpretationSettings,
   ContextAgentModelDownload,
   type ContextAgentModelPurpose,
@@ -52,7 +51,7 @@ const isWebGpuReason = Schema.is(WebGpuReason);
 
 const EmbeddingView = Schema.Struct({
   choice: Schema.Literals(["auto", "cpu", "gpu"]),
-  running: Schema.TaggedUnion({
+  running: JsonTaggedUnion({
     local: { mode: EmbeddingMode, device: Schema.NullOr(Schema.Literals(["cpu", "webgpu"])) },
     other: {},
   }),
@@ -88,7 +87,7 @@ export const enginePurposes = {
 } satisfies Record<ContextAgentModelPurpose, typeof PurposeView.Type>;
 
 const ModelDownloadsView = Schema.Array(
-  Schema.TaggedUnion({
+  JsonTaggedUnion({
     downloading: {
       purpose: PurposeView,
       model: Schema.String,
@@ -186,7 +185,7 @@ const ImportsView = Schema.Struct({
   ),
   unindexed: Schema.Int,
   activity: Schema.NullOr(
-    Schema.TaggedUnion({
+    JsonTaggedUnion({
       running: {
         checked: Schema.Int,
         total: Schema.Int,
@@ -209,8 +208,15 @@ const ImportsView = Schema.Struct({
       },
     }),
   ),
-  // The app already names these the contract's way.
-  watch: Schema.NullOr(ContextAgentImportWatch),
+  // The app names the cases the contract's way, under `type`.
+  watch: Schema.NullOr(
+    JsonTaggedUnion({
+      Healthy: {},
+      Retrying: { attempt: Schema.Int, of: Schema.Int },
+      Exhausted: { error: Schema.String },
+      Defected: {},
+    }),
+  ),
 });
 
 const runners = ContextAgentEmbeddingRunner.cases;
