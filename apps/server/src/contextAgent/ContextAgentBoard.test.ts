@@ -146,7 +146,7 @@ const factsMovingApp = Effect.gen(function* () {
             factsSeq: state.factsSeq,
             factsChanged: state.factsSeq > 1,
             createdAt: 0,
-            state: { _tag: "Pending" },
+            state: { type: "Pending" },
           },
         ]);
       }

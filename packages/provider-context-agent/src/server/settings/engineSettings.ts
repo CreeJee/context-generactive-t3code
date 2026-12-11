@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
+import { JsonTaggedUnion } from "../engineUnion.ts";
 import { getAppSetting, postAppSetting, settingsError } from "./appSettingsHttp.ts";
 import {
   enginePurposes,
@@ -148,32 +149,37 @@ export const contextAgentAppSettingsReaders: {
 };
 
 /** The bodies of the app's settings routes, as each route takes its changes. */
-const KanbanChange = Schema.TaggedUnion({
+const KanbanChange = JsonTaggedUnion({
   SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
   MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
   SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(EngineModelSelection) },
 });
-const EmbeddingChange = Schema.TaggedUnion({
+const EmbeddingChange = JsonTaggedUnion({
   choose: { choice: ContextAgentEmbeddingMode },
   check: {},
 });
-const ImportChange = Schema.TaggedUnion({
+const ImportChange = JsonTaggedUnion({
   run: {},
   enable: {},
   disable: {},
   restart_watch: {},
   interpret: { interpret: Schema.Boolean },
 });
-const KagiChange = Schema.TaggedUnion({
+const KagiChange = JsonTaggedUnion({
   register: { key: Schema.String },
   remove: {},
   enable: {},
   disable: {},
 });
-const ImageChange = Schema.TaggedUnion({
+const ImageChange = JsonTaggedUnion({
   image_generation: { enabled: Schema.Boolean },
   cross_provider_media: { mode: ContextAgentClaudeImageConsent },
 });
+const encodeKanbanChange = Schema.encodeEffect(KanbanChange);
+const encodeEmbeddingChange = Schema.encodeEffect(EmbeddingChange);
+const encodeImportChange = Schema.encodeEffect(ImportChange);
+const encodeKagiChange = Schema.encodeEffect(KagiChange);
+const encodeImageChange = Schema.encodeEffect(ImageChange);
 
 /**
  * Carries out one settings command in the app, answering the part of the settings it changed;
@@ -186,17 +192,24 @@ export const runContextAgentAppSettingsCommand = (
 ): Effect.Effect<ContextAgentAppSettingsPart, ContextAgentAppSettingsError> => {
   const post = (part: ContextAgentAppSettingsPart, path: string, body?: object) =>
     Effect.as(postAppSetting(httpClient, appUrl, path, body), part);
-  const kanban = (body: typeof KanbanChange.Type) => post("goals", "/api/settings/kanban", body);
+  /** A route that takes `encode`'s changes; this client's changes always encode. */
+  const postEncoded =
+    <A, Body extends object>(
+      encode: (change: A) => Effect.Effect<Body, Schema.SchemaError>,
+      part: ContextAgentAppSettingsPart,
+      path: string,
+    ) =>
+    (change: A) =>
+      Effect.flatMap(Effect.orDie(encode(change)), (body) => post(part, path, body));
+  const kanban = postEncoded(encodeKanbanChange, "goals", "/api/settings/kanban");
   const model = (path: string, selection: ContextAgentModelSelection | null) =>
     Effect.flatMap(selectionToEngine(selection), (engine) =>
       post("goals", path, { model: engine }),
     );
-  const embedding = (body: typeof EmbeddingChange.Type) =>
-    post("embedding", "/api/settings/embedding", body);
-  const imports = (body: typeof ImportChange.Type) =>
-    post("imports", "/api/settings/imports", body);
-  const kagi = (body: typeof KagiChange.Type) => post("kagi", KAGI_SETTINGS_PATH, body);
-  const image = (body: typeof ImageChange.Type) => post("image", IMAGE_SETTINGS_PATH, body);
+  const embedding = postEncoded(encodeEmbeddingChange, "embedding", "/api/settings/embedding");
+  const imports = postEncoded(encodeImportChange, "imports", "/api/settings/imports");
+  const kagi = postEncoded(encodeKagiChange, "kagi", KAGI_SETTINGS_PATH);
+  const image = postEncoded(encodeImageChange, "image", IMAGE_SETTINGS_PATH);
   return ContextAgentAppSettingsCommand.match(command, {
     SetConcurrency: ({ concurrency }) =>
       kanban(KanbanChange.cases.SetConcurrency.make({ concurrency })),

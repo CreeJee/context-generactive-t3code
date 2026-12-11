@@ -26,6 +26,7 @@ import type { ProviderAuthController } from "@t3tools/provider-core/server/auth"
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import { engineRefusalMessage } from "./engineRefusals.ts";
+import { JsonTaggedUnion } from "./engineUnion.ts";
 import { normalizeAppUrl, REQUEST_TIMEOUT } from "./status.ts";
 
 const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
@@ -55,7 +56,7 @@ export const CONTEXT_AGENT_AUTH_METHODS: ReadonlyArray<ProviderAuthMethod> = [
 ];
 
 /** Where an add-account login stands, as `/api/accounts` answers it. */
-const AccountLogin = Schema.TaggedUnion({
+const AccountLogin = JsonTaggedUnion({
   idle: {},
   completed: {},
   pending: { authorizationUrl: Schema.String },

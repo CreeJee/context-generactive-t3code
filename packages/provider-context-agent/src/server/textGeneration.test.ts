@@ -119,7 +119,7 @@ describe("context-agent text generation", () => {
 
   it.effect("tells why the app refused", () =>
     Effect.gen(function* () {
-      const signedOut = app(401, { error: "login_required", auth: { _tag: "signed-out" } });
+      const signedOut = app(401, { error: "login_required", auth: { type: "signed-out" } });
       const refused = yield* Effect.flip(
         signedOut.textGeneration.generateThreadTitle(title("claude-opus-5-5")),
       );

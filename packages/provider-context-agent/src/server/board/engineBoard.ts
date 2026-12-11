@@ -40,13 +40,7 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import {
-  type CaseMap,
-  engineJsonUnion,
-  engineUnion,
-  JsonTaggedStruct,
-  JsonTaggedUnion,
-} from "../engineUnion.ts";
+import { type CaseMap, engineUnion, JsonTaggedStruct, JsonTaggedUnion } from "../engineUnion.ts";
 import { normalizeAppUrl, REQUEST_TIMEOUT } from "../status.ts";
 
 /**
@@ -364,7 +358,7 @@ const EngineVerdict = Schema.Struct({
 });
 type EngineVerdict = typeof EngineVerdict.Type;
 
-const EngineFailure = engineJsonUnion(
+const EngineFailure = engineUnion(
   ["Agent", "CutOff", "Worktree", "Verification", "GoalBranchKeptMoving", "Defect"],
   { verdict: Schema.optional(EngineVerdict) },
 );
@@ -378,7 +372,7 @@ const FAILURES = {
 } satisfies CaseMap<typeof EngineFailure, ContextAgentCardFailure>;
 
 /** `KanbanCardView.reason`: the hold, and what it carries. */
-const EngineHold = engineJsonUnion(
+const EngineHold = engineUnion(
   [
     "RetryBackoff",
     "ReplanRequested",
@@ -438,7 +432,7 @@ const cardStop = (reason: unknown): ContextAgentCardStop | null =>
     }),
   );
 
-const EngineMerge = engineJsonUnion(
+const EngineMerge = engineUnion(
   [
     "ResolvingConflict",
     "Verifying",
@@ -810,7 +804,7 @@ const EngineDecisionKind = JsonTaggedUnion({
 });
 type EngineDecisionKind = typeof EngineDecisionKind.Type;
 /** Only a decision that still waits for a person is shown; the others are closed. */
-const isPendingDecision = Schema.is(Schema.TaggedStruct("Pending", {}));
+const isPendingDecision = Schema.is(Schema.toEncoded(JsonTaggedStruct("Pending", {})));
 
 /** `GET …/decisions`: each request decodes on its own, so one of a newer kind leaves out itself. */
 const decodeDecisionList = Schema.decodeUnknownOption(
@@ -1127,7 +1121,7 @@ const DECISION_REFUSALS = {
 const anyAnswer = () => Option.some(undefined);
 
 /** A decision's answer as the app takes it: the choice, under the decision's kind. */
-const EngineDecisionAnswer = engineJsonUnion(ContextAgentDecisionKind.literals, {
+const EngineDecisionAnswer = engineUnion(ContextAgentDecisionKind.literals, {
   choice: ContextAgentDecisionChoice,
 });
 const encodeDecisionAnswer = Schema.encodeEffect(EngineDecisionAnswer);
@@ -1176,13 +1170,14 @@ const decodeLoopRestarted = Schema.decodeUnknownOption(
 );
 
 /** What a person does to a card or the board's loop, as `POST …/kanban` takes it. */
-export const EngineKanbanCommand = Schema.TaggedUnion({
+export const EngineKanbanCommand = JsonTaggedUnion({
   Approve: { cardId: Schema.String },
   Cancel: { cardId: Schema.String },
   RestartLoop: {},
 });
 export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
 const isRestartLoop = EngineKanbanCommand.guards.RestartLoop;
+const encodeKanbanCommand = Schema.encodeEffect(EngineKanbanCommand);
 
 /**
  * Approves or cancels a card, or restarts the board's loop. A card's answer says whether the
@@ -1194,18 +1189,23 @@ export const changeKanban = (
   sessionId: string,
   command: EngineKanbanCommand,
 ): Effect.Effect<"applied" | "requested", ContextAgentCommandError> =>
-  postCommand(httpClient, {
-    appUrl,
-    sessionId,
-    path: "kanban",
-    body: command,
-    what: isRestartLoop(command) ? "the restart" : "the card change",
-    refusals: NOT_WAITING,
-    accept: (_status, body) =>
-      isRestartLoop(command)
-        ? Option.as(decodeLoopRestarted(body), "applied" as const)
-        : Option.map(decodeBoardChange(body), EngineBoardChange.match(BOARD_CHANGES)),
-  });
+  encodeKanbanCommand(command).pipe(
+    Effect.orDie,
+    Effect.flatMap((body) =>
+      postCommand(httpClient, {
+        appUrl,
+        sessionId,
+        path: "kanban",
+        body,
+        what: isRestartLoop(command) ? "the restart" : "the card change",
+        refusals: NOT_WAITING,
+        accept: (_status, answer) =>
+          isRestartLoop(command)
+            ? Option.as(decodeLoopRestarted(answer), "applied" as const)
+            : Option.map(decodeBoardChange(answer), EngineBoardChange.match(BOARD_CHANGES)),
+      }),
+    ),
+  );
 
 /** Answers a board agent's tool call that waits for a person. */
 export const answerToolApproval = (

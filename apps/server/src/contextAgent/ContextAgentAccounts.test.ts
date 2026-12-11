@@ -45,20 +45,20 @@ const makeApps = Effect.sync(() => {
           ? new TextDecoder().decode(request.body.body)
           : "{}";
         labels[url.host] = JSON.parse(text).label;
-        return answer({ _tag: "subscription", profiles: [] });
+        return answer({ type: "subscription", profiles: [] });
       }
       return Match.value(path).pipe(
         Match.when("/api/accounts?provider=openai", () =>
           answer({
-            _tag: "subscription",
+            type: "subscription",
             profiles: [{ id: "p1", label: labels[url.host], selected: true }],
           }),
         ),
         Match.when("/api/accounts?provider=anthropic", () =>
-          answer({ _tag: "subscription", profiles: [] }),
+          answer({ type: "subscription", profiles: [] }),
         ),
         Match.when("/api/accounts?provider=openai-compatible", () =>
-          answer({ _tag: "compatible-endpoint", accounts: [] }),
+          answer({ type: "compatible-endpoint", accounts: [] }),
         ),
         Match.orElse(() => answer({ error: "login_required" }, 401)),
       );

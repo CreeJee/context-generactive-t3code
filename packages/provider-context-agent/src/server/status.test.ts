@@ -76,7 +76,7 @@ describe("context-agent usage limits", () => {
           answer: report({
             selected: true,
             quota: {
-              _tag: "observed",
+              type: "observed",
               windows: [
                 {
                   name: "primary",
@@ -93,11 +93,11 @@ describe("context-agent usage limits", () => {
           provider: "anthropic",
           modelIds: ["claude-opus-5-5"],
           answer: report(
-            { selected: false, quota: { _tag: "observed", windows: [window("five_hour", 99, 1)] } },
+            { selected: false, quota: { type: "observed", windows: [window("five_hour", 99, 1)] } },
             {
               selected: true,
               quota: {
-                _tag: "observed",
+                type: "observed",
                 windows: [
                   {
                     name: "five_hour",
@@ -157,7 +157,7 @@ describe("context-agent usage limits", () => {
           answer: report({
             selected: true,
             quota: {
-              _tag: "stale",
+              type: "stale",
               windows: [window("primary", 120, null)],
               observedAt: "2026-12-06T10:00:00.000Z",
               failedAt: checkedAt,
@@ -183,7 +183,7 @@ describe("context-agent usage limits", () => {
       modelIds: ["claude-opus-5-5"],
       answer: report({
         selected: true,
-        quota: { _tag: "unavailable", reason: "credential_expired" },
+        quota: { type: "unavailable", reason: "credential_expired" },
       }),
     };
     const unanswered: ContextAgentSubscriptionQuota = {
@@ -205,7 +205,7 @@ describe("context-agent usage limits", () => {
       ...unanswered,
       answer: report({
         selected: true,
-        quota: { _tag: "observed", windows: [window("primary", 9, 18_000)] },
+        quota: { type: "observed", windows: [window("primary", 9, 18_000)] },
       }),
     };
     const limits = contextAgentUsageLimits({ checkedAt, subscriptions: [expired, known] });
@@ -245,9 +245,9 @@ describe("context-agent status", () => {
         Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })));
       const provider = url.searchParams.get("provider");
       return Match.value(url.pathname).pipe(
-        Match.when("/api/auth", () => json({ _tag: "signed-in", provider: current })),
+        Match.when("/api/auth", () => json({ type: "signed-in", provider: current })),
         Match.when("/api/accounts", () =>
-          json({ _tag: "compatible-endpoint", accounts: [{ id: "local", label: "Local" }] }),
+          json({ type: "compatible-endpoint", accounts: [{ id: "local", label: "Local" }] }),
         ),
         Match.when("/api/accounts/quota", () => json(quota.body, quota.status)),
         Match.when("/api/version", () =>
@@ -373,7 +373,7 @@ describe("context-agent status", () => {
                 label: "Profile",
                 selected: true,
                 quota: {
-                  _tag: "observed",
+                  type: "observed",
                   windows: [window("five_hour", 14, 18_000)],
                   observedAt: checkedAt,
                 },
@@ -424,6 +424,9 @@ describe("context-agent status", () => {
   );
 });
 
+/** A Goal stop as the app takes it. */
+const isStopRequest = Schema.is(Schema.Struct({ type: Schema.Literal("Control") }));
+
 describe("closing a context-agent conversation", () => {
   /** An app that answers a Goal stop with `stop` and takes every archive; `sent` gets each body. */
   const app = (stop: { readonly status: number; readonly body: object }) => {
@@ -433,7 +436,7 @@ describe("closing a context-agent conversation", () => {
         ? JSON.parse(new TextDecoder().decode(request.body.body))
         : null;
       sent.push(body);
-      const answer = Predicate.isTagged(body, "Control") ? stop : { status: 200, body: {} };
+      const answer = isStopRequest(body) ? stop : { status: 200, body: {} };
       return Effect.succeed(
         HttpClientResponse.fromWeb(request, Response.json(answer.body, { status: answer.status })),
       );
@@ -442,8 +445,8 @@ describe("closing a context-agent conversation", () => {
   };
   const close = (client: HttpClient.HttpClient) =>
     postContextAgentSessionClosed(client, "http://engine.test", "session-1");
-  const stopRequest = { _tag: "Control", workflowAction: "stop" };
-  const archiveRequest = { _tag: "Archive", archived: true };
+  const stopRequest = { type: "Control", workflowAction: "stop" };
+  const archiveRequest = { type: "Archive", archived: true };
 
   it.effect(
     "archives once no Goal runs: stopped now, ended before, never set, or no conversation",
