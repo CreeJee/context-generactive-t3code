@@ -4,16 +4,16 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 import {
+  ContextAgentApp,
   type ContextAgentConversation,
   ContextAgentDriver,
-  ContextAgentSettings,
   listContextAgentConversations,
 } from "@t3tools/provider-context-agent/server";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
@@ -27,8 +27,8 @@ export interface ContextAgentInstanceConversation {
 
 /**
  * The conversations the context-agent apps of the enabled instances hold, for the project import
- * to bring in as threads bound to them. An app that cannot be read lists none: the import still
- * runs for the other agents.
+ * to bring in as threads bound to them. An app not running is started, as for the provider's other
+ * pages; one that cannot be read lists none, and the import still runs for the other agents.
  */
 export class ContextAgentConversations extends Context.Service<
   ContextAgentConversations,
@@ -37,46 +37,45 @@ export class ContextAgentConversations extends Context.Service<
   }
 >()("ca-desktop/contextAgent/ContextAgentConversations") {}
 
-const decodeSettings = Schema.decodeUnknownOption(ContextAgentSettings);
-const DEFAULT_SETTINGS = Schema.decodeSync(ContextAgentSettings)({});
-
-/** The app URL of each enabled context-agent instance; one app is read once. */
-export function enabledContextAgentApps(
+const enabledContextAgentInstances = (
   settings: ServerSettings,
-): ReadonlyArray<{ readonly instanceId: ProviderInstanceId; readonly appUrl: string }> {
-  const seen = new Set<string>();
-  return Object.entries(deriveProviderInstanceConfigMap(settings)).flatMap(
-    ([instanceId, instance]) => {
-      if (instance.driver !== ContextAgentDriver.driverKind) return [];
-      if (!resolveProviderInstanceEnabled(instance)) return [];
-      const { appUrl } = Option.getOrElse(
-        decodeSettings(instance.config ?? {}),
-        () => DEFAULT_SETTINGS,
-      );
-      if (seen.has(appUrl)) return [];
-      seen.add(appUrl);
-      return [{ instanceId: ProviderInstanceId.make(instanceId), appUrl }];
-    },
+): ReadonlyArray<ProviderInstanceId> =>
+  Object.entries(deriveProviderInstanceConfigMap(settings)).flatMap(([instanceId, instance]) =>
+    instance.driver === ContextAgentDriver.driverKind && resolveProviderInstanceEnabled(instance)
+      ? [ProviderInstanceId.make(instanceId)]
+      : [],
   );
-}
 
 const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
+  const app = yield* ContextAgentApp;
   const httpClient = yield* HttpClient.HttpClient;
 
   const list = Effect.gen(function* () {
     const settings = yield* serverSettings.getSettings;
+    const launches = yield* Effect.forEach(enabledContextAgentInstances(settings), (instanceId) =>
+      Effect.map(
+        app.launchOf(instanceId),
+        Option.map((launch) => ({ instanceId, launch })),
+      ),
+    );
+    // Instances that share a storage folder share one app, which is read once.
+    const apps = Arr.dedupeWith(
+      Arr.getSomes(launches),
+      (one, other) => one.launch.storageRoot === other.launch.storageRoot,
+    );
     const listed = yield* Effect.forEach(
-      enabledContextAgentApps(settings),
-      ({ instanceId, appUrl }) =>
-        listContextAgentConversations(httpClient, appUrl).pipe(
+      apps,
+      ({ instanceId, launch }) =>
+        app.url(launch).pipe(
+          Effect.flatMap((appUrl) => listContextAgentConversations(httpClient, appUrl)),
           Effect.map((conversations) =>
             conversations.map((conversation) => ({ instanceId, conversation })),
           ),
           Effect.tapError((error) =>
             Effect.logWarning("Context-agent conversations not listed", {
               instanceId,
-              reason: error.reason,
+              error: error.message,
             }),
           ),
           Effect.orElseSucceed(() => []),
