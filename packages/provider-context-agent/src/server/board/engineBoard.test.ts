@@ -56,7 +56,7 @@ const send = (client: HttpClient.HttpClient) =>
 describe("context-agent agent messages", () => {
   it.effect("posts the message to the agent and reads which way it went", () =>
     Effect.gen(function* () {
-      const queued = app(201, { _tag: "Queued", message: { id: "m1" } });
+      const queued = app(201, { type: "Queued", message: { id: "m1" } });
       assert.strictEqual(yield* send(queued.client), "queued");
       assert.deepEqual(queued.asked, [
         {
@@ -65,9 +65,9 @@ describe("context-agent agent messages", () => {
           body: { text: "Keep the old parser" },
         },
       ]);
-      const reopened = app(202, { _tag: "CardReopened", cardId: "c1", cardStatus: "ready" });
+      const reopened = app(202, { type: "CardReopened", cardId: "c1", cardStatus: "ready" });
       assert.strictEqual(yield* send(reopened.client), "card_reopened");
-      const planner = app(202, { _tag: "SentToPlanner", cardId: "c1", message: { id: "m2" } });
+      const planner = app(202, { type: "SentToPlanner", cardId: "c1", message: { id: "m2" } });
       assert.strictEqual(yield* send(planner.client), "sent_to_planner");
     }),
   );
@@ -157,7 +157,7 @@ const SESSION_URL = "http://engine.test/api/sessions/session%201";
 describe("context-agent decisions and approvals", () => {
   it.effect("answers a decision with the request's Goal, card and facts", () =>
     Effect.gen(function* () {
-      const answered = app(200, { requestId: "r/1", state: { _tag: "Answered" } });
+      const answered = app(200, { requestId: "r/1", state: { type: "Answered" } });
       yield* answerDecision(
         answered.client,
         "http://engine.test/",
@@ -218,7 +218,7 @@ describe("context-agent decisions and approvals", () => {
 
   it.effect("approves and cancels a card and restarts the loop through the kanban", () =>
     Effect.gen(function* () {
-      const approved = app(200, { _tag: "Applied", state: {} });
+      const approved = app(200, { type: "Applied", state: {} });
       assert.strictEqual(
         yield* changeKanban(
           approved.client,
@@ -229,7 +229,7 @@ describe("context-agent decisions and approvals", () => {
         "applied",
       );
       // A running card's cancel waits for the Goal's planner.
-      const requested = app(202, { _tag: "Requested", request: { id: 3 } });
+      const requested = app(202, { type: "Requested", request: { id: 3 } });
       assert.strictEqual(
         yield* changeKanban(
           requested.client,
@@ -252,9 +252,9 @@ describe("context-agent decisions and approvals", () => {
       assert.deepEqual(
         [...approved.asked, ...requested.asked, ...restarted.asked],
         [
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { _tag: "Approve", cardId: "c9" } },
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { _tag: "Cancel", cardId: "c9" } },
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { _tag: "RestartLoop" } },
+          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Approve", cardId: "c9" } },
+          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Cancel", cardId: "c9" } },
+          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "RestartLoop" } },
         ],
       );
       const gone = app(409, { error: "card_not_pending" });
@@ -307,7 +307,7 @@ describe("context-agent decisions and approvals", () => {
         factsSeq: 1,
         factsChanged: false,
         createdAt: 1796539184553,
-        state: { _tag: "Pending" },
+        state: { type: "Pending" },
       };
       const read = yield* readDecisions(
         reads({
@@ -322,8 +322,8 @@ describe("context-agent decisions and approvals", () => {
                 createdAt: retry.createdAt + 1,
               },
               retry,
-              { ...retry, requestId: "done", state: { _tag: "Answered" } },
-              { ...retry, requestId: "newer", kind: { _tag: "SomethingNew" } },
+              { ...retry, requestId: "done", state: { type: "Answered" } },
+              { ...retry, requestId: "newer", kind: { type: "SomethingNew" } },
             ],
           ],
         }),
@@ -388,7 +388,7 @@ describe("context-agent decisions and approvals", () => {
                 createdAt: asked.createdAt + 1,
               },
               asked,
-              { ...asked, id: "a3", requester: { _tag: "external_agent", agent: "codex" } },
+              { ...asked, id: "a3", requester: { type: "external_agent", agent: "codex" } },
             ],
           ],
         }),

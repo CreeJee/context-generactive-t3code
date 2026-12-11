@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -59,6 +60,9 @@ interface Answer {
   readonly body: object;
 }
 
+/** A Goal stop as the app takes it. */
+const isStopRequest = Schema.is(Schema.Struct({ type: Schema.Literal("Control") }));
+
 /**
  * The context-agent app. While `up` it answers every request and `sent` receives each one; a Goal
  * stop answers with `stopAnswer`. While down, nothing answers.
@@ -81,7 +85,7 @@ const engine = Effect.gen(function* () {
         ? JSON.parse(new TextDecoder().decode(request.body.body))
         : null;
       // Chosen before the request is seen: a test that changes it on seeing one changes the next.
-      const answer: Answer = Predicate.isTagged(body, "Control")
+      const answer: Answer = isStopRequest(body)
         ? yield* Ref.get(stopAnswer)
         : { status: 200, body: {} };
       yield* Queue.offer(sent, { url: request.url, body });
@@ -231,11 +235,11 @@ const restore = (threadId: ThreadId, closing: "archive" | "settle") =>
 const stopped = (sessionId: string): ReadonlyArray<Sent> => [
   {
     url: `http://engine.test/api/sessions/${sessionId}`,
-    body: { _tag: "Control", workflowAction: "stop" },
+    body: { type: "Control", workflowAction: "stop" },
   },
   {
     url: `http://engine.test/api/sessions/${sessionId}`,
-    body: { _tag: "Archive", archived: true },
+    body: { type: "Archive", archived: true },
   },
 ];
 

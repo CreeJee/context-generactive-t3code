@@ -25,40 +25,40 @@ interface Sent {
 }
 
 type Login =
-  | { readonly _tag: "idle" | "completed" }
-  | { readonly _tag: "pending"; readonly authorizationUrl: string }
-  | { readonly _tag: "error"; readonly error: string };
+  | { readonly type: "idle" | "completed" }
+  | { readonly type: "pending"; readonly authorizationUrl: string }
+  | { readonly type: "error"; readonly error: string };
 
 /** The app's account and sign-in endpoints, with the add-account login the test moves along. */
 const fakeApp = (input: { readonly current?: string } = {}) => {
   const sent: Array<Sent> = [];
   const profiles = [{ id: "first", provider: "openai", label: "ChatGPT 1", selected: true }];
-  let login: Login = { _tag: "idle" };
-  const view = () => ({ _tag: "subscription", profiles, login });
+  let login: Login = { type: "idle" };
+  const view = () => ({ type: "subscription", profiles, login });
   const answer = (sent: Sent): { readonly status: number; readonly body: object } => {
     const intent = sent.body?.intent;
     if (sent.path.startsWith("/api/accounts?")) return { status: 200, body: view() };
     if (sent.path === "/api/auth" && sent.method === "GET")
-      return { status: 200, body: { _tag: "signed-in", provider: input.current ?? "openai" } };
+      return { status: 200, body: { type: "signed-in", provider: input.current ?? "openai" } };
     if (sent.path === "/api/auth" && intent === "logout")
-      return { status: 200, body: { _tag: "signed-out", provider: sent.body?.provider } };
+      return { status: 200, body: { type: "signed-out", provider: sent.body?.provider } };
     if (sent.body?.provider === "openai-compatible")
       return URL.canParse(String(sent.body.baseUrl))
-        ? { status: 200, body: { _tag: "compatible-endpoint", accounts: [] } }
+        ? { status: 200, body: { type: "compatible-endpoint", accounts: [] } }
         : { status: 400, body: { error: "invalid_settings" } };
     return Match.value(intent).pipe(
       Match.when("add", () => {
-        login = { _tag: "pending", authorizationUrl: AUTHORIZATION_URL };
+        login = { type: "pending", authorizationUrl: AUTHORIZATION_URL };
         return { status: 200, body: view() };
       }),
       Match.when("cancel", () => {
-        login = { _tag: "idle" };
+        login = { type: "idle" };
         return { status: 200, body: view() };
       }),
       Match.when("complete", () => {
         if (!String(sent.body?.callbackUrl).includes("state=good"))
           return { status: 400, body: { error: "callback_state_mismatch" } };
-        login = { _tag: "completed" };
+        login = { type: "completed" };
         return { status: 200, body: view() };
       }),
       Match.orElse(() => ({ status: 404, body: { error: "not_found" } })),
@@ -152,7 +152,7 @@ describe("context-agent sign-in", () => {
           path: "/api/accounts",
           body: { provider: "openai", intent: "add", label: "ChatGPT 2" },
         });
-        app.settle({ _tag: "completed" });
+        app.settle({ type: "completed" });
         assert.strictEqual((yield* phase("succeeded")).message, "Sign-in complete.");
         assert.strictEqual(yield* changes, 1);
         assert.isFalse(yield* stopped);
@@ -210,7 +210,7 @@ describe("context-agent sign-in", () => {
         const { app, controller, phase, changes } = yield* harness();
         yield* controller.start("owner", Effect.void, "openai");
         yield* phase("waiting");
-        app.settle({ _tag: "error", error: "login_failed" });
+        app.settle({ type: "error", error: "login_failed" });
         assert.strictEqual(
           (yield* phase("failed")).message,
           "The ChatGPT sign-in failed. Start again.",

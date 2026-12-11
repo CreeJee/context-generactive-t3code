@@ -2,7 +2,7 @@
   "/api/accounts?provider=openai": {
     "status": 200,
     "body": {
-      "_tag": "subscription",
+      "type": "subscription",
       "profiles": [
         {
           "id": "openai-profile-1",
@@ -13,14 +13,14 @@
         }
       ],
       "login": {
-        "_tag": "idle"
+        "type": "idle"
       }
     }
   },
   "/api/accounts?provider=anthropic": {
     "status": 200,
     "body": {
-      "_tag": "subscription",
+      "type": "subscription",
       "profiles": [
         {
           "id": "anthropic-profile-1",
@@ -31,14 +31,14 @@
         }
       ],
       "login": {
-        "_tag": "idle"
+        "type": "idle"
       }
     }
   },
   "/api/accounts?provider=openai-compatible": {
     "status": 200,
     "body": {
-      "_tag": "compatible-endpoint",
+      "type": "compatible-endpoint",
       "accounts": [
         {
           "id": "endpoint-1",

@@ -45,7 +45,7 @@ import {
   CONTEXT_AGENT_SUPPORTED_RUNTIME_MODES,
 } from "./acpSupport.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
-import { engineUnion } from "./engineUnion.ts";
+import { engineUnion, JsonTaggedUnion } from "./engineUnion.ts";
 
 /** The app's own selection and custom slugs follow the app, so they offer no effort choice. */
 const CONTEXT_AGENT_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
@@ -315,7 +315,7 @@ const EngineQuotaWindowSchema = Schema.Struct({
   resetsAt: Schema.NullOr(Schema.String),
 });
 type EngineQuotaWindow = typeof EngineQuotaWindowSchema.Type;
-const EngineQuotaSchema = Schema.TaggedUnion({
+const EngineQuotaSchema = JsonTaggedUnion({
   observed: { windows: Schema.Array(EngineQuotaWindowSchema) },
   // The last observation, kept after a newer lookup failed.
   stale: { windows: Schema.Array(EngineQuotaWindowSchema) },
@@ -692,12 +692,21 @@ class ContextAgentGoalNotStopped extends Schema.TaggedError<ContextAgentGoalNotS
 }
 
 /** `POST /api/sessions/:session`: the changes this client makes to the engine's conversation. */
-const EngineSessionCommand = Schema.TaggedUnion({
+const EngineSessionCommand = JsonTaggedUnion({
   Control: { workflowAction: Schema.Literal("stop") },
   Archive: { archived: Schema.Boolean },
   Rename: { title: Schema.String },
 });
 type EngineSessionCommand = typeof EngineSessionCommand.Type;
+const encodeSessionCommand = Schema.encodeEffect(EngineSessionCommand);
+
+/** `command` for the engine's conversation; this client's commands always encode. */
+const sessionCommandRequest = (appUrl: string, sessionId: string, command: EngineSessionCommand) =>
+  Effect.map(Effect.orDie(encodeSessionCommand(command)), (body) =>
+    HttpClientRequest.post(
+      `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}`,
+    ).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+  );
 
 /**
  * Settles the engine's conversation when its thread is archived or deleted: its Goal stops, then the
@@ -709,19 +718,14 @@ export const postContextAgentSessionClosed = Effect.fn("contextAgent.postSession
   appUrl: string,
   sessionId: string,
 ) {
-  const post = (body: EngineSessionCommand) =>
+  const post = (command: EngineSessionCommand) =>
     Effect.scoped(
-      httpClient
-        .execute(
-          HttpClientRequest.post(
-            `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}`,
-          ).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-        )
-        .pipe(
-          Effect.flatMap((response) =>
-            Effect.map(response.text, (text) => ({ status: response.status, text })),
-          ),
+      sessionCommandRequest(appUrl, sessionId, command).pipe(
+        Effect.flatMap(httpClient.execute),
+        Effect.flatMap((response) =>
+          Effect.map(response.text, (text) => ({ status: response.status, text })),
         ),
+      ),
     ).pipe(Effect.timeout(REQUEST_TIMEOUT));
   const stop = yield* post(EngineSessionCommand.cases.Control.make({ workflowAction: "stop" }));
   if (stop.status < 200 || stop.status >= 300) {
@@ -741,16 +745,15 @@ export const postContextAgentSessionTitle = Effect.fn("contextAgent.postSessionT
   title: string,
 ) {
   yield* Effect.scoped(
-    httpClient
-      .execute(
-        HttpClientRequest.post(
-          `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}`,
-        ).pipe(HttpClientRequest.bodyJsonUnsafe(EngineSessionCommand.cases.Rename.make({ title }))),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap((response) => response.text),
-      ),
+    sessionCommandRequest(
+      appUrl,
+      sessionId,
+      EngineSessionCommand.cases.Rename.make({ title }),
+    ).pipe(
+      Effect.flatMap(httpClient.execute),
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap((response) => response.text),
+    ),
   ).pipe(Effect.timeout(REQUEST_TIMEOUT));
 });
 
