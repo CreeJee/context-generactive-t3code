@@ -138,7 +138,7 @@
     "otherGoals": []
   },
   "loop": {
-    "_tag": "Healthy"
+    "type": "Healthy"
   },
   "plannerStalled": false,
   "goalPaused": false,

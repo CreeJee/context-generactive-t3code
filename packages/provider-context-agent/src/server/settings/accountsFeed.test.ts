@@ -53,7 +53,7 @@ const makeApp = Effect.gen(function* () {
           ? {
               status: 200,
               body: {
-                _tag: "subscription",
+                type: "subscription",
                 profiles: [{ id: "openai-profile-1", label: state.label, selected: true }],
               },
             }

@@ -499,7 +499,7 @@ describe("context-agent board feed", () => {
         factsSeq,
         factsChanged: factsSeq > 1,
         createdAt: Date.UTC(2026, 11, 6, 12),
-        state: { _tag: "Pending" },
+        state: { type: "Pending" },
       });
       const call = (id: string, subagentId: string) => ({
         id,
@@ -716,7 +716,7 @@ describe("context-agent board feed", () => {
               id: "a",
               title: "Write the lexer",
               status: "backlog",
-              hold: { by: { _tag: "User" }, at: "2026-12-06T10:00:00.000Z" },
+              hold: { by: { type: "User" }, at: "2026-12-06T10:00:00.000Z" },
             }),
           },
           { card: planCard({ id: "b", title: "A newer column", status: "archived" }) },
@@ -726,7 +726,7 @@ describe("context-agent board feed", () => {
               title: "Rewrite billing",
               status: "backlog",
               approval: {
-                requestedBy: { _tag: "Orchestrator", runId: "run-1" },
+                requestedBy: { type: "Orchestrator", runId: "run-1" },
                 at: "2026-12-06T10:00:00.000Z",
                 review: { decision: "block", reason: "It touches billing." },
               },
@@ -734,8 +734,8 @@ describe("context-agent board feed", () => {
           },
         ],
         outcomes: [
-          { id: "O1", text: "The parser ships", status: { _tag: "Met", summary: "Tests pass." } },
-          { id: "O2", text: "A newer state", status: { _tag: "Rechecking" } },
+          { id: "O1", text: "The parser ships", status: { type: "Met", summary: "Tests pass." } },
+          { id: "O2", text: "A newer state", status: { type: "Rechecking" } },
         ],
         history: [],
         pendingChanges: [],
@@ -763,7 +763,7 @@ describe("context-agent board feed", () => {
           upstreamPending: false,
           otherGoals: [],
         },
-        loop: { _tag: "Exhausted", error: "KanbanStorageFailed" },
+        loop: { type: "Exhausted", error: "KanbanStorageFailed" },
         plannerStalled: true,
         goalPaused: true,
         unjudgedOutcomes: [],

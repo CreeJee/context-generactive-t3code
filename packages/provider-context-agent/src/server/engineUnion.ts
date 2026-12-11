@@ -1,6 +1,6 @@
 /**
- * The app's tagged unions as its HTTP API sends them: the ones it stores under `type`, the others
- * under `_tag`. Either reads into `_tag` values, so constructors, `guards` and `match` stay Effect's.
+ * The app's tagged unions as its HTTP API sends them, each case named under `type`. They read into
+ * `_tag` values, so constructors, `guards` and `match` stay Effect's.
  * @module provider-context-agent/server/engineUnion
  */
 import * as Schema from "effect/Schema";
@@ -39,19 +39,10 @@ const sameFields = <const Tag extends string, const Fields extends Schema.Struct
 ) => Object.fromEntries(tags.map((tag) => [tag, fields])) as { readonly [K in Tag]: Fields };
 
 /**
- * A union whose cases the app names under `_tag`, read leniently: every case reads the same
- * optional fields, so a field the app adds never fails the read; a case it adds does.
+ * A union read leniently: every case reads the same optional fields, so a field the app adds never
+ * fails the read; a case it adds does.
  */
 export const engineUnion = <const Tag extends string, const Fields extends Schema.Struct.Fields>(
-  tags: ReadonlyArray<Tag>,
-  fields: Fields,
-) => Schema.TaggedUnion(sameFields(tags, fields));
-
-/** A union the app stores, whose cases it names under `type`. */
-export const engineJsonUnion = <
-  const Tag extends string,
-  const Fields extends Schema.Struct.Fields,
->(
   tags: ReadonlyArray<Tag>,
   fields: Fields,
 ) => JsonTaggedUnion(sameFields(tags, fields));
