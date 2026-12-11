@@ -18,6 +18,7 @@ import {
   changeKanban,
   ContextAgentApp,
   ContextAgentDriver,
+  EngineKanbanCommand,
   makeContextAgentBoardFeeds,
   readCardDetails,
   sendAgentMessage,
@@ -190,12 +191,22 @@ const make = Effect.gen(function* () {
         ),
       ApproveCard: ({ cardId }) =>
         Effect.as(
-          changeKanban(httpClient, appUrl, sessionId, { _tag: "Approve", cardId }),
+          changeKanban(
+            httpClient,
+            appUrl,
+            sessionId,
+            EngineKanbanCommand.cases.Approve.make({ cardId }),
+          ),
           results.CardApproved.make({}),
         ),
       CancelCard: ({ cardId }) =>
         Effect.map(
-          changeKanban(httpClient, appUrl, sessionId, { _tag: "Cancel", cardId }),
+          changeKanban(
+            httpClient,
+            appUrl,
+            sessionId,
+            EngineKanbanCommand.cases.Cancel.make({ cardId }),
+          ),
           (change) => results.CardCancelled.make({ requested: change === "requested" }),
         ),
       AnswerApproval: (answer) =>
@@ -205,7 +216,12 @@ const make = Effect.gen(function* () {
         ),
       RestartLoop: () =>
         Effect.as(
-          changeKanban(httpClient, appUrl, sessionId, { _tag: "RestartLoop" }),
+          changeKanban(
+            httpClient,
+            appUrl,
+            sessionId,
+            EngineKanbanCommand.cases.RestartLoop.make({}),
+          ),
           results.LoopRestarted.make({}),
         ),
     });

@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
+import {
+  ContextAgentCommand,
+  ContextAgentDecisionQuestion,
+  ContextAgentReadError,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
@@ -7,6 +13,8 @@ import {
   answerDecision,
   answerToolApproval,
   changeKanban,
+  EngineKanbanCommand,
+  EngineRead,
   readCardDetails,
   readDecisions,
   readToolApprovals,
@@ -25,7 +33,9 @@ const app = (status: number, body: object) => {
   const asked: Sent[] = [];
   const client = HttpClient.make((request) =>
     Effect.sync(() => {
-      const sent = request.body._tag === "Uint8Array" ? request.body.body : new Uint8Array();
+      const sent = Predicate.isTagged(request.body, "Uint8Array")
+        ? request.body.body
+        : new Uint8Array();
       asked.push({
         method: request.method,
         url: request.url,
@@ -137,7 +147,7 @@ describe("context-agent card details", () => {
         "kanban/cards/s6/folder": [500, { error: "kanban_storage_failed" }],
       });
       const failure = yield* Effect.flip(details(failing, "s6"));
-      assert.strictEqual(failure._tag, "ContextAgentReadError");
+      assert.instanceOf(failure, ContextAgentReadError);
     }),
   );
 });
@@ -148,15 +158,19 @@ describe("context-agent decisions and approvals", () => {
   it.effect("answers a decision with the request's Goal, card and facts", () =>
     Effect.gen(function* () {
       const answered = app(200, { requestId: "r/1", state: { _tag: "Answered" } });
-      yield* answerDecision(answered.client, "http://engine.test/", "session 1", {
-        _tag: "AnswerDecision",
-        requestId: "r/1",
-        goalInstanceId: "goal-1",
-        cardId: "s6",
-        factsSeq: 2,
-        kind: "RetryExhausted",
-        choice: "requeue",
-      });
+      yield* answerDecision(
+        answered.client,
+        "http://engine.test/",
+        "session 1",
+        ContextAgentCommand.cases.AnswerDecision.make({
+          requestId: "r/1",
+          goalInstanceId: "goal-1",
+          cardId: "s6",
+          factsSeq: 2,
+          kind: "RetryExhausted",
+          choice: "requeue",
+        }),
+      );
       assert.deepEqual(answered.asked, [
         {
           method: "POST",
@@ -177,15 +191,19 @@ describe("context-agent decisions and approvals", () => {
       const reasonOf = (status: number, error: string) =>
         Effect.map(
           Effect.flip(
-            answerDecision(app(status, { error }).client, "http://engine.test", "session 1", {
-              _tag: "AnswerDecision",
-              requestId: "r1",
-              goalInstanceId: "goal-1",
-              cardId: "s6",
-              factsSeq: 1,
-              kind: "RetryExhausted",
-              choice: "stop",
-            }),
+            answerDecision(
+              app(status, { error }).client,
+              "http://engine.test",
+              "session 1",
+              ContextAgentCommand.cases.AnswerDecision.make({
+                requestId: "r1",
+                goalInstanceId: "goal-1",
+                cardId: "s6",
+                factsSeq: 1,
+                kind: "RetryExhausted",
+                choice: "stop",
+              }),
+            ),
           ),
           (failure) => failure.reason,
         );
@@ -202,26 +220,33 @@ describe("context-agent decisions and approvals", () => {
     Effect.gen(function* () {
       const approved = app(200, { _tag: "Applied", state: {} });
       assert.strictEqual(
-        yield* changeKanban(approved.client, "http://engine.test", "session 1", {
-          _tag: "Approve",
-          cardId: "c9",
-        }),
+        yield* changeKanban(
+          approved.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.Approve.make({ cardId: "c9" }),
+        ),
         "applied",
       );
       // A running card's cancel waits for the Goal's planner.
       const requested = app(202, { _tag: "Requested", request: { id: 3 } });
       assert.strictEqual(
-        yield* changeKanban(requested.client, "http://engine.test", "session 1", {
-          _tag: "Cancel",
-          cardId: "c9",
-        }),
+        yield* changeKanban(
+          requested.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.Cancel.make({ cardId: "c9" }),
+        ),
         "requested",
       );
       const restarted = app(200, { restarted: true });
       assert.strictEqual(
-        yield* changeKanban(restarted.client, "http://engine.test", "session 1", {
-          _tag: "RestartLoop",
-        }),
+        yield* changeKanban(
+          restarted.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.RestartLoop.make({}),
+        ),
         "applied",
       );
       assert.deepEqual(
@@ -234,10 +259,12 @@ describe("context-agent decisions and approvals", () => {
       );
       const gone = app(409, { error: "card_not_pending" });
       const refused = yield* Effect.flip(
-        changeKanban(gone.client, "http://engine.test", "session 1", {
-          _tag: "Approve",
-          cardId: "c9",
-        }),
+        changeKanban(
+          gone.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.Approve.make({ cardId: "c9" }),
+        ),
       );
       assert.strictEqual(refused.reason, "not_waiting");
     }),
@@ -303,35 +330,36 @@ describe("context-agent decisions and approvals", () => {
         "http://engine.test",
         "session-1",
       );
-      assert.deepEqual(read, {
-        _tag: "read",
-        value: [
-          {
-            requestId: "d6c68a421581568e79d049bcf2ef5c51",
-            goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
-            cardId: "s6",
-            factsSeq: 1,
-            factsChanged: false,
-            question: { _tag: "RetryExhausted", attempts: 8 },
-            choices: ["requeue", "stop"],
-            askedAt: "2026-12-06T06:39:44.553Z",
-          },
-          {
-            requestId: "merge",
-            goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
-            cardId: "goal",
-            factsSeq: 1,
-            factsChanged: false,
-            question: {
-              _tag: "ProtectedBranchMerge",
-              targetBranch: "main",
-              pullRequestAvailable: false,
+      assert.deepEqual(
+        read,
+        EngineRead.read({
+          value: [
+            {
+              requestId: "d6c68a421581568e79d049bcf2ef5c51",
+              goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
+              cardId: "s6",
+              factsSeq: 1,
+              factsChanged: false,
+              question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 8 }),
+              choices: ["requeue", "stop"],
+              askedAt: "2026-12-06T06:39:44.553Z",
             },
-            choices: ["manual_merge"],
-            askedAt: "2026-12-06T06:39:44.554Z",
-          },
-        ],
-      });
+            {
+              requestId: "merge",
+              goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
+              cardId: "goal",
+              factsSeq: 1,
+              factsChanged: false,
+              question: ContextAgentDecisionQuestion.cases.ProtectedBranchMerge.make({
+                targetBranch: "main",
+                pullRequestAvailable: false,
+              }),
+              choices: ["manual_merge"],
+              askedAt: "2026-12-06T06:39:44.554Z",
+            },
+          ],
+        }),
+      );
     }),
   );
 
@@ -367,29 +395,31 @@ describe("context-agent decisions and approvals", () => {
         "http://engine.test",
         "session-1",
       );
-      assert.deepEqual(read, {
-        _tag: "read",
-        value: [
-          {
-            id: "a1",
-            subagentId: "card-s6-g2",
-            toolName: "run_command",
-            detail: "pnpm install --offline",
-            reason: "Installs packages from the network.",
-            askedBy: "review",
-            askedAt: "2026-12-07T01:00:00.000Z",
-          },
-          {
-            id: "a2",
-            subagentId: "card-s6-g2",
-            toolName: "write_file",
-            detail: '{"content":"x"}',
-            reason: "Installs packages from the network.",
-            askedBy: "every_call",
-            askedAt: "2026-12-07T01:00:00.001Z",
-          },
-        ],
-      });
+      assert.deepEqual(
+        read,
+        EngineRead.read({
+          value: [
+            {
+              id: "a1",
+              subagentId: "card-s6-g2",
+              toolName: "run_command",
+              detail: "pnpm install --offline",
+              reason: "Installs packages from the network.",
+              askedBy: "review",
+              askedAt: "2026-12-07T01:00:00.000Z",
+            },
+            {
+              id: "a2",
+              subagentId: "card-s6-g2",
+              toolName: "write_file",
+              detail: '{"content":"x"}',
+              reason: "Installs packages from the network.",
+              askedBy: "every_call",
+              askedAt: "2026-12-07T01:00:00.001Z",
+            },
+          ],
+        }),
+      );
     }),
   );
 });

@@ -1,6 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts";
+import {
+  ContextAgentAppSettingsCommand,
+  ContextAgentEmbeddingRunner,
+  ContextAgentImportActivity,
+  ContextAgentImportWatch,
+  ContextAgentKagiSettings,
+  ContextAgentModelDownload,
+  ContextAgentWebGpuCheck,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -36,8 +45,9 @@ const app = (
     Effect.sync(() => {
       const url = new URL(request.url);
       const path = `${url.pathname}${url.search}`;
-      const text =
-        request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+      const text = Predicate.isTagged(request.body, "Uint8Array")
+        ? new TextDecoder().decode(request.body.body)
+        : "";
       sent.push({
         method: request.method,
         path,
@@ -131,11 +141,13 @@ describe("context-agent app settings", () => {
   it.effect("sends each change to the app as the app names it", () =>
     Effect.gen(function* () {
       const commands: ReadonlyArray<ContextAgentAppSettingsCommand> = [
-        { _tag: "SetConcurrency", concurrency: 4 },
-        { _tag: "SetConcurrency", concurrency: null },
-        { _tag: "MoveProject", projectId: "project-docs", before: "project-web" },
-        {
-          _tag: "SetRoleModel",
+        ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 4 }),
+        ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: null }),
+        ContextAgentAppSettingsCommand.cases.MoveProject.make({
+          projectId: "project-docs",
+          before: "project-web",
+        }),
+        ContextAgentAppSettingsCommand.cases.SetRoleModel.make({
           role: "executor",
           selection: {
             provider: "openai",
@@ -143,17 +155,16 @@ describe("context-agent app settings", () => {
             model: "gpt-5.5",
             reasoningEffort: "low",
           },
-        },
-        { _tag: "SetSkillRouterModel", selection: null },
-        {
-          _tag: "SetImprovementModel",
+        }),
+        ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({ selection: null }),
+        ContextAgentAppSettingsCommand.cases.SetImprovementModel.make({
           selection: {
             provider: "anthropic",
             account: "anthropic-profile-1",
             model: "claude-fable-5-2",
             reasoningEffort: "high",
           },
-        },
+        }),
       ];
       const results = yield* Effect.forEach(commands, (command) => run(command));
       // Every one of them changes how Goals run.
@@ -245,13 +256,12 @@ describe("context-agent app settings", () => {
         },
         embedding: {
           mode: "auto",
-          runner: { _tag: "Local", mode: "gpu", device: "cpu" },
+          runner: ContextAgentEmbeddingRunner.cases.Local.make({ mode: "gpu", device: "cpu" }),
           nextMode: "gpu",
-          webGpu: {
-            _tag: "Unavailable",
+          webGpu: ContextAgentWebGpuCheck.cases.Unavailable.make({
             checkedAt: "2026-11-12T10:53:25.370Z",
             failure: "noDevice",
-          },
+          }),
           unindexed: 12,
           repair: {
             status: "completed",
@@ -262,15 +272,17 @@ describe("context-agent app settings", () => {
           },
         },
         modelDownloads: [
-          {
-            _tag: "Downloading",
+          ContextAgentModelDownload.cases.Downloading.make({
             purpose: "rerank",
             model: "onnx-community/rerank-model",
             loadedBytes: 120000000,
             totalBytes: 300000000,
             secondsLeft: 95,
-          },
-          { _tag: "Failed", purpose: "gpuCheck", model: "onnx-community/embedding-model" },
+          }),
+          ContextAgentModelDownload.cases.Failed.make({
+            purpose: "gpuCheck",
+            model: "onnx-community/embedding-model",
+          }),
         ],
         interpretation: { failed: 3 },
         imports: {
@@ -312,16 +324,15 @@ describe("context-agent app settings", () => {
             { source: "codex", path: "/Users/me/.codex/sessions/b.jsonl.zst", reasons: ["other"] },
           ],
           unindexed: 0,
-          activity: {
-            _tag: "Finished",
+          activity: ContextAgentImportActivity.cases.Finished.make({
             checked: 742,
             total: 742,
             written: 27,
             failed: 2,
             startedAt: "2026-12-07T06:08:46.729Z",
             finishedAt: "2026-12-07T06:08:58.876Z",
-          },
-          watch: { _tag: "Retrying", attempt: 2, of: 5 },
+          }),
+          watch: ContextAgentImportWatch.cases.Retrying.make({ attempt: 2, of: 5 }),
         },
       });
     }),
@@ -330,17 +341,20 @@ describe("context-agent app settings", () => {
   it.effect("sends each memory change to the app and names the part it changed", () =>
     Effect.gen(function* () {
       const commands: ReadonlyArray<ContextAgentAppSettingsCommand> = [
-        { _tag: "SetSummaryStart", percent: 30 },
-        { _tag: "SetCrossProjectRecall", enabled: false },
-        { _tag: "SetProjectFoundByOthers", projectId: "project-web", found: true },
-        { _tag: "SetEmbeddingMode", mode: "cpu" },
-        { _tag: "CheckWebGpu" },
-        { _tag: "RetryModelDownload", purpose: "gpuCheck" },
-        { _tag: "RetryInterpretation" },
-        { _tag: "RunImport" },
-        { _tag: "SetImportWatch", enabled: false },
-        { _tag: "RestartImportWatch" },
-        { _tag: "SetImportInterpret", interpret: false },
+        ContextAgentAppSettingsCommand.cases.SetSummaryStart.make({ percent: 30 }),
+        ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make({ enabled: false }),
+        ContextAgentAppSettingsCommand.cases.SetProjectFoundByOthers.make({
+          projectId: "project-web",
+          found: true,
+        }),
+        ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode: "cpu" }),
+        ContextAgentAppSettingsCommand.cases.CheckWebGpu.make({}),
+        ContextAgentAppSettingsCommand.cases.RetryModelDownload.make({ purpose: "gpuCheck" }),
+        ContextAgentAppSettingsCommand.cases.RetryInterpretation.make({}),
+        ContextAgentAppSettingsCommand.cases.RunImport.make({}),
+        ContextAgentAppSettingsCommand.cases.SetImportWatch.make({ enabled: false }),
+        ContextAgentAppSettingsCommand.cases.RestartImportWatch.make({}),
+        ContextAgentAppSettingsCommand.cases.SetImportInterpret.make({ interpret: false }),
       ];
       const results = yield* Effect.forEach(commands, (command) => run(command));
       assert.deepEqual(
@@ -410,14 +424,17 @@ describe("context-agent app settings", () => {
               APP_URL,
             ),
           );
-        assert.deepEqual(yield* kagi(), Exit.succeed({ _tag: "KeyRegistered", enabled: false }));
+        assert.deepEqual(
+          yield* kagi(),
+          Exit.succeed(ContextAgentKagiSettings.cases.KeyRegistered.make({ enabled: false })),
+        );
         assert.deepEqual(
           yield* kagi({ status: 200, body: { keyRegistered: false, enabled: false } }),
-          Exit.succeed({ _tag: "NoKey" }),
+          Exit.succeed(ContextAgentKagiSettings.cases.NoKey.make({})),
         );
         assert.deepEqual(
           yield* kagi({ status: 500, body: { error: "keychain_failed", reason: "get" } }),
-          Exit.succeed({ _tag: "KeychainUnavailable" }),
+          Exit.succeed(ContextAgentKagiSettings.cases.KeychainUnavailable.make({})),
         );
         // Any other refusal is the app's, as for every other part.
         const unsaved = yield* kagi({ status: 500, body: { error: "settings_failed" } });
@@ -428,10 +445,10 @@ describe("context-agent app settings", () => {
   it.effect("sends Kagi's changes, and a key only to an app on this machine", () =>
     Effect.gen(function* () {
       const commands: ReadonlyArray<ContextAgentAppSettingsCommand> = [
-        { _tag: "RegisterKagiKey", key: "kagi-key" },
-        { _tag: "SetKagiEnabled", enabled: true },
-        { _tag: "SetKagiEnabled", enabled: false },
-        { _tag: "RemoveKagiKey" },
+        ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make({ key: "kagi-key" }),
+        ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: true }),
+        ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: false }),
+        ContextAgentAppSettingsCommand.cases.RemoveKagiKey.make({}),
       ];
       const results = yield* Effect.forEach(commands, (command) => run(command));
       assert.deepEqual(
@@ -454,26 +471,29 @@ describe("context-agent app settings", () => {
 
       const { client, sent } = app();
       const remote = yield* Effect.flip(
-        runContextAgentAppSettingsCommand(client, "http://10.0.0.2:5173", {
-          _tag: "RegisterKagiKey",
-          key: "kagi-key",
-        }),
+        runContextAgentAppSettingsCommand(
+          client,
+          "http://10.0.0.2:5173",
+          ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make({ key: "kagi-key" }),
+        ),
       );
       assert.strictEqual(remote.reason, "not_loopback");
       assert.deepEqual(sent, []);
       // Turning Kagi off carries no key, so it goes to an app anywhere.
-      yield* runContextAgentAppSettingsCommand(client, "http://10.0.0.2:5173", {
-        _tag: "SetKagiEnabled",
-        enabled: false,
-      });
+      yield* runContextAgentAppSettingsCommand(
+        client,
+        "http://10.0.0.2:5173",
+        ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: false }),
+      );
       assert.lengthOf(sent, 1);
 
       const noKey = app({ answer: { status: 409, body: { error: "kagi_key_required" } } });
       const refusal = yield* Effect.flip(
-        runContextAgentAppSettingsCommand(noKey.client, APP_URL, {
-          _tag: "SetKagiEnabled",
-          enabled: true,
-        }),
+        runContextAgentAppSettingsCommand(
+          noKey.client,
+          APP_URL,
+          ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: true }),
+        ),
       );
       assert.strictEqual(refusal.message, "Register a Kagi API key first.");
     }),
@@ -502,8 +522,8 @@ describe("context-agent app settings", () => {
   it.effect("sends image generation's switch and the Claude consent as the app's commands", () =>
     Effect.gen(function* () {
       const commands: ReadonlyArray<ContextAgentAppSettingsCommand> = [
-        { _tag: "SetImageGeneration", enabled: true },
-        { _tag: "SetClaudeImageConsent", consent: "always" },
+        ContextAgentAppSettingsCommand.cases.SetImageGeneration.make({ enabled: true }),
+        ContextAgentAppSettingsCommand.cases.SetClaudeImageConsent.make({ consent: "always" }),
       ];
       const results = yield* Effect.forEach(commands, (command) => run(command));
       assert.deepEqual(
@@ -530,17 +550,18 @@ describe("context-agent app settings", () => {
 
   it.effect("an endpoint's model without its endpoint is refused before reaching the app", () =>
     Effect.gen(function* () {
-      const { exit, sent } = yield* run({
-        _tag: "SetSkillRouterModel",
-        selection: {
-          provider: "openai-compatible",
-          account: null,
-          model: "qwen",
-          reasoningEffort: "none",
-        },
-      });
+      const { exit, sent } = yield* run(
+        ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({
+          selection: {
+            provider: "openai-compatible",
+            account: null,
+            model: "qwen",
+            reasoningEffort: "none",
+          },
+        }),
+      );
       assert.deepEqual(sent, []);
-      assert.strictEqual(exit._tag, "Failure");
+      assert.isTrue(Exit.isFailure(exit));
     }),
   );
 
@@ -550,11 +571,14 @@ describe("context-agent app settings", () => {
         answer: { status: 409, body: { error: "role_model_unavailable" } },
       });
       const failure = yield* Effect.flip(
-        runContextAgentAppSettingsCommand(client, APP_URL, {
-          _tag: "SetRoleModel",
-          role: "planner",
-          selection: null,
-        }),
+        runContextAgentAppSettingsCommand(
+          client,
+          APP_URL,
+          ContextAgentAppSettingsCommand.cases.SetRoleModel.make({
+            role: "planner",
+            selection: null,
+          }),
+        ),
       );
       assert.strictEqual(failure.reason, "refused");
       assert.strictEqual(

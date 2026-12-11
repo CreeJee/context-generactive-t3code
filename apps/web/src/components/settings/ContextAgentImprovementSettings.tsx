@@ -1,13 +1,14 @@
-import type {
-  ContextAgentImprovementFailure,
-  ContextAgentImprovementItem,
-  ContextAgentImprovementReport,
+import {
+  type ContextAgentImprovementFailure,
+  type ContextAgentImprovementItem,
+  ContextAgentImprovementReading,
+  type ContextAgentImprovementReport,
+  ContextAgentImprovements,
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
-  ContextAgentImprovementSource,
-  ContextAgentImprovements,
-  EnvironmentId,
-  ProviderInstanceId,
+  type ContextAgentImprovementSource,
+  type EnvironmentId,
+  type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { part, plural, T, useGT } from "gt-react";
@@ -29,6 +30,11 @@ import { useSearchableSetting } from "./settingsSearch";
 
 type Translate = ReturnType<typeof useGT>;
 
+const isRead = ContextAgentImprovements.guards.Read;
+const isUnreadable = ContextAgentImprovements.guards.Unreadable;
+const isRunningScan = ContextAgentImprovementScanState.guards.Running;
+const isInterpreted = ContextAgentImprovementReading.guards.Interpreted;
+
 const scanFailureText = (failure: ContextAgentImprovementFailure, gt: Translate) =>
   ({
     storage: gt`The context-agent app could not read the projects' history.`,
@@ -42,17 +48,16 @@ const scanFailureText = (failure: ContextAgentImprovementFailure, gt: Translate)
 
 /** Where the scan stands, in one sentence; nothing while idle. */
 const stateText = (state: ContextAgentImprovementScanState, hasResult: boolean, gt: Translate) =>
-  state._tag === "Running"
-    ? state.repositories.total === 0
-      ? gt`Gathering corrections and failures from the history…`
-      : gt`Scanning: ${{ repositoriesDone: state.repositories.done.toLocaleString() }} of ${{ repositoriesTotal: state.repositories.total.toLocaleString() }} repositories, ${{ itemsDone: state.items.done.toLocaleString() }} of ${{ itemsTotal: state.items.total.toLocaleString() }} items read.`
-    : state._tag === "Failed"
-      ? scanFailureText(state.failure, gt)
-      : state._tag === "Stopped"
-        ? hasResult
-          ? gt`The scan was stopped. The previous result stays.`
-          : gt`The scan was stopped.`
-        : null;
+  ContextAgentImprovementScanState.match(state, {
+    Idle: () => null,
+    Running: ({ repositories, items }) =>
+      repositories.total === 0
+        ? gt`Gathering corrections and failures from the history…`
+        : gt`Scanning: ${{ repositoriesDone: repositories.done.toLocaleString() }} of ${{ repositoriesTotal: repositories.total.toLocaleString() }} repositories, ${{ itemsDone: items.done.toLocaleString() }} of ${{ itemsTotal: items.total.toLocaleString() }} items read.`,
+    Failed: ({ failure }) => scanFailureText(failure, gt),
+    Stopped: () =>
+      hasResult ? gt`The scan was stopped. The previous result stays.` : gt`The scan was stopped.`,
+  });
 
 const sourceText = (source: ContextAgentImprovementSource, gt: Translate) =>
   ({
@@ -89,14 +94,14 @@ export function ImprovementScanRows(props: {
   };
 
   const improvements: ContextAgentImprovements | null = query.data;
-  const read = improvements?._tag === "Read" ? improvements : null;
-  const running = read?.state._tag === "Running";
+  const read = isRead(improvements) ? improvements : null;
+  const running = read !== null && isRunningScan(read.state);
   const status =
     improvements === null
       ? query.error === null
         ? gt`Reading the improvements…`
         : gt`Could not read the context-agent app's improvements.`
-      : improvements._tag === "Unreadable"
+      : isUnreadable(improvements)
         ? improvements.failure === "other"
           ? gt`The context-agent app could not read its improvements.`
           : scanFailureText(improvements.failure, gt)
@@ -133,7 +138,12 @@ export function ImprovementScanRows(props: {
               size="xs"
               variant="outline"
               disabled={pending}
-              onClick={() => void scan({ _tag: "Stop" }, gt`Could not stop the scan`)}
+              onClick={() =>
+                void scan(
+                  ContextAgentImprovementScanCommand.cases.Stop.make({}),
+                  gt`Could not stop the scan`,
+                )
+              }
             >
               {gt({ context: "stop the improvement scan" })`Stop`}
             </Button>
@@ -143,7 +153,12 @@ export function ImprovementScanRows(props: {
               size="xs"
               variant="outline"
               disabled={pending || improvements === null}
-              onClick={() => void scan({ _tag: "Start" }, gt`Could not start the scan`)}
+              onClick={() =>
+                void scan(
+                  ContextAgentImprovementScanCommand.cases.Start.make({}),
+                  gt`Could not start the scan`,
+                )
+              }
             >
               {read?.scan === null || read === null
                 ? gt`Find improvements`
@@ -250,7 +265,7 @@ function ItemLine(props: { readonly item: ContextAgentImprovementItem }) {
         </span>
       </div>
       <span className="text-muted-foreground [overflow-wrap:anywhere]">
-        {item.reading._tag === "Interpreted"
+        {isInterpreted(item.reading)
           ? gt`Guidance: ${{ rule: item.reading.rule }}`
           : gt`The model could not read this item. Check its evidence in the document.`}
       </span>

@@ -692,7 +692,8 @@ describe("AcpSessionRuntime", () => {
         });
         const error = yield* Effect.flip(runtime.start());
 
-        expect(error).toMatchObject({ _tag: "AcpRequestError", code: -32000 });
+        expect(error).toBeInstanceOf(EffectAcpErrors.AcpRequestError);
+        expect(error).toMatchObject({ code: -32000 });
         expect(
           requestEvents.filter((event) => event.status === "started").map((event) => event.method),
         ).toEqual(["initialize", "session/new"]);

@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ContextAgentGoalBoard } from "@t3tools/contracts";
+import { ContextAgentDecisionQuestion, type ContextAgentGoalBoard } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -184,35 +185,32 @@ const makeEngine = Effect.gen(function* () {
       const answer = (body: object, status = 200) =>
         HttpClientResponse.fromWeb(request, Response.json(body, { status }));
       if (!state.known) return answer({ error: "session_not_found" }, 404);
-      switch (path) {
-        case "subagents/status":
-          return answer(state.agents);
-        case "session":
-          return answer(state.session);
-        case "kanban":
-          return answer(state.kanban);
-        case "board":
-          return answer(state.board);
-        case "decisions":
-          return state.decisions === undefined
+      return Match.value(path).pipe(
+        Match.when("subagents/status", () => answer(state.agents)),
+        Match.when("session", () => answer(state.session)),
+        Match.when("kanban", () => answer(state.kanban)),
+        Match.when("board", () => answer(state.board)),
+        Match.when("decisions", () =>
+          state.decisions === undefined
             ? answer({ error: "not_found" }, 404)
-            : answer(state.decisions);
-        case "approvals":
-          return state.approvals === undefined
+            : answer(state.decisions),
+        ),
+        Match.when("approvals", () =>
+          state.approvals === undefined
             ? answer({ error: "not_found" }, 404)
-            : answer(state.approvals);
-        case "subagents/card-c1-g1":
-          return answer({
+            : answer(state.approvals),
+        ),
+        Match.when("subagents/card-c1-g1", () =>
+          answer({
             subagent: state.agents[0],
             messages: state.messages,
             older: state.messages.length > 2 ? "cursor" : null,
             ...(state.activeRun === undefined ? {} : { activeRun: state.activeRun }),
-          });
-        case "subagents/no-such-agent":
-          return answer({ error: "subagent_not_found" }, 404);
-        default:
-          return answer({ error: "not_found" }, 404);
-      }
+          }),
+        ),
+        Match.when("subagents/no-such-agent", () => answer({ error: "subagent_not_found" }, 404)),
+        Match.orElse(() => answer({ error: "not_found" }, 404)),
+      );
     }),
   );
   return { state, reads, streams, runStreams, client };
@@ -532,7 +530,9 @@ describe("context-agent board feed", () => {
           cardId: "c1",
           factsSeq: 1,
           factsChanged: false,
-          question: { _tag: "IntegrationConflict", files: ["src/parser.ts"] },
+          question: ContextAgentDecisionQuestion.cases.IntegrationConflict.make({
+            files: ["src/parser.ts"],
+          }),
           choices: ["resolved", "rework", "stop"],
           askedAt: "2026-12-06T12:00:00.000Z",
         },

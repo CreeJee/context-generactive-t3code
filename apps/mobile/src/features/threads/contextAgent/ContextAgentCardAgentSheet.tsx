@@ -1,5 +1,5 @@
 import {
-  type CardAgentSendOutcome,
+  CardAgentSendOutcome,
   cardAgentRoleLabel,
   cardAgentSendOutcomeText,
   cardAgentTakesMessages,
@@ -8,14 +8,17 @@ import {
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
-  ContextAgentCommandError,
   type ContextAgentBoardAgent,
   type ContextAgentCardAgentUpdate,
+  ContextAgentCommand,
+  ContextAgentCommandError,
+  ContextAgentCommandResult,
   type ContextAgentTranscriptMessage,
   type ContextAgentTranscriptTool,
 } from "@t3tools/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react-native";
@@ -123,20 +126,25 @@ function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardA
       environmentId: target.environmentId,
       input: {
         threadId: target.threadId,
-        command: { _tag: "SendCardAgentMessage", subagentId: target.subagentId, text },
+        command: ContextAgentCommand.cases.SendCardAgentMessage.make({
+          subagentId: target.subagentId,
+          text,
+        }),
       },
     });
     setSending(false);
-    if (result._tag === "Success") {
+    if (AsyncResult.isSuccess(result)) {
       // A message is answered with where it went.
-      if (result.value._tag !== "CardAgentMessageSent") return;
+      if (!ContextAgentCommandResult.guards.CardAgentMessageSent(result.value)) return;
       setDraft("");
-      setOutcome({ _tag: "Sent", delivery: result.value.delivery });
+      setOutcome(CardAgentSendOutcome.Sent({ delivery: result.value.delivery }));
       return;
     }
     if (isAtomCommandInterrupted(result)) return;
     const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-    setOutcome({ _tag: "Failed", reason: isCommandError(error) ? error.reason : null });
+    setOutcome(
+      CardAgentSendOutcome.Failed({ reason: isCommandError(error) ? error.reason : null }),
+    );
   };
 
   const statusText = closed
@@ -150,7 +158,7 @@ function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardA
         accessibilityLiveRegion="polite"
         className={cn(
           "pt-2 text-xs",
-          outcome?._tag === "Failed" && !closed
+          CardAgentSendOutcome.$is("Failed")(outcome) && !closed
             ? "text-danger-foreground"
             : "text-foreground-muted",
         )}
