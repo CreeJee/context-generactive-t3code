@@ -213,10 +213,8 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
       );
     }).pipe(
       // A sign-in cancelled, expired or failed here must not leave the app waiting on it.
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? Effect.void
-          : post("cancel", "/api/accounts", { provider, intent: "cancel" }).pipe(Effect.ignore),
+      Effect.onError(() =>
+        post("cancel", "/api/accounts", { provider, intent: "cancel" }).pipe(Effect.ignore),
       ),
     );
     yield* settledLogin(provider, yield* waited);

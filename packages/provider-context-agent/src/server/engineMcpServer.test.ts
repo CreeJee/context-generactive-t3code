@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the token file is a real file in a temp folder, as the app writes it, and this package has no platform layer.
+// oxlint-disable effecttsgo/node-builtin-import -- the token file is a real file in a temp folder, as the app writes it, and this package has no platform layer.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 

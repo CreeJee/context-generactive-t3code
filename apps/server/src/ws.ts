@@ -4105,15 +4105,13 @@ export const layerWsRpc = (
         [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,
         // Transcripts first: that import checks the project is still the one the client picked.
         [WS_METHODS.agentSessionsImport]: (input) =>
-          agentSessionImporter.importRecentAgentThreads(input).pipe(
-            Effect.flatMap((transcripts) =>
-              contextAgentConversationImport.importInto(input).pipe(
-                Effect.map((conversations) => ({
-                  importedCount: transcripts.importedCount + conversations.importedCount,
-                  skippedCount: transcripts.skippedCount + conversations.skippedCount,
-                })),
-              ),
-            ),
+          Effect.zipWith(
+            agentSessionImporter.importRecentAgentThreads(input),
+            contextAgentConversationImport.importInto(input),
+            (transcripts, conversations) => ({
+              importedCount: transcripts.importedCount + conversations.importedCount,
+              skippedCount: transcripts.skippedCount + conversations.skippedCount,
+            }),
           ),
         [WS_METHODS.assetsCreateUrl]:
           /* Request instrumentation already owns the span; keep this helper in that context. */

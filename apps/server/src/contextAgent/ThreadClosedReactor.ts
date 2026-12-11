@@ -65,10 +65,12 @@ const stillClosed = (closing: Closing, shell: OrchestrationV2ThreadShell | null)
 
 const RETRY_FIRST = Duration.seconds(1);
 // The app may stay down for long; the cap bounds how long the Goal runs on once it is back.
+// A stop still unsent after a day stays stored, and the next server start tries it again.
 const RETRY = Schedule.exponential(RETRY_FIRST).pipe(
   Schedule.modifyDelay(({ duration }) =>
     Effect.succeed(Duration.min(duration, Duration.seconds(30))),
   ),
+  Schedule.upTo({ duration: Duration.days(1) }),
 );
 
 const pendingKey = (stop: GoalStopStore.GoalStopKey) => `${stop.threadId}:${stop.closing}`;
