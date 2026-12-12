@@ -47,5 +47,16 @@ Android artwork is instead rendered from the production `rings.svg` and `core.sv
 - `apps/mobile/assets/android-icon-background-dev.png` and `-nightly.png`: full-bleed solid
   backgrounds in the development and nightly colors. Production sets its color in
   `apps/mobile/app.config.ts`.
+- `apps/mobile/assets/android-notification-icon.png`: the mark in flat white, nearly full bleed,
+  for the status bar
+- `apps/mobile-nitro/android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png`: the
+  same foreground as the mobile app, for the Nitro trial app's launcher
+
+The monochrome marks that are vector files are written by hand from the same paths: the widget
+template images (`apps/mobile/assets/widget/T3Mark.svg` and the Nitro `T3Mark.imageset` and
+`T3Wordmark.imageset`), the Android status bar marks (`agent_activity_mark.xml`), the Nitro
+navigation bar mark (`ic_t3_wordmark.xml`), and the corner mark in
+`apps/desktop/resources/dmg/dmg-background-*.svg`. They keep their upstream file names so the
+code that loads them keeps working.
 
 Rerun the export after changing a layer SVG.
