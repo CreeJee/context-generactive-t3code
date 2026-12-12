@@ -178,7 +178,7 @@ if [ -n "$TEST_CLOCK_JUMP" ] && [ ! -e "$HOME/jumped" ]; then
   touch "$HOME/jumped"
 fi
 if [ -n "$TEST_RELEASE_LOCKS_AT" ] && [ ! -e "$HOME/released-locks" ] && [ "$(cat "$HOME/clock")" -ge "$TEST_RELEASE_LOCKS_AT" ]; then
-  rm -f "$HOME/.t3/ssh-launch/.launch.lock" "$HOME/.t3/ssh-launch/.launch.lock.break"
+  rm -f "$HOME/${APP_HOME_DIRECTORY_NAME}/ssh-launch/.launch.lock" "$HOME/${APP_HOME_DIRECTORY_NAME}/ssh-launch/.launch.lock.break"
   touch "$HOME/released-locks"
 fi`,
     );
@@ -203,7 +203,7 @@ if [ -n "$TEST_SERVER_UID$TEST_SERVER_RUID" ] && [ "$*" = "-o ruid= -o uid= -p $
 fi
 PATH=/usr/bin:/bin exec ps "$@"`,
     );
-    const sshLaunchDir = NodePath.join(home, ".t3/ssh-launch");
+    const sshLaunchDir = NodePath.join(home, APP_HOME_DIRECTORY_NAME, "ssh-launch");
     if (options.launchLocks) {
       NodeFS.mkdirSync(sshLaunchDir, { recursive: true });
       if (options.launchLocks.lock !== undefined)

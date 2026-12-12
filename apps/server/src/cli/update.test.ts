@@ -325,11 +325,11 @@ it.layer(NodeServices.layer)("ca-desktop update launcher", (it) => {
         const linkedHome = path.join(root, "linked");
         const physicalVersions = path.join(physicalHome, "runtime", "versions");
         yield* fs.makeDirectory(path.join(physicalVersions, "1.0.0"), { recursive: true });
-        yield* fs.writeFileString(path.join(physicalVersions, "1.0.0", "t3.exe"), "");
+        yield* fs.writeFileString(path.join(physicalVersions, "1.0.0", "ca-desktop.exe"), "");
         yield* fs.symlink(physicalHome, linkedHome);
-        const launchedAs = path.join(linkedHome, "runtime", "versions", "1.0.0", "t3.exe");
-        const targetEntryPath = path.join(physicalVersions, "2.0.0", "t3.exe");
-        const shim = path.join(root, "bin", "t3.cmd");
+        const launchedAs = path.join(linkedHome, "runtime", "versions", "1.0.0", "ca-desktop.exe");
+        const targetEntryPath = path.join(physicalVersions, "2.0.0", "ca-desktop.exe");
+        const shim = path.join(root, "bin", "ca-desktop.cmd");
         yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
         yield* fs.writeFileString(shim, `@echo off\r\n"${launchedAs}" %*`);
 
