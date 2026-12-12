@@ -20,12 +20,13 @@ export const ContextAgentSettings = makeProviderSettingsSchema(
     ),
     // No App URL: the app records its port in its storage folder, and Context Agent starts the app
     // there when none runs.
-    command: makeBinaryPathSetting("context-agent").pipe(
+    // Empty: the engine release this build pins, which Context Agent downloads.
+    command: makeBinaryPathSetting("").pipe(
       Schema.annotateKey({
         title: "Command",
         description:
-          "Path to the context-agent executable. It serves both the app and the ACP bridge (`<command> acp`). Context Agent uses the app already running for the storage folder (`CONTEXT_AGENT_HOME`, else ~/.context-generactive-agent), or starts one and stops it when Context Agent stops.",
-        providerSettingsForm: { placeholder: "context-agent", clearWhenEmpty: "omit" },
+          "Path to the context-agent executable. Leave it empty to use the engine release this version of Context Agent was made for, which it downloads. The executable serves both the app and the ACP bridge (`<command> acp`). Context Agent uses the app already running for the storage folder (`CONTEXT_AGENT_HOME`, else ~/.context-generactive-agent), or starts one and stops it when Context Agent stops.",
+        providerSettingsForm: { placeholder: "Downloaded engine", clearWhenEmpty: "omit" },
       }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(

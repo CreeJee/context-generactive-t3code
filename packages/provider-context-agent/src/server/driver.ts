@@ -12,6 +12,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
@@ -22,6 +23,8 @@ import { CONTEXT_AGENT_DRIVER_KIND, contextAgentCommand } from "./acpSupport.ts"
 import { makeContextAgentAuth } from "./auth.ts";
 import { ContextAgentApp, type ContextAgentLaunch, contextAgentStorageRoot } from "./engineApp.ts";
 import { followEngineModelChanges } from "./engineEvents.ts";
+import { engineInstallNotice, makeEngineInstall, pinnedEngine } from "./engineInstall.ts";
+import { ENGINE_RELEASE } from "./engineRelease.ts";
 import {
   ENGINE_MCP_SERVER_NAME,
   engineMcpTokenFile,
@@ -102,10 +105,34 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
+    // An empty command runs the pinned engine release from T3's tools folder. A platform the
+    // release has no asset for keeps looking for `context-agent` on PATH.
+    const managedEngine =
+      config.command.trim() === ""
+        ? pinnedEngine({
+            path,
+            baseDir: host.paths.baseDir,
+            release: ENGINE_RELEASE,
+            platform: yield* HostProcess.Platform,
+            arch: yield* HostProcess.Architecture,
+          })
+        : Option.none();
+    const engineInstall = Option.isSome(managedEngine)
+      ? Option.some(
+          yield* makeEngineInstall({
+            engine: managedEngine.value,
+            platform: yield* HostProcess.Platform,
+            environment: instanceEnvironment,
+          }),
+        )
+      : Option.none();
     const effectiveConfig = {
       ...config,
       enabled,
-      command: expandHomePath(config.command, home),
+      command: Option.match(managedEngine, {
+        onNone: () => expandHomePath(config.command, home),
+        onSome: (engine) => engine.executable,
+      }),
     } satisfies ContextAgentSettings;
     const launch: ContextAgentLaunch = {
       command: contextAgentCommand(effectiveConfig),
@@ -144,6 +171,13 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         engineCatalog,
         findExecutable,
         appUrl,
+        Option.match(engineInstall, {
+          onNone: () => Effect.succeedNone,
+          onSome: (install) =>
+            Effect.map(install.state, (state) =>
+              engineInstallNotice(install.engine.release.version, state),
+            ),
+        }),
       ).pipe(Effect.map(stampIdentity)),
     }).pipe(
       Effect.mapError(
@@ -196,6 +230,34 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       Effect.andThen(followApp),
       Effect.forkScoped,
     );
+
+    // The pinned engine is downloaded once the provider is on. A running app is attached to
+    // meanwhile, but sessions open only after the download, since each spawns the engine's bridge.
+    if (enabled && Option.isSome(engineInstall)) {
+      const install = engineInstall.value;
+      yield* install.changes.pipe(
+        Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignore)),
+        Effect.forkScoped,
+      );
+      yield* (host.awaitServerReady ?? Effect.void).pipe(
+        Effect.andThen(
+          install.ensure.pipe(
+            Effect.retry({
+              schedule: Schedule.exponential("30 seconds"),
+              times: 4,
+              while: (error) => error.retryable,
+            }),
+          ),
+        ),
+        Effect.catch((error) =>
+          Effect.logWarning("Context Agent could not install the context-agent engine", {
+            version: install.engine.release.version,
+            detail: error.detail,
+          }),
+        ),
+        Effect.forkScoped,
+      );
+    }
 
     const auth = yield* makeContextAgentAuth({
       instanceId,
