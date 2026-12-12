@@ -44,6 +44,7 @@ import {
   WSL_RUNTIME_ARCHIVE_NAME,
   wslRuntimeArchiveStem,
 } from "./build-desktop-artifact.ts";
+import { adHocDesignatedRequirement } from "./mac-after-pack.ts";
 import {
   ReleasePackageManifestError,
   releasePackageFiles,
@@ -389,6 +390,27 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         resetAdHocDarwinSignature: false,
       });
     }),
+  );
+
+  it.effect(
+    "pins the designated requirement of unsigned macOS builds to the bundle identifier",
+    () =>
+      Effect.gen(function* () {
+        const afterPack = (platform: "mac" | "win", signed: boolean) =>
+          createBuildConfig(platform, "dmg", "0.0.33", signed, false, undefined, undefined).pipe(
+            Effect.map((config) => String(config.afterPack).split("/").at(-1)),
+          );
+
+        // Squirrel.Mac rejects an update that misses the running app's designated requirement,
+        // and an ad hoc signature's implicit one is its own cdhash.
+        assert.equal(yield* afterPack("mac", false), "mac-after-pack.ts");
+        assert.equal(yield* afterPack("mac", true), "prepare-server-compile-cache.cjs");
+        assert.equal(yield* afterPack("win", false), "prepare-server-compile-cache.cjs");
+        assert.equal(
+          adHocDesignatedRequirement("com.creejee.context-agent"),
+          'designated => identifier "com.creejee.context-agent"',
+        );
+      }),
   );
 
   it.effect("names updatable AppImages without a version and apart per channel", () =>
