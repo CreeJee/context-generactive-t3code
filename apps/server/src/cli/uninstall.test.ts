@@ -28,126 +28,123 @@ afterEach(() => vi.restoreAllMocks());
 
 const layerTest = Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.layer);
 
-it.layer(layerTest)(
-  "ca-desktop uninstall command",
-  (it) => {
-    it.effect.each([
-      {
-        label: "names another home's service it leaves installed",
-        installedBaseDir: "/home/me/.t3",
-        otherFromRead: 1,
-        removed: [],
-        output: "--base-dir '/home/me/.t3'",
-      },
-    ])("$label", (input) =>
+it.layer(layerTest)("ca-desktop uninstall command", (it) => {
+  it.effect.each([
+    {
+      label: "names another home's service it leaves installed",
+      installedBaseDir: "/home/me/.t3",
+      otherFromRead: 1,
+      removed: [],
+      output: "--base-dir '/home/me/.t3'",
+    },
+  ])("$label", (input) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
+      const uninstalls: Array<true> = [];
+      let reads = 0;
+      vi.spyOn(BootService, "layer").mockReturnValue(
+        Layer.succeed(
+          BootService.BootService,
+          BootService.BootService.of({
+            status: Effect.sync(() => ({
+              supported: true,
+              installed: true,
+              current: true,
+              ...(input.installedBaseDir === undefined
+                ? {}
+                : { installedBaseDir: input.installedBaseDir }),
+              ...(++reads >= input.otherFromRead ? { otherBaseDir: "/home/me/.t3" } : {}),
+              unitPath: "/home/me/.config/systemd/user/ca-desktop.service",
+              logPath: "/home/me/.t3/userdata/logs/boot-service.log",
+            })),
+            withStopped: (operation) => operation,
+            restart: Effect.die("unexpected restart"),
+            install: () => Effect.die("unexpected install"),
+            uninstall: Effect.sync(() => {
+              uninstalls.push(true);
+              return true;
+            }),
+          }),
+        ),
+      );
+
+      const output = yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+        "--base-dir",
+        baseDir,
+        "--yes",
+      ]).pipe(
+        Effect.andThen(TestConsole.logLines),
+        Effect.map((lines) => lines.join("\n")),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provideService(HostProcess.IsExecutable, false),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      );
+      assert.deepStrictEqual(uninstalls, input.removed);
+      assert.include(output, input.output);
+    }),
+  );
+
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "removes a pre-recording install's command when run through npx",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
-        const uninstalls: Array<true> = [];
-        let reads = 0;
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
+        const baseDir = path.join(home, ".t3");
+        const entry = (version: string) =>
+          path.join(baseDir, "runtime/versions", version, "ca-desktop");
+        const installed = entry("0.1.0");
+        for (const executable of [installed, entry(packageJson.version)]) {
+          yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+          yield* fs.writeFileString(executable, "", { mode: 0o755 });
+        }
+        const binDir = path.join(home, ".local/bin");
+        const launcher = path.join(binDir, "ca-desktop");
+        yield* fs.makeDirectory(binDir, { recursive: true });
+        yield* fs.symlink(installed, launcher);
         vi.spyOn(BootService, "layer").mockReturnValue(
           Layer.succeed(
             BootService.BootService,
             BootService.BootService.of({
-              status: Effect.sync(() => ({
+              status: Effect.succeed({
                 supported: true,
-                installed: true,
-                current: true,
-                ...(input.installedBaseDir === undefined
-                  ? {}
-                  : { installedBaseDir: input.installedBaseDir }),
-                ...(++reads >= input.otherFromRead ? { otherBaseDir: "/home/me/.t3" } : {}),
-                unitPath: "/home/me/.config/systemd/user/ca-desktop.service",
-                logPath: "/home/me/.t3/userdata/logs/boot-service.log",
-              })),
+                installed: false,
+                current: false,
+                unitPath: path.join(home, "ca-desktop.service"),
+                logPath: path.join(home, "boot-service.log"),
+              }),
               withStopped: (operation) => operation,
               restart: Effect.die("unexpected restart"),
               install: () => Effect.die("unexpected install"),
-              uninstall: Effect.sync(() => {
-                uninstalls.push(true);
-                return true;
-              }),
+              uninstall: Effect.die("unexpected service removal"),
             }),
           ),
         );
 
-        const output = yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+        yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
           "--base-dir",
           baseDir,
           "--yes",
         ]).pipe(
-          Effect.andThen(TestConsole.logLines),
-          Effect.map((lines) => lines.join("\n")),
-          Effect.provideService(HostProcess.Environment, {}),
-          Effect.provideService(HostProcess.IsExecutable, false),
-          Effect.provide(
-            Layer.mergeAll(
-              ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
-              Layer.fresh(TestConsole.layer),
-            ),
-          ),
+          Effect.provideService(HostProcess.Environment, { PATH: binDir }),
+          Effect.provideService(HostProcess.HomeDirectory, home),
+          Effect.provideService(HostProcess.IsExecutable, true),
+          Effect.provideService(HostProcess.InvokedAs, entry(packageJson.version)),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
         );
-        assert.deepStrictEqual(uninstalls, input.removed);
-        assert.include(output, input.output);
+
+        assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime")));
+        assert.isFalse(yield* fs.readLink(launcher).pipe(Effect.isSuccess));
       }),
-    );
-
-    it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-      "removes a pre-recording install's command when run through npx",
-      () =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
-          const baseDir = path.join(home, ".t3");
-          const entry = (version: string) =>
-            path.join(baseDir, "runtime/versions", version, "ca-desktop");
-          const installed = entry("0.1.0");
-          for (const executable of [installed, entry(packageJson.version)]) {
-            yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
-            yield* fs.writeFileString(executable, "", { mode: 0o755 });
-          }
-          const binDir = path.join(home, ".local/bin");
-          const launcher = path.join(binDir, "ca-desktop");
-          yield* fs.makeDirectory(binDir, { recursive: true });
-          yield* fs.symlink(installed, launcher);
-          vi.spyOn(BootService, "layer").mockReturnValue(
-            Layer.succeed(
-              BootService.BootService,
-              BootService.BootService.of({
-                status: Effect.succeed({
-                  supported: true,
-                  installed: false,
-                  current: false,
-                  unitPath: path.join(home, "ca-desktop.service"),
-                  logPath: path.join(home, "boot-service.log"),
-                }),
-                withStopped: (operation) => operation,
-                restart: Effect.die("unexpected restart"),
-                install: () => Effect.die("unexpected install"),
-                uninstall: Effect.die("unexpected service removal"),
-              }),
-            ),
-          );
-
-          yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
-            "--base-dir",
-            baseDir,
-            "--yes",
-          ]).pipe(
-            Effect.provideService(HostProcess.Environment, { PATH: binDir }),
-            Effect.provideService(HostProcess.HomeDirectory, home),
-            Effect.provideService(HostProcess.IsExecutable, true),
-            Effect.provideService(HostProcess.InvokedAs, entry(packageJson.version)),
-            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
-          );
-
-          assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime")));
-          assert.isFalse(yield* fs.readLink(launcher).pipe(Effect.isSuccess));
-        }),
-    );
-  },
-);
+  );
+});
 
 it.layer(NodeServices.layer)("ca-desktop uninstall launcher", (it) => {
   it.effect("claims only a launcher that points into this home's runtime tree", () =>
