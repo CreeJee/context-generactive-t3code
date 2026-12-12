@@ -570,10 +570,10 @@ export const buildInitialContextAgentSnapshot = (
   );
 
 /**
- * Finds the engine's executable, which every session spawns, then asks the app, started when none
- * runs, for its model catalog, sign-in state and subscription quotas. Without the executable the
- * provider is not installed. The first two failing means the app is not reachable; a failing
- * catalog alone keeps the last learned slug map and falls back to the "Default" model.
+ * Finds the engine's executable (or `engineInstall`'s notice while it downloads), then asks the
+ * app, started when none runs, for its model catalog, sign-in state and quotas. The first two
+ * failing means the app is not reachable; a failing catalog alone keeps the last learned slug map
+ * and falls back to the "Default" model.
  */
 export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProviderStatus")(
   function* (
@@ -582,16 +582,26 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
     engineCatalog: Ref.Ref<ContextAgentEngineCatalog>,
     findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>,
     appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>,
+    engineInstall: Effect.Effect<
+      Option.Option<{ readonly status: "warning" | "error"; readonly message: string }>
+    > = Effect.succeedNone,
   ): Effect.fn.Return<ServerProviderDraft, never> {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    if (!settings.enabled) {
-      return snapshot(settings, checkedAt, {
+    const notInstalled = (status: "warning" | "error", message: string) =>
+      snapshot(settings, checkedAt, {
         installed: false,
         version: null,
-        status: "warning",
+        status,
         auth: { status: "unknown" },
-        message: "context-agent is disabled in Context Agent settings.",
+        message,
       });
+    if (!settings.enabled) {
+      return notInstalled("warning", "context-agent is disabled in Context Agent settings.");
+    }
+
+    const installing = yield* engineInstall;
+    if (Option.isSome(installing)) {
+      return notInstalled(installing.value.status, installing.value.message);
     }
 
     const missingExecutable = yield* Effect.match(findExecutable, {
@@ -599,13 +609,7 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
       onSuccess: () => undefined,
     });
     if (missingExecutable !== undefined) {
-      return snapshot(settings, checkedAt, {
-        installed: false,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: missingExecutable.message,
-      });
+      return notInstalled("error", missingExecutable.message);
     }
 
     const unreachable = (message: string) =>

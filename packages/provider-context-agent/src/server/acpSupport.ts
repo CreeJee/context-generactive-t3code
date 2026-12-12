@@ -251,9 +251,12 @@ export const CONTEXT_AGENT_CLIENT_CAPABILITIES_META = {
 /** context-agent answers a cancelled prompt only when the next prompt arrives. */
 export const CONTEXT_AGENT_ACP_CANCEL_BEHAVIOR = "wait-for-prompt" as const;
 
+/** The engine's executable name, on PATH and in its release archives. */
+export const CONTEXT_AGENT_COMMAND = "context-agent";
+
 /** The engine's command: the configured one, or `context-agent` on PATH. */
 export const contextAgentCommand = (settings: Pick<ContextAgentSettings, "command">): string =>
-  settings.command.trim() || "context-agent";
+  settings.command.trim() || CONTEXT_AGENT_COMMAND;
 
 /**
  * The bridge's arguments. `acp` talks to the app on 127.0.0.1 at its `--port`, 5173 without one,
