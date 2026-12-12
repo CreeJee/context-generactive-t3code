@@ -126,15 +126,11 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         arch: yield* HostProcess.Architecture,
       }),
       environment: instanceEnvironment,
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, path),
-    );
+    });
     const engineInstall = EngineSource.$is("Pinned")(engineSource)
       ? Option.some(
           yield* makeEngineInstall({
             engine: engineSource.engine,
-            platform: yield* HostProcess.Platform,
             environment: instanceEnvironment,
           }),
         )
