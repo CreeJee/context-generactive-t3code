@@ -666,43 +666,106 @@ describe("AcpSessionRuntime", () => {
     );
   });
 
+  const withMockContextAgentCommand = <A, E, R>(
+    run: (command: string) => Effect.Effect<A, E, R>,
+  ) => {
+    const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "acp-runtime-"));
+    // The bridge runs as `<command> acp --port <port>`; the mock agent ignores the arguments.
+    const command = NodePath.join(tempDir, "context-agent");
+    NodeFS.writeFileSync(
+      command,
+      `#!/bin/sh\nexec "${process.execPath}" "${mockAgentPath}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    return run(command).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
+    );
+  };
+
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "context-agent says sign-in is needed instead of signing in through the bridge",
     () => {
       const requestEvents: Array<AcpSessionRuntime.AcpSessionRequestLogEvent> = [];
-      const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "acp-runtime-"));
-      // The bridge runs as `<command> acp --port <port>`; the mock agent ignores the arguments.
-      const command = NodePath.join(tempDir, "context-agent");
-      NodeFS.writeFileSync(
-        command,
-        `#!/bin/sh\nexec "${process.execPath}" "${mockAgentPath}" "$@"\n`,
-        { mode: 0o755 },
-      );
-      return Effect.gen(function* () {
-        const runtime = yield* makeContextAgentAcpRuntime({
-          contextAgentSettings: { command },
-          appUrl: "http://127.0.0.1:5173",
-          environment: { T3_ACP_AUTH_METHOD_ID: "openai", T3_ACP_REQUIRE_AUTH: "1" },
-          cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
-          requestLogger: (event) =>
-            Effect.sync(() => {
-              requestEvents.push(event);
-            }),
-        });
-        const error = yield* Effect.flip(runtime.start());
+      return withMockContextAgentCommand((command) =>
+        Effect.gen(function* () {
+          const runtime = yield* makeContextAgentAcpRuntime({
+            contextAgentSettings: { command },
+            appUrl: "http://127.0.0.1:5173",
+            environment: { T3_ACP_AUTH_METHOD_ID: "openai", T3_ACP_REQUIRE_AUTH: "1" },
+            cwd: process.cwd(),
+            clientInfo: { name: "t3-test", version: "0.0.0" },
+            requestLogger: (event) =>
+              Effect.sync(() => {
+                requestEvents.push(event);
+              }),
+          });
+          const error = yield* Effect.flip(runtime.start());
 
-        expect(error).toBeInstanceOf(EffectAcpErrors.AcpRequestError);
-        expect(error).toMatchObject({ code: -32000 });
-        expect(
-          requestEvents.filter((event) => event.status === "started").map((event) => event.method),
-        ).toEqual(["initialize", "session/new"]);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        Effect.ensuring(
-          Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true })),
-        ),
+          expect(error).toBeInstanceOf(EffectAcpErrors.AcpRequestError);
+          expect(error).toMatchObject({ code: -32000 });
+          expect(
+            requestEvents
+              .filter((event) => event.status === "started")
+              .map((event) => event.method),
+          ).toEqual(["initialize", "session/new"]);
+        }),
+      );
+    },
+  );
+
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "context-agent keeps user HTTP MCP servers while omitting its own engine server",
+    () => {
+      const requestEvents: Array<AcpSessionRuntime.AcpSessionRequestLogEvent> = [];
+      const mcpServers = [
+        { name: "t3-code", command: "/usr/bin/node", args: [], env: [] },
+        {
+          type: "http" as const,
+          name: "context-agent",
+          url: "http://127.0.0.1:5173/mcp",
+          headers: [],
+        },
+        {
+          type: "http" as const,
+          name: "better-auth",
+          url: "https://mcp.better-auth.com/mcp",
+          headers: [],
+        },
+      ];
+      return withMockContextAgentCommand((command) =>
+        Effect.gen(function* () {
+          const runtime = yield* makeContextAgentAcpRuntime({
+            contextAgentSettings: { command },
+            appUrl: "http://127.0.0.1:5173",
+            cwd: process.cwd(),
+            clientInfo: { name: "t3-test", version: "0.0.0" },
+            mcpServers,
+            requestLogger: (event) =>
+              Effect.sync(() => {
+                requestEvents.push(event);
+              }),
+          });
+          const started = yield* runtime.start();
+          expect(started.acceptsHttpMcpServers).toBe(true);
+
+          const reopened = yield* runtime.newSession({ mcpServers });
+          expect(reopened.acceptsHttpMcpServers).toBe(true);
+
+          const sentNames = requestEvents
+            .filter((event) => event.method === "session/new" && event.status === "started")
+            .map((event) =>
+              (
+                (event.payload as { mcpServers?: ReadonlyArray<{ name: string }> } | undefined)
+                  ?.mcpServers ?? []
+              ).map((server) => server.name),
+            );
+          expect(sentNames).toEqual([
+            ["t3-code", "better-auth"],
+            ["t3-code", "better-auth"],
+          ]);
+        }),
       );
     },
   );

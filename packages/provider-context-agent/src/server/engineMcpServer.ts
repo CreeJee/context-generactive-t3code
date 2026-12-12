@@ -5,7 +5,7 @@
  *
  * @module provider-context-agent/server/engineMcpServer
  */
-import type { McpHttpTransport, McpServerName } from "@t3tools/contracts";
+import type { McpHttpTransport } from "@t3tools/contracts";
 import type {
   ProviderMcpServer,
   ProviderMcpServerResult,
@@ -15,11 +15,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+import { ENGINE_MCP_SERVER_NAME } from "./acpSupport.ts";
 import { contextAgentStorageRoot } from "./engineApp.ts";
 import { normalizeAppUrl } from "./status.ts";
 
-/** The server's name in T3's settings; agents see its tools as `mcp__context-agent__…`. */
-export const ENGINE_MCP_SERVER_NAME: McpServerName = "context-agent";
+export { ENGINE_MCP_SERVER_NAME };
 
 /** The host names the endpoint answers to; it refuses every other `Host`. */
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);

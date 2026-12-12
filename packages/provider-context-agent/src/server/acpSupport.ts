@@ -5,6 +5,7 @@
  * @module provider-context-agent/server/acpSupport
  */
 import {
+  type McpServerName,
   OrchestrationV2ProviderGoal,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
@@ -27,6 +28,8 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 
 export const CONTEXT_AGENT_DRIVER_KIND = ProviderDriverKind.make("contextAgent");
+/** The server's name in T3's settings; agents see its tools as `mcp__context-agent__…`. */
+export const ENGINE_MCP_SERVER_NAME: McpServerName = "context-agent";
 /** T3's slug for the model the context-agent app itself has selected. */
 export const CONTEXT_AGENT_DEFAULT_MODEL_SLUG = "default";
 export const CONTEXT_AGENT_EFFORT_CONFIG_ID = "effort";
@@ -281,6 +284,23 @@ interface ContextAgentAcpRuntimeInput extends Omit<
   readonly environment?: NodeJS.ProcessEnv;
 }
 
+const withoutEngineMcp = <Options extends AcpSessionRuntime.AcpSessionActivationOptions>(
+  options: Options,
+): Options => {
+  const filter = (servers: ReadonlyArray<EffectAcpSchema.McpServer> | undefined) =>
+    servers?.filter((server) => !("name" in server && server.name === ENGINE_MCP_SERVER_NAME));
+  return {
+    ...options,
+    ...(options.mcpServers === undefined ? {} : { mcpServers: filter(options.mcpServers) }),
+    ...(options.acpMcpServers === undefined
+      ? {}
+      : { acpMcpServers: filter(options.acpMcpServers) }),
+    ...(options.httpMcpServers === undefined
+      ? {}
+      : { httpMcpServers: filter(options.httpMcpServers) }),
+  };
+};
+
 export const makeContextAgentAcpRuntime = Effect.fn("makeContextAgentAcpRuntime")(function* (
   input: ContextAgentAcpRuntimeInput,
 ): Effect.fn.Return<
@@ -291,7 +311,7 @@ export const makeContextAgentAcpRuntime = Effect.fn("makeContextAgentAcpRuntime"
   const { contextAgentSettings, appUrl, environment, ...runtimeOptions } = input;
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
-      ...runtimeOptions,
+      ...withoutEngineMcp(runtimeOptions),
       spawn: {
         command: contextAgentCommand(contextAgentSettings),
         args: contextAgentAcpArgs(appUrl),
@@ -299,10 +319,24 @@ export const makeContextAgentAcpRuntime = Effect.fn("makeContextAgentAcpRuntime"
         env: { ...environment },
       },
       cancelBehavior: CONTEXT_AGENT_ACP_CANCEL_BEHAVIOR,
+      // The bridge attaches HTTP MCP servers from the editor, including releases before mcpCapabilities.http.
+      acceptsUnadvertisedHttpMcp: true,
       // The bridge's sign-in opens a browser for the app and waits minutes for it; T3 signs in
       // from the provider's settings instead, so a thread start says sign-in is needed at once.
       authenticateOnAuthRequired: false,
     }),
   );
-  return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(Effect.provide(context));
+  const runtime = yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
+    Effect.provide(context),
+  );
+  return {
+    ...runtime,
+    newSession: (options) => runtime.newSession(options && withoutEngineMcp(options)),
+    loadSession: (sessionId, options) =>
+      runtime.loadSession(sessionId, options && withoutEngineMcp(options)),
+    resumeSession: (sessionId, options) =>
+      runtime.resumeSession(sessionId, options && withoutEngineMcp(options)),
+    forkSession: (sessionId, options, meta) =>
+      runtime.forkSession(sessionId, options && withoutEngineMcp(options), meta),
+  };
 });
