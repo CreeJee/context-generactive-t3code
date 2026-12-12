@@ -11,7 +11,12 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { EngineInstallState, makeEngineInstall, pinnedEngine } from "./engineInstall.ts";
+import {
+  chooseEngine,
+  EngineInstallState,
+  makeEngineInstall,
+  pinnedEngine,
+} from "./engineInstall.ts";
 import type { EngineRelease } from "./engineRelease.ts";
 
 const windowsHost = HostProcess.Platform.defaultValue() === "win32";
@@ -75,6 +80,44 @@ const installerServing = Effect.fn(function* (
 });
 
 describe("context-agent engine install", () => {
+  it.effect.skipIf(windowsHost)(
+    "runs a configured command that resolves, and the pinned engine instead of a missing one",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const own = path.join(directory, "my-context-agent");
+        yield* fs.writeFileString(own, "#!/bin/sh\n");
+        yield* fs.chmod(own, 0o755);
+        const pinned = pinnedEngine({
+          path,
+          baseDir: directory,
+          release: release("0".repeat(64)),
+          platform: "darwin",
+          arch: "test",
+        });
+        const managed = Option.getOrThrow(pinned).executable;
+        const chosen = (configured: Option.Option<string>, pin = pinned) =>
+          Effect.map(
+            chooseEngine({ configured, environment: { PATH: "" }, pinned: pin }),
+            ({ command, managedEngine }) => ({ command, managed: Option.isSome(managedEngine) }),
+          );
+
+        assert.deepStrictEqual(yield* chosen(Option.some(own)), { command: own, managed: false });
+        assert.deepStrictEqual(yield* chosen(Option.some(path.join(directory, "gone"))), {
+          command: managed,
+          managed: true,
+        });
+        assert.deepStrictEqual(yield* chosen(Option.none()), { command: managed, managed: true });
+        // Without an asset for the platform, the configured command stays, found or not.
+        assert.deepStrictEqual(yield* chosen(Option.some("gone"), Option.none()), {
+          command: "gone",
+          managed: false,
+        });
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect.skipIf(windowsHost)(
     "downloads, checks and installs the pinned engine once, and removes other versions",
     () =>
