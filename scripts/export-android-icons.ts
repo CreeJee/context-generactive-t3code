@@ -12,11 +12,17 @@ import * as Schema from "effect/Schema";
 import sharp from "sharp";
 
 const ADAPTIVE_CANVAS = 432;
+// Android notification small icons are 24dp; 96 pixels covers xxxhdpi.
+const NOTIFICATION_CANVAS = 96;
 // The bounds of the rings and core inside the 128-point layer SVGs.
 const MARK = { x: 18, y: 14, width: 86.82, height: 100 };
 const MARK_FRACTION = 0.46;
+// Status bar icons have no mask, so the mark fills most of the canvas, like other apps' icons.
+const NOTIFICATION_MARK_FRACTION = 0.84;
 const SVG_DENSITY = 300;
 const OUTPUT_DIRECTORY = "apps/mobile/assets";
+const NITRO_LAUNCHER_FOREGROUND =
+  "apps/mobile-nitro/android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png";
 // Flat versions of the fills in assets/dev and assets/nightly app-icon.icon/icon.json.
 const BACKGROUND_COLORS = { dev: "#D9763D", nightly: "#46183A" } as const;
 
@@ -25,8 +31,8 @@ export class AndroidIconRenderError extends Schema.TaggedError<AndroidIconRender
   { layer: Schema.String, cause: Schema.Defect() },
 ) {}
 
-const markTransform = (size: number) => {
-  const scale = (size * MARK_FRACTION) / MARK.height;
+const markTransform = (size: number, fraction = MARK_FRACTION) => {
+  const scale = (size * fraction) / MARK.height;
   const tx = (size - MARK.width * scale) / 2 - MARK.x * scale;
   const ty = (size - MARK.height * scale) / 2 - MARK.y * scale;
   return `translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${scale.toFixed(4)})`;
@@ -76,26 +82,51 @@ const renderForeground = Effect.fn("androidIcons.renderForeground")(function* (
   );
 });
 
+// Android draws notification icons from their alpha alone, so the mark is one flat white shape.
+const renderNotificationIcon = Effect.fn("androidIcons.renderNotificationIcon")(function* (
+  repositoryRoot: string,
+  size: number,
+) {
+  const rings = yield* readLayerShapes(repositoryRoot, "rings.svg");
+  const core = yield* readLayerShapes(repositoryRoot, "core.svg");
+  const shapes = [...rings, ...core].map((shape) =>
+    shape.replace(/fill="[^"]*"/, 'fill="#FFFFFF"'),
+  );
+  return yield* rasterize(
+    "notification",
+    canvasSvg(
+      size,
+      `<g transform="${markTransform(size, NOTIFICATION_MARK_FRACTION)}">${shapes.join("")}</g>`,
+    ),
+    size,
+  );
+});
+
 const exportAndroidIcons = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repositoryRoot = path.resolve(import.meta.dirname, "..");
   const mark = yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS);
   const outputs = [
-    ["android-icon-foreground.png", mark],
-    ["android-icon-mark.png", mark],
+    [`${OUTPUT_DIRECTORY}/android-icon-foreground.png`, mark],
+    [`${OUTPUT_DIRECTORY}/android-icon-mark.png`, mark],
     [
-      "android-icon-background-dev.png",
+      `${OUTPUT_DIRECTORY}/android-icon-background-dev.png`,
       yield* solidBackground("dev-background", BACKGROUND_COLORS.dev, ADAPTIVE_CANVAS),
     ],
     [
-      "android-icon-background-nightly.png",
+      `${OUTPUT_DIRECTORY}/android-icon-background-nightly.png`,
       yield* solidBackground("nightly-background", BACKGROUND_COLORS.nightly, ADAPTIVE_CANVAS),
     ],
+    [
+      `${OUTPUT_DIRECTORY}/android-notification-icon.png`,
+      yield* renderNotificationIcon(repositoryRoot, NOTIFICATION_CANVAS),
+    ],
+    [NITRO_LAUNCHER_FOREGROUND, mark],
   ] as const;
-  for (const [name, contents] of outputs) {
-    yield* fs.writeFile(path.join(repositoryRoot, OUTPUT_DIRECTORY, name), contents);
-    yield* Console.log(`wrote ${OUTPUT_DIRECTORY}/${name}`);
+  for (const [relativePath, contents] of outputs) {
+    yield* fs.writeFile(path.join(repositoryRoot, relativePath), contents);
+    yield* Console.log(`wrote ${relativePath}`);
   }
 });
 
