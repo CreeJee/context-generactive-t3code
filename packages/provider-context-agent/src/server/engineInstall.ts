@@ -22,7 +22,13 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { type EngineRelease, type EngineReleaseAsset, engineAssetUrl } from "./engineRelease.ts";
+import { CONTEXT_AGENT_COMMAND } from "./acpSupport.ts";
+import {
+  type EngineRelease,
+  type EngineReleaseAsset,
+  engineAssetUrl,
+  engineReleaseAsset,
+} from "./engineRelease.ts";
 import { findContextAgentExecutable } from "./status.ts";
 
 const MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024;
@@ -57,6 +63,7 @@ export const EngineInstallState = Data.taggedEnum<EngineInstallState>();
 /** The pinned engine for this computer: the asset it comes from and where it is installed. */
 export interface PinnedEngine {
   readonly release: EngineRelease;
+  readonly platform: NodeJS.Platform;
   readonly asset: EngineReleaseAsset;
   readonly directory: string;
   readonly executable: string;
@@ -70,23 +77,21 @@ export const pinnedEngine = (input: {
   readonly platform: NodeJS.Platform;
   readonly arch: string;
 }): Option.Option<PinnedEngine> =>
-  Option.map(
-    Option.fromNullishOr(input.release.assets[`${input.platform}-${input.arch}`]),
-    (asset) => {
-      const directory = input.path.join(
-        input.baseDir,
-        "tools",
-        "context-agent",
-        input.release.version,
-      );
-      return {
-        release: input.release,
-        asset,
-        directory,
-        executable: input.path.join(directory, asset.executable),
-      };
-    },
-  );
+  Option.map(engineReleaseAsset(input.release, input.platform, input.arch), (asset) => {
+    const directory = input.path.join(
+      input.baseDir,
+      "tools",
+      CONTEXT_AGENT_COMMAND,
+      input.release.version,
+    );
+    return {
+      release: input.release,
+      platform: input.platform,
+      asset,
+      directory,
+      executable: input.path.join(directory, asset.executable),
+    };
+  });
 
 /** Where the engine a provider runs comes from. */
 export type EngineSource = Data.TaggedEnum<{
@@ -103,7 +108,7 @@ export const EngineSource = Data.taggedEnum<EngineSource>();
 export const engineSourceCommand = EngineSource.$match({
   Configured: ({ command }) => command,
   Pinned: ({ engine }) => engine.executable,
-  OnPath: () => "context-agent",
+  OnPath: () => CONTEXT_AGENT_COMMAND,
 });
 
 /**
@@ -175,7 +180,6 @@ export const engineInstallNotice = (version: string, state: EngineInstallState) 
 
 export const makeEngineInstall = Effect.fn("ContextAgentEngineInstall.make")(function* (input: {
   readonly engine: PinnedEngine;
-  readonly platform: NodeJS.Platform;
   readonly environment: NodeJS.ProcessEnv;
 }) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -253,7 +257,7 @@ export const makeEngineInstall = Effect.fn("ContextAgentEngineInstall.make")(fun
     archive: string,
     executable: string,
   ) {
-    const tar = cliArchiveTarCommand(input.platform, input.environment);
+    const tar = cliArchiveTarCommand(engine.platform, input.environment);
     const entries = (yield* spawner.string(ChildProcess.make(tar, ["-tf", archive])))
       .split(/\r?\n/u)
       .map((entry) => entry.trim());
@@ -270,7 +274,7 @@ export const makeEngineInstall = Effect.fn("ContextAgentEngineInstall.make")(fun
     if ((yield* child.exitCode) !== 0) {
       return yield* failure("The release archive could not be extracted.", false);
     }
-    if (input.platform !== "win32") yield* fileSystem.chmod(executable, 0o755);
+    if (engine.platform !== "win32") yield* fileSystem.chmod(executable, 0o755);
   }, Effect.scoped);
 
   const checkVersion = Effect.fn("ContextAgentEngineInstall.checkVersion")(function* (

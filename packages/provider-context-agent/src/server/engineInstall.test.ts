@@ -22,18 +22,20 @@ import type { EngineRelease } from "./engineRelease.ts";
 
 const windowsHost = HostProcess.Platform.defaultValue() === "win32";
 
+/** Writes a stand-in engine at `file` that reports `reports` as its version. */
+const writeFakeEngine = Effect.fn(function* (file: string, reports: string) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.writeFileString(file, `#!/bin/sh\necho "context-agent ${reports} (stable, test)"\n`);
+  yield* fs.chmod(file, 0o755);
+});
+
 /** A release archive whose `context-agent` reports `reports` as its version, and its sha256. */
 const releaseArchive = Effect.fn(function* (reports: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const directory = yield* fs.makeTempDirectoryScoped();
-  const executable = path.join(directory, "context-agent");
-  yield* fs.writeFileString(
-    executable,
-    `#!/bin/sh\necho "context-agent ${reports} (stable, test)"\n`,
-  );
-  yield* fs.chmod(executable, 0o755);
+  yield* writeFakeEngine(path.join(directory, "context-agent"), reports);
   const archive = path.join(directory, "engine.tar.gz");
   yield* spawner.string(
     ChildProcess.make("tar", ["-czf", archive, "-C", directory, "context-agent"]),
@@ -46,9 +48,7 @@ const releaseArchive = Effect.fn(function* (reports: string) {
 const release = (sha256: string): EngineRelease => ({
   version: "9.9.9",
   repository: "example/engine",
-  assets: {
-    "darwin-test": { name: "context-agent-9.9.9-test.tar.gz", sha256, executable: "context-agent" },
-  },
+  sha256: { "darwin-test": sha256 },
 });
 
 /** The installer of `release` under `baseDir`, served `bytes` for every download it asks for. */
@@ -64,7 +64,6 @@ const installerServing = Effect.fn(function* (
   );
   const install = yield* makeEngineInstall({
     engine,
-    platform: yield* HostProcess.Platform,
     environment: yield* HostProcess.Environment,
   }).pipe(
     Effect.provideService(
@@ -89,8 +88,7 @@ describe("context-agent engine install", () => {
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped();
         const own = path.join(directory, "my-context-agent");
-        yield* fs.writeFileString(own, "#!/bin/sh\n");
-        yield* fs.chmod(own, 0o755);
+        yield* writeFakeEngine(own, "0.0.1");
         const pinned = pinnedEngine({
           path,
           baseDir: directory,
@@ -142,7 +140,7 @@ describe("context-agent engine install", () => {
         assert.strictEqual(yield* install.ensure, engine.executable);
         assert.strictEqual(yield* install.ensure, engine.executable);
         assert.deepStrictEqual(asked, [
-          "https://github.com/example/engine/releases/download/9.9.9/context-agent-9.9.9-test.tar.gz",
+          "https://github.com/example/engine/releases/download/9.9.9/context-agent-9.9.9-darwin-test.tar.gz",
         ]);
         assert.isTrue(EngineInstallState.$is("Installed")(yield* install.state));
         assert.deepStrictEqual(yield* fs.readDirectory(tools), ["9.9.9"]);

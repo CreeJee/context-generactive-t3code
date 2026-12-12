@@ -587,25 +587,21 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
     > = Effect.succeedNone,
   ): Effect.fn.Return<ServerProviderDraft, never> {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    if (!settings.enabled) {
-      return snapshot(settings, checkedAt, {
+    const notInstalled = (status: "warning" | "error", message: string) =>
+      snapshot(settings, checkedAt, {
         installed: false,
         version: null,
-        status: "warning",
+        status,
         auth: { status: "unknown" },
-        message: "context-agent is disabled in Context Agent settings.",
+        message,
       });
+    if (!settings.enabled) {
+      return notInstalled("warning", "context-agent is disabled in Context Agent settings.");
     }
 
     const installing = yield* engineInstall;
     if (Option.isSome(installing)) {
-      return snapshot(settings, checkedAt, {
-        installed: false,
-        version: null,
-        status: installing.value.status,
-        auth: { status: "unknown" },
-        message: installing.value.message,
-      });
+      return notInstalled(installing.value.status, installing.value.message);
     }
 
     const missingExecutable = yield* Effect.match(findExecutable, {
@@ -613,13 +609,7 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
       onSuccess: () => undefined,
     });
     if (missingExecutable !== undefined) {
-      return snapshot(settings, checkedAt, {
-        installed: false,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: missingExecutable.message,
-      });
+      return notInstalled("error", missingExecutable.message);
     }
 
     const unreachable = (message: string) =>
