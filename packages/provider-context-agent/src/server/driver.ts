@@ -15,6 +15,7 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
@@ -23,7 +24,12 @@ import { CONTEXT_AGENT_DRIVER_KIND, contextAgentCommand } from "./acpSupport.ts"
 import { makeContextAgentAuth } from "./auth.ts";
 import { ContextAgentApp, type ContextAgentLaunch, contextAgentStorageRoot } from "./engineApp.ts";
 import { followEngineModelChanges } from "./engineEvents.ts";
-import { engineInstallNotice, makeEngineInstall, pinnedEngine } from "./engineInstall.ts";
+import {
+  chooseEngine,
+  engineInstallNotice,
+  makeEngineInstall,
+  pinnedEngine,
+} from "./engineInstall.ts";
 import { ENGINE_RELEASE } from "./engineRelease.ts";
 import {
   ENGINE_MCP_SERVER_NAME,
@@ -105,18 +111,22 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    // An empty command runs the pinned engine release from T3's tools folder. A platform the
-    // release has no asset for keeps looking for `context-agent` on PATH.
-    const managedEngine =
-      config.command.trim() === ""
-        ? pinnedEngine({
-            path,
-            baseDir: host.paths.baseDir,
-            release: ENGINE_RELEASE,
-            platform: yield* HostProcess.Platform,
-            arch: yield* HostProcess.Architecture,
-          })
-        : Option.none();
+    const { command, managedEngine } = yield* chooseEngine({
+      configured: Option.map(Option.liftPredicate(config.command, Str.isNonEmpty), (configured) =>
+        expandHomePath(configured, home),
+      ),
+      environment: instanceEnvironment,
+      pinned: pinnedEngine({
+        path,
+        baseDir: host.paths.baseDir,
+        release: ENGINE_RELEASE,
+        platform: yield* HostProcess.Platform,
+        arch: yield* HostProcess.Architecture,
+      }),
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
     const engineInstall = Option.isSome(managedEngine)
       ? Option.some(
           yield* makeEngineInstall({
@@ -129,10 +139,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
     const effectiveConfig = {
       ...config,
       enabled,
-      command: Option.match(managedEngine, {
-        onNone: () => expandHomePath(config.command, home),
-        onSome: (engine) => engine.executable,
-      }),
+      command,
     } satisfies ContextAgentSettings;
     const launch: ContextAgentLaunch = {
       command: contextAgentCommand(effectiveConfig),

@@ -23,6 +23,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { type EngineRelease, type EngineReleaseAsset, engineAssetUrl } from "./engineRelease.ts";
+import { findContextAgentExecutable } from "./status.ts";
 
 const MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT = "30 minutes";
@@ -87,6 +88,35 @@ export const pinnedEngine = (input: {
     },
   );
 
+/**
+ * The engine a provider runs: its configured command when that resolves, else the pinned release.
+ * A platform the release has no asset for keeps the configured command, or `context-agent` on PATH.
+ */
+export const chooseEngine = Effect.fn("ContextAgentEngineInstall.chooseEngine")(function* (input: {
+  readonly configured: Option.Option<string>;
+  readonly environment: NodeJS.ProcessEnv;
+  readonly pinned: Option.Option<PinnedEngine>;
+}) {
+  const found = yield* Option.match(input.configured, {
+    onNone: () => Effect.succeedNone,
+    onSome: (command) => Effect.option(findContextAgentExecutable(command, input.environment)),
+  });
+  const managedEngine = Option.isSome(found) ? Option.none() : input.pinned;
+  if (Option.isSome(input.configured) && Option.isSome(managedEngine)) {
+    yield* Effect.logWarning(
+      "The configured context-agent command was not found; the downloaded engine runs instead",
+      { command: input.configured.value, version: managedEngine.value.release.version },
+    );
+  }
+  return {
+    managedEngine,
+    command: Option.match(managedEngine, {
+      onNone: () => Option.getOrElse(input.configured, () => ""),
+      onSome: (engine) => engine.executable,
+    }),
+  };
+});
+
 const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 
 /** What the provider's status says while the engine is not installed; none once it is. */
@@ -129,10 +159,13 @@ export const makeEngineInstall = Effect.fn("ContextAgentEngineInstall.make")(fun
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const { engine } = input;
   const tools = path.dirname(engine.directory);
-  const installed = fileSystem.exists(engine.executable).pipe(Effect.orElseSucceed(() => false));
-  const state = yield* SubscriptionRef.make<EngineInstallState>(
-    (yield* installed) ? EngineInstallState.Installed() : EngineInstallState.Missing(),
+  const onDisk = fileSystem.exists(engine.executable).pipe(
+    Effect.orElseSucceed(() => false),
+    Effect.map((exists) =>
+      exists ? EngineInstallState.Installed() : EngineInstallState.Missing(),
+    ),
   );
+  const state = yield* SubscriptionRef.make<EngineInstallState>(yield* onDisk);
   const gate = yield* Semaphore.make(1);
   const failure = (detail: string, retryable: boolean, cause?: unknown) =>
     new ContextAgentEngineInstallError({
@@ -272,7 +305,7 @@ export const makeEngineInstall = Effect.fn("ContextAgentEngineInstall.make")(fun
   /** The pinned engine's executable, downloaded first when it is not installed. */
   const ensure = gate.withPermit(
     Effect.gen(function* () {
-      if (!(yield* installed)) {
+      if (EngineInstallState.$is("Missing")(yield* onDisk)) {
         yield* install();
         yield* removeOtherVersions;
         yield* Effect.logInfo("Context Agent installed the context-agent engine", {
