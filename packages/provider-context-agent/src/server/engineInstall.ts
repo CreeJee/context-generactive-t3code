@@ -88,34 +88,59 @@ export const pinnedEngine = (input: {
     },
   );
 
-/**
- * The engine a provider runs: its configured command when that resolves, else the pinned release.
- * A platform the release has no asset for keeps the configured command, or `context-agent` on PATH.
- */
-export const chooseEngine = Effect.fn("ContextAgentEngineInstall.chooseEngine")(function* (input: {
-  readonly configured: Option.Option<string>;
-  readonly environment: NodeJS.ProcessEnv;
-  readonly pinned: Option.Option<PinnedEngine>;
-}) {
-  const found = yield* Option.match(input.configured, {
-    onNone: () => Effect.succeedNone,
-    onSome: (command) => Effect.option(findContextAgentExecutable(command, input.environment)),
-  });
-  const managedEngine = Option.isSome(found) ? Option.none() : input.pinned;
-  if (Option.isSome(input.configured) && Option.isSome(managedEngine)) {
-    yield* Effect.logWarning(
-      "The configured context-agent command was not found; the downloaded engine runs instead",
-      { command: input.configured.value, version: managedEngine.value.release.version },
-    );
-  }
-  return {
-    managedEngine,
-    command: Option.match(managedEngine, {
-      onNone: () => Option.getOrElse(input.configured, () => ""),
-      onSome: (engine) => engine.executable,
-    }),
-  };
+/** Where the engine a provider runs comes from. */
+export type EngineSource = Data.TaggedEnum<{
+  /** The provider settings' command: found, or kept on a platform the release has no asset for. */
+  Configured: { readonly command: string };
+  /** The pinned release, downloaded into T3's tools folder. */
+  Pinned: { readonly engine: PinnedEngine };
+  /** No command set and no asset for the platform: `context-agent` on PATH. */
+  OnPath: {};
+}>;
+export const EngineSource = Data.taggedEnum<EngineSource>();
+
+/** The command the engine's app and bridge are spawned with. */
+export const engineSourceCommand = EngineSource.$match({
+  Configured: ({ command }) => command,
+  Pinned: ({ engine }) => engine.executable,
+  OnPath: () => "context-agent",
 });
+
+/**
+ * The provider settings' command when it resolves in `environment`; otherwise the pinned release
+ * (`pinned`, none on a platform the release has no asset for), as when no command is set.
+ */
+export const resolveEngineSource = Effect.fn("ContextAgentEngineInstall.resolveEngineSource")(
+  function* (input: {
+    readonly configuredCommand: Option.Option<string>;
+    readonly pinned: Option.Option<PinnedEngine>;
+    readonly environment: NodeJS.ProcessEnv;
+  }) {
+    const found = yield* Option.match(input.configuredCommand, {
+      onNone: () => Effect.succeedNone,
+      onSome: (command) => Effect.option(findContextAgentExecutable(command, input.environment)),
+    });
+    if (Option.isSome(found)) {
+      return EngineSource.Configured({ command: Option.getOrThrow(input.configuredCommand) });
+    }
+    if (Option.isSome(input.pinned)) {
+      if (Option.isSome(input.configuredCommand)) {
+        yield* Effect.logWarning(
+          "The configured context-agent command was not found; the downloaded engine runs instead",
+          {
+            command: input.configuredCommand.value,
+            version: input.pinned.value.release.version,
+          },
+        );
+      }
+      return EngineSource.Pinned({ engine: input.pinned.value });
+    }
+    return Option.match(input.configuredCommand, {
+      onNone: () => EngineSource.OnPath(),
+      onSome: (command) => EngineSource.Configured({ command }),
+    });
+  },
+);
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 

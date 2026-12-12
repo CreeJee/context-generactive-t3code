@@ -25,10 +25,12 @@ import { makeContextAgentAuth } from "./auth.ts";
 import { ContextAgentApp, type ContextAgentLaunch, contextAgentStorageRoot } from "./engineApp.ts";
 import { followEngineModelChanges } from "./engineEvents.ts";
 import {
-  chooseEngine,
+  EngineSource,
   engineInstallNotice,
+  engineSourceCommand,
   makeEngineInstall,
   pinnedEngine,
+  resolveEngineSource,
 } from "./engineInstall.ts";
 import { ENGINE_RELEASE } from "./engineRelease.ts";
 import {
@@ -111,11 +113,11 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    const { command, managedEngine } = yield* chooseEngine({
-      configured: Option.map(Option.liftPredicate(config.command, Str.isNonEmpty), (configured) =>
-        expandHomePath(configured, home),
+    const engineSource = yield* resolveEngineSource({
+      configuredCommand: Option.map(
+        Option.liftPredicate(config.command, Str.isNonEmpty),
+        (command) => expandHomePath(command, home),
       ),
-      environment: instanceEnvironment,
       pinned: pinnedEngine({
         path,
         baseDir: host.paths.baseDir,
@@ -123,14 +125,15 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         platform: yield* HostProcess.Platform,
         arch: yield* HostProcess.Architecture,
       }),
+      environment: instanceEnvironment,
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
-    const engineInstall = Option.isSome(managedEngine)
+    const engineInstall = EngineSource.$is("Pinned")(engineSource)
       ? Option.some(
           yield* makeEngineInstall({
-            engine: managedEngine.value,
+            engine: engineSource.engine,
             platform: yield* HostProcess.Platform,
             environment: instanceEnvironment,
           }),
@@ -139,7 +142,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
     const effectiveConfig = {
       ...config,
       enabled,
-      command,
+      command: engineSourceCommand(engineSource),
     } satisfies ContextAgentSettings;
     const launch: ContextAgentLaunch = {
       command: contextAgentCommand(effectiveConfig),

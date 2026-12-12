@@ -12,10 +12,11 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
-  chooseEngine,
   EngineInstallState,
+  EngineSource,
   makeEngineInstall,
   pinnedEngine,
+  resolveEngineSource,
 } from "./engineInstall.ts";
 import type { EngineRelease } from "./engineRelease.ts";
 
@@ -97,24 +98,25 @@ describe("context-agent engine install", () => {
           platform: "darwin",
           arch: "test",
         });
-        const managed = Option.getOrThrow(pinned).executable;
-        const chosen = (configured: Option.Option<string>, pin = pinned) =>
-          Effect.map(
-            chooseEngine({ configured, environment: { PATH: "" }, pinned: pin }),
-            ({ command, managedEngine }) => ({ command, managed: Option.isSome(managedEngine) }),
-          );
+        const source = (configuredCommand: Option.Option<string>, pin = pinned) =>
+          resolveEngineSource({ configuredCommand, pinned: pin, environment: { PATH: "" } });
+        const pinnedSource = EngineSource.Pinned({ engine: Option.getOrThrow(pinned) });
 
-        assert.deepStrictEqual(yield* chosen(Option.some(own)), { command: own, managed: false });
-        assert.deepStrictEqual(yield* chosen(Option.some(path.join(directory, "gone"))), {
-          command: managed,
-          managed: true,
-        });
-        assert.deepStrictEqual(yield* chosen(Option.none()), { command: managed, managed: true });
+        assert.deepStrictEqual(
+          yield* source(Option.some(own)),
+          EngineSource.Configured({ command: own }),
+        );
+        assert.deepStrictEqual(
+          yield* source(Option.some(path.join(directory, "gone"))),
+          pinnedSource,
+        );
+        assert.deepStrictEqual(yield* source(Option.none()), pinnedSource);
         // Without an asset for the platform, the configured command stays, found or not.
-        assert.deepStrictEqual(yield* chosen(Option.some("gone"), Option.none()), {
-          command: "gone",
-          managed: false,
-        });
+        assert.deepStrictEqual(
+          yield* source(Option.some("gone"), Option.none()),
+          EngineSource.Configured({ command: "gone" }),
+        );
+        assert.deepStrictEqual(yield* source(Option.none(), Option.none()), EngineSource.OnPath());
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
