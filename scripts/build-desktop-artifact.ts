@@ -41,6 +41,7 @@ import {
   type WebAssetBrand,
 } from "./lib/brand-assets.ts";
 import { getDefaultBuildArch } from "./lib/build-target-arch.ts";
+import { adHocDesignatedRequirement } from "./mac-after-pack.ts";
 import {
   findInlinedExternalPackages,
   selectCliRuntimeExternalDependencies,
@@ -2898,6 +2899,10 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac") {
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
+    if (!signed) {
+      // Pins the ad hoc designated requirement so a later build can update this one.
+      buildConfig.afterPack = path.join(repoRoot, "scripts/mac-after-pack.ts");
+    }
     buildConfig.mac = {
       target: target === "dmg" ? [target, "zip"] : [target],
       icon: "icon.icns",
@@ -3635,32 +3640,71 @@ export class MacPackagedAppMissingError extends Schema.TaggedError<MacPackagedAp
   }
 }
 
+const listMacPackagedApps = Effect.fn("desktopArtifact.listMacPackagedApps")(function* (
+  stageDistDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const appPaths: string[] = [];
+  for (const entry of yield* fs.readDirectory(stageDistDir)) {
+    if (!entry.startsWith("mac")) continue;
+    const outputDir = path.join(stageDistDir, entry);
+    const apps = yield* fs.readDirectory(outputDir).pipe(Effect.orElseSucceed(() => []));
+    for (const app of apps) {
+      if (app.endsWith(".app")) appPaths.push(path.join(outputDir, app));
+    }
+  }
+  if (appPaths.length === 0) {
+    return yield* new MacPackagedAppMissingError({ stageDistDir });
+  }
+  return appPaths;
+});
+
 export const validateMacPackagedPayload = Effect.fn("desktopArtifact.validateMacPackagedPayload")(
   function* (input: { readonly stageDistDir: string; readonly verbose?: boolean }) {
-    const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const asarPaths: string[] = [];
-    for (const entry of yield* fs.readDirectory(input.stageDistDir)) {
-      if (!entry.startsWith("mac")) continue;
-      const outputDir = path.join(input.stageDistDir, entry);
-      const apps = yield* fs.readDirectory(outputDir).pipe(Effect.orElseSucceed(() => []));
-      for (const app of apps) {
-        if (app.endsWith(".app")) {
-          asarPaths.push(path.join(outputDir, app, "Contents/Resources/app.asar"));
-        }
-      }
-    }
-    if (asarPaths.length === 0) {
-      return yield* new MacPackagedAppMissingError({ stageDistDir: input.stageDistDir });
-    }
-    for (const asarPath of asarPaths) {
-      yield* verifyPackagedBundleIsSelfContained({ asarPath, verbose: input.verbose ?? false });
+    const appPaths = yield* listMacPackagedApps(input.stageDistDir);
+    for (const appPath of appPaths) {
+      yield* verifyPackagedBundleIsSelfContained({
+        asarPath: path.join(appPath, "Contents/Resources/app.asar"),
+        verbose: input.verbose ?? false,
+      });
     }
     yield* Effect.log(
-      `[desktop-artifact] Validated macOS payload (${String(asarPaths.length)} app bundle(s)).`,
+      `[desktop-artifact] Validated macOS payload (${String(appPaths.length)} app bundle(s)).`,
     );
   },
 );
+
+export class MacDesignatedRequirementError extends Schema.TaggedError<MacDesignatedRequirementError>()(
+  "MacDesignatedRequirementError",
+  { appPath: Schema.String, expected: Schema.String, actual: Schema.String },
+) {
+  override get message(): string {
+    return `${this.appPath} carries "${this.actual}" instead of "${this.expected}"; the desktop updater could not install a later build over it.`;
+  }
+}
+
+/** Fails an unsigned macOS build whose designated requirement a later build cannot satisfy. */
+const validateMacAdHocDesignatedRequirement = Effect.fn(
+  "desktopArtifact.validateMacAdHocDesignatedRequirement",
+)(function* (stageDistDir: string) {
+  const expected = adHocDesignatedRequirement(DESKTOP_APP_ID);
+  for (const appPath of yield* listMacPackagedApps(stageDistDir)) {
+    const result = yield* spawnAndCollectOutput(
+      ChildProcess.make("codesign", ["--display", "--requirements", "-", appPath]),
+    );
+    const actual =
+      `${result.stdout}\n${result.stderr}`
+        .split("\n")
+        .find((line) => line.startsWith("designated =>"))
+        ?.trim() ?? "";
+    if (actual !== expected) {
+      return yield* new MacDesignatedRequirementError({ appPath, expected, actual });
+    }
+  }
+  yield* Effect.log(`[desktop-artifact] Validated macOS designated requirement (${expected}).`);
+});
 
 export class LinuxPackagedAppMissingError extends Schema.TaggedError<LinuxPackagedAppMissingError>()(
   "LinuxPackagedAppMissingError",
@@ -4312,6 +4356,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   // x64 builds on arm64 runners; the arm64 check covers the shared JS bundle.
   if (options.platform === "mac" && options.arch === "arm64" && hostPlatform === "darwin") {
     yield* validateMacPackagedPayload({ stageDistDir, verbose: options.verbose });
+  }
+  if (options.platform === "mac" && !options.signed && hostPlatform === "darwin") {
+    yield* validateMacAdHocDesignatedRequirement(stageDistDir);
   }
 
   const copiedArtifacts = yield* copyDesktopBuildArtifacts(
