@@ -11,7 +11,6 @@ import {
   type ContextAgentImprovementSource,
   type EnvironmentId,
   type ProviderInstanceId,
-  type ScopedProjectRef,
 } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { part, plural, T, useGT } from "gt-react";
@@ -71,12 +70,6 @@ const sourceText = (source: ContextAgentImprovementSource, gt: Translate) =>
     cardFailure: gt`Board card failure`,
   })[source];
 
-/** Draft prompt that starts a `/goal` thread from one interpreted improvement item. */
-function improvementGoalPrompt(reading: { readonly change?: string }): string | null {
-  const change = reading.change?.trim() ?? "";
-  return change.length === 0 ? null : `/goal ${change}`;
-}
-
 /**
  * The improvement scan of the open projects' history and the documents it last wrote, one row per
  * repository. Read when the page opens and every two seconds while a scan runs.
@@ -94,14 +87,6 @@ export function ImprovementScanRows(props: {
   const send = useAtomCommand(contextAgentSettingsEnvironment.improvementScan, {
     reportFailure: false,
   });
-  const projects = useProjects();
-  const openNewThread = useNewThreadHandler();
-  const environmentProjects = projects.filter(
-    (project) => project.environmentId === props.target.environmentId,
-  );
-  const startGoal = (projectRef: ScopedProjectRef, prompt: string) => {
-    void Promise.resolve(openNewThread(projectRef, { prompt })).catch(() => undefined);
-  };
   const [pending, setPending] = useState(false);
 
   const scan = async (command: ContextAgentImprovementScanCommand, failureTitle: string) => {
@@ -186,31 +171,29 @@ export function ImprovementScanRows(props: {
           )
         }
       />
-      {read?.scan?.reports.map((report) => {
-        const project = findProjectByPath(environmentProjects, report.repository);
-        return (
-          <ReportRow
-            key={report.repository}
-            report={report}
-            onStartGoal={
-              project === undefined
-                ? null
-                : (prompt) =>
-                    startGoal(scopeProjectRef(props.target.environmentId, project.id), prompt)
-            }
-          />
-        );
-      })}
+      {read?.scan?.reports.map((report) => (
+        <ReportRow
+          key={report.repository}
+          report={report}
+          environmentId={props.target.environmentId}
+        />
+      ))}
     </>
   );
 }
 
 function ReportRow(props: {
   readonly report: ContextAgentImprovementReport;
-  readonly onStartGoal: ((prompt: string) => void) | null;
+  readonly environmentId: EnvironmentId;
 }) {
   const gt = useGT();
-  const { report } = props;
+  const { report, environmentId } = props;
+  const projects = useProjects();
+  const openNewThread = useNewThreadHandler();
+  const project = findProjectByPath(
+    projects.filter((candidate) => candidate.environmentId === environmentId),
+    report.repository,
+  );
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     timeout: 1500,
     onError: () =>
@@ -255,9 +238,25 @@ function ReportRow(props: {
         </p>
       ) : (
         <ol className="flex flex-col gap-1.5 pb-2 text-xs">
-          {report.items.map((item) => (
-            <ItemLine key={item.id} item={item} onStartGoal={props.onStartGoal} />
-          ))}
+          {report.items.map((item) => {
+            const change = isInterpreted(item.reading) ? (item.reading.change?.trim() ?? "") : "";
+            return (
+              <ItemLine
+                key={item.id}
+                item={item}
+                {...(project !== undefined && change.length > 0
+                  ? {
+                      onStartGoal: () =>
+                        void Promise.resolve(
+                          openNewThread(scopeProjectRef(environmentId, project.id), {
+                            prompt: `/goal ${change}`,
+                          }),
+                        ).catch(() => undefined),
+                    }
+                  : {})}
+              />
+            );
+          })}
         </ol>
       )}
       <Collapsible className="mb-2">
@@ -280,11 +279,10 @@ function ReportRow(props: {
 
 function ItemLine(props: {
   readonly item: ContextAgentImprovementItem;
-  readonly onStartGoal: ((prompt: string) => void) | null;
+  readonly onStartGoal?: () => void;
 }) {
   const gt = useGT();
   const { item, onStartGoal } = props;
-  const goalPrompt = isInterpreted(item.reading) ? improvementGoalPrompt(item.reading) : null;
   return (
     <li className="flex flex-col gap-0.5">
       <div className="flex items-baseline gap-2">
@@ -301,8 +299,8 @@ function ItemLine(props: {
             },
           )}`}
         </span>
-        {onStartGoal !== null && goalPrompt !== null ? (
-          <InlineButton onClick={() => onStartGoal(goalPrompt)}>
+        {onStartGoal !== undefined ? (
+          <InlineButton onClick={onStartGoal}>
             {gt({
               context: "starts a new thread with a context-agent improvement item as its Goal",
             })`Start as Goal`}
