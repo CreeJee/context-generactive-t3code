@@ -240,22 +240,16 @@ function ReportRow(props: {
         <ol className="flex flex-col gap-1.5 pb-2 text-xs">
           {report.items.map((item) => {
             const change = isInterpreted(item.reading) ? (item.reading.change?.trim() ?? "") : "";
-            return (
-              <ItemLine
-                key={item.id}
-                item={item}
-                {...(project !== undefined && change.length > 0
-                  ? {
-                      onStartGoal: () =>
-                        void Promise.resolve(
-                          openNewThread(scopeProjectRef(environmentId, project.id), {
-                            prompt: `/goal ${change}`,
-                          }),
-                        ).catch(() => undefined),
-                    }
-                  : {})}
-              />
-            );
+            const onStartGoal =
+              project !== undefined && change.length > 0
+                ? () =>
+                    void Promise.resolve(
+                      openNewThread(scopeProjectRef(environmentId, project.id), {
+                        prompt: `/goal ${change}`,
+                      }),
+                    ).catch(() => undefined)
+                : undefined;
+            return <ItemLine key={item.id} item={item} onStartGoal={onStartGoal} />;
           })}
         </ol>
       )}
@@ -279,7 +273,7 @@ function ReportRow(props: {
 
 function ItemLine(props: {
   readonly item: ContextAgentImprovementItem;
-  readonly onStartGoal?: () => void;
+  readonly onStartGoal: (() => void) | undefined;
 }) {
   const gt = useGT();
   const { item, onStartGoal } = props;
