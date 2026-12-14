@@ -204,6 +204,18 @@ function ReportRow(props: {
       }),
   });
   const name = report.repository.split(/[/\\]/u).findLast((part) => part !== "") ?? "";
+  const startGoal = (item: ContextAgentImprovementItem): (() => void) | undefined => {
+    if (project === undefined || !isInterpreted(item.reading)) return undefined;
+    const change = item.reading.change?.trim() ?? "";
+    if (change.length === 0) return undefined;
+    return () => {
+      void Promise.resolve(
+        openNewThread(scopeProjectRef(environmentId, project.id), {
+          prompt: `/goal ${change}`,
+        }),
+      ).catch(() => undefined);
+    };
+  };
   return (
     <SettingsRow
       title={
@@ -238,19 +250,9 @@ function ReportRow(props: {
         </p>
       ) : (
         <ol className="flex flex-col gap-1.5 pb-2 text-xs">
-          {report.items.map((item) => {
-            const change = isInterpreted(item.reading) ? (item.reading.change?.trim() ?? "") : "";
-            const onStartGoal =
-              project !== undefined && change.length > 0
-                ? () =>
-                    void Promise.resolve(
-                      openNewThread(scopeProjectRef(environmentId, project.id), {
-                        prompt: `/goal ${change}`,
-                      }),
-                    ).catch(() => undefined)
-                : undefined;
-            return <ItemLine key={item.id} item={item} onStartGoal={onStartGoal} />;
-          })}
+          {report.items.map((item) => (
+            <ItemLine key={item.id} item={item} onStartGoal={startGoal(item)} />
+          ))}
         </ol>
       )}
       <Collapsible className="mb-2">
