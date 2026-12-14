@@ -587,7 +587,6 @@ describe("ContextAgentSettingsPanel", () => {
                 reading: ContextAgentImprovementReading.cases.Interpreted.make({
                   rule: "Run only the tests of the files you changed.",
                   change: "Add a script for one file's tests.",
-                  acceptance: "The script runs one file's tests.",
                 }),
               },
               {
@@ -619,10 +618,7 @@ describe("ContextAgentSettingsPanel", () => {
     await screen.getByRole("button", { name: "Start as Goal" }).click();
     expect(state.newThread).toHaveBeenCalledWith(
       { environmentId: "local", projectId: "p-web" },
-      {
-        prompt:
-          "/goal Add a script for one file's tests.\n\nOutcome: The script runs one file's tests.",
-      },
+      { prompt: "/goal Add a script for one file's tests." },
     );
     await expect.element(screen.getByText(/The model could not read this item/)).toBeVisible();
     await expect

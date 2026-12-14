@@ -664,7 +664,6 @@ export const ContextAgentImprovementReading = Schema.TaggedUnion({
   Interpreted: {
     rule: Schema.String,
     change: Schema.optionalKey(Schema.String),
-    acceptance: Schema.optionalKey(Schema.String),
   },
   NotInterpreted: {},
 });

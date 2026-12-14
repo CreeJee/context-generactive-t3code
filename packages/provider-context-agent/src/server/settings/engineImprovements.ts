@@ -63,7 +63,6 @@ const InterpretationView = JsonTaggedUnion({
     title: Schema.String,
     rule: Schema.String,
     change: Schema.optionalKey(Schema.String),
-    acceptance: Schema.optionalKey(Schema.String),
   },
   failed: {},
 });
@@ -141,9 +140,6 @@ const toImprovements = (view: ImprovementsView): ContextAgentImprovements =>
                     reading: readings.Interpreted.make({
                       rule: reading.rule,
                       ...(reading.change === undefined ? {} : { change: reading.change }),
-                      ...(reading.acceptance === undefined
-                        ? {}
-                        : { acceptance: reading.acceptance }),
                     }),
                   }),
                   failed: () => ({ title, reading: readings.NotInterpreted.make({}) }),

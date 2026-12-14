@@ -72,14 +72,9 @@ const sourceText = (source: ContextAgentImprovementSource, gt: Translate) =>
   })[source];
 
 /** Draft prompt that starts a `/goal` thread from one interpreted improvement item. */
-function improvementGoalPrompt(reading: {
-  readonly change?: string;
-  readonly acceptance?: string;
-}): string | null {
+function improvementGoalPrompt(reading: { readonly change?: string }): string | null {
   const change = reading.change?.trim() ?? "";
-  if (change.length === 0) return null;
-  const acceptance = reading.acceptance?.trim() ?? "";
-  return acceptance.length === 0 ? `/goal ${change}` : `/goal ${change}\n\nOutcome: ${acceptance}`;
+  return change.length === 0 ? null : `/goal ${change}`;
 }
 
 /**
