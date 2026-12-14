@@ -192,10 +192,12 @@ export function ImprovementScanRows(props: {
           <ReportRow
             key={report.repository}
             report={report}
-            projectRef={
-              project === undefined ? null : scopeProjectRef(props.target.environmentId, project.id)
+            onStartGoal={
+              project === undefined
+                ? null
+                : (prompt) =>
+                    startGoal(scopeProjectRef(props.target.environmentId, project.id), prompt)
             }
-            onStartGoal={startGoal}
           />
         );
       })}
@@ -205,8 +207,7 @@ export function ImprovementScanRows(props: {
 
 function ReportRow(props: {
   readonly report: ContextAgentImprovementReport;
-  readonly projectRef: ScopedProjectRef | null;
-  readonly onStartGoal: (projectRef: ScopedProjectRef, prompt: string) => void;
+  readonly onStartGoal: ((prompt: string) => void) | null;
 }) {
   const gt = useGT();
   const { report } = props;
@@ -255,12 +256,7 @@ function ReportRow(props: {
       ) : (
         <ol className="flex flex-col gap-1.5 pb-2 text-xs">
           {report.items.map((item) => (
-            <ItemLine
-              key={item.id}
-              item={item}
-              projectRef={props.projectRef}
-              onStartGoal={props.onStartGoal}
-            />
+            <ItemLine key={item.id} item={item} onStartGoal={props.onStartGoal} />
           ))}
         </ol>
       )}
@@ -284,11 +280,10 @@ function ReportRow(props: {
 
 function ItemLine(props: {
   readonly item: ContextAgentImprovementItem;
-  readonly projectRef: ScopedProjectRef | null;
-  readonly onStartGoal: (projectRef: ScopedProjectRef, prompt: string) => void;
+  readonly onStartGoal: ((prompt: string) => void) | null;
 }) {
   const gt = useGT();
-  const { item, projectRef, onStartGoal } = props;
+  const { item, onStartGoal } = props;
   const goalPrompt = isInterpreted(item.reading) ? improvementGoalPrompt(item.reading) : null;
   return (
     <li className="flex flex-col gap-0.5">
@@ -306,8 +301,8 @@ function ItemLine(props: {
             },
           )}`}
         </span>
-        {projectRef !== null && goalPrompt !== null ? (
-          <InlineButton onClick={() => onStartGoal(projectRef, goalPrompt)}>
+        {onStartGoal !== null && goalPrompt !== null ? (
+          <InlineButton onClick={() => onStartGoal(goalPrompt)}>
             {gt({
               context: "starts a new thread with a context-agent improvement item as its Goal",
             })`Start as Goal`}
