@@ -6,9 +6,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-react";
+import { type M, mSource, msg } from "gt-react";
 
-import { m } from "../../i18n/messages";
 import { toastManager } from "../ui/toast";
 
 /** Sends one settings command; a failure is told in a toast and answers false. */
@@ -28,6 +27,7 @@ export interface Controls {
 export function toastCommandFailure(
   result: AtomCommandResult<unknown, unknown>,
   failureTitle: string,
+  m: M = mSource,
 ) {
   if (AsyncResult.isSuccess(result) || isAtomCommandInterrupted(result)) return;
   const error = squashAtomCommandFailure(result);

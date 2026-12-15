@@ -6,9 +6,9 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { ContextAgentAttention, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import * as Notifications from "expo-notifications";
+import { getMessages } from "gt-react-native";
 import { Platform } from "react-native";
 
-import { m } from "../../../i18n/messages";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { contextAgentBoardEnvironment } from "../../../state/contextAgentBoard";
 import { connectedEnvironmentIdsAtom } from "../../../state/presentation";
@@ -22,6 +22,7 @@ import { environmentThreadShells } from "../../../state/threads";
 async function postGoalAttention(environmentId: EnvironmentId, attention: ContextAgentAttention) {
   const permissions = await Notifications.getPermissionsAsync();
   if (!permissions.granted) return;
+  const m = await getMessages();
   await Notifications.scheduleNotificationAsync({
     content: {
       title: m(GOAL_ATTENTION_TITLES[attention.reason]),

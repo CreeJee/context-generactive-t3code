@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { CopyIcon } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 
 import { isWebUrl } from "../../browser/webUrl";
@@ -46,6 +46,7 @@ export function useAccountSignIn(props: {
   readonly instanceId: ProviderInstanceId;
 }): AccountSignIn {
   const gt = useGT();
+  const m = useMessages();
   const target = { environmentId: props.environmentId, input: { instanceId: props.instanceId } };
   const auth = useEnvironmentQuery(serverEnvironment.providerAuthState(target)).data;
   const commands = { reportFailure: false, reportDefect: false };
@@ -65,7 +66,7 @@ export function useAccountSignIn(props: {
     setPending(true);
     const result = await command();
     setPending(false);
-    toastCommandFailure(result, failureTitle);
+    toastCommandFailure(result, failureTitle, m);
     return AsyncResult.isSuccess(result);
   };
 

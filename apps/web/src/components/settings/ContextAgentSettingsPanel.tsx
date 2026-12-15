@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
@@ -134,6 +134,7 @@ function AppSettings(props: {
   readonly instanceId: ProviderInstanceId;
   readonly children: ReactNode;
 }) {
+  const m = useMessages();
   const target = { environmentId: props.environmentId, input: { instanceId: props.instanceId } };
   const query = useEnvironmentQuery(contextAgentSettingsEnvironment.appSettings(target));
   // The models the pickers offer are the ones the app's accounts can run.
@@ -147,7 +148,7 @@ function AppSettings(props: {
     setPending(true);
     const result = await send({ ...target, input: { instanceId: props.instanceId, command } });
     setPending(false);
-    toastCommandFailure(result, failureTitle);
+    toastCommandFailure(result, failureTitle, m);
     return AsyncResult.isSuccess(result);
   };
 

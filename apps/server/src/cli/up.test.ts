@@ -1,12 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import * as Exit from "effect/Exit";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -15,7 +15,6 @@ import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
-import { afterEach, vi } from "vite-plus/test";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
@@ -142,8 +141,6 @@ const answering = (text: string) =>
 it.layer(
   Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, FetchHttpClient.layer),
 )("ca-desktop up", (it) => {
-  afterEach(() => vi.restoreAllMocks());
-
   it.effect.each<{
     readonly label: string;
     readonly installed: boolean;
@@ -268,50 +265,46 @@ it.layer(
         current: input.installed,
         ...input.status,
       };
-      vi.spyOn(BootService, "layer").mockReturnValue(
-        Layer.succeed(
-          BootService.BootService,
-          BootService.BootService.of({
-            status: Effect.succeed(status),
-            withStopped: (operation) => operation,
-            restart: Effect.sync(() => restarts++).pipe(
-              Effect.andThen(
-                input.restartFails === true
-                  ? Effect.fail(new BootService.BootServiceCommandError({ step: "restart" }))
-                  : Effect.succeed("restarted" as const),
-              ),
-            ),
-            install: () =>
-              status.otherBaseDir !== undefined
-                ? Effect.fail(
-                    new BootService.BootServiceOtherBaseDirError({
-                      installedBaseDir: status.otherBaseDir,
-                      baseDir,
-                    }),
-                  )
-                : input.installFails === true
-                  ? Effect.fail(
-                      new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
-                    )
-                  : Effect.sync(() => {
-                      installs++;
-                      return {
-                        program: ["ca-desktop"],
-                        baseDir,
-                        unitPath: status.unitPath,
-                        logPath: status.logPath,
-                      };
-                    }),
-            uninstall: Effect.succeed(false),
-          }),
+      const bootService = BootService.BootService.of({
+        status: Effect.succeed(status),
+        withStopped: (operation) => operation,
+        restart: Effect.sync(() => restarts++).pipe(
+          Effect.andThen(
+            input.restartFails === true
+              ? Effect.fail(new BootService.BootServiceCommandError({ step: "restart" }))
+              : Effect.succeed("restarted" as const),
+          ),
         ),
-      );
+        install: () =>
+          status.otherBaseDir !== undefined
+            ? Effect.fail(
+                new BootService.BootServiceOtherBaseDirError({
+                  installedBaseDir: status.otherBaseDir,
+                  baseDir,
+                }),
+              )
+            : input.installFails === true
+              ? Effect.fail(
+                  new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
+                )
+              : Effect.sync(() => {
+                  installs++;
+                  return {
+                    program: ["ca-desktop"],
+                    baseDir,
+                    unitPath: status.unitPath,
+                    logPath: status.logPath,
+                  };
+                }),
+        uninstall: Effect.succeed(false),
+      });
 
       if (input.answer !== undefined) yield* asTerminal;
       const run = input.reportStatus
         ? Command.runWith(statusCommand, { version: packageJson.version })
         : Command.runWith(upCommand, { version: packageJson.version });
       const { exit, lines } = yield* run(["--base-dir", baseDir, ...input.args]).pipe(
+        Effect.provideService(BootService.BootService, bootService),
         Effect.provideService(HostProcess.Environment, {}),
         input.answer === undefined
           ? (effect) => effect

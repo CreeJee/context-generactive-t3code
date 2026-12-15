@@ -8,8 +8,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
-import { useGT } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { useMessages, useGT } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { projectEnvironment } from "../../state/projects";
@@ -29,6 +28,7 @@ const CLI_COMMAND = `${CLI_COMMAND_NAME} triage`;
  * clones the matching source, then a No project draft opens with the prompt.
  */
 export function useStartTriage() {
+  const m = useMessages();
   const navigation = useNavigation();
   const gt = useGT();
   const selectDetail = useSelectWorkspaceDetail();

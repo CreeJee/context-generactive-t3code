@@ -11,7 +11,7 @@ import type {
 } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { AsyncResult, type AtomRegistry } from "effect/reactivity";
-import { msg } from "gt-react";
+import { type M, mSource, msg } from "gt-react";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 
 import { getClientSettings, subscribeClientSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { contextAgentBoardEnvironment } from "../../state/contextAgentBoard";
 import { environmentSummaries } from "../../state/presentation";
@@ -44,6 +43,7 @@ const ended = (reason: ContextAgentAttentionReason) =>
 export function startContextAgentGoalNotifications(
   registry: AtomRegistry.AtomRegistry,
   router: AnyRouter,
+  m: M = mSource,
 ): () => void {
   const isNew = createGoalAttentionGate();
   const watched = new Map<EnvironmentId, () => void>();

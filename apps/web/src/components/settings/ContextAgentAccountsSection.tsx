@@ -18,10 +18,9 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Data from "effect/Data";
 import { AsyncResult } from "effect/reactivity";
-import { msg, T, useGT } from "gt-react";
+import { type M, mSource, msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 
-import { m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../state/query";
@@ -73,6 +72,7 @@ export function ContextAgentAccountsSection(props: {
   readonly provider?: ServerProvider | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const canManage = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   const enabled = props.enabled ?? true;
   const query = useEnvironmentQuery(
@@ -96,7 +96,7 @@ export function ContextAgentAccountsSection(props: {
       input: { instanceId: props.instanceId, command },
     });
     setPending(false);
-    toastCommandFailure(result, failureTitle);
+    toastCommandFailure(result, failureTitle, m);
     return AsyncResult.isSuccess(result) ? result.value : null;
   };
   const controls: Controls = { run, disabled: props.readOnly || pending };
@@ -928,6 +928,7 @@ const positiveInteger = (text: string) => {
 function modelInput(
   draft: ModelDraft,
   existing: ContextAgentEndpointModel | null,
+  m: M = mSource,
 ):
   | { readonly ok: true; readonly model: ContextAgentEndpointModelInput }
   | { readonly ok: false; readonly error: string } {
@@ -977,6 +978,7 @@ function ModelForm(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [draft, setDraft] = useState<ModelDraft>(() => draftOf(props.model));
   const [found, setFound] = useState<ReadonlyArray<ContextAgentDiscoveredModel> | null>(null);
   const change = (update: Partial<ModelDraft>) =>
@@ -997,7 +999,7 @@ function ModelForm(props: {
       ...(model.imageInput === undefined ? {} : { imageInput: model.imageInput ? "yes" : "no" }),
     });
   const save = async () => {
-    const input = modelInput(draft, props.model);
+    const input = modelInput(draft, props.model, m);
     if (!input.ok) {
       toastManager.add({ type: "error", title: gt`Check the model`, description: input.error });
       return;

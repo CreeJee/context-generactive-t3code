@@ -29,7 +29,7 @@ import {
 import { groupBy } from "effect/Array";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
-import { mFallback, msg, type M, type Msg } from "gt-i18n";
+import { mSource, msg, type M, type Msg } from "gt-i18n";
 
 import { threadKey } from "./state/entities.ts";
 import type { EnvironmentThreadShell } from "./state/models.ts";
@@ -238,7 +238,7 @@ const fileList = (files: ReadonlyArray<string>) => files.join(", ");
 /** What a card's decision asks, from the facts the board read. */
 export function decisionDetailText(
   question: ContextAgentDecisionQuestion,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   return Match.valueTags(question, {
     IntegrationConflict: ({ files }) =>
@@ -280,7 +280,7 @@ export const BoardCommandOutcome = Data.taggedEnum<BoardCommandOutcome>();
 /** What became of an answer, in a line; null when it needs no words. */
 export function boardCommandOutcomeText(
   outcome: BoardCommandOutcome,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | null {
   return BoardCommandOutcome.$match(outcome, {
     Done: ({ result }) =>
@@ -301,7 +301,7 @@ export function boardCommandOutcomeText(
 }
 
 /** What the agent is for: the card it works on, or what it checks or resolves. */
-export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mFallback): string {
+export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mSource): string {
   const card = agent.cardTitle ?? agent.cardId ?? agent.name;
   return Match.value(agent.role).pipe(
     Match.when("card", () => card),
@@ -316,10 +316,7 @@ export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mFall
 }
 
 /** The agent's role alone, without the card it belongs to. */
-export function cardAgentRoleLabel(
-  role: ContextAgentBoardAgentRole,
-  resolve: M = mFallback,
-): string {
+export function cardAgentRoleLabel(role: ContextAgentBoardAgentRole, resolve: M = mSource): string {
   return Match.value(role).pipe(
     Match.when("card", () =>
       resolve(msg({ context: "a context-agent agent doing a card's work" })`Card agent`),
@@ -382,7 +379,7 @@ export const CardAgentSendOutcome = Data.taggedEnum<CardAgentSendOutcome>();
 
 export function cardAgentSendOutcomeText(
   outcome: CardAgentSendOutcome,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   return CardAgentSendOutcome.$match(outcome, {
     Sent: ({ delivery }) =>
@@ -423,7 +420,7 @@ export function cardAgentSendOutcomeText(
 
 export function transcriptToolStateLabel(
   state: ContextAgentTranscriptTool["state"],
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   return Match.value(state).pipe(
     Match.when("running", () => resolve(msg({ context: "state of a tool call" })`Running`)),
@@ -454,7 +451,7 @@ export type GoalStopAction = "archive" | "settle" | "delete";
 export function goalStopQuestion(
   threadTitle: string,
   action: GoalStopAction,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): { readonly title: string; readonly message: string } {
   const title = threadTitle;
   return Match.value(action).pipe(
@@ -483,7 +480,7 @@ export function goalStopQuestion(
 }
 
 /** The sentence a delete confirmation adds when deleting `count` threads stops a Goal. */
-export function goalStopDeleteSentence(count: number, resolve: M = mFallback): string {
+export function goalStopDeleteSentence(count: number, resolve: M = mSource): string {
   return count === 1
     ? resolve(msg("This also stops its Goal."))
     : resolve(msg("This also stops the Goals running in these threads."));

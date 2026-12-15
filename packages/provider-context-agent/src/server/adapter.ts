@@ -31,9 +31,9 @@ import {
 } from "@t3tools/provider-core/server/adapterDriver";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Flavor,
+  AcpProviderCapabilities,
+  makeAcpAdapter,
+  type AcpAdapterFlavor,
 } from "@t3tools/provider-acp/server/adapter";
 
 import {
@@ -66,7 +66,7 @@ import {
 export { CONTEXT_AGENT_DRIVER_KIND } from "./acpSupport.ts";
 
 export interface ContextAgentAdapterV2Options {
-  readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
+  readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];
   readonly settings: ContextAgentSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
@@ -78,8 +78,8 @@ export interface ContextAgentAdapterV2Options {
   /** The app's URL: the running app's, or one this server starts. */
   readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
   /** Shows what the engine does between turns: the board calling the planner, a wake. */
-  readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
-  readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
+  readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
+  readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
 }
 
 const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function* (
@@ -104,15 +104,15 @@ const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function
 
 /** The engine takes a new model or permission mode for a conversation at any time. */
 const ContextAgentProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
+  ...AcpProviderCapabilities,
   sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
+    ...AcpProviderCapabilities.sessions,
     supportsModelSwitchInSession: true,
     // The engine changes a conversation's permission mode in place (`session/set_mode`).
     supportsRuntimeModeSwitchInSession: true,
   },
   // The engine's Plan, while it waits for approval, is sent as a plan document.
-  planning: { ...AcpProviderCapabilitiesV2.planning, emitsProposedPlan: true },
+  planning: { ...AcpProviderCapabilities.planning, emitsProposedPlan: true },
 };
 
 /**
@@ -178,7 +178,7 @@ export const preflightContextAgentSession = (
 
 export function makeContextAgentAcpAdapterFlavor(
   options: ContextAgentAdapterV2Options,
-): AcpAdapterV2Flavor {
+): AcpAdapterFlavor {
   return {
     driver: CONTEXT_AGENT_DRIVER_KIND,
     runtimeHarness: "context-agent",
@@ -307,7 +307,7 @@ export function makeContextAgentAcpAdapterFlavor(
 export const makeContextAgentAdapterV2 = Effect.fn("makeContextAgentAdapterV2")(function* (
   options: ContextAgentAdapterV2Options,
 ) {
-  return yield* makeAcpAdapterV2({
+  return yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeContextAgentAcpAdapterFlavor(options),
     selfInvocation: options.selfInvocation,

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 
 import {
   contextAgentAcpArgs,
@@ -16,8 +16,8 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-const policy = (runtimeMode: ProviderAdapterV2RuntimePolicy["runtimeMode"]) =>
-  ProviderAdapterV2RuntimePolicy.make({ runtimeMode, interactionMode: "default", cwd: "/work" });
+const policy = (runtimeMode: ProviderAdapterRuntimePolicy["runtimeMode"]) =>
+  ProviderAdapterRuntimePolicy.make({ runtimeMode, interactionMode: "default", cwd: "/work" });
 
 describe("context-agent bridge arguments", () => {
   it("points the bridge at the port of the app it works through", () => {

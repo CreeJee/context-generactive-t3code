@@ -13,7 +13,7 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
-import { part, plural, T, useGT } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -81,6 +81,7 @@ export function ImprovementScanRows(props: {
   };
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const query = useEnvironmentQuery(contextAgentSettingsEnvironment.improvements(props.target));
@@ -93,7 +94,7 @@ export function ImprovementScanRows(props: {
     setPending(true);
     const result = await send({ ...props.target, input: { ...props.target.input, command } });
     setPending(false);
-    toastCommandFailure(result, failureTitle);
+    toastCommandFailure(result, failureTitle, m);
     query.refresh();
   };
 

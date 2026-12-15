@@ -7,8 +7,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
+import { getMessages, type M, mSource } from "gt-react";
 
-import { m } from "../../i18n/messages";
 import { readLocalApi } from "../../localApi";
 import { readEnvironmentProviders } from "../../state/environments";
 
@@ -26,7 +26,10 @@ export function stopsGoal(thread: GoalThread): boolean {
 }
 
 /** The sentence a delete confirmation adds when the delete stops a Goal; none when it stops none. */
-export function goalStopDeleteNotice(threads: ReadonlyArray<GoalThread>): ReadonlyArray<string> {
+export function goalStopDeleteNotice(
+  threads: ReadonlyArray<GoalThread>,
+  m: M = mSource,
+): ReadonlyArray<string> {
   if (!threads.some(stopsGoal)) return [];
   return [goalStopDeleteSentence(threads.length, m)];
 }
@@ -42,6 +45,7 @@ export async function askBeforeStoppingGoal(
 ): Promise<AsyncResult.Failure<never, never> | null> {
   const localApi = readLocalApi();
   if (localApi === undefined) return null;
+  const m = await getMessages();
   const question = goalStopQuestion(thread.title, action, m);
   const answer = await settlePromise(() =>
     localApi.dialogs.confirm(`${question.title}\n${question.message}`, {

@@ -6,7 +6,7 @@ import {
   EnvironmentId,
   ThreadId,
 } from "@t3tools/contracts";
-import { mFallback as m } from "gt-i18n";
+import { mSource as m } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
 import {
