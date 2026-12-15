@@ -663,7 +663,7 @@ export type ContextAgentImprovementSource = typeof ContextAgentImprovementSource
 export const ContextAgentImprovementReading = Schema.TaggedUnion({
   Interpreted: {
     rule: Schema.String,
-    change: Schema.optionalKey(Schema.String),
+    change: Schema.optional(Schema.String),
   },
   NotInterpreted: {},
 });
