@@ -1,3 +1,5 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { findProjectByPath } from "@t3tools/client-runtime/state/projects";
 import {
   type ContextAgentImprovementFailure,
   type ContextAgentImprovementItem,
@@ -15,13 +17,15 @@ import { part, plural, T, useGT } from "gt-react";
 import { useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useClientSettings } from "../../hooks/useSettings";
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
+import { useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { toastManager } from "../ui/toast";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
@@ -168,15 +172,28 @@ export function ImprovementScanRows(props: {
         }
       />
       {read?.scan?.reports.map((report) => (
-        <ReportRow key={report.repository} report={report} />
+        <ReportRow
+          key={report.repository}
+          report={report}
+          environmentId={props.target.environmentId}
+        />
       ))}
     </>
   );
 }
 
-function ReportRow(props: { readonly report: ContextAgentImprovementReport }) {
+function ReportRow(props: {
+  readonly report: ContextAgentImprovementReport;
+  readonly environmentId: EnvironmentId;
+}) {
   const gt = useGT();
-  const { report } = props;
+  const { report, environmentId } = props;
+  const projects = useProjects();
+  const openNewThread = useNewThreadHandler();
+  const project = findProjectByPath(
+    projects.filter((candidate) => candidate.environmentId === environmentId),
+    report.repository,
+  );
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     timeout: 1500,
     onError: () =>
@@ -187,6 +204,14 @@ function ReportRow(props: { readonly report: ContextAgentImprovementReport }) {
       }),
   });
   const name = report.repository.split(/[/\\]/u).findLast((part) => part !== "") ?? "";
+  const startGoal = (item: ContextAgentImprovementItem) => {
+    if (project === undefined || !isInterpreted(item.reading)) return;
+    const change = item.reading.change?.trim() ?? "";
+    if (change.length === 0) return;
+    void openNewThread(scopeProjectRef(environmentId, project.id), {
+      prompt: `/goal ${change}`,
+    });
+  };
   return (
     <SettingsRow
       title={
@@ -222,7 +247,12 @@ function ReportRow(props: { readonly report: ContextAgentImprovementReport }) {
       ) : (
         <ol className="flex flex-col gap-1.5 pb-2 text-xs">
           {report.items.map((item) => (
-            <ItemLine key={item.id} item={item} />
+            <ItemLine
+              key={item.id}
+              item={item}
+              disabled={project === undefined}
+              onStartGoal={() => startGoal(item)}
+            />
           ))}
         </ol>
       )}
@@ -244,9 +274,15 @@ function ReportRow(props: { readonly report: ContextAgentImprovementReport }) {
   );
 }
 
-function ItemLine(props: { readonly item: ContextAgentImprovementItem }) {
+function ItemLine(props: {
+  readonly item: ContextAgentImprovementItem;
+  readonly disabled: boolean;
+  readonly onStartGoal: () => void;
+}) {
   const gt = useGT();
-  const { item } = props;
+  const { item, disabled, onStartGoal } = props;
+  const reading = isInterpreted(item.reading) ? item.reading : null;
+  const hasChange = (reading?.change?.trim() ?? "").length > 0;
   return (
     <li className="flex flex-col gap-0.5">
       <div className="flex items-baseline gap-2">
@@ -263,10 +299,17 @@ function ItemLine(props: { readonly item: ContextAgentImprovementItem }) {
             },
           )}`}
         </span>
+        {reading !== null ? (
+          <InlineButton disabled={disabled || !hasChange} onClick={onStartGoal}>
+            {gt({
+              context: "starts a new thread with a context-agent improvement item as its Goal",
+            })`Start as Goal`}
+          </InlineButton>
+        ) : null}
       </div>
       <span className="text-muted-foreground [overflow-wrap:anywhere]">
-        {isInterpreted(item.reading)
-          ? gt`Guidance: ${{ rule: item.reading.rule }}`
+        {reading !== null
+          ? gt`Guidance: ${{ rule: reading.rule }}`
           : gt`The model could not read this item. Check its evidence in the document.`}
       </span>
     </li>

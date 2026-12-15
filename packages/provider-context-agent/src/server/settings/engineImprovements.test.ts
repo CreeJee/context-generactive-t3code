@@ -121,6 +121,7 @@ describe("context-agent app improvements", () => {
                     reading: {
                       _tag: "Interpreted",
                       rule: "Run only the tests of the files you changed.",
+                      change: "Add a script for one file's tests.",
                     },
                   },
                   {
