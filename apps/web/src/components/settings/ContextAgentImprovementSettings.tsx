@@ -204,17 +204,13 @@ function ReportRow(props: {
       }),
   });
   const name = report.repository.split(/[/\\]/u).findLast((part) => part !== "") ?? "";
-  const startGoal = (item: ContextAgentImprovementItem): (() => void) | undefined => {
-    if (project === undefined || !isInterpreted(item.reading)) return undefined;
+  const startGoal = (item: ContextAgentImprovementItem) => {
+    if (project === undefined || !isInterpreted(item.reading)) return;
     const change = item.reading.change?.trim() ?? "";
-    if (change.length === 0) return undefined;
-    return () => {
-      void Promise.resolve(
-        openNewThread(scopeProjectRef(environmentId, project.id), {
-          prompt: `/goal ${change}`,
-        }),
-      ).catch(() => undefined);
-    };
+    if (change.length === 0) return;
+    void openNewThread(scopeProjectRef(environmentId, project.id), {
+      prompt: `/goal ${change}`,
+    });
   };
   return (
     <SettingsRow
@@ -251,7 +247,12 @@ function ReportRow(props: {
       ) : (
         <ol className="flex flex-col gap-1.5 pb-2 text-xs">
           {report.items.map((item) => (
-            <ItemLine key={item.id} item={item} onStartGoal={startGoal(item)} />
+            <ItemLine
+              key={item.id}
+              item={item}
+              disabled={project === undefined}
+              onStartGoal={startGoal}
+            />
           ))}
         </ol>
       )}
@@ -275,10 +276,13 @@ function ReportRow(props: {
 
 function ItemLine(props: {
   readonly item: ContextAgentImprovementItem;
-  readonly onStartGoal: (() => void) | undefined;
+  readonly disabled: boolean;
+  readonly onStartGoal: (item: ContextAgentImprovementItem) => void;
 }) {
   const gt = useGT();
-  const { item, onStartGoal } = props;
+  const { item, disabled, onStartGoal } = props;
+  const reading = isInterpreted(item.reading) ? item.reading : null;
+  const hasChange = (reading?.change?.trim() ?? "").length > 0;
   return (
     <li className="flex flex-col gap-0.5">
       <div className="flex items-baseline gap-2">
@@ -295,8 +299,8 @@ function ItemLine(props: {
             },
           )}`}
         </span>
-        {onStartGoal !== undefined ? (
-          <InlineButton onClick={onStartGoal}>
+        {reading !== null ? (
+          <InlineButton disabled={disabled || !hasChange} onClick={() => onStartGoal(item)}>
             {gt({
               context: "starts a new thread with a context-agent improvement item as its Goal",
             })`Start as Goal`}
@@ -304,8 +308,8 @@ function ItemLine(props: {
         ) : null}
       </div>
       <span className="text-muted-foreground [overflow-wrap:anywhere]">
-        {isInterpreted(item.reading)
-          ? gt`Guidance: ${{ rule: item.reading.rule }}`
+        {reading !== null
+          ? gt`Guidance: ${{ rule: reading.rule }}`
           : gt`The model could not read this item. Check its evidence in the document.`}
       </span>
     </li>
