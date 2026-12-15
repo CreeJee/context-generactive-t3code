@@ -251,7 +251,7 @@ function ReportRow(props: {
               key={item.id}
               item={item}
               disabled={project === undefined}
-              onStartGoal={startGoal}
+              onStartGoal={() => startGoal(item)}
             />
           ))}
         </ol>
@@ -277,7 +277,7 @@ function ReportRow(props: {
 function ItemLine(props: {
   readonly item: ContextAgentImprovementItem;
   readonly disabled: boolean;
-  readonly onStartGoal: (item: ContextAgentImprovementItem) => void;
+  readonly onStartGoal: () => void;
 }) {
   const gt = useGT();
   const { item, disabled, onStartGoal } = props;
@@ -300,7 +300,7 @@ function ItemLine(props: {
           )}`}
         </span>
         {reading !== null ? (
-          <InlineButton disabled={disabled || !hasChange} onClick={() => onStartGoal(item)}>
+          <InlineButton disabled={disabled || !hasChange} onClick={onStartGoal}>
             {gt({
               context: "starts a new thread with a context-agent improvement item as its Goal",
             })`Start as Goal`}
