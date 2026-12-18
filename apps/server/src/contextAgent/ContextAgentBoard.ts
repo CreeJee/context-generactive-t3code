@@ -14,8 +14,10 @@ import {
 } from "@t3tools/contracts";
 import {
   answerDecision,
+  answerStakeholderQuestion,
   answerToolApproval,
   changeKanban,
+  changeWikiOverlay,
   ContextAgentApp,
   ContextAgentDriver,
   EngineKanbanCommand,
@@ -223,6 +225,20 @@ const make = Effect.gen(function* () {
             EngineKanbanCommand.cases.RestartLoop.make({}),
           ),
           results.LoopRestarted.make({}),
+        ),
+      ApproveWikiOverlay: () =>
+        Effect.map(
+          changeWikiOverlay(httpClient, appUrl, sessionId, "ApproveOverlay"),
+          (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
+        ),
+      ReopenWikiOverlay: () =>
+        Effect.map(
+          changeWikiOverlay(httpClient, appUrl, sessionId, "ReopenOverlay"),
+          (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
+        ),
+      AnswerStakeholderQuestion: (input) =>
+        Effect.map(answerStakeholderQuestion(httpClient, appUrl, sessionId, input), (resolution) =>
+          results.StakeholderQuestionAnswered.make({ resolution }),
         ),
     });
   });

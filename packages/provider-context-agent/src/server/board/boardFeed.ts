@@ -11,6 +11,9 @@ import type {
   ContextAgentCardAgentUpdate,
   ContextAgentDecision,
   ContextAgentGoalBoard,
+  ContextAgentGoalQuestions,
+  ContextAgentGoalWiki,
+  ContextAgentPreReleaseBriefing,
   ContextAgentToolApproval,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -46,11 +49,14 @@ import {
   readAgentTranscript,
   readBoard,
   readBoardAgents,
+  readBriefing,
   readCardTitles,
   readDecisions,
   readGoal,
   readKanban,
+  readQuestions,
   readToolApprovals,
+  readWiki,
 } from "./engineBoard.ts";
 
 /** The app sends a heartbeat every 15 seconds, so a stream silent this long is gone. */
@@ -86,10 +92,19 @@ const ALL_TOPICS = "all";
 
 /**
  * The reads a board is built from: its agents, the kanban loop's view, the Plan's cards and
- * outcomes, the conversation's Goal, the cards' decisions, and the agents' tool calls that wait
- * for a person.
+ * outcomes, the conversation's Goal, the cards' decisions, the agents' tool calls that wait
+ * for a person, and the Goal's wiki, stakeholder questions and pre-release briefing.
  */
-type BoardPart = "agents" | "kanban" | "board" | "goal" | "decisions" | "approvals";
+type BoardPart =
+  | "agents"
+  | "kanban"
+  | "board"
+  | "goal"
+  | "decisions"
+  | "approvals"
+  | "wiki"
+  | "questions"
+  | "briefing";
 const ALL_PARTS: ReadonlyArray<BoardPart> = [
   "agents",
   "kanban",
@@ -97,16 +112,20 @@ const ALL_PARTS: ReadonlyArray<BoardPart> = [
   "goal",
   "decisions",
   "approvals",
+  "wiki",
+  "questions",
+  "briefing",
 ];
 
 /**
- * The reads a session topic can change. The board announces its cards, its loop, its decisions
- * and the Goal as run state; tool calls waiting for a person as relayed approvals.
+ * The reads a session topic can change. The board announces its cards, its loop, its decisions,
+ * its Goal, wiki, questions and briefing as run state; tool calls waiting for a person as
+ * relayed approvals.
  */
 const TOPIC_PARTS: Readonly<Record<string, ReadonlyArray<BoardPart>>> = {
   [ALL_TOPICS]: ALL_PARTS,
   subagents: ["agents"],
-  "run-state": ["kanban", "board", "goal", "decisions"],
+  "run-state": ["kanban", "board", "goal", "decisions", "wiki", "questions", "briefing"],
   "relayed-approvals": ["approvals"],
 };
 
@@ -179,6 +198,9 @@ interface BoardReads {
   readonly goal: EngineRead<EngineGoal | null>;
   readonly decisions: EngineRead<ReadonlyArray<ContextAgentDecision>>;
   readonly approvals: EngineRead<ReadonlyArray<ContextAgentToolApproval>>;
+  readonly wiki: EngineRead<ContextAgentGoalWiki | null>;
+  readonly questions: EngineRead<ContextAgentGoalQuestions | null>;
+  readonly briefing: EngineRead<ContextAgentPreReleaseBriefing | null>;
 }
 
 const UNREAD_BOARD: BoardReads = {
@@ -188,6 +210,9 @@ const UNREAD_BOARD: BoardReads = {
   goal: UNREAD,
   decisions: UNREAD,
   approvals: UNREAD,
+  wiki: UNREAD,
+  questions: UNREAD,
+  briefing: UNREAD,
 };
 
 interface AgentReads {
@@ -283,6 +308,9 @@ function boardSnapshot(
   const goalAgents = agents.filter((agent) => agent.goalInstanceId === goalInstanceId);
   const decisions = readValue(reads.decisions);
   const approvals = readValue(reads.approvals);
+  const wiki = readValue(reads.wiki);
+  const questions = readValue(reads.questions);
+  const briefing = readValue(reads.briefing);
   // Only the Goal's own agents' calls: a chat's helpers ask inside the prompt that runs them.
   const agentIds = new Set(goalAgents.map((agent) => agent.id));
   return Option.some({
@@ -294,6 +322,9 @@ function boardSnapshot(
     ...(approvals === null
       ? {}
       : { approvals: approvals.filter((approval) => agentIds.has(approval.subagentId)) }),
+    ...(wiki === null ? {} : { wiki }),
+    ...(questions === null ? {} : { questions }),
+    ...(briefing === null ? {} : { briefing }),
   } satisfies ContextAgentBoardSnapshot);
 }
 
@@ -547,6 +578,17 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
                     parts,
                     readToolApprovals(httpClient, target.appUrl, target.sessionId),
                   ),
+                  wiki: read("wiki", parts, readWiki(httpClient, target.appUrl, target.sessionId)),
+                  questions: read(
+                    "questions",
+                    parts,
+                    readQuestions(httpClient, target.appUrl, target.sessionId),
+                  ),
+                  briefing: read(
+                    "briefing",
+                    parts,
+                    readBriefing(httpClient, target.appUrl, target.sessionId),
+                  ),
                 },
                 { concurrency: "unbounded" },
               ),
@@ -558,6 +600,9 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
                   goal: latestRead(previous.goal, fetched.goal),
                   decisions: latestRead(previous.decisions, fetched.decisions),
                   approvals: latestRead(previous.approvals, fetched.approvals),
+                  wiki: latestRead(previous.wiki, fetched.wiki),
+                  questions: latestRead(previous.questions, fetched.questions),
+                  briefing: latestRead(previous.briefing, fetched.briefing),
                 }),
             ),
           build: (reads) => boardSnapshot(target.sessionId, reads),

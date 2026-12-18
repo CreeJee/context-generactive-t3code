@@ -26,7 +26,23 @@ vi.mock("react-native", () => ({
     <div onClick={onPress}>{children}</div>
   ),
   ScrollView: Slot,
+  TextInput: (props: {
+    value?: string;
+    onChangeText?: (text: string) => void;
+    placeholder?: string;
+    accessibilityLabel?: string;
+  }) => (
+    <input
+      value={props.value ?? ""}
+      placeholder={props.placeholder}
+      aria-label={props.accessibilityLabel}
+      onChange={(event) => props.onChangeText?.(event.target.value)}
+    />
+  ),
   View: Slot,
+}));
+vi.mock("../../../lib/copyTextWithHaptic", () => ({
+  copyTextWithHaptic: vi.fn(),
 }));
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ goBack: () => {}, navigate: () => {} }),
@@ -228,6 +244,169 @@ it("shows a read-only client what waits, without the answers", () => {
     );
     expect(sheet.container.textContent).toContain("rm -rf build");
     expect(sheet.buttons()).toEqual([]);
+  } finally {
+    sheet.unmount();
+  }
+});
+
+it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoint 2 briefing", async () => {
+  board.snapshot = {
+    sessionId: "session",
+    goalInstanceId: "goal-1",
+    agents: [],
+    board: {
+      goal: { statement: "Ship the parser", status: "active" },
+      running: true,
+      paused: false,
+      loop: "healthy",
+      plannerStalled: false,
+      targetBranch: "main",
+      merge: null,
+      outcomes: [],
+      cards: [],
+    },
+    decisions: [
+      {
+        requestId: "r-spec",
+        goalInstanceId: "goal-1",
+        cardId: "@goal",
+        factsSeq: 1,
+        factsChanged: false,
+        question: ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
+          check: "interface",
+          rejections: 2,
+          specSummary: "Exports parse(input: string): Ast",
+          extractedSignature: "export function parse(input: string): void",
+          rejectionReason: "Missing Ast return type",
+        }),
+        choices: ["redesign", "update_wiki"],
+        askedAt: "2026-12-06T10:15:00.000Z",
+      },
+      {
+        requestId: "r-release",
+        goalInstanceId: "goal-1",
+        cardId: "@goal",
+        factsSeq: 1,
+        factsChanged: false,
+        question: ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+          targetBranch: "main",
+          protectedBranch: false,
+          pullRequestAvailable: false,
+          domainChanges: 1,
+          adrChanges: 0,
+          glossaryChanges: 0,
+          unansweredDefaults: 1,
+          assumptions: 1,
+        }),
+        choices: ["merge", "rework"],
+        askedAt: "2026-12-06T10:16:00.000Z",
+      },
+    ],
+    approvals: [],
+    wiki: {
+      overlayStatus: "draft",
+      baseRevision: 1,
+      hasSpec: true,
+      domainPages: [
+        {
+          slug: "parser",
+          title: "Parser domain",
+          summary: "Strict grammar",
+          fromOverlay: true,
+          rules: [
+            {
+              slug: "parser",
+              ruleId: "parser.strict",
+              body: "Reject trailing tokens",
+              provenance: { source: "user", quote: "No trailing junk" },
+              specAnchor: null,
+            },
+          ],
+        },
+      ],
+      adrs: [],
+      glossary: [],
+      diffSummaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
+      conflicts: [],
+    },
+    questions: {
+      questions: [
+        {
+          questionId: "q1",
+          number: 1,
+          recipientRole: "PM",
+          origin: "new_spec",
+          question: "Keep strict mode on?",
+          context: "",
+          choices: [
+            { id: "yes", label: "Yes", experience: "Safer", buildCost: "Low" },
+            { id: "no", label: "No", experience: "Lenient", buildCost: "Low" },
+          ],
+          defaultChoiceId: "yes",
+          defaultRationale: "Safer default",
+          affectedRuleIds: ["parser.strict"],
+          affectedCardIds: [],
+          answer: null,
+        },
+      ],
+      reconcilingCount: 0,
+      bundles: [{ recipientRole: "PM", questionIds: ["q1"], copyText: "#1 Keep strict?" }],
+      allCopyText: "#1 Keep strict?",
+    },
+    briefing: {
+      overlayStatus: "draft",
+      summaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
+      assumptions: [
+        {
+          assumptionId: "a1",
+          summary: "UTF-8 input only",
+          rationale: "Standard source files",
+          cardId: null,
+          recordedBy: "planner",
+          createdAt: "2026-12-06T10:14:00.000Z",
+        },
+      ],
+      canRelease: false,
+    },
+  };
+  board.canOperate = true;
+  board.sent = [];
+  const sheet = renderSheet();
+  try {
+    expect(sheet.container.textContent).toContain("export function parse(input: string): void");
+    expect(sheet.container.textContent).toContain("UTF-8 input only");
+    expect(sheet.buttons()).toEqual(
+      expect.arrayContaining([
+        "Approve spec",
+        "Redesign the code",
+        "Update the wiki spec",
+        "Merge now",
+        "Send back for rework",
+        "Copy all",
+        "Send answer",
+      ]),
+    );
+    await sheet.press("Approve spec");
+    await sheet.press("Send answer");
+    expect(board.sent).toEqual([
+      {
+        environmentId,
+        input: {
+          threadId,
+          command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+        },
+      },
+      {
+        environmentId,
+        input: {
+          threadId,
+          command: ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+            questionId: "q1",
+            choiceId: "yes",
+          }),
+        },
+      },
+    ]);
   } finally {
     sheet.unmount();
   }

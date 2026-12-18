@@ -10,10 +10,13 @@ import { mSource as m } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
 import {
+  BoardCommandOutcome,
+  boardCommandOutcomeText,
   boardWaitingCount,
   cardCurrentAgent,
   createGoalAttentionGate,
   decisionChoiceLabel,
+  decisionTitle,
   goalBoardState,
   groupBoardCards,
 } from "./contextAgentBoardPresentation.ts";
@@ -172,6 +175,80 @@ it("words an answer by what it does for its kind of decision", () => {
   expect(m(decisionChoiceLabel("MergeConflict", "resolved"))).toBe("I resolved it; merge again");
   expect(m(decisionChoiceLabel("MergeConflict", "stop"))).toBe("Stop merging by itself");
   expect(m(decisionChoiceLabel("RetryExhausted", "stop"))).toBe("Stop the card");
+  expect(m(decisionChoiceLabel("SpecCheckRejected", "redesign"))).toBe("Redesign the code");
+  expect(m(decisionChoiceLabel("SpecCheckRejected", "update_wiki"))).toBe("Update the wiki spec");
+  expect(m(decisionChoiceLabel("PreReleaseReview", "merge"))).toBe("Merge now");
+  expect(m(decisionChoiceLabel("PreReleaseReview", "rework"))).toBe("Send back for rework");
+});
+
+it("counts draft wiki spec approvals and words new decisions and refusals", () => {
+  const baseWiki = {
+    overlayStatus: "draft" as const,
+    baseRevision: 1,
+    hasSpec: true,
+    domainPages: [],
+    adrs: [],
+    glossary: [],
+    diffSummaryMarkdown: "",
+    conflicts: [],
+  };
+  expect(
+    boardWaitingCount({
+      sessionId: "s",
+      goalInstanceId: "g1",
+      agents: [],
+      wiki: baseWiki,
+    }),
+  ).toBe(1);
+  expect(
+    boardWaitingCount({
+      sessionId: "s",
+      goalInstanceId: "g1",
+      agents: [],
+      wiki: { ...baseWiki, hasSpec: false },
+    }),
+  ).toBe(0);
+  expect(
+    boardWaitingCount({
+      sessionId: "s",
+      goalInstanceId: "g1",
+      agents: [],
+      wiki: { ...baseWiki, overlayStatus: "approved" },
+    }),
+  ).toBe(0);
+  expect(
+    decisionTitle(
+      ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
+        check: "interface",
+        rejections: 2,
+        specSummary: "Parser API",
+        extractedSignature: "parse(): void",
+        rejectionReason: "Wrong return type",
+      }),
+      m,
+    ),
+  ).toBe("The blind interface review rejected the Goal branch twice.");
+  expect(
+    decisionTitle(
+      ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+        targetBranch: "main",
+        protectedBranch: false,
+        pullRequestAvailable: false,
+        domainChanges: 1,
+        adrChanges: 0,
+        glossaryChanges: 0,
+        unansweredDefaults: 0,
+        assumptions: 0,
+      }),
+      m,
+    ),
+  ).toBe("Review the pre-release briefing before merging into main.");
+  expect(boardCommandOutcomeText(BoardCommandOutcome.Failed({ reason: "domain_impure" }), m)).toBe(
+    "Domain pages and rules cannot name code paths or file extensions.",
+  );
+  expect(boardCommandOutcomeText(BoardCommandOutcome.Failed({ reason: "spec_empty" }), m)).toBe(
+    "Add at least one domain rule or ADR before locking the spec.",
+  );
 });
 
 const attention = (key: string, threadId = "thread") => ({

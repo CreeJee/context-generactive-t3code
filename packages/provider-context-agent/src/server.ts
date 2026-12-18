@@ -14,8 +14,10 @@ export {
 } from "./server/board/boardFeed.ts";
 export {
   answerDecision,
+  answerStakeholderQuestion,
   answerToolApproval,
   changeKanban,
+  changeWikiOverlay,
   EngineKanbanCommand,
   readCardDetails,
   readGoal,

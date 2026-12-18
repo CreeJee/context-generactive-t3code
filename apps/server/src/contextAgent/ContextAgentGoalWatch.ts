@@ -39,7 +39,7 @@ export class ContextAgentGoalWatch extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentGoalWatch") {}
 
 /** The kinds of wait a board shows, each established once its part of the board was read. */
-type WaitCategory = "decisions" | "cards" | "calls" | "goal";
+type WaitCategory = "decisions" | "cards" | "wiki" | "calls" | "goal";
 
 /** What a board waits for the user on, by kind; a kind not read yet is left out. */
 type BoardWaits = Partial<Record<WaitCategory, ReadonlySet<string>>>;
@@ -47,6 +47,7 @@ type BoardWaits = Partial<Record<WaitCategory, ReadonlySet<string>>>;
 const CATEGORY_REASONS = {
   decisions: "decision",
   cards: "approval",
+  wiki: "approval",
   calls: "approval",
   goal: "completed",
 } satisfies Record<WaitCategory, ContextAgentAttentionReason>;
@@ -83,6 +84,17 @@ export function boardWaits(snapshot: ContextAgentBoardSnapshot): BoardWaits {
               .map((card) => `card:${card.id}`),
           ),
           goal: new Set(ended),
+        }),
+    ...(snapshot.wiki === undefined
+      ? {}
+      : {
+          wiki: new Set(
+            snapshot.wiki.overlayStatus === "draft" &&
+              snapshot.wiki.hasSpec &&
+              snapshot.goalInstanceId !== null
+              ? [`wiki:${snapshot.goalInstanceId}:draft`]
+              : [],
+          ),
         }),
     ...(snapshot.approvals === undefined
       ? {}

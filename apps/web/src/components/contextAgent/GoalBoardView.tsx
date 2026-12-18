@@ -11,6 +11,7 @@ import {
   groupBoardCards,
   MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
+  preReleaseReviewQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -53,6 +54,11 @@ import { threadRelationshipStatusLabel } from "../chat/ThreadRelationshipIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
+import {
+  PreReleaseBriefingSection,
+  QuestionsSection,
+  WikiSection,
+} from "./GoalBoardFactorySections";
 import {
   CardApprovalPrompt,
   DecisionPrompt,
@@ -532,6 +538,9 @@ export function GoalBoardView(props: {
   };
   const groups = groupBoardCards(board.cards);
   const onBoard = new Set(board.cards.map((card) => card.id));
+  const hasPreReleaseReview = decisions.some(
+    (decision) => preReleaseReviewQuestion(decision.question) !== null,
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
       <GoalHeader board={board} />
@@ -542,7 +551,17 @@ export function GoalBoardView(props: {
           approvals={update.approvals ?? []}
           // A merge's decision, or one of a card no longer on the Plan, has no row to show it.
           decisions={decisions.filter((decision) => !onBoard.has(decision.cardId))}
+          wiki={update.wiki}
+          questions={update.questions}
+          briefing={update.briefing}
         />
+        {update.wiki === undefined ? null : <WikiSection {...context} wiki={update.wiki} />}
+        {update.questions === undefined ? null : (
+          <QuestionsSection {...context} questions={update.questions} />
+        )}
+        {update.briefing === undefined || hasPreReleaseReview ? null : (
+          <PreReleaseBriefingSection briefing={update.briefing} questions={update.questions} />
+        )}
         {board.outcomes.length === 0 ? null : (
           <section aria-labelledby="context-agent-board-outcomes" className="pt-2.5">
             <SectionHeading id="context-agent-board-outcomes">

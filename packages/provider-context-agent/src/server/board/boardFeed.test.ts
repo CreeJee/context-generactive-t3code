@@ -1,10 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ContextAgentDecisionQuestion, type ContextAgentGoalBoard } from "@t3tools/contracts";
+import {
+  ContextAgentCommand,
+  ContextAgentDecisionQuestion,
+  ContextAgentWikiConflict,
+  type ContextAgentGoalBoard,
+} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
@@ -15,6 +21,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as UrlParams from "effect/http/UrlParams";
 
 import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
+import { answerDecision, answerStakeholderQuestion, changeWikiOverlay } from "./engineBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 import recordedKanban from "./fixtures/kanban.json" with { type: "json" };
 import recordedSession from "./fixtures/session.json" with { type: "json" };
@@ -142,6 +149,9 @@ const makeEngine = Effect.gen(function* () {
     /** Left out, the app answers as one older than decisions and approvals on the board. */
     decisions: undefined as ReadonlyArray<object> | undefined,
     approvals: undefined as ReadonlyArray<object> | undefined,
+    wiki: undefined as object | null | undefined,
+    questions: undefined as object | null | undefined,
+    briefing: undefined as object | null | undefined,
   };
   const reads = yield* Ref.make<Record<string, number>>({});
   const streams = yield* Queue.unbounded<EventStream>();
@@ -185,6 +195,12 @@ const makeEngine = Effect.gen(function* () {
       const answer = (body: object, status = 200) =>
         HttpClientResponse.fromWeb(request, Response.json(body, { status }));
       if (!state.known) return answer({ error: "session_not_found" }, 404);
+      const goalResource = (value: object | null | undefined) =>
+        value === undefined
+          ? answer({ error: "not_found" }, 404)
+          : value === null
+            ? answer({ error: "goal_missing" }, 409)
+            : answer(value);
       return Match.value(path).pipe(
         Match.when("subagents/status", () => answer(state.agents)),
         Match.when("session", () => answer(state.session)),
@@ -200,6 +216,9 @@ const makeEngine = Effect.gen(function* () {
             ? answer({ error: "not_found" }, 404)
             : answer(state.approvals),
         ),
+        Match.when("wiki", () => goalResource(state.wiki)),
+        Match.when("questions", () => goalResource(state.questions)),
+        Match.when("briefing", () => goalResource(state.briefing)),
         Match.when("subagents/card-c1-g1", () =>
           answer({
             subagent: state.agents[0],
@@ -297,6 +316,9 @@ describe("context-agent board feed", () => {
         session: 2,
         decisions: 2,
         approvals: 2,
+        wiki: 2,
+        questions: 2,
+        briefing: 2,
       });
       yield* Scope.close(scope, Exit.void);
     }),
@@ -329,6 +351,9 @@ describe("context-agent board feed", () => {
         session: 2,
         decisions: 2,
         approvals: 2,
+        wiki: 2,
+        questions: 2,
+        briefing: 2,
       });
 
       // One viewer leaving keeps the stream for the other.
@@ -395,6 +420,9 @@ describe("context-agent board feed", () => {
         session: 1,
         decisions: 1,
         approvals: 1,
+        wiki: 1,
+        questions: 1,
+        briefing: 1,
         "subagents/card-c1-g1": 2,
       });
       yield* Scope.close(scope, Exit.void);
@@ -565,6 +593,9 @@ describe("context-agent board feed", () => {
         session: 1,
         decisions: 2,
         approvals: 2,
+        wiki: 1,
+        questions: 1,
+        briefing: 1,
       });
       yield* Scope.close(scope, Exit.void);
     }),
@@ -856,6 +887,404 @@ describe("context-agent board feed", () => {
       (yield* Queue.take(engine.streams)).send(ready);
       assert.isNull(yield* Queue.take(seen));
       yield* Scope.close(scope, Exit.void);
+    }),
+  );
+
+  it.effect(
+    "decodes wiki, questions, briefing, factory decisions and hold reasons, and clears on goal_missing",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* makeEngine;
+        engine.state.board = {
+          plan: { version: 1, status: "executing", summary: "Parse it" },
+          cards: [
+            { card: planCard({ id: "c1", title: "Write the parser", status: "in_progress" }) },
+            { card: planCard({ id: "c2", title: "Confirm format", status: "blocked" }) },
+          ],
+          outcomes: [],
+          history: [],
+          pendingChanges: [],
+        };
+        engine.state.kanban = {
+          active: true,
+          goalInstanceId: "goal-1",
+          mode: "worktree",
+          goalChange: null,
+          cards: [
+            {
+              cardId: "c1",
+              status: "blocked",
+              reason: {
+                type: "Yielded",
+                reason: { type: "TooLarge", note: "Split parser from lexer" },
+              },
+              failures: 0,
+              replans: 0,
+              conflictRounds: 0,
+            },
+            {
+              cardId: "c2",
+              status: "blocked",
+              reason: { type: "QuestionReconciling", questionIds: ["q1", "q2"] },
+              failures: 0,
+              replans: 0,
+              conflictRounds: 0,
+            },
+          ],
+          schedule: null,
+          loop: { type: "Healthy" },
+          plannerStalled: false,
+          goalPaused: false,
+          unjudgedOutcomes: [],
+        };
+        engine.state.decisions = [
+          {
+            requestId: "r-spec",
+            sessionId: SESSION,
+            goalInstanceId: "goal-1",
+            cardId: "@goal",
+            kind: {
+              type: "SpecCheckRejected",
+              check: "interface",
+              rejections: 2,
+              specSummary: "Parser exports parse(input)",
+              extractedSignature: "export function parse(s: string): void",
+              rejectionReason: "Missing AST return type",
+            },
+            factsSeq: 1,
+            factsChanged: false,
+            createdAt: Date.UTC(2026, 11, 6, 12),
+            state: { type: "Pending" },
+          },
+          {
+            requestId: "r-release",
+            sessionId: SESSION,
+            goalInstanceId: "goal-1",
+            cardId: "@goal",
+            kind: {
+              type: "PreReleaseReview",
+              targetBranch: "main",
+              protectedBranch: false,
+              prAvailable: false,
+              domainChanges: 1,
+              adrChanges: 1,
+              glossaryChanges: 1,
+              unansweredDefaults: 1,
+              assumptions: 1,
+            },
+            factsSeq: 1,
+            factsChanged: false,
+            createdAt: Date.UTC(2026, 11, 6, 12, 1),
+            state: { type: "Pending" },
+          },
+        ];
+        engine.state.wiki = {
+          goalInstanceId: "goal-1",
+          overlayStatus: "draft",
+          view: {
+            baseRevision: 4,
+            goalInstanceId: "goal-1",
+            domainPages: [
+              {
+                value: {
+                  slug: "parser",
+                  title: "Parser domain",
+                  summary: "Parses expressions",
+                  rules: [
+                    {
+                      slug: "parser",
+                      ruleId: "parser.strict",
+                      body: "Reject trailing tokens",
+                      provenance: { source: "user", quote: "No trailing junk" },
+                      specAnchor: { specKind: "e2e", specRef: "parser.e2e.ts" },
+                    },
+                    {
+                      slug: "parser",
+                      ruleId: "parser.future",
+                      body: "Skip unknown provenance",
+                      provenance: { source: "future_source", quote: "skip" },
+                    },
+                  ],
+                },
+                fromOverlay: true,
+              },
+            ],
+            adrs: [
+              {
+                value: {
+                  adrId: "ADR-002",
+                  title: "Recursive descent",
+                  status: { type: "superseded", supersededBy: "ADR-003" },
+                  problem: "Need clear errors",
+                  decision: "Use recursive descent",
+                  rejectedAlternatives: [],
+                  invariants: ["Never panic on bad input"],
+                  relatedDomainSlugs: ["parser"],
+                  modulePaths: ["src/parser.ts"],
+                },
+                fromOverlay: true,
+              },
+              {
+                value: {
+                  adrId: "ADR-999",
+                  title: "Future status",
+                  status: { type: "archived" },
+                  problem: "Old",
+                  decision: "Old",
+                  invariants: [],
+                  relatedDomainSlugs: [],
+                  modulePaths: [],
+                },
+                fromOverlay: true,
+              },
+            ],
+            glossary: [
+              {
+                value: {
+                  domainTerm: "토큰",
+                  codeTerm: "Token",
+                  meaning: "Lexical unit",
+                  forbiddenSynonyms: ["Lexeme"],
+                  provenance: { source: "user", quote: "Use Token" },
+                },
+                fromOverlay: true,
+              },
+              { value: { domainTerm: "broken" }, fromOverlay: true },
+            ],
+          },
+          diff: { summaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict" },
+          conflicts: [
+            {
+              type: "overlay_overlap",
+              kind: "domain_rule",
+              key: "parser/parser.strict",
+              otherGoalInstanceId: "goal-0",
+            },
+          ],
+        };
+        engine.state.questions = {
+          goalInstanceId: "goal-1",
+          questions: [
+            {
+              questionId: "q1",
+              number: 1,
+              recipientRole: "PM",
+              origin: "new_spec",
+              question: "Keep strict mode on by default?",
+              context: "Affects existing files.",
+              choices: [
+                { id: "yes", label: "Yes", experience: "Safer", buildCost: "Low" },
+                { id: "no", label: "No", experience: "Permissive", buildCost: "Low" },
+              ],
+              defaultChoiceId: "yes",
+              defaultRationale: "Avoid silent corruption",
+              affectedRuleIds: ["parser.strict"],
+              affectedCardIds: ["c2"],
+              answer: null,
+            },
+            {
+              questionId: "q-future",
+              number: 2,
+              recipientRole: "PM",
+              origin: "future_origin",
+              question: "Skip unknown origin?",
+              context: "",
+              choices: [],
+              defaultChoiceId: "yes",
+              defaultRationale: "",
+              affectedRuleIds: [],
+              affectedCardIds: [],
+              answer: null,
+            },
+          ],
+          reconcilingCount: 0,
+          bundles: [
+            { recipientRole: "PM", questionIds: ["q1"], copyText: "#1 Keep strict?" },
+            { recipientRole: 123 },
+          ],
+          allCopyText: "#1 Keep strict?",
+        };
+        engine.state.briefing = {
+          goalInstanceId: "goal-1",
+          overlayStatus: "draft",
+          wikiDiff: { summaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict" },
+          questions: { implementedDefaults: [], answered: [], reconcilingCount: 0 },
+          assumptions: [
+            {
+              assumptionId: "a1",
+              summary: "UTF-8 input only",
+              rationale: "Standard JSON/source input",
+              cardId: "c1",
+              recordedBy: "card_agent",
+              createdAt: "2026-12-06T12:00:00.000Z",
+            },
+            {
+              assumptionId: "a-future",
+              summary: "Skip unknown recorder",
+              rationale: "",
+              cardId: null,
+              recordedBy: "future_recorder",
+              createdAt: "2026-12-06T12:00:00.000Z",
+            },
+          ],
+          canRelease: false,
+        };
+
+        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const scope = yield* Scope.make();
+        const seen = yield* watch(feeds.subscribe(target), scope);
+        const stream = yield* Queue.take(engine.streams);
+        stream.send(ready);
+        const opened = yield* Queue.take(seen);
+
+        assert.deepEqual(opened?.board?.cards[0]?.stop, {
+          reason: "yielded",
+          failure: null,
+          note: "Split parser from lexer",
+        });
+        assert.deepEqual(opened?.board?.cards[1]?.stop, {
+          reason: "question_reconciling",
+          failure: null,
+          note: "q1, q2",
+        });
+        assert.deepEqual(opened?.decisions?.[0]?.choices, ["redesign", "update_wiki"]);
+        assert.deepEqual(opened?.decisions?.[1]?.choices, ["merge", "rework"]);
+        assert.isTrue(opened?.wiki?.hasSpec);
+        assert.strictEqual(opened?.wiki?.domainPages[0]?.rules.length, 1);
+        assert.strictEqual(opened?.wiki?.adrs.length, 1);
+        assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
+        assert.strictEqual(opened?.wiki?.glossary.length, 1);
+        assert.deepEqual(opened?.wiki?.conflicts, [
+          ContextAgentWikiConflict.cases.OverlayOverlap.make({
+            kind: "domain_rule",
+            key: "parser/parser.strict",
+            otherGoalInstanceId: "goal-0",
+          }),
+        ]);
+        assert.strictEqual(opened?.questions?.questions.length, 1);
+        assert.strictEqual(opened?.questions?.questions[0]?.number, 1);
+        assert.strictEqual(opened?.questions?.bundles.length, 1);
+        assert.strictEqual(opened?.briefing?.assumptions.length, 1);
+        assert.strictEqual(opened?.briefing?.assumptions[0]?.summary, "UTF-8 input only");
+
+        // 409 goal_missing drops previously read wiki, questions and briefing from the snapshot.
+        engine.state.wiki = null;
+        engine.state.questions = null;
+        engine.state.briefing = null;
+        stream.send(changed("run-state"));
+        const cleared = yield* Queue.take(seen);
+        assert.isUndefined(cleared?.wiki);
+        assert.isUndefined(cleared?.questions);
+        assert.isUndefined(cleared?.briefing);
+        yield* Scope.close(scope, Exit.void);
+      }),
+  );
+
+  it.effect("sends wiki lock/reopen, stakeholder question answers and new decision answers", () =>
+    Effect.gen(function* () {
+      const sent: Array<{
+        readonly method: string;
+        readonly path: string;
+        readonly body: unknown;
+      }> = [];
+      const client = HttpClient.make((request) =>
+        Effect.sync(() => {
+          const path = new URL(request.url).pathname.replace(`/api/sessions/${SESSION}/`, "");
+          const raw = Predicate.isTagged(request.body, "Uint8Array")
+            ? JSON.parse(new TextDecoder().decode(request.body.body))
+            : null;
+          sent.push({ method: request.method, path, body: raw });
+          if (path === "wiki" && raw?.type === "ApproveOverlay") {
+            return HttpClientResponse.fromWeb(
+              request,
+              Response.json({ overlayStatus: "approved" }, { status: 200 }),
+            );
+          }
+          if (path === "wiki" && raw?.type === "ReopenOverlay") {
+            return HttpClientResponse.fromWeb(
+              request,
+              Response.json({ overlayStatus: "draft" }, { status: 200 }),
+            );
+          }
+          if (path === "questions/q1") {
+            return HttpClientResponse.fromWeb(
+              request,
+              Response.json(
+                { choiceId: "yes", resolution: "reconciling", answeredAt: "2026-12-06T12:00:00Z" },
+                { status: 200 },
+              ),
+            );
+          }
+          if (path === "decisions/r-spec") {
+            return HttpClientResponse.fromWeb(
+              request,
+              Response.json({ requestId: "r-spec", state: { type: "Answered" } }, { status: 200 }),
+            );
+          }
+          return HttpClientResponse.fromWeb(
+            request,
+            Response.json({ error: "domain_impure" }, { status: 409 }),
+          );
+        }),
+      );
+
+      assert.strictEqual(
+        yield* changeWikiOverlay(client, "http://engine.test", SESSION, "ApproveOverlay"),
+        "approved",
+      );
+      assert.strictEqual(
+        yield* changeWikiOverlay(client, "http://engine.test", SESSION, "ReopenOverlay"),
+        "draft",
+      );
+      assert.strictEqual(
+        yield* answerStakeholderQuestion(client, "http://engine.test", SESSION, {
+          questionId: "q1",
+          choiceId: "yes",
+          note: " Ship it ",
+        }),
+        "reconciling",
+      );
+      yield* answerDecision(
+        client,
+        "http://engine.test",
+        SESSION,
+        ContextAgentCommand.cases.AnswerDecision.make({
+          requestId: "r-spec",
+          goalInstanceId: "goal-1",
+          cardId: "@goal",
+          factsSeq: 1,
+          kind: "SpecCheckRejected",
+          choice: "redesign",
+        }),
+      );
+      assert.deepEqual(sent, [
+        { method: "POST", path: "wiki", body: { type: "ApproveOverlay" } },
+        { method: "POST", path: "wiki", body: { type: "ReopenOverlay" } },
+        { method: "POST", path: "questions/q1", body: { choiceId: "yes", note: "Ship it" } },
+        {
+          method: "POST",
+          path: "decisions/r-spec",
+          body: {
+            goalInstanceId: "goal-1",
+            cardId: "@goal",
+            factsSeq: 1,
+            answer: { type: "SpecCheckRejected", choice: "redesign" },
+          },
+        },
+      ]);
+
+      const impureClient = HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            Response.json({ error: "domain_impure" }, { status: 409 }),
+          ),
+        ),
+      );
+      const failure = yield* Effect.flip(
+        changeWikiOverlay(impureClient, "http://engine.test", SESSION, "ApproveOverlay"),
+      );
+      assert.strictEqual(failure.reason, "domain_impure");
     }),
   );
 });

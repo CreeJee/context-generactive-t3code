@@ -12,6 +12,7 @@ import {
   NonNegativeInt,
   PositiveInt,
   ThreadId,
+  TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 
 export const CONTEXT_AGENT_WS_METHODS = {
@@ -89,6 +90,8 @@ export const ContextAgentCardStopReason = Schema.Literals([
   "unreadable",
   "goal_changed",
   "upstream_regressed",
+  "yielded",
+  "question_reconciling",
 ]);
 export type ContextAgentCardStopReason = typeof ContextAgentCardStopReason.Type;
 
@@ -240,6 +243,8 @@ export const ContextAgentDecisionKind = Schema.Literals([
   "ProtectedBranchMerge",
   "MergeConflict",
   "FileOverlap",
+  "SpecCheckRejected",
+  "PreReleaseReview",
 ]);
 export type ContextAgentDecisionKind = typeof ContextAgentDecisionKind.Type;
 
@@ -257,6 +262,25 @@ export const ContextAgentDecisionQuestion = Schema.TaggedUnion({
   MergeConflict: { targetBranch: Schema.String, files: Schema.Array(Schema.String) },
   /** The card's files overlap a card of another Goal that has not merged yet. */
   FileOverlap: { otherCardId: Schema.String, files: Schema.Array(Schema.String) },
+  /** Goal-level blind interface or behavioral spec check rejected the Goal branch twice. */
+  SpecCheckRejected: {
+    check: Schema.Literals(["interface", "behavioral_spec"]),
+    rejections: NonNegativeInt,
+    specSummary: Schema.String,
+    extractedSignature: Schema.String,
+    rejectionReason: Schema.String,
+  },
+  /** Checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
+  PreReleaseReview: {
+    targetBranch: Schema.String,
+    protectedBranch: Schema.Boolean,
+    pullRequestAvailable: Schema.Boolean,
+    domainChanges: NonNegativeInt,
+    adrChanges: NonNegativeInt,
+    glossaryChanges: NonNegativeInt,
+    unansweredDefaults: NonNegativeInt,
+    assumptions: NonNegativeInt,
+  },
 });
 export type ContextAgentDecisionQuestion = typeof ContextAgentDecisionQuestion.Type;
 
@@ -272,6 +296,9 @@ export const ContextAgentDecisionChoice = Schema.Literals([
   "manual_merge",
   "wait",
   "proceed",
+  "redesign",
+  "update_wiki",
+  "merge",
 ]);
 export type ContextAgentDecisionChoice = typeof ContextAgentDecisionChoice.Type;
 
@@ -309,6 +336,198 @@ export const ContextAgentToolApproval = Schema.Struct({
 });
 export type ContextAgentToolApproval = typeof ContextAgentToolApproval.Type;
 
+export const ContextAgentWikiOverlayStatus = Schema.Literals([
+  "draft",
+  "approved",
+  "promoted",
+  "discarded",
+]);
+export type ContextAgentWikiOverlayStatus = typeof ContextAgentWikiOverlayStatus.Type;
+
+export const ContextAgentWikiProvenanceSource = Schema.Literals([
+  "user",
+  "memory",
+  "code_confirmed",
+]);
+export type ContextAgentWikiProvenanceSource = typeof ContextAgentWikiProvenanceSource.Type;
+
+export const ContextAgentWikiProvenance = Schema.Struct({
+  source: ContextAgentWikiProvenanceSource,
+  quote: Schema.String,
+});
+export type ContextAgentWikiProvenance = typeof ContextAgentWikiProvenance.Type;
+
+export const ContextAgentWikiSpecAnchor = Schema.Struct({
+  specKind: Schema.Literals(["e2e", "scenario", "unit"]),
+  specRef: Schema.String,
+});
+export type ContextAgentWikiSpecAnchor = typeof ContextAgentWikiSpecAnchor.Type;
+
+export const ContextAgentWikiDomainRule = Schema.Struct({
+  slug: Schema.String,
+  ruleId: Schema.String,
+  body: Schema.String,
+  provenance: ContextAgentWikiProvenance,
+  specAnchor: Schema.NullOr(ContextAgentWikiSpecAnchor),
+});
+export type ContextAgentWikiDomainRule = typeof ContextAgentWikiDomainRule.Type;
+
+export const ContextAgentWikiDomainPage = Schema.Struct({
+  slug: Schema.String,
+  title: Schema.String,
+  summary: Schema.String,
+  rules: Schema.Array(ContextAgentWikiDomainRule),
+  fromOverlay: Schema.Boolean,
+});
+export type ContextAgentWikiDomainPage = typeof ContextAgentWikiDomainPage.Type;
+
+export const ContextAgentWikiAdr = Schema.Struct({
+  adrId: Schema.String,
+  title: Schema.String,
+  status: Schema.Literals(["accepted", "superseded"]),
+  supersededBy: Schema.NullOr(Schema.String),
+  problem: Schema.String,
+  decision: Schema.String,
+  invariants: Schema.Array(Schema.String),
+  relatedDomainSlugs: Schema.Array(Schema.String),
+  modulePaths: Schema.Array(Schema.String),
+  fromOverlay: Schema.Boolean,
+});
+export type ContextAgentWikiAdr = typeof ContextAgentWikiAdr.Type;
+
+export const ContextAgentWikiGlossaryEntry = Schema.Struct({
+  domainTerm: Schema.String,
+  codeTerm: Schema.String,
+  meaning: Schema.String,
+  forbiddenSynonyms: Schema.Array(Schema.String),
+  fromOverlay: Schema.Boolean,
+});
+export type ContextAgentWikiGlossaryEntry = typeof ContextAgentWikiGlossaryEntry.Type;
+
+export const ContextAgentWikiEntryKind = Schema.Literals([
+  "domain_page",
+  "domain_rule",
+  "adr",
+  "glossary_term",
+]);
+export type ContextAgentWikiEntryKind = typeof ContextAgentWikiEntryKind.Type;
+
+export const ContextAgentWikiConflict = Schema.TaggedUnion({
+  OverlayOverlap: {
+    kind: ContextAgentWikiEntryKind,
+    key: Schema.String,
+    otherGoalInstanceId: Schema.String,
+  },
+  BaseChanged: {
+    kind: ContextAgentWikiEntryKind,
+    key: Schema.String,
+    baseRevisionAtOpen: NonNegativeInt,
+    changedRevision: NonNegativeInt,
+  },
+});
+export type ContextAgentWikiConflict = typeof ContextAgentWikiConflict.Type;
+
+export const ContextAgentGoalWiki = Schema.Struct({
+  overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+  baseRevision: NonNegativeInt,
+  hasSpec: Schema.Boolean,
+  domainPages: Schema.Array(ContextAgentWikiDomainPage),
+  adrs: Schema.Array(ContextAgentWikiAdr),
+  glossary: Schema.Array(ContextAgentWikiGlossaryEntry),
+  diffSummaryMarkdown: Schema.String,
+  conflicts: Schema.Array(ContextAgentWikiConflict),
+});
+export type ContextAgentGoalWiki = typeof ContextAgentGoalWiki.Type;
+
+export const ContextAgentQuestionOrigin = Schema.Literals([
+  "new_spec",
+  "legacy_behavior_confirmation",
+]);
+export type ContextAgentQuestionOrigin = typeof ContextAgentQuestionOrigin.Type;
+
+export const ContextAgentQuestionResolution = Schema.Literals([
+  "confirmed_default",
+  "applied_pre_merge",
+  "reconciling",
+  "unapplied_post_merge",
+]);
+export type ContextAgentQuestionResolution = typeof ContextAgentQuestionResolution.Type;
+
+export const ContextAgentQuestionChoice = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  experience: Schema.String,
+  buildCost: Schema.String,
+});
+export type ContextAgentQuestionChoice = typeof ContextAgentQuestionChoice.Type;
+
+export const ContextAgentQuestionSuggestedGoal = Schema.Struct({
+  statement: Schema.String,
+  rationale: Schema.String,
+});
+export type ContextAgentQuestionSuggestedGoal = typeof ContextAgentQuestionSuggestedGoal.Type;
+
+export const ContextAgentQuestionAnswer = Schema.Struct({
+  choiceId: Schema.String,
+  note: Schema.NullOr(Schema.String),
+  resolution: ContextAgentQuestionResolution,
+  suggestedGoal: Schema.NullOr(ContextAgentQuestionSuggestedGoal),
+  answeredAt: Schema.String,
+});
+export type ContextAgentQuestionAnswer = typeof ContextAgentQuestionAnswer.Type;
+
+export const ContextAgentStakeholderQuestion = Schema.Struct({
+  questionId: Schema.String,
+  number: NonNegativeInt,
+  recipientRole: Schema.String,
+  origin: ContextAgentQuestionOrigin,
+  question: Schema.String,
+  context: Schema.String,
+  choices: Schema.Array(ContextAgentQuestionChoice),
+  defaultChoiceId: Schema.String,
+  defaultRationale: Schema.String,
+  affectedRuleIds: Schema.Array(Schema.String),
+  affectedCardIds: Schema.Array(Schema.String),
+  answer: Schema.NullOr(ContextAgentQuestionAnswer),
+});
+export type ContextAgentStakeholderQuestion = typeof ContextAgentStakeholderQuestion.Type;
+
+export const ContextAgentQuestionBundle = Schema.Struct({
+  recipientRole: Schema.String,
+  questionIds: Schema.Array(Schema.String),
+  copyText: Schema.String,
+});
+export type ContextAgentQuestionBundle = typeof ContextAgentQuestionBundle.Type;
+
+export const ContextAgentGoalQuestions = Schema.Struct({
+  questions: Schema.Array(ContextAgentStakeholderQuestion),
+  reconcilingCount: NonNegativeInt,
+  bundles: Schema.Array(ContextAgentQuestionBundle),
+  allCopyText: Schema.String,
+});
+export type ContextAgentGoalQuestions = typeof ContextAgentGoalQuestions.Type;
+
+export const ContextAgentAssumptionRecorder = Schema.Literals(["planner", "card_agent"]);
+export type ContextAgentAssumptionRecorder = typeof ContextAgentAssumptionRecorder.Type;
+
+export const ContextAgentAssumption = Schema.Struct({
+  assumptionId: Schema.String,
+  summary: Schema.String,
+  rationale: Schema.String,
+  cardId: Schema.NullOr(Schema.String),
+  recordedBy: ContextAgentAssumptionRecorder,
+  createdAt: Schema.String,
+});
+export type ContextAgentAssumption = typeof ContextAgentAssumption.Type;
+
+export const ContextAgentPreReleaseBriefing = Schema.Struct({
+  overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+  summaryMarkdown: Schema.String,
+  assumptions: Schema.Array(ContextAgentAssumption),
+  canRelease: Schema.Boolean,
+});
+export type ContextAgentPreReleaseBriefing = typeof ContextAgentPreReleaseBriefing.Type;
+
 export const ContextAgentBoardSnapshot = Schema.Struct({
   /** The engine conversation the thread runs as. */
   sessionId: Schema.String,
@@ -331,6 +550,12 @@ export const ContextAgentBoardSnapshot = Schema.Struct({
    * older servers.
    */
   approvals: Schema.optionalKey(ForwardCompatibleArray(ContextAgentToolApproval)),
+  /** The Goal's wiki view, Overlay diff and conflicts. Left out on older servers or without a Goal. */
+  wiki: Schema.optionalKey(ContextAgentGoalWiki),
+  /** The Goal's stakeholder questions, copy bundles and answers. Left out on older servers or without a Goal. */
+  questions: Schema.optionalKey(ContextAgentGoalQuestions),
+  /** The Goal's pre-release briefing without code diffs. Left out on older servers or without a Goal. */
+  briefing: Schema.optionalKey(ContextAgentPreReleaseBriefing),
 });
 export type ContextAgentBoardSnapshot = typeof ContextAgentBoardSnapshot.Type;
 
@@ -445,6 +670,16 @@ export const ContextAgentCommand = Schema.TaggedUnion({
   AnswerApproval: { approvalId: Schema.String, approved: Schema.Boolean },
   /** Runs the board's loop again after it stopped on repeated errors. */
   RestartLoop: {},
+  /** Checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
+  ApproveWikiOverlay: {},
+  /** Reopens an approved wiki Overlay back to `draft`. */
+  ReopenWikiOverlay: {},
+  /** Records a stakeholder's answer to a Goal question (4-A reconciliation). */
+  AnswerStakeholderQuestion: {
+    questionId: Schema.String,
+    choiceId: TrimmedNonEmptyString,
+    note: Schema.optionalKey(Schema.String),
+  },
 });
 export type ContextAgentCommand = typeof ContextAgentCommand.Type;
 
@@ -474,6 +709,8 @@ export const ContextAgentCommandResult = Schema.TaggedUnion({
   CardCancelled: { requested: Schema.Boolean },
   ApprovalAnswered: {},
   LoopRestarted: {},
+  WikiOverlayChanged: { overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus) },
+  StakeholderQuestionAnswered: { resolution: ContextAgentQuestionResolution },
 });
 export type ContextAgentCommandResult = typeof ContextAgentCommandResult.Type;
 
@@ -498,6 +735,12 @@ export class ContextAgentCommandError extends Schema.TaggedError<ContextAgentCom
       "answer_conflict",
       // The decision, card or tool call no longer waits for a person.
       "not_waiting",
+      "goal_missing",
+      "spec_empty",
+      "domain_impure",
+      "overlay_not_active",
+      "question_not_found",
+      "choice_invalid",
       "refused",
     ]),
     message: Schema.String,

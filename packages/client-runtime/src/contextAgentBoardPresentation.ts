@@ -4,6 +4,7 @@
  * before a Goal stops with its thread, and which of the Goal's waits a client already told.
  */
 import {
+  type ContextAgentAssumptionRecorder,
   type ContextAgentAttention,
   type ContextAgentAttentionReason,
   type ContextAgentBoardAgent,
@@ -21,8 +22,14 @@ import {
   ContextAgentDecisionQuestion,
   type ContextAgentGoalBoard,
   type ContextAgentGoalMergeState,
+  type ContextAgentGoalWiki,
   type ContextAgentOutcomeState,
+  type ContextAgentQuestionOrigin,
+  type ContextAgentQuestionResolution,
   type ContextAgentTranscriptTool,
+  type ContextAgentWikiEntryKind,
+  type ContextAgentWikiOverlayStatus,
+  type ContextAgentWikiProvenanceSource,
   type EnvironmentId,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -117,6 +124,10 @@ export const CARD_STOP_LABELS = {
   unreadable: msg({ context: "why a context-agent card stopped" })`Could not be read`,
   goal_changed: msg({ context: "why a context-agent card stopped" })`The Goal changed`,
   upstream_regressed: msg({ context: "why a context-agent card stopped" })`Found broken later`,
+  yielded: msg({ context: "why a context-agent card stopped" })`Paused by card agent`,
+  question_reconciling: msg({
+    context: "why a context-agent card stopped",
+  })`Waiting for answer reconciliation`,
 } satisfies Record<ContextAgentCardStopReason, string | Msg>;
 
 export const CARD_FAILURE_LABELS = {
@@ -158,14 +169,69 @@ export function cardCurrentAgent(
   return own.find((agent) => agent.status === "running") ?? own[0] ?? null;
 }
 
+export const WIKI_OVERLAY_STATUS_LABELS = {
+  draft: msg({ context: "status of a Goal's wiki spec overlay" })`Draft`,
+  approved: msg({ context: "status of a Goal's wiki spec overlay" })`Spec locked`,
+  promoted: msg({ context: "status of a Goal's wiki spec overlay" })`Promoted`,
+  discarded: msg({ context: "status of a Goal's wiki spec overlay" })`Discarded`,
+} satisfies Record<ContextAgentWikiOverlayStatus, string | Msg>;
+
+export const WIKI_PROVENANCE_LABELS = {
+  user: msg({ context: "source of a wiki domain rule" })`User`,
+  memory: msg({ context: "source of a wiki domain rule" })`Memory`,
+  code_confirmed: msg({ context: "source of a wiki domain rule" })`Confirmed from code`,
+} satisfies Record<ContextAgentWikiProvenanceSource, string | Msg>;
+
+export const WIKI_ENTRY_KIND_LABELS = {
+  domain_page: msg({ context: "kind of wiki entry in conflict" })`Domain page`,
+  domain_rule: msg({ context: "kind of wiki entry in conflict" })`Domain rule`,
+  adr: msg({ context: "kind of wiki entry in conflict" })`ADR`,
+  glossary_term: msg({ context: "kind of wiki entry in conflict" })`Glossary term`,
+} satisfies Record<ContextAgentWikiEntryKind, string | Msg>;
+
+export const QUESTION_ORIGIN_LABELS = {
+  new_spec: msg({ context: "origin of a stakeholder question" })`New spec`,
+  legacy_behavior_confirmation: msg({
+    context: "origin of a stakeholder question",
+  })`Existing behavior`,
+} satisfies Record<ContextAgentQuestionOrigin, string | Msg>;
+
+export const QUESTION_RESOLUTION_LABELS = {
+  confirmed_default: msg({
+    context: "4-A resolution status of a question answer",
+  })`Confirmed default`,
+  applied_pre_merge: msg({
+    context: "4-A resolution status of a question answer",
+  })`Applied before merge`,
+  reconciling: msg({ context: "4-A resolution status of a question answer" })`Reconciling cards`,
+  unapplied_post_merge: msg({
+    context: "4-A resolution status of a question answer",
+  })`Arrived after merge`,
+} satisfies Record<ContextAgentQuestionResolution, string | Msg>;
+
+export const ASSUMPTION_RECORDER_LABELS = {
+  planner: msg({ context: "who recorded a Goal assumption" })`Planner`,
+  card_agent: msg({ context: "who recorded a Goal assumption" })`Card agent`,
+} satisfies Record<ContextAgentAssumptionRecorder, string | Msg>;
+
+/** Whether Checkpoint ① spec review is ready for the user to approve before cards run. */
+export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
+  return wiki?.overlayStatus === "draft" && wiki.hasSpec;
+}
+
 /**
- * How many things wait for a person on the board: open decisions, cards waiting for approval, and
- * the agents' tool calls. Zero before the board was read.
+ * How many things wait for a person on the board: open decisions, cards waiting for approval,
+ * the agents' tool calls, and Checkpoint ① draft spec approval. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {
   if (snapshot == null) return 0;
   const approvalCards = snapshot.board?.cards.filter((card) => card.approval !== null).length ?? 0;
-  return (snapshot.decisions?.length ?? 0) + approvalCards + (snapshot.approvals?.length ?? 0);
+  return (
+    (snapshot.decisions?.length ?? 0) +
+    approvalCards +
+    (snapshot.approvals?.length ?? 0) +
+    (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0)
+  );
 }
 
 const DECISION_KINDS = {
@@ -175,20 +241,50 @@ const DECISION_KINDS = {
   ProtectedBranchMerge: () => "ProtectedBranchMerge",
   MergeConflict: () => "MergeConflict",
   FileOverlap: () => "FileOverlap",
+  SpecCheckRejected: () => "SpecCheckRejected",
+  PreReleaseReview: () => "PreReleaseReview",
 } satisfies { readonly [Kind in ContextAgentDecisionKind]: () => Kind };
 
 /** The kind of decision a question asks, as an answer names it. */
 export const decisionKind = (question: ContextAgentDecisionQuestion): ContextAgentDecisionKind =>
   ContextAgentDecisionQuestion.match(question, DECISION_KINDS);
 
-export const DECISION_TITLES = {
+/** Narrows a decision question to `SpecCheckRejected` without React Compiler uppercase-guard warnings. */
+export const specCheckQuestion = (question: ContextAgentDecisionQuestion) =>
+  ContextAgentDecisionQuestion.guards.SpecCheckRejected(question) ? question : null;
+
+/** Narrows a decision question to `PreReleaseReview` without React Compiler uppercase-guard warnings. */
+export const preReleaseReviewQuestion = (question: ContextAgentDecisionQuestion) =>
+  ContextAgentDecisionQuestion.guards.PreReleaseReview(question) ? question : null;
+
+const DECISION_TITLES = {
   IntegrationConflict: msg("The card conflicts with the Goal branch"),
   ImpactUnclear: msg("The Goal changed; does the card still fit?"),
   RetryExhausted: msg("Every attempt of the card failed"),
   ProtectedBranchMerge: msg("The Goal would merge into a protected branch"),
   MergeConflict: msg("Merging your branch into the Goal branch conflicted"),
   FileOverlap: msg("Another Goal changed the same files"),
+  SpecCheckRejected: msg("The blind spec check rejected the Goal branch twice."),
+  PreReleaseReview: msg("Review the pre-release briefing before merging."),
 } satisfies Record<ContextAgentDecisionKind, string | Msg>;
+
+/** Heading of a human decision, tailored to check kind or target branch when present. */
+export function decisionTitle(
+  question: ContextAgentDecisionQuestion,
+  resolve: M = mSource,
+): string {
+  if (ContextAgentDecisionQuestion.guards.SpecCheckRejected(question)) {
+    return question.check === "interface"
+      ? resolve(msg("The blind interface review rejected the Goal branch twice."))
+      : resolve(msg("The behavioral spec check rejected the Goal branch twice."));
+  }
+  if (ContextAgentDecisionQuestion.guards.PreReleaseReview(question)) {
+    return resolve(
+      msg`Review the pre-release briefing before merging into ${{ targetBranch: question.targetBranch }}.`,
+    );
+  }
+  return resolve(DECISION_TITLES[decisionKind(question)]);
+}
 
 /** What each answer does, as the engine's own page words it. */
 const DECISION_CHOICE_LABELS = {
@@ -206,6 +302,11 @@ const DECISION_CHOICE_LABELS = {
     context: "answer: run the card after the other Goal merges",
   })`Wait for the other Goal`,
   proceed: msg({ context: "answer: run the card despite the overlap" })`Go ahead now`,
+  redesign: msg({ context: "answer to a context-agent spec check decision" })`Redesign the code`,
+  update_wiki: msg({
+    context: "answer to a context-agent spec check decision",
+  })`Update the wiki spec`,
+  merge: msg({ context: "answer to a context-agent pre-release review" })`Merge now`,
 } satisfies Record<ContextAgentDecisionChoice, string | Msg>;
 
 /** Where an answer does something else for one kind of decision. */
@@ -222,6 +323,9 @@ const KIND_CHOICE_LABELS: Partial<
       context: "answer: the person resolved the merge conflict",
     })`I resolved it; merge again`,
     stop: msg({ context: "answer to a context-agent merge decision" })`Stop merging by itself`,
+  },
+  PreReleaseReview: {
+    rework: msg({ context: "answer to a context-agent pre-release review" })`Send back for rework`,
   },
 };
 
@@ -267,6 +371,22 @@ export function decisionDetailText(
       resolve(
         msg`Card ${{ card: otherCardId }} of another Goal changed ${{ files: fileList(files) }} and has not merged yet. Choose which goes first.`,
       ),
+    SpecCheckRejected: ({ rejections, rejectionReason }) =>
+      resolve(
+        msg`Rejected ${{ rejections }} times without passing the spec check: ${{ reason: rejectionReason }}`,
+      ),
+    PreReleaseReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
+      protectedBranch
+        ? pullRequestAvailable
+          ? resolve(
+              msg`${{ branch: targetBranch }} is protected. Review the wiki changes, default answers, and assumptions below before opening a pull request or merging yourself.`,
+            )
+          : resolve(
+              msg`${{ branch: targetBranch }} is protected. Review the wiki changes, default answers, and assumptions below before merging yourself.`,
+            )
+        : resolve(
+            msg`Review the wiki changes, default answers, and assumptions below before merging into ${{ branch: targetBranch }}.`,
+          ),
   });
 }
 
@@ -295,6 +415,20 @@ export function boardCommandOutcomeText(
         ),
         Match.when("answer_conflict", () => resolve(msg("Another answer was recorded first."))),
         Match.when("not_waiting", () => resolve(msg("This no longer waits for you."))),
+        Match.when("goal_missing", () => resolve(msg("This conversation has no active Goal."))),
+        Match.when("spec_empty", () =>
+          resolve(msg("Add at least one domain rule or ADR before locking the spec.")),
+        ),
+        Match.when("domain_impure", () =>
+          resolve(msg("Domain pages and rules cannot name code paths or file extensions.")),
+        ),
+        Match.when("overlay_not_active", () =>
+          resolve(msg("This Goal's spec overlay is already closed.")),
+        ),
+        Match.when("question_not_found", () =>
+          resolve(msg("That question is no longer on this Goal.")),
+        ),
+        Match.when("choice_invalid", () => resolve(msg("Choose one of the listed options."))),
         Match.orElse(() => resolve(msg("context-agent refused the answer."))),
       ),
   });
@@ -409,8 +543,18 @@ export function cardAgentSendOutcomeText(
         ),
         Match.when("empty_message", () => resolve(msg("Write a message first."))),
         // Refusals of answers, which a message does not get.
-        Match.whenOr("facts_changed", "answer_conflict", "not_waiting", "refused", () =>
-          resolve(msg("context-agent refused the message.")),
+        Match.whenOr(
+          "facts_changed",
+          "answer_conflict",
+          "not_waiting",
+          "goal_missing",
+          "spec_empty",
+          "domain_impure",
+          "overlay_not_active",
+          "question_not_found",
+          "choice_invalid",
+          "refused",
+          () => resolve(msg("context-agent refused the message.")),
         ),
         Match.when(null, () => resolve(msg("Could not send the message."))),
         Match.exhaustive,

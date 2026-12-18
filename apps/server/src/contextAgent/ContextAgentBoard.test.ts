@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import {
   ContextAgentCommand,
+  ContextAgentCommandResult,
   type OrchestrationV2ProviderThread,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -221,5 +222,92 @@ it.live("reads a decision again when its answer was refused for older facts", ()
       // Without any change from the app, the viewer now sees the newer facts to answer.
       assert.strictEqual(yield* Queue.take(seen), 2);
     }).pipe(Effect.provide(boardLayer), Effect.scoped);
+  }),
+);
+
+it.effect("carries out wiki lock/reopen and stakeholder question answer commands", () =>
+  Effect.gen(function* () {
+    const requests: Array<{ readonly path: string; readonly body: unknown }> = [];
+    const client = HttpClient.make((request) =>
+      Effect.sync(() => {
+        const path = new URL(request.url).pathname.replace("/api/sessions/session-1", "");
+        const raw = Predicate.isTagged(request.body, "Uint8Array")
+          ? JSON.parse(new TextDecoder().decode(request.body.body))
+          : null;
+        requests.push({ path, body: raw });
+        const answer = (body: unknown, status = 200) =>
+          HttpClientResponse.fromWeb(request, Response.json(body, { status }));
+        if (path === "/wiki" && raw?.type === "ApproveOverlay") {
+          return answer({ overlayStatus: "approved" });
+        }
+        if (path === "/wiki" && raw?.type === "ReopenOverlay") {
+          return answer({ overlayStatus: "draft" });
+        }
+        if (path === "/questions/q1") {
+          return answer({
+            choiceId: "c1",
+            resolution: "applied_pre_merge",
+            answeredAt: "2026-12-06T12:00:00.000Z",
+          });
+        }
+        return answer({ error: "not_found" }, 404);
+      }),
+    );
+    const app = yield* makeTestContextAgentApp({
+      [ProviderInstanceId.make("contextAgent")]: "http://127.0.0.1:5190",
+    });
+    const boardLayer = layer.pipe(
+      Layer.provide(
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          getThreadRecords: () =>
+            Effect.succeed({
+              providerThreads: [
+                providerThread({
+                  driver: "contextAgent",
+                  instance: "contextAgent",
+                  nativeId: "session-1",
+                  lastRunOrdinal: 1,
+                }),
+              ],
+            } as never),
+        }),
+      ),
+      Layer.provide(app.layer),
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+    );
+    yield* Effect.gen(function* () {
+      const board = yield* ContextAgentBoard;
+      const results = ContextAgentCommandResult.cases;
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+        }),
+        results.WikiOverlayChanged.make({ overlayStatus: "approved" }),
+      );
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.ReopenWikiOverlay.make({}),
+        }),
+        results.WikiOverlayChanged.make({ overlayStatus: "draft" }),
+      );
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+            questionId: "q1",
+            choiceId: "c1",
+            note: "Ship before beta",
+          }),
+        }),
+        results.StakeholderQuestionAnswered.make({ resolution: "applied_pre_merge" }),
+      );
+      assert.deepEqual(requests, [
+        { path: "/wiki", body: { type: "ApproveOverlay" } },
+        { path: "/wiki", body: { type: "ReopenOverlay" } },
+        { path: "/questions/q1", body: { choiceId: "c1", note: "Ship before beta" } },
+      ]);
+    }).pipe(Effect.provide(boardLayer));
   }),
 );

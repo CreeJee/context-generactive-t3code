@@ -12,6 +12,7 @@ import {
   groupBoardCards,
   MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
+  preReleaseReviewQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import {
   AuthOrchestrationOperateScope,
@@ -21,7 +22,10 @@ import {
   type ContextAgentCardStatus,
   type ContextAgentDecision,
   type ContextAgentGoalBoard,
+  type ContextAgentGoalQuestions,
+  type ContextAgentGoalWiki,
   type ContextAgentOutcomeState,
+  type ContextAgentPreReleaseBriefing,
   type ContextAgentToolApproval,
 } from "@t3tools/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -45,6 +49,11 @@ import { useEnvironmentScope } from "../../../state/session";
 import { PullRequestGlyph } from "../../pull-requests/pullRequestGlyphs";
 import { SubagentStatusDot } from "../SubagentStatusDot";
 import { BOARD_AGENT_STATUS, type GoalBoardTarget, useGoalBoard } from "./goalBoardTarget";
+import {
+  PreReleaseBriefingSection,
+  QuestionsSection,
+  WikiSection,
+} from "./GoalBoardFactorySections";
 import {
   CardApprovalPrompt,
   DecisionPrompt,
@@ -578,11 +587,19 @@ function CardGroupSection(props: BoardContext & { readonly group: BoardCardGroup
 
 /** The Goal, its outcomes and the Plan's cards, with what waits for a person on them. */
 function GoalBoard(
-  props: BoardContext & { readonly approvals: ReadonlyArray<ContextAgentToolApproval> },
+  props: BoardContext & {
+    readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
+    readonly wiki?: ContextAgentGoalWiki | undefined;
+    readonly questions?: ContextAgentGoalQuestions | undefined;
+    readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+  },
 ) {
   const { board } = props;
   const groups = groupBoardCards(board.cards);
   const onBoard = new Set(board.cards.map((card) => card.id));
+  const hasPreReleaseReview = props.decisions.some(
+    (decision) => preReleaseReviewQuestion(decision.question) !== null,
+  );
   return (
     <>
       <GoalHeader board={board} />
@@ -592,7 +609,17 @@ function GoalBoard(
         approvals={props.approvals}
         // A merge's decision, or one of a card no longer on the Plan, has no row to show it.
         decisions={props.decisions.filter((decision) => !onBoard.has(decision.cardId))}
+        wiki={props.wiki}
+        questions={props.questions}
+        briefing={props.briefing}
       />
+      {props.wiki === undefined ? null : <WikiSection {...props} wiki={props.wiki} />}
+      {props.questions === undefined ? null : (
+        <QuestionsSection {...props} questions={props.questions} />
+      )}
+      {props.briefing === undefined || hasPreReleaseReview ? null : (
+        <PreReleaseBriefingSection briefing={props.briefing} questions={props.questions} />
+      )}
       <CardAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />
       {board.outcomes.length === 0 ? null : (
         <View className="gap-2">
@@ -670,6 +697,9 @@ export function ContextAgentBoardSheet({ route }: StaticScreenProps<GoalBoardTar
         agents={update.agents}
         decisions={update.decisions ?? []}
         approvals={update.approvals ?? []}
+        wiki={update.wiki}
+        questions={update.questions}
+        briefing={update.briefing}
         onOpenAgent={openAgent}
       />
     );

@@ -1,113 +1,101 @@
 import {
-  BoardCommandOutcome,
-  boardCommandOutcomeText,
   cardAgentTitle,
-  DECISION_TITLES,
   decisionChoiceLabel,
   decisionDetailText,
   decisionKind,
+  decisionTitle,
+  isWikiSpecWaiting,
+  preReleaseReviewQuestion,
+  specCheckQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
   type ContextAgentBoardAgent,
   type ContextAgentBoardCard,
   ContextAgentCommand,
-  ContextAgentCommandError,
   type ContextAgentDecision,
+  type ContextAgentGoalQuestions,
+  type ContextAgentGoalWiki,
+  type ContextAgentPreReleaseBriefing,
   type ContextAgentToolApproval,
-  type EnvironmentId,
-  type ThreadId,
 } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
 import { ShieldQuestionIcon } from "lucide-react";
-import { useState } from "react";
 
-import { cn } from "~/lib/utils";
-import { contextAgentBoardEnvironment } from "../../state/contextAgentBoard";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button, InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
+import {
+  PreReleaseBriefingBlock,
+  useBoardCommand,
+  type WaitContext,
+  WikiSpecWaitCard,
+} from "./GoalBoardFactorySections";
 
-/** The thread whose board a wait is on, and whether this client may answer it. */
-export interface WaitContext {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly canOperate: boolean;
-}
+export type { WaitContext };
 
-const isCommandError = Schema.is(ContextAgentCommandError);
-
-/** Runs one command on the board, with whether it runs now and what became of the last one. */
-function useBoardCommand(context: WaitContext) {
+/** What the decision asks, from the facts the board read, plus Checkpoint ② / spec-check details. */
+function DecisionDetail({
+  decision,
+  questions,
+  briefing,
+}: {
+  readonly decision: ContextAgentDecision;
+  readonly questions?: ContextAgentGoalQuestions | undefined;
+  readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+}) {
+  const gt = useGT();
   const m = useMessages();
-  const send = useOrchestrationCommand(contextAgentBoardEnvironment.command, {
-    reportFailure: false,
-  });
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<BoardCommandOutcome | null>(null);
-  const run = async (command: ContextAgentCommand) => {
-    if (busy) return;
-    setBusy(true);
-    setOutcome(null);
-    const result = await send({
-      environmentId: context.environmentId,
-      input: { threadId: context.threadId, command },
-    });
-    setBusy(false);
-    if (AsyncResult.isSuccess(result)) {
-      setOutcome(BoardCommandOutcome.Done({ result: result.value }));
-      return;
-    }
-    if (isAtomCommandInterrupted(result)) return;
-    const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-    setOutcome(BoardCommandOutcome.Failed({ reason: isCommandError(error) ? error.reason : null }));
-  };
-  const text = outcome === null ? null : boardCommandOutcomeText(outcome, m);
-  const status =
-    text === null ? null : (
-      <p
-        role="status"
-        className={cn(
-          "text-xs",
-          BoardCommandOutcome.$is("Failed")(outcome) ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {text}
-      </p>
-    );
-  return { run, busy, status };
-}
-
-/** What the decision asks, from the facts the board read. */
-function DecisionDetail({ decision }: { readonly decision: ContextAgentDecision }) {
-  const m = useMessages();
+  const { question } = decision;
+  const specCheck = specCheckQuestion(question);
+  const preRelease = preReleaseReviewQuestion(question);
   return (
-    <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-      {decisionDetailText(decision.question, m)}
-    </p>
+    <div className="flex flex-col gap-1.5">
+      <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+        {decisionDetailText(question, m)}
+      </p>
+      {specCheck === null ? null : (
+        <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/60 p-2 text-xs">
+          {specCheck.specSummary === "" ? null : (
+            <p className="wrap-anywhere text-foreground/85">
+              <span className="font-medium">{gt`Spec:`}</span> {specCheck.specSummary}
+            </p>
+          )}
+          {specCheck.extractedSignature === "" ? null : (
+            <pre className="overflow-x-auto rounded-md bg-muted/60 px-2 py-1 font-mono text-2xs text-foreground">
+              {specCheck.extractedSignature}
+            </pre>
+          )}
+        </div>
+      )}
+      {preRelease === null ? null : (
+        <PreReleaseBriefingBlock briefing={briefing} questions={questions} review={preRelease} />
+      )}
+    </div>
   );
 }
 
 /** A card's decision with its answers; a client that cannot run the thread only reads it. */
-export function DecisionPrompt(props: WaitContext & { readonly decision: ContextAgentDecision }) {
+export function DecisionPrompt(
+  props: WaitContext & {
+    readonly decision: ContextAgentDecision;
+    readonly questions?: ContextAgentGoalQuestions | undefined;
+    readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+  },
+) {
   const { decision } = props;
   const gt = useGT();
   const m = useMessages();
   const command = useBoardCommand(props);
   const kind = decisionKind(decision.question);
+  const heading = decisionTitle(decision.question, m);
   return (
     <div
       role="group"
-      aria-label={m(DECISION_TITLES[kind])}
+      aria-label={heading}
       data-card-decision={decision.requestId}
       className="flex flex-col gap-1.5"
     >
-      <p className="font-medium text-foreground/85">{m(DECISION_TITLES[kind])}</p>
-      <DecisionDetail decision={decision} />
+      <p className="font-medium text-foreground/85">{heading}</p>
+      <DecisionDetail decision={decision} questions={props.questions} briefing={props.briefing} />
       {decision.factsChanged ? (
         <p className="text-warning-foreground">{gt`The facts changed since it first asked.`}</p>
       ) : null}
@@ -259,18 +247,22 @@ function ToolApprovalRow(
 }
 
 /**
- * What waits for a person outside the card list: the agents' tool calls, and decisions about
- * the Goal itself or a card no longer on the Plan.
+ * What waits for a person outside the card list: Checkpoint ① spec review, the agents' tool calls,
+ * and decisions about the Goal itself or a card no longer on the Plan.
  */
 export function WaitingSection(
   props: WaitContext & {
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
     readonly decisions: ReadonlyArray<ContextAgentDecision>;
     readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
+    readonly wiki?: ContextAgentGoalWiki | undefined;
+    readonly questions?: ContextAgentGoalQuestions | undefined;
+    readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
   },
 ) {
   const gt = useGT();
-  if (props.approvals.length === 0 && props.decisions.length === 0) return null;
+  const specWaiting = isWikiSpecWaiting(props.wiki);
+  if (!specWaiting && props.approvals.length === 0 && props.decisions.length === 0) return null;
   return (
     <section
       aria-labelledby="context-agent-board-waiting"
@@ -283,9 +275,17 @@ export function WaitingSection(
       >
         {gt({ context: "heading of what a context-agent Goal asks a person" })`Waiting for you`}
       </h3>
+      {specWaiting && props.wiki !== undefined ? (
+        <WikiSpecWaitCard {...props} wiki={props.wiki} />
+      ) : null}
       {props.decisions.map((decision) => (
         <div key={decision.requestId} className="text-xs">
-          <DecisionPrompt {...props} decision={decision} />
+          <DecisionPrompt
+            {...props}
+            decision={decision}
+            questions={props.questions}
+            briefing={props.briefing}
+          />
         </div>
       ))}
       {props.approvals.length === 0 ? null : (

@@ -110,6 +110,10 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartLoop: () => results.LoopRestarted.make({}),
+        ApproveWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "approved" }),
+        ReopenWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "draft" }),
+        AnswerStakeholderQuestion: () =>
+          results.StakeholderQuestionAnswered.make({ resolution: "reconciling" }),
       });
       return Promise.resolve(AsyncResult.success(result));
     }) as never,
@@ -633,4 +637,199 @@ it("shows a read-only client what waits, without the answers", async () => {
   for (const name of ["Try again", "Approve", "Cancel card", "Allow", "Deny", "Restart"]) {
     expect(board.getByRole("button", { name, exact: true }).all()).toHaveLength(0);
   }
+});
+
+it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, and Checkpoint 2 briefing", async () => {
+  setup("contextAgent");
+  if (state.board === null) throw new Error("set up the board first");
+  state.board = {
+    ...state.board,
+    decisions: [
+      {
+        requestId: "r-spec",
+        goalInstanceId: "goal-1",
+        cardId: "@goal",
+        factsSeq: 1,
+        factsChanged: false,
+        question: ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
+          check: "interface",
+          rejections: 2,
+          specSummary: "Exports parse(input: string): Ast",
+          extractedSignature: "export function parse(input: string): void",
+          rejectionReason: "Missing Ast return type",
+        }),
+        choices: ["redesign", "update_wiki"],
+        askedAt: "2026-12-06T10:15:00.000Z",
+      },
+      {
+        requestId: "r-release",
+        goalInstanceId: "goal-1",
+        cardId: "@goal",
+        factsSeq: 1,
+        factsChanged: false,
+        question: ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+          targetBranch: "main",
+          protectedBranch: false,
+          pullRequestAvailable: false,
+          domainChanges: 1,
+          adrChanges: 1,
+          glossaryChanges: 1,
+          unansweredDefaults: 1,
+          assumptions: 1,
+        }),
+        choices: ["merge", "rework"],
+        askedAt: "2026-12-06T10:16:00.000Z",
+      },
+    ],
+    wiki: {
+      overlayStatus: "draft",
+      baseRevision: 4,
+      hasSpec: true,
+      domainPages: [
+        {
+          slug: "parser",
+          title: "Parser domain",
+          summary: "Strict grammar rules",
+          fromOverlay: true,
+          rules: [
+            {
+              slug: "parser",
+              ruleId: "parser.strict",
+              body: "Reject trailing tokens",
+              provenance: { source: "user", quote: "No trailing junk" },
+              specAnchor: { specKind: "e2e", specRef: "parser.e2e.ts" },
+            },
+          ],
+        },
+      ],
+      adrs: [
+        {
+          adrId: "ADR-002",
+          title: "Recursive descent",
+          status: "superseded",
+          supersededBy: "ADR-003",
+          problem: "Need clear errors",
+          decision: "Use recursive descent",
+          invariants: ["Never panic on bad input"],
+          relatedDomainSlugs: ["parser"],
+          modulePaths: ["src/parser.ts"],
+          fromOverlay: true,
+        },
+      ],
+      glossary: [
+        {
+          domainTerm: "토큰",
+          codeTerm: "Token",
+          meaning: "Lexical token unit",
+          forbiddenSynonyms: ["Lexeme"],
+          fromOverlay: true,
+        },
+      ],
+      diffSummaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
+      conflicts: [],
+    },
+    questions: {
+      questions: [
+        {
+          questionId: "q1",
+          number: 1,
+          recipientRole: "PM",
+          origin: "new_spec",
+          question: "Keep strict mode on by default?",
+          context: "Affects existing files.",
+          choices: [
+            { id: "yes", label: "Yes", experience: "Safer", buildCost: "Low" },
+            { id: "no", label: "No", experience: "Permissive", buildCost: "Low" },
+          ],
+          defaultChoiceId: "yes",
+          defaultRationale: "Avoid silent corruption",
+          affectedRuleIds: ["parser.strict"],
+          affectedCardIds: ["c1"],
+          answer: null,
+        },
+      ],
+      reconcilingCount: 0,
+      bundles: [{ recipientRole: "PM", questionIds: ["q1"], copyText: "#1 Keep strict?" }],
+      allCopyText: "#1 Keep strict?",
+    },
+    briefing: {
+      overlayStatus: "draft",
+      summaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
+      assumptions: [
+        {
+          assumptionId: "a1",
+          summary: "UTF-8 input only",
+          rationale: "Standard JSON/source input",
+          cardId: "c1",
+          recordedBy: "card_agent",
+          createdAt: "2026-12-06T10:14:00.000Z",
+        },
+      ],
+      canRelease: false,
+    },
+  };
+
+  await using screen = await render(<ThreadWithPanel />);
+  // 1 approval card + 2 decisions + 1 Checkpoint 1 draft wiki spec = 4 waiting.
+  await expect.element(screen.getByRole("button", { name: "Board 4 waiting" })).toBeVisible();
+  await screen.getByRole("button", { name: /^Board/ }).click();
+  const board = screen.getByRole("region", { name: "Board" });
+
+  // Checkpoint ① approve spec in Waiting for you.
+  const waiting = board.getByRole("region", { name: "Waiting for you" });
+  await waiting.getByRole("button", { name: "Approve spec" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+  );
+
+  // Spec & wiki collapsible sections + Reopen spec button when approved.
+  const wikiSection = board.getByRole("region", { name: "Spec & wiki" });
+  await expect.element(wikiSection.getByText(/Reject trailing tokens/)).toBeVisible();
+  await wikiSection.getByRole("button", { name: /ADRs/ }).click();
+  await expect.element(wikiSection.getByText("Superseded by ADR-003")).toBeVisible();
+  await wikiSection.getByRole("button", { name: /Glossary/ }).click();
+  await expect.element(wikiSection.getByText("Lexical token unit")).toBeVisible();
+
+  // Stakeholder question answer with choice + optional note.
+  const questionsSection = board.getByRole("region", { name: "Stakeholder questions" });
+  await questionsSection.getByRole("button", { name: "No" }).click();
+  await userEvent.type(
+    questionsSection.getByRole("textbox", { name: "Note for question #1" }),
+    "Allow override",
+  );
+  await questionsSection.getByRole("button", { name: "Send answer" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+      questionId: "q1",
+      choiceId: "no",
+      note: "Allow override",
+    }),
+  );
+
+  // SpecCheckRejected shows signature without any skip/bypass button.
+  const specDecision = waiting.getByRole("group", {
+    name: "The blind interface review rejected the Goal branch twice.",
+  });
+  await expect
+    .element(specDecision.getByText("export function parse(input: string): void"))
+    .toBeVisible();
+  expect(specDecision.getByRole("button", { name: /skip|bypass/i }).all()).toHaveLength(0);
+  await specDecision.getByRole("button", { name: "Redesign the code" }).click();
+
+  // Checkpoint ② PreReleaseReview shows non-code briefing and merge/rework controls.
+  const releaseDecision = waiting.getByRole("group", {
+    name: "Review the pre-release briefing before merging into main.",
+  });
+  await expect.element(releaseDecision.getByText("UTF-8 input only")).toBeVisible();
+  await releaseDecision.getByRole("button", { name: "Send back for rework" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.AnswerDecision.make({
+      requestId: "r-release",
+      goalInstanceId: "goal-1",
+      cardId: "@goal",
+      factsSeq: 1,
+      kind: "PreReleaseReview",
+      choice: "rework",
+    }),
+  );
 });

@@ -153,6 +153,42 @@ describe("context-agent Goal waits", () => {
     assert.strictEqual(attentionFor(shell, fresh)?.reason, "failed");
     assert.isNull(attentionFor(shell, []));
   });
+
+  it("tells once when a non-empty draft wiki spec becomes ready for Checkpoint 1", () => {
+    const emptyWiki = {
+      overlayStatus: "draft" as const,
+      baseRevision: 1,
+      hasSpec: false,
+      domainPages: [],
+      adrs: [],
+      glossary: [],
+      diffSummaryMarkdown: "",
+      conflicts: [],
+    };
+    assert.deepEqual(
+      tellAll([
+        snapshot({ board: board("active"), wiki: emptyWiki }),
+        snapshot({ board: board("active"), wiki: { ...emptyWiki, hasSpec: true } }),
+        // Reopening/re-seeing the same draft does not tell again.
+        snapshot({
+          board: board("active"),
+          wiki: { ...emptyWiki, overlayStatus: "approved", hasSpec: true },
+        }),
+        snapshot({ board: board("active"), wiki: { ...emptyWiki, hasSpec: true } }),
+      ]),
+      [[], ["wiki:goal-1:draft"], [], []],
+    );
+    const { fresh } = newWaits(
+      { wiki: new Set() },
+      boardWaits(snapshot({ board: board("active"), wiki: { ...emptyWiki, hasSpec: true } })),
+    );
+    assert.deepEqual(attentionFor({ id: ThreadId.make("thread"), title: "Parser" }, fresh), {
+      threadId: ThreadId.make("thread"),
+      threadTitle: "Parser",
+      reason: "approval",
+      key: "wiki:goal-1:draft",
+    });
+  });
 });
 
 const at = DateTime.makeUnsafe(0);

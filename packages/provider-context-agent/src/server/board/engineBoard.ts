@@ -5,6 +5,7 @@
  * so an app older or newer than this client reads as much as it can instead of failing the board.
  */
 import {
+  ContextAgentAssumptionRecorder,
   ContextAgentBoardAgentRole,
   type ContextAgentBoardAgentStatus,
   type ContextAgentBoardLoop,
@@ -24,12 +25,21 @@ import {
   ContextAgentDecisionQuestion,
   type ContextAgentGoalMerge,
   type ContextAgentGoalMergeState,
+  type ContextAgentGoalQuestions,
   ContextAgentGoalStatus,
+  type ContextAgentGoalWiki,
   type ContextAgentOutcomeState,
+  type ContextAgentPreReleaseBriefing,
+  ContextAgentQuestionOrigin,
+  ContextAgentQuestionResolution,
   ContextAgentReadError,
   type ContextAgentTranscriptMessage,
   type ContextAgentToolApproval,
   type ContextAgentTranscriptTool,
+  ContextAgentWikiConflict,
+  ContextAgentWikiEntryKind,
+  ContextAgentWikiOverlayStatus,
+  ContextAgentWikiProvenanceSource,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
@@ -153,6 +163,33 @@ const decodeRefusal = Schema.decodeUnknownOption(
 export const sessionUrl = (appUrl: string, sessionId: string, path: string) =>
   `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}${path === "" ? "" : `/${path}`}`;
 
+const readEndpoint = <A>(
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+  path: string,
+  onResponse: (status: number, body: string) => EngineRead<A>,
+  gone: ReadonlyArray<string> = ["session_not_found"],
+): Effect.Effect<EngineRead<A>> =>
+  Effect.scoped(
+    httpClient.execute(HttpClientRequest.get(sessionUrl(appUrl, sessionId, path))).pipe(
+      Effect.flatMap((response) =>
+        Effect.map(response.text, (body): EngineRead<A> => {
+          if (response.status === 404) {
+            return Option.exists(decodeRefusal(body), ({ error }) => gone.includes(error))
+              ? EngineRead.unknownSession()
+              : unread;
+          }
+          return onResponse(response.status, body);
+        }),
+      ),
+    ),
+  ).pipe(
+    Effect.timeout(REQUEST_TIMEOUT),
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+    Effect.catchCause(() => Effect.succeed(unread)),
+  );
+
 /**
  * One read of the conversation's `path`. A 404 with one of `gone` reads as the conversation the app
  * does not know: the transcript of an agent it does not have answers `subagent_not_found`.
@@ -165,28 +202,45 @@ const readSession = <A>(
   decode: (body: string) => Option.Option<A>,
   gone: ReadonlyArray<string> = ["session_not_found"],
 ): Effect.Effect<EngineRead<A>> =>
-  Effect.scoped(
-    httpClient.execute(HttpClientRequest.get(sessionUrl(appUrl, sessionId, path))).pipe(
-      Effect.flatMap((response) =>
-        Effect.map(response.text, (body): EngineRead<A> => {
-          if (response.status === 404) {
-            return Option.exists(decodeRefusal(body), ({ error }) => gone.includes(error))
-              ? EngineRead.unknownSession()
-              : unread;
-          }
-          if (response.status !== 200) return unread;
-          return Option.match(decode(body), {
+  readEndpoint(
+    httpClient,
+    appUrl,
+    sessionId,
+    path,
+    (status, body) =>
+      status !== 200
+        ? unread
+        : Option.match(decode(body), {
             onNone: () => unread,
             onSome: (value) => EngineRead.read({ value }),
-          });
-        }),
-      ),
-    ),
-  ).pipe(
-    Effect.timeout(REQUEST_TIMEOUT),
-    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-    Effect.catchCause(() => Effect.succeed(unread)),
+          }),
+    gone,
   );
+
+/**
+ * Goal-scoped read under `/api/sessions/:session`: 404 `not_found` stays `unread` for older
+ * daemons, while 409 `goal_missing` returns `null` so a cleared Goal drops any previous view.
+ */
+const readGoalSession = <A>(
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+  path: string,
+  decode: (body: string) => Option.Option<A>,
+): Effect.Effect<EngineRead<A | null>> =>
+  readEndpoint(httpClient, appUrl, sessionId, path, (status, body) => {
+    if (
+      status === 409 &&
+      Option.exists(decodeRefusal(body), ({ error }) => error === "goal_missing")
+    ) {
+      return EngineRead.read({ value: null });
+    }
+    if (status !== 200) return unread;
+    return Option.match(decode(body), {
+      onNone: () => unread,
+      onSome: (value) => EngineRead.read({ value }),
+    });
+  });
 
 /**
  * The conversation's agents that its board started, oldest first, from the app's status list:
@@ -210,6 +264,8 @@ const cutTitle = cutTo(200);
 const cutStatement = cutTo(1_500);
 const cutOutcome = cutTo(500);
 const cutNote = cutTo(800);
+const cutSignature = cutTo(2_000);
+const cutWikiText = cutTo(16_000);
 const cutDescription = cutTo(8_000);
 const cutCriterion = cutTo(1_000);
 
@@ -381,12 +437,16 @@ const EngineHold = engineUnion(
     "DeadLettered",
     "GoalChanged",
     "UpstreamRegressed",
+    "Yielded",
+    "QuestionReconciling",
   ],
   {
     failure: Schema.optional(Schema.NullOr(Schema.Unknown)),
     verdict: Schema.optional(EngineVerdict),
     files: Schema.optional(Schema.Array(Schema.String)),
     note: Schema.optional(Schema.String),
+    reason: Schema.optional(Schema.Unknown),
+    questionIds: Schema.optional(Schema.Array(Schema.String)),
   },
 );
 const STOP_REASONS = {
@@ -397,9 +457,12 @@ const STOP_REASONS = {
   DeadLettered: () => "unreadable",
   GoalChanged: () => "goal_changed",
   UpstreamRegressed: () => "upstream_regressed",
+  Yielded: () => "yielded",
+  QuestionReconciling: () => "question_reconciling",
 } satisfies CaseMap<typeof EngineHold, ContextAgentCardStopReason>;
 const decodeHoldReason = Schema.decodeUnknownOption(EngineHold);
 const decodeFailure = Schema.decodeUnknownOption(EngineFailure);
+const decodeYieldedNote = Schema.decodeUnknownOption(Schema.Struct({ note: Schema.String }));
 
 const fileList = (files: ReadonlyArray<string>) => cutNote(files.join(", "));
 
@@ -419,15 +482,22 @@ const cardStop = (reason: unknown): ContextAgentCardStop | null =>
       const failure = Option.getOrUndefined(
         Option.flatMap(Option.fromNullishOr(hold.failure), decodeFailure),
       );
+      const yieldedNote = Option.getOrUndefined(
+        Option.map(decodeYieldedNote(hold.reason), ({ note }) => cutNote(note)),
+      );
       return {
         reason: EngineHold.match(hold, STOP_REASONS),
         failure: failure === undefined ? null : EngineFailure.match(failure, FAILURES),
         note:
           hold.note !== undefined
             ? cutNote(hold.note)
-            : hold.files !== undefined
-              ? fileList(hold.files)
-              : verdictNote(hold.verdict ?? failure?.verdict),
+            : yieldedNote !== undefined
+              ? yieldedNote
+              : hold.questionIds !== undefined && hold.questionIds.length > 0
+                ? fileList(hold.questionIds)
+                : hold.files !== undefined
+                  ? fileList(hold.files)
+                  : verdictNote(hold.verdict ?? failure?.verdict),
       };
     }),
   );
@@ -801,6 +871,23 @@ const EngineDecisionKind = JsonTaggedUnion({
   ProtectedBranchMerge: { targetBranch: Schema.String, prAvailable: Schema.Boolean },
   MergeConflict: { targetBranch: Schema.String, files: Schema.Array(Schema.String) },
   FileOverlap: { otherCardId: Schema.String, files: Schema.Array(Schema.String) },
+  SpecCheckRejected: {
+    check: Schema.Literals(["interface", "behavioral_spec"]),
+    rejections: Schema.Finite,
+    specSummary: Schema.String,
+    extractedSignature: Schema.String,
+    rejectionReason: Schema.String,
+  },
+  PreReleaseReview: {
+    targetBranch: Schema.String,
+    protectedBranch: Schema.Boolean,
+    prAvailable: Schema.Boolean,
+    domainChanges: Schema.Finite,
+    adrChanges: Schema.Finite,
+    glossaryChanges: Schema.Finite,
+    unansweredDefaults: Schema.Finite,
+    assumptions: Schema.Finite,
+  },
 });
 type EngineDecisionKind = typeof EngineDecisionKind.Type;
 /** Only a decision that still waits for a person is shown; the others are closed. */
@@ -886,6 +973,44 @@ const decisionQuestion = (kind: EngineDecisionKind) =>
           files: fileNames(files),
         }),
         ["wait", "proceed"],
+      ),
+    SpecCheckRejected: ({ check, rejections, specSummary, extractedSignature, rejectionReason }) =>
+      asked(
+        ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
+          check,
+          rejections: count(rejections),
+          specSummary: cutNote(specSummary),
+          extractedSignature: cutSignature(extractedSignature),
+          rejectionReason: cutNote(rejectionReason),
+        }),
+        ["redesign", "update_wiki"],
+      ),
+    PreReleaseReview: ({
+      targetBranch,
+      protectedBranch,
+      prAvailable,
+      domainChanges,
+      adrChanges,
+      glossaryChanges,
+      unansweredDefaults,
+      assumptions,
+    }) =>
+      asked(
+        ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+          targetBranch: cutTitle(targetBranch),
+          protectedBranch,
+          pullRequestAvailable: prAvailable,
+          domainChanges: count(domainChanges),
+          adrChanges: count(adrChanges),
+          glossaryChanges: count(glossaryChanges),
+          unansweredDefaults: count(unansweredDefaults),
+          assumptions: count(assumptions),
+        }),
+        protectedBranch
+          ? prAvailable
+            ? ["create_pr", "manual_merge", "rework"]
+            : ["manual_merge", "rework"]
+          : ["merge", "rework"],
       ),
   });
 
@@ -1223,3 +1348,435 @@ export const answerToolApproval = (
     refusals: NOT_WAITING,
     accept: anyAnswer,
   });
+
+const EngineAdrStatus = JsonTaggedUnion({
+  accepted: {},
+  superseded: { supersededBy: Schema.optional(Schema.String) },
+});
+
+const EngineWikiProvenance = Schema.Struct({
+  source: ContextAgentWikiProvenanceSource,
+  quote: Schema.String,
+});
+
+const EngineWikiSpecAnchor = Schema.Struct({
+  specKind: Schema.Literals(["e2e", "scenario", "unit"]),
+  specRef: Schema.String,
+});
+
+const EngineDomainRule = Schema.Struct({
+  slug: Schema.String,
+  ruleId: Schema.String,
+  body: Schema.String,
+  provenance: EngineWikiProvenance,
+  specAnchor: Schema.optional(EngineWikiSpecAnchor),
+});
+
+const decodeDomainRule = Schema.decodeUnknownOption(EngineDomainRule);
+
+const EngineDomainPage = Schema.Struct({
+  slug: Schema.String,
+  title: Schema.String,
+  summary: Schema.String,
+  rules: Schema.Array(Schema.Unknown),
+});
+
+const EngineAdr = Schema.Struct({
+  adrId: Schema.String,
+  title: Schema.String,
+  status: EngineAdrStatus,
+  problem: Schema.String,
+  decision: Schema.String,
+  invariants: Schema.Array(Schema.String),
+  relatedDomainSlugs: Schema.Array(Schema.String),
+  modulePaths: Schema.Array(Schema.String),
+});
+
+const EngineGlossaryEntry = Schema.Struct({
+  domainTerm: Schema.String,
+  codeTerm: Schema.String,
+  meaning: Schema.String,
+  forbiddenSynonyms: Schema.Array(Schema.String),
+});
+
+const EngineWikiConflict = JsonTaggedUnion({
+  overlay_overlap: {
+    kind: ContextAgentWikiEntryKind,
+    key: Schema.String,
+    otherGoalInstanceId: Schema.String,
+  },
+  base_changed: {
+    kind: ContextAgentWikiEntryKind,
+    key: Schema.String,
+    baseRevisionAtOpen: Schema.Finite,
+    changedRevision: Schema.Finite,
+  },
+});
+
+const decodeWikiDomainPage = Schema.decodeUnknownOption(
+  Schema.Struct({ value: EngineDomainPage, fromOverlay: Schema.Boolean }),
+);
+const decodeWikiAdr = Schema.decodeUnknownOption(
+  Schema.Struct({ value: EngineAdr, fromOverlay: Schema.Boolean }),
+);
+const decodeWikiGlossaryEntry = Schema.decodeUnknownOption(
+  Schema.Struct({ value: EngineGlossaryEntry, fromOverlay: Schema.Boolean }),
+);
+const decodeWikiConflict = Schema.decodeUnknownOption(EngineWikiConflict);
+const decodeSessionWikiView = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+      view: Schema.Struct({
+        baseRevision: Schema.Finite,
+        domainPages: Schema.Array(Schema.Unknown),
+        adrs: Schema.Array(Schema.Unknown),
+        glossary: Schema.Array(Schema.Unknown),
+      }),
+      diff: Schema.Struct({ summaryMarkdown: Schema.String }),
+      conflicts: Schema.Array(Schema.Unknown),
+    }),
+  ),
+);
+
+/** The Goal's effective wiki view, Overlay diff summary and conflicts; null when the conversation has no Goal. */
+export const readWiki = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+): Effect.Effect<EngineRead<ContextAgentGoalWiki | null>> =>
+  readGoalSession(httpClient, appUrl, sessionId, "wiki", (body) =>
+    Option.map(decodeSessionWikiView(body), (wiki): ContextAgentGoalWiki => {
+      const domainPages = wiki.view.domainPages.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeWikiDomainPage(item), ({ value, fromOverlay }) => ({
+            slug: value.slug,
+            title: cutTitle(value.title),
+            summary: cutNote(value.summary),
+            rules: value.rules.flatMap((rawRule) =>
+              Option.toArray(
+                Option.map(decodeDomainRule(rawRule), (rule) => ({
+                  slug: rule.slug,
+                  ruleId: rule.ruleId,
+                  body: cutNote(rule.body),
+                  provenance: {
+                    source: rule.provenance.source,
+                    quote: cutNote(rule.provenance.quote),
+                  },
+                  specAnchor:
+                    rule.specAnchor === undefined
+                      ? null
+                      : {
+                          specKind: rule.specAnchor.specKind,
+                          specRef: cutTitle(rule.specAnchor.specRef),
+                        },
+                })),
+              ),
+            ),
+            fromOverlay,
+          })),
+        ),
+      );
+      const adrs = wiki.view.adrs.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeWikiAdr(item), ({ value, fromOverlay }) => {
+            const status = EngineAdrStatus.match(value.status, {
+              accepted: () => ({ status: "accepted" as const, supersededBy: null }),
+              superseded: ({ supersededBy }) => ({
+                status: "superseded" as const,
+                supersededBy: supersededBy === undefined ? null : cutTitle(supersededBy),
+              }),
+            });
+            return {
+              adrId: value.adrId,
+              title: cutTitle(value.title),
+              ...status,
+              problem: cutNote(value.problem),
+              decision: cutNote(value.decision),
+              invariants: value.invariants.map(cutNote),
+              relatedDomainSlugs: value.relatedDomainSlugs.map(cutTitle),
+              modulePaths: value.modulePaths.map(cutTitle),
+              fromOverlay,
+            };
+          }),
+        ),
+      );
+      const glossary = wiki.view.glossary.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeWikiGlossaryEntry(item), ({ value, fromOverlay }) => ({
+            domainTerm: cutTitle(value.domainTerm),
+            codeTerm: cutTitle(value.codeTerm),
+            meaning: cutNote(value.meaning),
+            forbiddenSynonyms: value.forbiddenSynonyms.map(cutTitle),
+            fromOverlay,
+          })),
+        ),
+      );
+      const conflicts = wiki.conflicts.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeWikiConflict(item), (conflict) =>
+            EngineWikiConflict.match(conflict, {
+              overlay_overlap: ({ kind, key, otherGoalInstanceId }) =>
+                ContextAgentWikiConflict.cases.OverlayOverlap.make({
+                  kind,
+                  key: cutTitle(key),
+                  otherGoalInstanceId,
+                }),
+              base_changed: ({ kind, key, baseRevisionAtOpen, changedRevision }) =>
+                ContextAgentWikiConflict.cases.BaseChanged.make({
+                  kind,
+                  key: cutTitle(key),
+                  baseRevisionAtOpen: count(baseRevisionAtOpen),
+                  changedRevision: count(changedRevision),
+                }),
+            }),
+          ),
+        ),
+      );
+      return {
+        overlayStatus: wiki.overlayStatus,
+        baseRevision: count(wiki.view.baseRevision),
+        hasSpec:
+          domainPages.some((page) => page.fromOverlay) || adrs.some((adr) => adr.fromOverlay),
+        domainPages,
+        adrs,
+        glossary,
+        diffSummaryMarkdown: cutWikiText(wiki.diff.summaryMarkdown),
+        conflicts,
+      };
+    }),
+  );
+
+const EngineQuestionChoice = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  experience: Schema.String,
+  buildCost: Schema.String,
+});
+
+const EngineSuggestedGoal = Schema.Struct({
+  statement: Schema.String,
+  rationale: Schema.String,
+});
+
+const EngineQuestionAnswer = Schema.Struct({
+  choiceId: Schema.String,
+  note: Schema.optional(Schema.String),
+  resolution: ContextAgentQuestionResolution,
+  suggestedGoal: Schema.optional(EngineSuggestedGoal),
+  answeredAt: Schema.String,
+});
+
+const EngineStakeholderQuestion = Schema.Struct({
+  questionId: Schema.String,
+  number: Schema.Finite,
+  recipientRole: Schema.String,
+  origin: ContextAgentQuestionOrigin,
+  question: Schema.String,
+  context: Schema.String,
+  choices: Schema.Array(EngineQuestionChoice),
+  defaultChoiceId: Schema.String,
+  defaultRationale: Schema.String,
+  affectedRuleIds: Schema.Array(Schema.String),
+  affectedCardIds: Schema.Array(Schema.String),
+  answer: Schema.NullOr(EngineQuestionAnswer),
+});
+
+const EngineQuestionBundle = Schema.Struct({
+  recipientRole: Schema.String,
+  questionIds: Schema.Array(Schema.String),
+  copyText: Schema.String,
+});
+
+const decodeStakeholderQuestion = Schema.decodeUnknownOption(EngineStakeholderQuestion);
+const decodeQuestionBundle = Schema.decodeUnknownOption(EngineQuestionBundle);
+const decodeSessionQuestionsView = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      questions: Schema.Array(Schema.Unknown),
+      reconcilingCount: Schema.Finite,
+      bundles: Schema.Array(Schema.Unknown),
+      allCopyText: Schema.String,
+    }),
+  ),
+);
+
+/** The Goal's stakeholder questions, copy bundles and answers; null when the conversation has no Goal. */
+export const readQuestions = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+): Effect.Effect<EngineRead<ContextAgentGoalQuestions | null>> =>
+  readGoalSession(httpClient, appUrl, sessionId, "questions", (body) =>
+    Option.map(decodeSessionQuestionsView(body), (view): ContextAgentGoalQuestions => ({
+      questions: view.questions.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeStakeholderQuestion(item), (question) => ({
+            questionId: question.questionId,
+            number: count(question.number),
+            recipientRole: cutTitle(question.recipientRole),
+            origin: question.origin,
+            question: cutNote(question.question),
+            context: cutNote(question.context),
+            choices: question.choices.map((choice) => ({
+              id: choice.id,
+              label: cutTitle(choice.label),
+              experience: cutNote(choice.experience),
+              buildCost: cutNote(choice.buildCost),
+            })),
+            defaultChoiceId: question.defaultChoiceId,
+            defaultRationale: cutNote(question.defaultRationale),
+            affectedRuleIds: question.affectedRuleIds.map(cutTitle),
+            affectedCardIds: question.affectedCardIds,
+            answer:
+              question.answer === null
+                ? null
+                : {
+                    choiceId: question.answer.choiceId,
+                    note: question.answer.note === undefined ? null : cutNote(question.answer.note),
+                    resolution: question.answer.resolution,
+                    suggestedGoal:
+                      question.answer.suggestedGoal === undefined
+                        ? null
+                        : {
+                            statement: cutStatement(question.answer.suggestedGoal.statement),
+                            rationale: cutNote(question.answer.suggestedGoal.rationale),
+                          },
+                    answeredAt: question.answer.answeredAt,
+                  },
+          })),
+        ),
+      ),
+      reconcilingCount: count(view.reconcilingCount),
+      bundles: view.bundles.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeQuestionBundle(item), (bundle) => ({
+            recipientRole: cutTitle(bundle.recipientRole),
+            questionIds: bundle.questionIds,
+            copyText: cutWikiText(bundle.copyText),
+          })),
+        ),
+      ),
+      allCopyText: cutWikiText(view.allCopyText),
+    })),
+  );
+
+const EngineAssumption = Schema.Struct({
+  assumptionId: Schema.String,
+  summary: Schema.String,
+  rationale: Schema.String,
+  cardId: Schema.NullOr(Schema.String),
+  recordedBy: ContextAgentAssumptionRecorder,
+  createdAt: Schema.String,
+});
+
+const decodeAssumption = Schema.decodeUnknownOption(EngineAssumption);
+const decodeBriefingView = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+      wikiDiff: Schema.Struct({ summaryMarkdown: Schema.String }),
+      assumptions: Schema.Array(Schema.Unknown),
+      canRelease: Schema.Boolean,
+    }),
+  ),
+);
+
+/** The Goal's Checkpoint ② pre-release briefing without code diffs; null without a Goal. */
+export const readBriefing = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+): Effect.Effect<EngineRead<ContextAgentPreReleaseBriefing | null>> =>
+  readGoalSession(httpClient, appUrl, sessionId, "briefing", (body) =>
+    Option.map(decodeBriefingView(body), (view): ContextAgentPreReleaseBriefing => ({
+      overlayStatus: view.overlayStatus,
+      summaryMarkdown: cutWikiText(view.wikiDiff.summaryMarkdown),
+      assumptions: view.assumptions.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeAssumption(item), (assumption) => ({
+            assumptionId: assumption.assumptionId,
+            summary: cutNote(assumption.summary),
+            rationale: cutNote(assumption.rationale),
+            cardId: assumption.cardId,
+            recordedBy: assumption.recordedBy,
+            createdAt: assumption.createdAt,
+          })),
+        ),
+      ),
+      canRelease: view.canRelease,
+    })),
+  );
+
+const EngineWikiCommand = JsonTaggedUnion({ ApproveOverlay: {}, ReopenOverlay: {} });
+const encodeWikiCommand = Schema.encodeEffect(EngineWikiCommand);
+const decodeWikiCommandResult = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus) }),
+  ),
+);
+const WIKI_REFUSALS = {
+  goal_missing: "goal_missing",
+  spec_empty: "spec_empty",
+  domain_impure: "domain_impure",
+  overlay_not_active: "overlay_not_active",
+} satisfies Record<string, ContextAgentCommandError["reason"]>;
+
+/** Locks (`ApproveOverlay`) or reopens (`ReopenOverlay`) the Goal's wiki spec Overlay. */
+export const changeWikiOverlay = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+  action: "ApproveOverlay" | "ReopenOverlay",
+): Effect.Effect<ContextAgentWikiOverlayStatus | null, ContextAgentCommandError> =>
+  encodeWikiCommand(EngineWikiCommand.cases[action].make({})).pipe(
+    Effect.orDie,
+    Effect.flatMap((body) =>
+      postCommand(httpClient, {
+        appUrl,
+        sessionId,
+        path: "wiki",
+        body,
+        what: action === "ApproveOverlay" ? "the spec approval" : "reopening the spec",
+        refusals: WIKI_REFUSALS,
+        accept: (_status, answer) =>
+          Option.map(decodeWikiCommandResult(answer), ({ overlayStatus }) => overlayStatus),
+      }),
+    ),
+  );
+
+const decodeQuestionAnswerResult = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ resolution: ContextAgentQuestionResolution })),
+);
+const QUESTION_REFUSALS = {
+  goal_missing: "goal_missing",
+  question_not_found: "question_not_found",
+  choice_invalid: "choice_invalid",
+} satisfies Record<string, ContextAgentCommandError["reason"]>;
+
+/** Records a stakeholder's answer to a Goal question (4-A reconciliation). */
+export const answerStakeholderQuestion = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+  input: {
+    readonly questionId: string;
+    readonly choiceId: string;
+    readonly note?: string;
+  },
+): Effect.Effect<ContextAgentQuestionResolution, ContextAgentCommandError> => {
+  const trimmedNote = input.note?.trim();
+  return postCommand(httpClient, {
+    appUrl,
+    sessionId,
+    path: `questions/${encodeURIComponent(input.questionId)}`,
+    body: {
+      choiceId: input.choiceId,
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+    },
+    what: "the question answer",
+    refusals: QUESTION_REFUSALS,
+    accept: (_status, answer) =>
+      Option.map(decodeQuestionAnswerResult(answer), ({ resolution }) => resolution),
+  });
+};
