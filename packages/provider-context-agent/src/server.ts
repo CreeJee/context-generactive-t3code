@@ -21,7 +21,9 @@ export {
   EngineKanbanCommand,
   readCardDetails,
   readGoal,
+  readSessionWorkflow,
   sendAgentMessage,
+  startGoalBoard,
 } from "./server/board/engineBoard.ts";
 export { postContextAgentSessionClosed } from "./server/status.ts";
 export {

@@ -411,3 +411,93 @@ it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoin
     sheet.unmount();
   }
 });
+
+it("renders staged start control, allHeld notice, short commitSha, and card hold toggle", async () => {
+  board.snapshot = {
+    sessionId: "session",
+    goalInstanceId: "goal-1",
+    agents: [],
+    board: {
+      goal: { statement: "Ship the parser", status: "active" },
+      running: false,
+      paused: false,
+      loop: "healthy",
+      plannerStalled: false,
+      stageOnly: true,
+      planStatus: "ready",
+      allHeld: false,
+      targetBranch: "main",
+      merge: null,
+      outcomes: [],
+      cards: [
+        { ...card("c1", "ready"), held: false },
+        { ...card("c2", "backlog"), held: true },
+        { ...card("c3", "done"), commitSha: "abcdef1234567890" },
+      ],
+    },
+    decisions: [],
+    approvals: [],
+  };
+  board.canOperate = true;
+  board.sent = [];
+  const sheet = renderSheet();
+  try {
+    expect(sheet.container.textContent).toContain(
+      "The Plan is ready for your review before cards start.",
+    );
+    await sheet.press("Start board");
+
+    const openCard = async (title: string) => {
+      const label = [...sheet.container.querySelectorAll("div")].find(
+        (element) => element.textContent === title,
+      );
+      await act(async () => {
+        label?.click();
+      });
+    };
+
+    await openCard("Card c1");
+    await openCard("Card c2");
+    await openCard("Done");
+    await openCard("Card c3");
+    expect(sheet.container.textContent).toContain("Commit abcdef12");
+    await sheet.press("Put on hold");
+    await sheet.press("Release hold");
+
+    expect(board.sent).toEqual([
+      {
+        environmentId,
+        input: { threadId, command: ContextAgentCommand.cases.StartBoard.make({}) },
+      },
+      {
+        environmentId,
+        input: { threadId, command: ContextAgentCommand.cases.HoldCard.make({ cardId: "c1" }) },
+      },
+      {
+        environmentId,
+        input: { threadId, command: ContextAgentCommand.cases.ReleaseCard.make({ cardId: "c2" }) },
+      },
+    ]);
+  } finally {
+    sheet.unmount();
+  }
+
+  board.snapshot = {
+    ...board.snapshot,
+    board: {
+      ...board.snapshot.board!,
+      running: true,
+      stageOnly: false,
+      planStatus: "executing",
+      allHeld: true,
+    },
+  };
+  const heldSheet = renderSheet();
+  try {
+    expect(heldSheet.container.textContent).toContain(
+      "All remaining cards are on hold: release a card to continue.",
+    );
+  } finally {
+    heldSheet.unmount();
+  }
+});

@@ -1,9 +1,11 @@
 import {
+  canToggleCardHold,
   cardAgentTitle,
   decisionChoiceLabel,
   decisionDetailText,
   decisionKind,
   decisionTitle,
+  isStagedPlanWaiting,
   isWikiSpecWaiting,
   preReleaseReviewQuestion,
   specCheckQuestion,
@@ -13,6 +15,7 @@ import {
   type ContextAgentBoardCard,
   ContextAgentCommand,
   type ContextAgentDecision,
+  type ContextAgentGoalBoard,
   type ContextAgentGoalQuestions,
   type ContextAgentGoalWiki,
   type ContextAgentPreReleaseBriefing,
@@ -246,12 +249,43 @@ function ToolApprovalRow(
   );
 }
 
+function StagedPlanWaitCard(props: WaitContext) {
+  const gt = useGT();
+  const command = useBoardCommand(props);
+  return (
+    <div data-staged-plan-wait className="flex flex-col gap-1.5 text-xs">
+      <p className="font-medium text-foreground/85">
+        {gt`The Plan is ready for your review before cards start.`}
+      </p>
+      <p className="text-muted-foreground">
+        {gt`Hold or inspect cards below, then start the board when ready.`}
+      </p>
+      {props.canOperate ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="xs"
+            disabled={command.busy}
+            onClick={() => void command.run(ContextAgentCommand.cases.StartBoard.make({}))}
+          >
+            {gt({
+              context: "approves a staged Plan and starts the context-agent board",
+            })`Start board`}
+          </Button>
+          {command.busy ? <Spinner size="xs" /> : null}
+        </div>
+      ) : null}
+      {command.status}
+    </div>
+  );
+}
+
 /**
  * What waits for a person outside the card list: Checkpoint ① spec review, the agents' tool calls,
  * and decisions about the Goal itself or a card no longer on the Plan.
  */
 export function WaitingSection(
   props: WaitContext & {
+    readonly board: ContextAgentGoalBoard;
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
     readonly decisions: ReadonlyArray<ContextAgentDecision>;
     readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
@@ -262,7 +296,15 @@ export function WaitingSection(
 ) {
   const gt = useGT();
   const specWaiting = isWikiSpecWaiting(props.wiki);
-  if (!specWaiting && props.approvals.length === 0 && props.decisions.length === 0) return null;
+  const stagedWaiting = isStagedPlanWaiting(props.board);
+  if (
+    !specWaiting &&
+    !stagedWaiting &&
+    props.approvals.length === 0 &&
+    props.decisions.length === 0
+  ) {
+    return null;
+  }
   return (
     <section
       aria-labelledby="context-agent-board-waiting"
@@ -278,6 +320,7 @@ export function WaitingSection(
       {specWaiting && props.wiki !== undefined ? (
         <WikiSpecWaitCard {...props} wiki={props.wiki} />
       ) : null}
+      {stagedWaiting ? <StagedPlanWaitCard {...props} /> : null}
       {props.decisions.map((decision) => (
         <div key={decision.requestId} className="text-xs">
           <DecisionPrompt
@@ -319,5 +362,40 @@ export function RestartLoopAction(props: WaitContext) {
       </InlineButton>
       {command.status}
     </span>
+  );
+}
+
+export function CardHoldAction(
+  props: WaitContext & {
+    readonly board: ContextAgentGoalBoard;
+    readonly card: ContextAgentBoardCard;
+  },
+) {
+  const gt = useGT();
+  const command = useBoardCommand(props);
+  if (!props.canOperate || !canToggleCardHold(props.board, props.card)) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={command.busy}
+          onClick={() =>
+            void command.run(
+              props.card.held
+                ? ContextAgentCommand.cases.ReleaseCard.make({ cardId: props.card.id })
+                : ContextAgentCommand.cases.HoldCard.make({ cardId: props.card.id }),
+            )
+          }
+        >
+          {props.card.held
+            ? gt({ context: "releases a hold on a context-agent board card" })`Release hold`
+            : gt({ context: "puts a context-agent board card on hold" })`Put on hold`}
+        </Button>
+        {command.busy ? <Spinner size="xs" /> : null}
+      </div>
+      {command.status}
+    </div>
   );
 }

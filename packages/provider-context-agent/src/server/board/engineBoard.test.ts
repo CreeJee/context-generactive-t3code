@@ -15,10 +15,14 @@ import {
   changeKanban,
   EngineKanbanCommand,
   EngineRead,
+  readBoard,
   readCardDetails,
   readDecisions,
+  readKanban,
+  readSessionWorkflow,
   readToolApprovals,
   sendAgentMessage,
+  startGoalBoard,
 } from "./engineBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 
@@ -90,7 +94,7 @@ describe("context-agent agent messages", () => {
 const reads = (answers: Readonly<Record<string, readonly [number, unknown]>>) =>
   HttpClient.make((request) =>
     Effect.sync(() => {
-      const path = new URL(request.url).pathname.replace("/api/sessions/session-1/", "");
+      const path = new URL(request.url).pathname.replace(/^\/api\/sessions\/session-1\/?/, "");
       const [status, body] = answers[path] ?? [404, { error: "not_found" }];
       return HttpClientResponse.fromWeb(request, Response.json(body, { status }));
     }),
@@ -249,12 +253,40 @@ describe("context-agent decisions and approvals", () => {
         ),
         "applied",
       );
+      const held = app(200, { type: "Applied", state: {} });
+      assert.strictEqual(
+        yield* changeKanban(
+          held.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.Hold.make({ cardId: "c9" }),
+        ),
+        "applied",
+      );
+      const released = app(200, { type: "Applied", state: {} });
+      assert.strictEqual(
+        yield* changeKanban(
+          released.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.Release.make({ cardId: "c9" }),
+        ),
+        "applied",
+      );
       assert.deepEqual(
-        [...approved.asked, ...requested.asked, ...restarted.asked],
+        [
+          ...approved.asked,
+          ...requested.asked,
+          ...restarted.asked,
+          ...held.asked,
+          ...released.asked,
+        ],
         [
           { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Approve", cardId: "c9" } },
           { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Cancel", cardId: "c9" } },
           { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "RestartLoop" } },
+          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Hold", cardId: "c9" } },
+          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Release", cardId: "c9" } },
         ],
       );
       const gone = app(409, { error: "card_not_pending" });
@@ -267,6 +299,127 @@ describe("context-agent decisions and approvals", () => {
         ),
       );
       assert.strictEqual(refused.reason, "not_waiting");
+      const alreadyHeld = app(409, { error: "card_held" });
+      const holdRefused = yield* Effect.flip(
+        changeKanban(
+          alreadyHeld.client,
+          "http://engine.test",
+          "session 1",
+          EngineKanbanCommand.cases.Hold.make({ cardId: "c9" }),
+        ),
+      );
+      assert.strictEqual(holdRefused.reason, "not_waiting");
+    }),
+  );
+
+  it.effect("reads stageOnly, planStatus, allHeld, commitSha and starts staged boards", () =>
+    Effect.gen(function* () {
+      const client = reads({
+        board: [
+          200,
+          {
+            plan: { version: 2, status: "ready", summary: "Staged plan" },
+            cards: [
+              {
+                card: {
+                  id: "c1",
+                  title: "First card",
+                  description: "",
+                  dependsOn: [],
+                  acceptanceCriteria: [],
+                  ruleRefs: [],
+                  outcomes: [],
+                  status: "done",
+                  evidence: [],
+                },
+              },
+            ],
+            outcomes: [],
+            history: [],
+            pendingChanges: [],
+          },
+        ],
+        kanban: [
+          200,
+          {
+            active: true,
+            goalInstanceId: "g1",
+            allHeld: true,
+            cards: [
+              {
+                cardId: "c1",
+                failures: 0,
+                lastError: null,
+                stopReason: null,
+                commitSha: "fedcba9876543210",
+              },
+            ],
+          },
+        ],
+        "": [
+          200,
+          {
+            workflow: {
+              phase: "planning",
+              goal: { statement: "Ship staged work", status: "active" },
+              stageOnly: true,
+              plan: { status: "ready" },
+            },
+          },
+        ],
+      });
+      const board = yield* readBoard(client, "http://engine.test", "session-1");
+      assert.isTrue(EngineRead.$is("read")(board));
+      if (EngineRead.$is("read")(board)) {
+        assert.strictEqual(board.value.planStatus, "ready");
+      }
+      const kanban = yield* readKanban(client, "http://engine.test", "session-1");
+      assert.isTrue(EngineRead.$is("read")(kanban));
+      if (EngineRead.$is("read")(kanban)) {
+        assert.isTrue(kanban.value.allHeld);
+        assert.strictEqual(kanban.value.cards.get("c1")?.commitSha, "fedcba9876543210");
+      }
+      const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
+      assert.deepEqual(
+        workflow,
+        EngineRead.read({
+          value: {
+            goal: { statement: "Ship staged work", status: "active" },
+            stageOnly: true,
+            planStatus: "ready",
+          },
+        }),
+      );
+
+      const started = app(200, { ok: true });
+      yield* startGoalBoard(started.client, "http://engine.test", "session 1");
+      assert.deepEqual(started.asked, [
+        { method: "POST", url: SESSION_URL, body: { type: "Move", move: "run" } },
+      ]);
+      const notReady = yield* Effect.flip(
+        startGoalBoard(
+          app(409, { error: "plan_not_ready" }).client,
+          "http://engine.test",
+          "session 1",
+        ),
+      );
+      assert.strictEqual(notReady.reason, "not_waiting");
+      const impure = yield* Effect.flip(
+        startGoalBoard(
+          app(409, { error: "spec_impure" }).client,
+          "http://engine.test",
+          "session 1",
+        ),
+      );
+      assert.strictEqual(impure.reason, "domain_impure");
+      const outdated = yield* Effect.flip(
+        startGoalBoard(
+          app(409, { error: "plan_outdated" }).client,
+          "http://engine.test",
+          "session 1",
+        ),
+      );
+      assert.strictEqual(outdated.reason, "facts_changed");
     }),
   );
 

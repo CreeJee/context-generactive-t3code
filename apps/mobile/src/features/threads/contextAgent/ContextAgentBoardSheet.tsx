@@ -10,6 +10,7 @@ import {
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
   groupBoardCards,
+  isAllHeldWaiting,
   MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
   preReleaseReviewQuestion,
@@ -56,6 +57,7 @@ import {
 } from "./GoalBoardFactorySections";
 import {
   CardApprovalPrompt,
+  CardHoldAction,
   DecisionPrompt,
   RestartLoopAction,
   type WaitContext,
@@ -214,7 +216,13 @@ function BoardNotices(props: BoardContext) {
   const gt = useGT();
   const m = useMessages();
   const merge = board.merge;
-  if (!board.paused && board.loop === "healthy" && !board.plannerStalled && merge === null) {
+  if (
+    !board.paused &&
+    board.loop === "healthy" &&
+    !board.plannerStalled &&
+    !isAllHeldWaiting(board) &&
+    merge === null
+  ) {
     return null;
   }
   return (
@@ -240,6 +248,13 @@ function BoardNotices(props: BoardContext) {
         <Notice icon="exclamationmark.triangle" warning>
           <Text className="text-xs text-foreground-muted">
             {gt`The planner stopped: several tries met no new outcome. A message in this thread wakes it.`}
+          </Text>
+        </Notice>
+      ) : null}
+      {isAllHeldWaiting(board) ? (
+        <Notice icon="exclamationmark.triangle" warning>
+          <Text className="text-xs text-foreground-muted">
+            {gt`All remaining cards are on hold: release a card to continue.`}
           </Text>
         </Notice>
       ) : null}
@@ -493,6 +508,12 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
           {gt`After ${{ cards: card.dependsOn.map((id) => numbers.get(id) ?? id).join(", ") }}`}
         </Text>
       )}
+      {card.commitSha == null || card.commitSha === "" ? null : (
+        <Text className="text-xs text-foreground-muted">
+          {gt`Commit ${{ sha: card.commitSha.slice(0, 8) }}`}
+        </Text>
+      )}
+      <CardHoldAction {...props} />
       <CardTask {...props} cardId={card.id} />
     </View>
   );

@@ -250,6 +250,12 @@ it.effect("carries out wiki lock/reopen and stakeholder question answer commands
             answeredAt: "2026-12-06T12:00:00.000Z",
           });
         }
+        if (path === "/kanban" && (raw?.type === "Hold" || raw?.type === "Release")) {
+          return answer({ type: "Applied", state: {} });
+        }
+        if (path === "" && raw?.type === "Move") {
+          return answer({ ok: true });
+        }
         return answer({ error: "not_found" }, 404);
       }),
     );
@@ -303,10 +309,34 @@ it.effect("carries out wiki lock/reopen and stakeholder question answer commands
         }),
         results.StakeholderQuestionAnswered.make({ resolution: "applied_pre_merge" }),
       );
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.HoldCard.make({ cardId: "c1" }),
+        }),
+        results.CardHoldChanged.make({ held: true }),
+      );
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.ReleaseCard.make({ cardId: "c1" }),
+        }),
+        results.CardHoldChanged.make({ held: false }),
+      );
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.StartBoard.make({}),
+        }),
+        results.BoardStarted.make({}),
+      );
       assert.deepEqual(requests, [
         { path: "/wiki", body: { type: "ApproveOverlay" } },
         { path: "/wiki", body: { type: "ReopenOverlay" } },
         { path: "/questions/q1", body: { choiceId: "c1", note: "Ship before beta" } },
+        { path: "/kanban", body: { type: "Hold", cardId: "c1" } },
+        { path: "/kanban", body: { type: "Release", cardId: "c1" } },
+        { path: "", body: { type: "Move", move: "run" } },
       ]);
     }).pipe(Effect.provide(boardLayer));
   }),

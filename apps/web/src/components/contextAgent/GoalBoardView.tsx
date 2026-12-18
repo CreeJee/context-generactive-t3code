@@ -9,6 +9,7 @@ import {
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
   groupBoardCards,
+  isAllHeldWaiting,
   MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
   preReleaseReviewQuestion,
@@ -61,6 +62,7 @@ import {
 } from "./GoalBoardFactorySections";
 import {
   CardApprovalPrompt,
+  CardHoldAction,
   DecisionPrompt,
   RestartLoopAction,
   type WaitContext,
@@ -206,6 +208,13 @@ function BoardNotices(props: BoardContext) {
     notices.push(
       <Notice key="planner" icon={TriangleAlertIcon} tone="warning">
         {gt`The planner stopped: several tries met no new outcome. A message in this thread wakes it.`}
+      </Notice>,
+    );
+  }
+  if (isAllHeldWaiting(board)) {
+    notices.push(
+      <Notice key="all-held" icon={TriangleAlertIcon} tone="warning">
+        {gt`All remaining cards are on hold: release a card to continue.`}
       </Notice>,
     );
   }
@@ -389,6 +398,10 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
           {gt`After ${{ cards: card.dependsOn.map((id) => numbers.get(id) ?? id).join(", ") }}`}
         </p>
       )}
+      {card.commitSha == null || card.commitSha === "" ? null : (
+        <p className="text-muted-foreground">{gt`Commit ${{ sha: card.commitSha.slice(0, 8) }}`}</p>
+      )}
+      <CardHoldAction {...props} />
       <CardTask {...props} cardId={card.id} />
     </div>
   );

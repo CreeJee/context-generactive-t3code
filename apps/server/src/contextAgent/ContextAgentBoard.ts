@@ -24,6 +24,7 @@ import {
   makeContextAgentBoardFeeds,
   readCardDetails,
   sendAgentMessage,
+  startGoalBoard,
   type ContextAgentBoardTarget,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
@@ -226,6 +227,28 @@ const make = Effect.gen(function* () {
           ),
           results.LoopRestarted.make({}),
         ),
+      HoldCard: ({ cardId }) =>
+        Effect.as(
+          changeKanban(
+            httpClient,
+            appUrl,
+            sessionId,
+            EngineKanbanCommand.cases.Hold.make({ cardId }),
+          ),
+          results.CardHoldChanged.make({ held: true }),
+        ),
+      ReleaseCard: ({ cardId }) =>
+        Effect.as(
+          changeKanban(
+            httpClient,
+            appUrl,
+            sessionId,
+            EngineKanbanCommand.cases.Release.make({ cardId }),
+          ),
+          results.CardHoldChanged.make({ held: false }),
+        ),
+      StartBoard: () =>
+        Effect.as(startGoalBoard(httpClient, appUrl, sessionId), results.BoardStarted.make({})),
       ApproveWikiOverlay: () =>
         Effect.map(
           changeWikiOverlay(httpClient, appUrl, sessionId, "ApproveOverlay"),

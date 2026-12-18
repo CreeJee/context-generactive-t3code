@@ -79,6 +79,9 @@ const parserBoard: ContextAgentGoalBoard = {
   paused: false,
   loop: "healthy",
   plannerStalled: false,
+  allHeld: false,
+  stageOnly: false,
+  planStatus: "executing",
   targetBranch: null,
   merge: null,
   outcomes: [],
@@ -90,6 +93,7 @@ const parserBoard: ContextAgentGoalBoard = {
       status: "in_progress",
       held: false,
       approval: null,
+      commitSha: null,
       outcomes: [],
       dependsOn: [],
       failures: 0,
@@ -719,6 +723,7 @@ describe("context-agent board feed", () => {
         status: "human_decision",
         held: false,
         approval: null,
+        commitSha: null,
         outcomes: ["o1", "o2", "o3", "o4"],
         dependsOn: ["s0", "s1", "card-8b19f9c6", "card-1cd9f793", "sheet-redo"],
         failures: 3,
@@ -813,6 +818,7 @@ describe("context-agent board feed", () => {
           status: "backlog",
           held: true,
           approval: null,
+          commitSha: null,
           outcomes: [],
           dependsOn: [],
           failures: 1,
@@ -825,6 +831,7 @@ describe("context-agent board feed", () => {
           status: "backlog",
           held: false,
           approval: { review: { decision: "block", reason: "It touches billing." } },
+          commitSha: null,
           outcomes: [],
           dependsOn: [],
           failures: 0,
@@ -868,11 +875,59 @@ describe("context-agent board feed", () => {
         paused: false,
         loop: "healthy",
         plannerStalled: false,
+        allHeld: false,
+        stageOnly: false,
+        planStatus: null,
         targetBranch: null,
         merge: null,
         outcomes: [],
         cards: [],
       });
+      yield* Scope.close(scope, Exit.void);
+    }),
+  );
+
+  it.effect("projects stageOnly, planStatus, allHeld and card commitSha onto the board", () =>
+    Effect.gen(function* () {
+      const engine = yield* makeEngine;
+      engine.state.board = {
+        plan: { version: 2, status: "ready", summary: "Staged plan" },
+        cards: [
+          {
+            card: planCard({
+              id: "c1",
+              title: "Write the parser",
+              status: "done",
+            }),
+          },
+        ],
+        outcomes: [],
+        history: [],
+        pendingChanges: [],
+      };
+      engine.state.kanban = {
+        active: true,
+        goalInstanceId: "goal-1",
+        allHeld: true,
+        cards: [{ cardId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" }],
+      };
+      engine.state.session = {
+        workflow: {
+          phase: "planning",
+          goal: goalArtifact("Ship staged work"),
+          stageOnly: true,
+          plan: { status: "ready" },
+        },
+      };
+      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const scope = yield* Scope.make();
+      const seen = yield* watch(feeds.subscribe(target), scope);
+      (yield* Queue.take(engine.streams)).send(ready);
+      const board = (yield* Queue.take(seen))?.board;
+      assert.strictEqual(board?.stageOnly, true);
+      assert.strictEqual(board?.planStatus, "ready");
+      assert.strictEqual(board?.allHeld, true);
+      assert.strictEqual(board?.cards[0]?.commitSha, "abcdef1234567890");
       yield* Scope.close(scope, Exit.void);
     }),
   );

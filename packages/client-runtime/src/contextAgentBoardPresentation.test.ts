@@ -13,12 +13,15 @@ import {
   BoardCommandOutcome,
   boardCommandOutcomeText,
   boardWaitingCount,
+  canToggleCardHold,
   cardCurrentAgent,
   createGoalAttentionGate,
   decisionChoiceLabel,
   decisionTitle,
   goalBoardState,
   groupBoardCards,
+  isAllHeldWaiting,
+  isStagedPlanWaiting,
 } from "./contextAgentBoardPresentation.ts";
 
 const card = (
@@ -268,4 +271,68 @@ it("tells the same waits of a thread once, though the subscription reads them ag
   expect(isNew(here, attention("decision:r2"))).toBe(true);
   expect(isNew(here, attention("decision:r1", "other"))).toBe(true);
   expect(isNew(there, attention("decision:r1"))).toBe(true);
+});
+
+it("identifies staged plans, all-held pauses, and card hold eligibility", () => {
+  const stagedBoard: ContextAgentGoalBoard = {
+    goal: { statement: "Ship staged work", status: "active" },
+    running: false,
+    paused: false,
+    loop: "healthy",
+    plannerStalled: false,
+    stageOnly: true,
+    planStatus: "ready",
+    targetBranch: "main",
+    merge: null,
+    outcomes: [],
+    cards: [
+      card("c1", "ready"),
+      { ...card("c2", "backlog"), held: true },
+      card("c3", "in_progress"),
+      card("c4", "ready", { review: null }),
+    ],
+  };
+  expect(isStagedPlanWaiting(stagedBoard)).toBe(true);
+  expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
+  expect(isAllHeldWaiting({ ...stagedBoard, running: true, allHeld: true })).toBe(true);
+  expect(isAllHeldWaiting(stagedBoard)).toBe(false);
+
+  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[0]!)).toBe(true);
+  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[1]!)).toBe(true);
+  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[2]!)).toBe(false);
+  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[3]!)).toBe(false);
+  expect(
+    canToggleCardHold(
+      { ...stagedBoard, goal: { statement: "Done", status: "completed" } },
+      stagedBoard.cards[0]!,
+    ),
+  ).toBe(false);
+
+  expect(
+    boardWaitingCount({
+      sessionId: "s",
+      goalInstanceId: "g1",
+      agents: [],
+      board: {
+        ...stagedBoard,
+        running: false,
+        stageOnly: true,
+        planStatus: "ready",
+      },
+    }),
+  ).toBe(2);
+  expect(
+    boardWaitingCount({
+      sessionId: "s",
+      goalInstanceId: "g1",
+      agents: [],
+      board: {
+        ...stagedBoard,
+        running: true,
+        stageOnly: false,
+        allHeld: true,
+        cards: [],
+      },
+    }),
+  ).toBe(1);
 });

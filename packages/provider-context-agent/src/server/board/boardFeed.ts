@@ -41,9 +41,9 @@ import {
   type EngineAgentTranscript,
   type EngineBoard,
   type EngineBoardAgent,
-  type EngineGoal,
   type EngineKanban,
   EngineRead,
+  type EngineSessionWorkflow,
   isRead,
   isUnknownSession,
   readAgentTranscript,
@@ -52,9 +52,9 @@ import {
   readBriefing,
   readCardTitles,
   readDecisions,
-  readGoal,
   readKanban,
   readQuestions,
+  readSessionWorkflow,
   readToolApprovals,
   readWiki,
 } from "./engineBoard.ts";
@@ -195,7 +195,7 @@ interface BoardReads {
   readonly agents: EngineRead<ReadonlyArray<EngineBoardAgent>>;
   readonly kanban: EngineRead<EngineKanban>;
   readonly board: EngineRead<EngineBoard>;
-  readonly goal: EngineRead<EngineGoal | null>;
+  readonly goal: EngineRead<EngineSessionWorkflow>;
   readonly decisions: EngineRead<ReadonlyArray<ContextAgentDecision>>;
   readonly approvals: EngineRead<ReadonlyArray<ContextAgentToolApproval>>;
   readonly wiki: EngineRead<ContextAgentGoalWiki | null>;
@@ -249,6 +249,7 @@ const NOT_RUNNING: EngineKanban = {
   loop: "healthy",
   plannerStalled: false,
   paused: false,
+  allHeld: false,
   targetBranch: null,
   merge: null,
   cards: new Map(),
@@ -261,8 +262,9 @@ const NOT_RUNNING: EngineKanban = {
 function goalBoard(
   board: EngineBoard,
   kanban: EngineKanban | null,
-  goal: EngineGoal | null,
+  sessionWorkflow: EngineSessionWorkflow | null,
 ): ContextAgentGoalBoard | null {
+  const goal = sessionWorkflow?.goal ?? null;
   if (!board.hasPlan && goal === null) return null;
   const loop = kanban ?? NOT_RUNNING;
   return {
@@ -271,12 +273,20 @@ function goalBoard(
     paused: loop.paused,
     loop: loop.loop,
     plannerStalled: loop.plannerStalled,
+    allHeld: loop.allHeld,
+    stageOnly: sessionWorkflow?.stageOnly ?? false,
+    planStatus: board.planStatus ?? sessionWorkflow?.planStatus ?? null,
     targetBranch: loop.targetBranch,
     merge: loop.merge,
     outcomes: board.outcomes,
     cards: board.cards.map((card) => {
       const known = loop.cards.get(card.id);
-      return { ...card, failures: known?.failures ?? 0, stop: known?.stop ?? null };
+      return {
+        ...card,
+        failures: known?.failures ?? 0,
+        stop: known?.stop ?? null,
+        commitSha: known?.commitSha ?? null,
+      };
     }),
   };
 }
@@ -567,7 +577,11 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
                     parts,
                     readBoard(httpClient, target.appUrl, target.sessionId),
                   ),
-                  goal: read("goal", parts, readGoal(httpClient, target.appUrl, target.sessionId)),
+                  goal: read(
+                    "goal",
+                    parts,
+                    readSessionWorkflow(httpClient, target.appUrl, target.sessionId),
+                  ),
                   decisions: read(
                     "decisions",
                     parts,

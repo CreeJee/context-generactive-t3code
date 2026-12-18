@@ -219,9 +219,31 @@ export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined)
   return wiki?.overlayStatus === "draft" && wiki.hasSpec;
 }
 
+/** Whether a staged Plan is ready for the user to review and start the board. */
+export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefined): boolean {
+  return board?.stageOnly === true && board.planStatus === "ready" && !board.running;
+}
+
+/** Whether the board is running with every remaining card on hold. */
+export function isAllHeldWaiting(board: ContextAgentGoalBoard | null | undefined): boolean {
+  return board?.running === true && board.allHeld === true;
+}
+
+/** Whether a person can put this card on hold or release its hold from the board. */
+export function canToggleCardHold(
+  board: ContextAgentGoalBoard,
+  card: ContextAgentBoardCard,
+): boolean {
+  if (card.approval !== null) return false;
+  if (card.status !== "backlog" && card.status !== "ready") return false;
+  if (board.goal?.status === "completed" || board.goal?.status === "failed") return false;
+  return board.running || board.planStatus === "draft" || board.planStatus === "ready";
+}
+
 /**
  * How many things wait for a person on the board: open decisions, cards waiting for approval,
- * the agents' tool calls, and Checkpoint ① draft spec approval. Zero before the board was read.
+ * the agents' tool calls, Checkpoint ① draft spec approval, staged Plan start, and all-held
+ * pauses. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {
   if (snapshot == null) return 0;
@@ -230,7 +252,9 @@ export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | u
     (snapshot.decisions?.length ?? 0) +
     approvalCards +
     (snapshot.approvals?.length ?? 0) +
-    (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0)
+    (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0) +
+    (isStagedPlanWaiting(snapshot.board) ? 1 : 0) +
+    (isAllHeldWaiting(snapshot.board) ? 1 : 0)
   );
 }
 

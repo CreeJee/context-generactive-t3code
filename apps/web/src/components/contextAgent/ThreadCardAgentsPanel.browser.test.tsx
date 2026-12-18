@@ -110,6 +110,9 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartLoop: () => results.LoopRestarted.make({}),
+        HoldCard: () => results.CardHoldChanged.make({ held: true }),
+        ReleaseCard: () => results.CardHoldChanged.make({ held: false }),
+        StartBoard: () => results.BoardStarted.make({}),
         ApproveWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "approved" }),
         ReopenWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "draft" }),
         AnswerStakeholderQuestion: () =>
@@ -832,4 +835,80 @@ it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, a
       choice: "rework",
     }),
   );
+});
+
+it("handles staged Start board, card hold toggles, short commitSha, and allHeld warning", async () => {
+  setup("contextAgent");
+  const initialUpdate = state.board;
+  const initialGoalBoard = initialUpdate?.board;
+  if (initialUpdate == null || initialGoalBoard == null) {
+    throw new Error("set up the board first");
+  }
+  const stagedGoalBoard = {
+    ...initialGoalBoard,
+    running: false,
+    stageOnly: true,
+    planStatus: "ready" as const,
+    allHeld: false,
+    cards: [
+      boardCard({
+        id: "c0",
+        number: 1,
+        title: "Read the grammar",
+        status: "done",
+        commitSha: "abcdef1234567890",
+      }),
+      boardCard({ id: "c4", number: 5, title: "Write the docs", status: "backlog", held: true }),
+      boardCard({ id: "c5", number: 6, title: "Add cli flags", status: "ready", held: false }),
+    ],
+  };
+  state.board = {
+    ...initialUpdate,
+    board: stagedGoalBoard,
+  };
+
+  await using stagedScreen = await render(<ThreadWithPanel />);
+  await expect.element(stagedScreen.getByRole("button", { name: "Board 1 waiting" })).toBeVisible();
+  await stagedScreen.getByRole("button", { name: /^Board/ }).click();
+  const stagedBoard = stagedScreen.getByRole("region", { name: "Board" });
+  const waiting = stagedBoard.getByRole("region", { name: "Waiting for you" });
+  await waiting.getByRole("button", { name: "Start board" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.StartBoard.make({}),
+  );
+
+  await stagedBoard.getByRole("button", { name: /Done/ }).click();
+  await stagedBoard.getByRole("button", { name: /Read the grammar/ }).click();
+  await expect.element(stagedBoard.getByText("Commit abcdef12")).toBeVisible();
+
+  await stagedBoard.getByRole("button", { name: /Add cli flags/ }).click();
+  await stagedBoard.getByRole("button", { name: "Put on hold" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.HoldCard.make({ cardId: "c5" }),
+  );
+
+  await stagedBoard.getByRole("button", { name: /Write the docs/ }).click();
+  await stagedBoard.getByRole("button", { name: "Release hold" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.ReleaseCard.make({ cardId: "c4" }),
+  );
+
+  state.board = {
+    ...initialUpdate,
+    board: {
+      ...stagedGoalBoard,
+      running: true,
+      stageOnly: false,
+      planStatus: "executing",
+      allHeld: true,
+    },
+  };
+  await using heldScreen = await render(<ThreadWithPanel />);
+  await expect
+    .element(
+      heldScreen
+        .getByRole("region", { name: "Board" })
+        .getByText("All remaining cards are on hold: release a card to continue."),
+    )
+    .toBeVisible();
 });

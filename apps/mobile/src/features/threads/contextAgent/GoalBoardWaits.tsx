@@ -1,9 +1,11 @@
 import {
+  canToggleCardHold,
   cardAgentTitle,
   decisionChoiceLabel,
   decisionDetailText,
   decisionKind,
   decisionTitle,
+  isStagedPlanWaiting,
   isWikiSpecWaiting,
   preReleaseReviewQuestion,
   specCheckQuestion,
@@ -13,6 +15,7 @@ import {
   type ContextAgentBoardCard,
   ContextAgentCommand,
   type ContextAgentDecision,
+  type ContextAgentGoalBoard,
   type ContextAgentGoalQuestions,
   type ContextAgentGoalWiki,
   type ContextAgentPreReleaseBriefing,
@@ -246,12 +249,42 @@ function ToolApprovalRow(
   );
 }
 
+function StagedPlanWaitCard(props: WaitContext) {
+  const gt = useGT();
+  const command = useBoardCommand(props);
+  return (
+    <View className="gap-1.5">
+      <Text className="font-t3-medium text-sm text-foreground">
+        {gt`The Plan is ready for your review before cards start.`}
+      </Text>
+      <Text className="text-xs leading-normal text-foreground-muted">
+        {gt`Hold or inspect cards below, then start the board when ready.`}
+      </Text>
+      {props.canOperate ? (
+        <AnswerRow busy={command.busy}>
+          <Button
+            size="compact"
+            tone="primary"
+            label={gt({
+              context: "approves a staged Plan and starts the context-agent board",
+            })`Start board`}
+            disabled={command.busy}
+            onPress={() => void command.run(ContextAgentCommand.cases.StartBoard.make({}))}
+          />
+        </AnswerRow>
+      ) : null}
+      {command.status}
+    </View>
+  );
+}
+
 /**
  * What waits for a person outside the card list: Checkpoint ① spec review, the agents' tool calls,
  * and decisions about the Goal itself or a card no longer on the Plan.
  */
 export function WaitingSection(
   props: WaitContext & {
+    readonly board: ContextAgentGoalBoard;
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
     readonly decisions: ReadonlyArray<ContextAgentDecision>;
     readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
@@ -262,7 +295,15 @@ export function WaitingSection(
 ) {
   const gt = useGT();
   const specWaiting = isWikiSpecWaiting(props.wiki);
-  if (!specWaiting && props.approvals.length === 0 && props.decisions.length === 0) return null;
+  const stagedWaiting = isStagedPlanWaiting(props.board);
+  if (
+    !specWaiting &&
+    !stagedWaiting &&
+    props.approvals.length === 0 &&
+    props.decisions.length === 0
+  ) {
+    return null;
+  }
   return (
     <View className="gap-3 rounded-[20px] border border-warning-border bg-card-alt p-4">
       <Text
@@ -274,6 +315,7 @@ export function WaitingSection(
       {specWaiting && props.wiki !== undefined ? (
         <WikiSpecWaitCard {...props} wiki={props.wiki} />
       ) : null}
+      {stagedWaiting ? <StagedPlanWaitCard {...props} /> : null}
       {props.decisions.map((decision) => (
         <DecisionPrompt
           key={decision.requestId}
@@ -309,6 +351,41 @@ export function RestartLoopAction(props: WaitContext) {
         loading={command.busy}
         onPress={() => void command.run(ContextAgentCommand.cases.RestartLoop.make({}))}
       />
+      {command.status}
+    </View>
+  );
+}
+
+export function CardHoldAction(
+  props: WaitContext & {
+    readonly board: ContextAgentGoalBoard;
+    readonly card: ContextAgentBoardCard;
+  },
+) {
+  const gt = useGT();
+  const command = useBoardCommand(props);
+  if (!props.canOperate || !canToggleCardHold(props.board, props.card)) return null;
+  return (
+    <View className="gap-1">
+      <AnswerRow busy={command.busy}>
+        <Button
+          size="compact"
+          tone="secondary"
+          label={
+            props.card.held
+              ? gt({ context: "releases a hold on a context-agent board card" })`Release hold`
+              : gt({ context: "puts a context-agent board card on hold" })`Put on hold`
+          }
+          disabled={command.busy}
+          onPress={() =>
+            void command.run(
+              props.card.held
+                ? ContextAgentCommand.cases.ReleaseCard.make({ cardId: props.card.id })
+                : ContextAgentCommand.cases.HoldCard.make({ cardId: props.card.id }),
+            )
+          }
+        />
+      </AnswerRow>
       {command.status}
     </View>
   );

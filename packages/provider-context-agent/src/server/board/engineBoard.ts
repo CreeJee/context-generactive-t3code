@@ -29,6 +29,7 @@ import {
   ContextAgentGoalStatus,
   type ContextAgentGoalWiki,
   type ContextAgentOutcomeState,
+  ContextAgentPlanStatus,
   type ContextAgentPreReleaseBriefing,
   ContextAgentQuestionOrigin,
   ContextAgentQuestionResolution,
@@ -276,7 +277,9 @@ const cutCriterion = cutTo(1_000);
 const decodeBoardView = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
-      plan: Schema.optional(Schema.NullOr(Schema.Unknown)),
+      plan: Schema.optional(
+        Schema.NullOr(Schema.Struct({ status: Schema.optional(Schema.String) })),
+      ),
       cards: Schema.Array(Schema.Struct({ card: Schema.Unknown })),
       outcomes: Schema.optional(Schema.Array(Schema.Unknown)),
     }),
@@ -304,6 +307,7 @@ const EnginePlanCard = Schema.Struct({
 type EnginePlanCard = typeof EnginePlanCard.Type;
 const decodePlanCard = Schema.decodeUnknownOption(EnginePlanCard);
 const isCardStatus = Schema.is(ContextAgentCardStatus);
+const isPlanStatus = Schema.is(ContextAgentPlanStatus);
 
 const EngineOutcomeStatus = engineUnion(
   ["Unplanned", "InProgress", "AwaitingCheck", "Met", "NotMet"],
@@ -336,6 +340,7 @@ export interface EngineBoardCard {
 /** The conversation's Plan as a board. */
 export interface EngineBoard {
   readonly hasPlan: boolean;
+  readonly planStatus: ContextAgentPlanStatus | null;
   readonly cards: ReadonlyArray<EngineBoardCard>;
   readonly outcomes: ReadonlyArray<ContextAgentBoardOutcome>;
 }
@@ -372,6 +377,8 @@ export const readBoard = (
   readSession(httpClient, appUrl, sessionId, "board", (body) =>
     Option.map(decodeBoardView(body), (view) => ({
       hasPlan: view.plan != null,
+      planStatus:
+        view.plan?.status !== undefined && isPlanStatus(view.plan.status) ? view.plan.status : null,
       cards: view.cards.flatMap(({ card }, index) =>
         Option.toArray(
           Option.flatMap(decodePlanCard(card), (decoded) => boardCard(decoded, index)),
@@ -573,6 +580,7 @@ const decodeKanbanView = Schema.decodeUnknownOption(
       loop: Schema.optional(Schema.Unknown),
       plannerStalled: Schema.optional(Schema.Boolean),
       goalPaused: Schema.optional(Schema.Boolean),
+      allHeld: Schema.optional(Schema.Boolean),
       schedule: Schema.optional(
         Schema.NullOr(
           Schema.Struct({
@@ -589,6 +597,7 @@ const decodeKanbanCard = Schema.decodeUnknownOption(
     cardId: Schema.String,
     reason: Schema.optional(Schema.Unknown),
     failures: Schema.optional(Schema.Finite),
+    commitSha: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
 
@@ -596,6 +605,7 @@ const decodeKanbanCard = Schema.decodeUnknownOption(
 export interface EngineKanbanCard {
   readonly failures: number;
   readonly stop: ContextAgentCardStop | null;
+  readonly commitSha: string | null;
 }
 
 /** The Goal running as a kanban board, as its loop sees it. */
@@ -605,6 +615,7 @@ export interface EngineKanban {
   readonly loop: ContextAgentBoardLoop;
   readonly plannerStalled: boolean;
   readonly paused: boolean;
+  readonly allHeld: boolean;
   readonly targetBranch: string | null;
   readonly merge: ContextAgentGoalMerge | null;
   readonly cards: ReadonlyMap<string, EngineKanbanCard>;
@@ -626,6 +637,7 @@ export const readKanban = (
         }),
         plannerStalled: kanban.plannerStalled ?? false,
         paused: kanban.goalPaused ?? false,
+        allHeld: kanban.allHeld ?? false,
         targetBranch: kanban.schedule?.targetBranch ?? null,
         merge: goalMerge(kanban.schedule?.merge ?? null),
         cards: new Map(
@@ -639,6 +651,7 @@ export const readKanban = (
                     {
                       failures: Math.max(0, Math.trunc(card.failures ?? 0)),
                       stop: cardStop(card.reason ?? null),
+                      commitSha: card.commitSha ?? null,
                     },
                   ] as const,
               ),
@@ -655,18 +668,56 @@ export interface EngineGoal {
   readonly status: ContextAgentGoalStatus;
 }
 
-/** `GET /api/sessions/:session`: only its workflow's phase and Goal are read. */
+export interface EngineSessionWorkflow {
+  readonly goal: EngineGoal | null;
+  readonly stageOnly: boolean;
+  readonly planStatus: ContextAgentPlanStatus | null;
+}
+
+/** `GET /api/sessions/:session`: its workflow's phase, Goal, stageOnly and Plan status are read. */
 const decodeSessionGoal = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       workflow: Schema.Struct({
         phase: Schema.String,
         goal: Schema.NullOr(Schema.Struct({ statement: Schema.String, status: Schema.String })),
+        stageOnly: Schema.optional(Schema.Boolean),
+        plan: Schema.optional(
+          Schema.NullOr(Schema.Struct({ status: Schema.optional(Schema.String) })),
+        ),
       }),
     }),
   ),
 );
 const isGoalStatus = Schema.is(ContextAgentGoalStatus);
+
+/**
+ * The conversation's workflow state relevant to the board; clears Goal/stageOnly in Chat mode.
+ */
+export const readSessionWorkflow = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+): Effect.Effect<EngineRead<EngineSessionWorkflow>> =>
+  readSession(httpClient, appUrl, sessionId, "", (body) =>
+    Option.map(decodeSessionGoal(body), ({ workflow }) => {
+      const inChat = workflow.phase === "chat";
+      const goal = inChat ? null : workflow.goal;
+      const statement = goal?.statement.trim() ?? "";
+      const planStatus =
+        !inChat && workflow.plan?.status !== undefined && isPlanStatus(workflow.plan.status)
+          ? workflow.plan.status
+          : null;
+      return {
+        goal:
+          goal === null || statement === "" || !isGoalStatus(goal.status)
+            ? null
+            : { statement: cutStatement(statement), status: goal.status },
+        stageOnly: !inChat && (workflow.stageOnly ?? false),
+        planStatus,
+      };
+    }),
+  );
 
 /**
  * The conversation's Goal; null in Chat mode, before a Goal is written, or for a status this
@@ -677,13 +728,12 @@ export const readGoal = (
   appUrl: string,
   sessionId: string,
 ): Effect.Effect<EngineRead<EngineGoal | null>> =>
-  readSession(httpClient, appUrl, sessionId, "", (body) =>
-    Option.map(decodeSessionGoal(body), ({ workflow }) => {
-      const goal = workflow.phase === "chat" ? null : workflow.goal;
-      const statement = goal?.statement.trim() ?? "";
-      return goal === null || statement === "" || !isGoalStatus(goal.status)
-        ? null
-        : { statement: cutStatement(statement), status: goal.status };
+  Effect.map(
+    readSessionWorkflow(httpClient, appUrl, sessionId),
+    EngineRead.$match({
+      read: ({ value }) => EngineRead.read({ value: value.goal }),
+      unknownSession: () => EngineRead.unknownSession(),
+      unread: () => unread,
     }),
   );
 
@@ -1232,8 +1282,16 @@ const NOT_WAITING = {
   goal_superseded: "not_waiting",
   card_missing: "not_waiting",
   card_finished: "not_waiting",
+  card_held: "not_waiting",
+  card_not_held: "not_waiting",
+  card_running: "not_waiting",
+  card_not_waiting: "not_waiting",
   card_not_pending: "not_waiting",
   card_status_changed: "not_waiting",
+  not_kanban: "not_waiting",
+  plan_missing: "not_waiting",
+  plan_closed: "not_waiting",
+  plan_version_conflict: "facts_changed",
   approval_not_pending: "not_waiting",
 } satisfies Record<string, ContextAgentCommandError["reason"]>;
 
@@ -1298,6 +1356,8 @@ const decodeLoopRestarted = Schema.decodeUnknownOption(
 export const EngineKanbanCommand = JsonTaggedUnion({
   Approve: { cardId: Schema.String },
   Cancel: { cardId: Schema.String },
+  Hold: { cardId: Schema.String },
+  Release: { cardId: Schema.String },
   RestartLoop: {},
 });
 export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
@@ -1305,8 +1365,8 @@ const isRestartLoop = EngineKanbanCommand.guards.RestartLoop;
 const encodeKanbanCommand = Schema.encodeEffect(EngineKanbanCommand);
 
 /**
- * Approves or cancels a card, or restarts the board's loop. A card's answer says whether the
- * change applied or waits for the Goal's planner, which settles a change to a running card.
+ * Approves, cancels, holds or releases a card, or restarts the board's loop. A card's answer says
+ * whether the change applied or waits for the Goal's planner, which settles a change to a running card.
  */
 export const changeKanban = (
   httpClient: HttpClient.HttpClient,
@@ -1328,6 +1388,42 @@ export const changeKanban = (
           isRestartLoop(command)
             ? Option.as(decodeLoopRestarted(answer), "applied" as const)
             : Option.map(decodeBoardChange(answer), EngineBoardChange.match(BOARD_CHANGES)),
+      }),
+    ),
+  );
+
+const EngineSessionMove = JsonTaggedUnion({
+  Move: { move: Schema.Literal("run") },
+});
+const encodeSessionMove = Schema.encodeEffect(EngineSessionMove);
+
+const START_REFUSALS = {
+  goal_missing: "goal_missing",
+  spec_empty: "spec_empty",
+  spec_impure: "domain_impure",
+  plan_not_ready: "not_waiting",
+  plan_outdated: "facts_changed",
+  goal_not_active: "not_waiting",
+  goal_terminal: "not_waiting",
+} satisfies Record<string, ContextAgentCommandError["reason"]>;
+
+/** Approves a staged `ready` Plan (`Move` `run`), starting the Goal board and clearing `stageOnly`. */
+export const startGoalBoard = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+): Effect.Effect<void, ContextAgentCommandError> =>
+  encodeSessionMove(EngineSessionMove.cases.Move.make({ move: "run" })).pipe(
+    Effect.orDie,
+    Effect.flatMap((body) =>
+      postCommand(httpClient, {
+        appUrl,
+        sessionId,
+        path: "",
+        body,
+        what: "starting the board",
+        refusals: START_REFUSALS,
+        accept: anyAnswer,
       }),
     ),
   );

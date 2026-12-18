@@ -129,6 +129,15 @@ export const ContextAgentCardApproval = Schema.Struct({
 });
 export type ContextAgentCardApproval = typeof ContextAgentCardApproval.Type;
 
+export const ContextAgentPlanStatus = Schema.Literals([
+  "draft",
+  "ready",
+  "executing",
+  "completed",
+  "closed",
+]);
+export type ContextAgentPlanStatus = typeof ContextAgentPlanStatus.Type;
+
 export const ContextAgentBoardCard = Schema.Struct({
   id: Schema.String,
   /** Its place in the Plan from 1: the `#n` the engine's `/board` command names it by. */
@@ -143,6 +152,8 @@ export const ContextAgentBoardCard = Schema.Struct({
   failures: NonNegativeInt,
   /** Why the board stopped or delayed it; null while nothing does. */
   stop: ForwardCompatibleNullable(ContextAgentCardStop),
+  /** The commit the card landed on the Goal branch as; null before integration or on older servers. */
+  commitSha: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The Goal outcomes it serves, by id. */
   outcomes: Schema.Array(Schema.String),
   /** The cards it waits for, by id. */
@@ -226,6 +237,12 @@ export const ContextAgentGoalBoard = Schema.Struct({
   loop: ContextAgentBoardLoop,
   /** The board stopped waking its planner, which met no new outcome several times in a row. */
   plannerStalled: Schema.Boolean,
+  /** Every unfinished card is held or waits on a held dependency; nothing can run until released. */
+  allHeld: Schema.optionalKey(Schema.Boolean),
+  /** The Plan stopped at `ready` (`/goal --stage`) and waits for a person to start the board. */
+  stageOnly: Schema.optionalKey(Schema.Boolean),
+  /** Status of the current Plan; null before one or on older servers. */
+  planStatus: Schema.optionalKey(Schema.NullOr(ContextAgentPlanStatus)),
   /** The branch the Goal merges into; null when it has none. */
   targetBranch: Schema.NullOr(Schema.String),
   merge: ForwardCompatibleNullable(ContextAgentGoalMerge),
@@ -670,6 +687,12 @@ export const ContextAgentCommand = Schema.TaggedUnion({
   AnswerApproval: { approvalId: Schema.String, approved: Schema.Boolean },
   /** Runs the board's loop again after it stopped on repeated errors. */
   RestartLoop: {},
+  /** Puts a backlog or ready card on hold so nothing starts it until released. */
+  HoldCard: { cardId: Schema.String },
+  /** Releases a held card so the board can run it again. */
+  ReleaseCard: { cardId: Schema.String },
+  /** Approves a staged `ready` Plan (`/goal --stage`) and starts the Goal board. */
+  StartBoard: {},
   /** Checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
   ApproveWikiOverlay: {},
   /** Reopens an approved wiki Overlay back to `draft`. */
@@ -709,6 +732,8 @@ export const ContextAgentCommandResult = Schema.TaggedUnion({
   CardCancelled: { requested: Schema.Boolean },
   ApprovalAnswered: {},
   LoopRestarted: {},
+  CardHoldChanged: { held: Schema.Boolean },
+  BoardStarted: {},
   WikiOverlayChanged: { overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus) },
   StakeholderQuestionAnswered: { resolution: ContextAgentQuestionResolution },
 });

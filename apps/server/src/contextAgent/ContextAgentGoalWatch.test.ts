@@ -398,4 +398,79 @@ describe("context-agent Goal watch and settling", () => {
       }).pipe(Effect.provide(watchLayer), Effect.scoped);
     }),
   );
+
+  it("raises staged and all-held waits once per goal instance and clears them on boardWaits", () => {
+    const stagedBoard = {
+      ...board("active"),
+      running: false,
+      stageOnly: true,
+      planStatus: "ready" as const,
+    };
+    const runningAllHeldBoard = {
+      ...board("active"),
+      running: true,
+      stageOnly: false,
+      planStatus: "executing" as const,
+      allHeld: true,
+    };
+    assert.deepEqual(
+      [
+        ...(boardWaits(snapshot({ board: stagedBoard, decisions: [], approvals: [] })).staged ??
+          []),
+      ],
+      ["staged:goal-1"],
+    );
+    assert.deepEqual(
+      [
+        ...(boardWaits(snapshot({ board: runningAllHeldBoard, decisions: [], approvals: [] }))
+          .holds ?? []),
+      ],
+      ["holds:goal-1"],
+    );
+    assert.deepEqual(
+      [
+        ...(boardWaits(snapshot({ board: board("active"), decisions: [], approvals: [] })).staged ??
+          []),
+      ],
+      [],
+    );
+    assert.deepEqual(
+      [
+        ...(boardWaits(snapshot({ board: board("active"), decisions: [], approvals: [] })).holds ??
+          []),
+      ],
+      [],
+    );
+
+    assert.deepEqual(
+      tellAll([
+        snapshot({ board: board("active"), decisions: [], approvals: [] }),
+        snapshot({ board: stagedBoard, decisions: [], approvals: [] }),
+        snapshot({ board: stagedBoard, decisions: [], approvals: [] }),
+        snapshot({ board: runningAllHeldBoard, decisions: [], approvals: [] }),
+        snapshot({ board: runningAllHeldBoard, decisions: [], approvals: [] }),
+        snapshot({ board: board("active"), decisions: [], approvals: [] }),
+        // Re-entering the same Goal wait for the same goalInstanceId is suppressed; a new Goal tells again.
+        snapshot({ board: stagedBoard, decisions: [], approvals: [] }),
+        snapshot({ goalInstanceId: "goal-2", board: stagedBoard, decisions: [], approvals: [] }),
+        snapshot({
+          goalInstanceId: "goal-2",
+          board: runningAllHeldBoard,
+          decisions: [],
+          approvals: [],
+        }),
+      ]),
+      [
+        [],
+        ["staged:goal-1"],
+        [],
+        ["holds:goal-1"],
+        [],
+        [],
+        [],
+        ["staged:goal-2"],
+        ["holds:goal-2"],
+      ],
+    );
+  });
 });

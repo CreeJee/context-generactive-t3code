@@ -39,7 +39,7 @@ export class ContextAgentGoalWatch extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentGoalWatch") {}
 
 /** The kinds of wait a board shows, each established once its part of the board was read. */
-type WaitCategory = "decisions" | "cards" | "wiki" | "calls" | "goal";
+type WaitCategory = "decisions" | "cards" | "wiki" | "staged" | "holds" | "calls" | "goal";
 
 /** What a board waits for the user on, by kind; a kind not read yet is left out. */
 type BoardWaits = Partial<Record<WaitCategory, ReadonlySet<string>>>;
@@ -48,6 +48,8 @@ const CATEGORY_REASONS = {
   decisions: "decision",
   cards: "approval",
   wiki: "approval",
+  staged: "approval",
+  holds: "decision",
   calls: "approval",
   goal: "completed",
 } satisfies Record<WaitCategory, ContextAgentAttentionReason>;
@@ -82,6 +84,16 @@ export function boardWaits(snapshot: ContextAgentBoardSnapshot): BoardWaits {
             (board?.cards ?? [])
               .filter((card) => card.approval !== null)
               .map((card) => `card:${card.id}`),
+          ),
+          staged: new Set(
+            board?.stageOnly === true && board.planStatus === "ready" && !board.running
+              ? [`staged:${snapshot.goalInstanceId ?? board.goal?.statement ?? "plan"}`]
+              : [],
+          ),
+          holds: new Set(
+            board?.running === true && board.allHeld === true
+              ? [`holds:${snapshot.goalInstanceId ?? board.goal?.statement ?? "board"}`]
+              : [],
           ),
           goal: new Set(ended),
         }),
