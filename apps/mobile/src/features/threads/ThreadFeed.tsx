@@ -3611,7 +3611,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setPreview((current) => (current === null ? null : { ...current, video: null }));
   const [toast, setToast] = useState<{ message: string; until: number } | null>(null);
   const toastExpired = useDeadlinePassed(toast?.until ?? null);
-  const showToast = (message: string) => setToast({ message, until: Date.now() + 2_000 });
+  const showToast = (message: string) =>
+    // oxlint-disable-next-line react/purity -- runs in event/action callbacks (oxc#27309)
+    setToast({ message, until: Date.now() + 2_000 });
   const copyThought = async (text: string) => {
     if (await tryCopyTextWithHaptic(text)) showToast(gt`Copied`);
     else Dialog.alert(gt`Could not copy`, gt`Try again.`);

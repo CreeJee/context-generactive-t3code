@@ -655,7 +655,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
               "--no-error-on-unmatched-pattern",
               ...checkPaths,
             ]),
-            weight: concurrency,
+            weight: Math.max(1, concurrency - 1),
           },
         ]
       : []),

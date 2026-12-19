@@ -1,7 +1,8 @@
-import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
 import { defineConfig, normalizePath } from "vite-plus";
 import "vite-plus/test/config";
+
+import { cliTestFiles } from "../../scripts/lib/cli-test-files.ts";
 
 const reactTests = [
   "src/features/browser/LocalPreviewRouteScreen.test.tsx",
@@ -62,91 +63,105 @@ const reactTests = [
 ];
 
 const sourceRoot = `${normalizePath(NodeURL.fileURLToPath(new URL("./src", import.meta.url)))}/`;
-const require = NodeModule.createRequire(import.meta.url);
-const babel: {
-  transformAsync: (
-    code: string,
-    options: Record<string, unknown>,
-  ) => Promise<{ code?: string | null; map?: object | null } | null>;
-} = require("@babel/core");
-const babelConfig = require("./babel.config.js")({ cache: () => {} });
 const testPlatform = process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios";
+const reactCompilerCodeFilter = /forwardRef|memo|\b(?:[A-Z]|use[A-Z0-9])/;
 
-export default defineConfig({
-  resolve: {
-    // gt-react-native loads react-native; its testing entry does not, and renders English with no provider.
-    alias: [{ find: /^gt-react-native$/, replacement: "gt-react-native/testing" }],
-  },
-  test: {
-    hookTimeout: 60_000,
-    testTimeout: 60_000,
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: "unit",
-          include: ["**/*.test.{ts,tsx,mjs}"],
-          exclude: ["**/node_modules/**", ...reactTests],
-          setupFiles: [
-            "./src/i18n/testing.ts",
-            "../../packages/shared/src/testing/longTempDir.ts",
-            "../../packages/shared/src/testing/providerEnv.ts",
-            "../../packages/shared/src/testing/gitEnv.ts",
-          ],
-        },
-      },
-      {
-        extends: true,
-        plugins: [
-          {
-            name: `mobile-release-react-compiler-${testPlatform}`,
-            enforce: "pre",
-            async transform(code, id) {
-              if (
-                !normalizePath(id).startsWith(sourceRoot) ||
-                !/\.tsx?$/.test(id) ||
-                /\.test\.tsx?$/.test(id)
-              ) {
-                return;
-              }
-              const result = await babel.transformAsync(code, {
-                ...babelConfig,
-                presets: babelConfig.presets.map(([name, options]: [string, object]) => [
-                  require.resolve(name),
-                  // Vite runs in Node; inline Babel helpers instead of Metro runtime imports.
-                  { ...options, enableBabelRuntime: false },
-                ]),
-                filename: id,
-                babelrc: false,
-                configFile: false,
-                sourceMaps: true,
-                caller: {
-                  name: "metro",
-                  bundler: "metro",
-                  platform: testPlatform,
-                  isDev: false,
-                  isServer: false,
-                  isNodeModule: false,
-                  supportsStaticESM: true,
-                  supportsReactCompiler: true,
+let cachedTransform: typeof import("oxc-transform-react").transform | undefined;
+const loadOxcTransform = async () => {
+  if (cachedTransform === undefined) {
+    ({ transform: cachedTransform } = await import("oxc-transform-react"));
+  }
+  return cachedTransform;
+};
+
+export default defineConfig(async () => {
+  const namedTestFiles = await cliTestFiles();
+  const namesReactTest = namedTestFiles?.some((file) => reactTests.includes(file));
+  const namesUnitTest = namedTestFiles?.some((file) => !reactTests.includes(file));
+
+  return {
+    resolve: {
+      // gt-react-native loads react-native; its testing entry does not, and renders English with no provider.
+      alias: [{ find: /^gt-react-native$/, replacement: "gt-react-native/testing" }],
+    },
+    test: {
+      hookTimeout: 60_000,
+      testTimeout: 60_000,
+      projects: [
+        ...(namesUnitTest === false
+          ? []
+          : [
+              {
+                extends: true,
+                test: {
+                  name: "unit",
+                  include: ["**/*.test.{ts,tsx,mjs}"],
+                  exclude: ["**/node_modules/**", ...reactTests],
+                  setupFiles: [
+                    "./src/i18n/testing.ts",
+                    "../../packages/shared/src/testing/longTempDir.ts",
+                    "../../packages/shared/src/testing/providerEnv.ts",
+                    "../../packages/shared/src/testing/gitEnv.ts",
+                  ],
                 },
-              });
-              if (result?.code) return { code: result.code, map: result.map };
-            },
-          },
-        ],
-        test: {
-          name: "react",
-          include: reactTests,
-          // Native components mock React Native and render through react-dom in these tests.
-          environment: "jsdom",
-          setupFiles: [
-            "./src/i18n/testing.ts",
-            "../../packages/shared/src/testing/providerEnv.ts",
-            "../../packages/shared/src/testing/gitEnv.ts",
-          ],
-        },
-      },
-    ],
-  },
+              },
+            ]),
+        ...(namesReactTest === false
+          ? []
+          : [
+              {
+                extends: true,
+                define: {
+                  "process.env.EXPO_OS": JSON.stringify(testPlatform),
+                },
+                plugins: [
+                  {
+                    name: `mobile-release-react-compiler-${testPlatform}`,
+                    enforce: "pre",
+                    async transform(code: string, id: string) {
+                      const [filepath = id] = id.split("?");
+                      if (
+                        !normalizePath(filepath).startsWith(sourceRoot) ||
+                        !/\.tsx?$/.test(filepath) ||
+                        /\.test\.tsx?$/.test(filepath)
+                      ) {
+                        return;
+                      }
+                      const transform = await loadOxcTransform();
+                      const result = await transform(filepath, code, {
+                        jsx: { runtime: "automatic", development: false, refresh: false },
+                        reactCompiler: reactCompilerCodeFilter.test(code) ? {} : false,
+                        sourcemap: true,
+                      });
+                      if (result.fatal) {
+                        const diagnostics = result.errors
+                          .map(
+                            (error) =>
+                              `${error.message}${error.codeframe ? `\n${error.codeframe}` : ""}`,
+                          )
+                          .join("\n\n");
+                        throw new Error(
+                          diagnostics || `oxc-transform-react failed for ${filepath}`,
+                        );
+                      }
+                      return { code: result.code, map: result.map };
+                    },
+                  },
+                ],
+                test: {
+                  name: "react",
+                  include: reactTests,
+                  // Native components mock React Native and render through react-dom in these tests.
+                  environment: "jsdom",
+                  setupFiles: [
+                    "./src/i18n/testing.ts",
+                    "../../packages/shared/src/testing/providerEnv.ts",
+                    "../../packages/shared/src/testing/gitEnv.ts",
+                  ],
+                },
+              },
+            ]),
+      ],
+    },
+  };
 });

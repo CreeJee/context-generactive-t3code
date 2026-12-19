@@ -20,13 +20,11 @@ export default defineRule({
       description: "Require Effect retry schedules to stop after a count or a duration.",
     },
   },
-  create(context) {
-    const { sourceCode } = context;
-
+  createOnce(context) {
     /** Follows a same-file `const` binding to its initializer. */
     const resolveConst = (node: ESTree.Node): ESTree.Node => {
       if (node.type !== "Identifier") return node;
-      let scope = sourceCode.getScope(node);
+      let scope = context.sourceCode.getScope(node);
       while (true) {
         const variable = scope.set.get(node.name);
         if (variable !== undefined) {
@@ -46,8 +44,10 @@ export default defineRule({
     };
 
     return {
+      before: () => context.sourceCode.text.includes("retry"),
       CallExpression(node) {
-        if (effectCallName(sourceCode, node, "Effect") !== "retry") return;
+        const { sourceCode } = context;
+        if (effectCallName(sourceCode, node, "Effect", "retry") === undefined) return;
         // Data-first calls take the effect first.
         const policy = node.arguments.at(-1);
         if (policy === undefined || policy.type === "SpreadElement") return;
@@ -67,10 +67,9 @@ export default defineRule({
           (schedule?.type === "Property" ? sourceCode.getText(resolveConst(schedule.value)) : "");
         if (!RECURS_FOREVER.test(text) || MAY_STOP.test(text)) return;
 
-        const timedOut = laterPipeSteps(node).some((step) => {
-          const name = effectCallName(sourceCode, step, "Effect");
-          return name !== undefined && TIMEOUTS.has(name);
-        });
+        const timedOut = laterPipeSteps(node).some(
+          (step) => effectCallName(sourceCode, step, "Effect", TIMEOUTS) !== undefined,
+        );
         if (timedOut) return;
 
         context.report({ node, message: MESSAGE });

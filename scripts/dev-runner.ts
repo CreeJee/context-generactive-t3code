@@ -664,8 +664,10 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+  const repoRoot = path.dirname(import.meta.dirname);
 
-  if (input.worktreeHome !== undefined && input.mode !== "dev:web") {
+  const seedDatabase = Effect.gen(function* () {
+    if (input.worktreeHome === undefined || input.mode === "dev:web") return;
     const stateDir = path.join(input.worktreeHome, "userdata");
     for (const name of ["statev2.sqlite", "state.sqlite"]) {
       const file = path.join(stateDir, name);
@@ -685,72 +687,81 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
     // A V1 state.sqlite counts as data too: the server imports it only while
     // statev2.sqlite is missing, so seeding would hide it.
     if (
-      input.seed &&
-      !(yield* exists(path.join(stateDir, "statev2.sqlite"))) &&
-      !(yield* exists(path.join(stateDir, "state.sqlite")))
+      !input.seed ||
+      (yield* exists(path.join(stateDir, "statev2.sqlite"))) ||
+      (yield* exists(path.join(stateDir, "state.sqlite")))
     ) {
-      const info = yield* fs.stat(source).pipe(Effect.option);
-      if (Option.isSome(info)) {
-        if (Number(info.value.size) > LARGE_DEV_DATABASE_BYTES) {
-          yield* Effect.logWarning(
-            `[dev-runner] ${source} exceeds 500 MiB; skipping automatic database seeding and starting with an empty database. Run \`vp run migrate-dev-db\` manually with dev stopped if needed; it may use substantial disk space before pruning.`,
-          );
-        } else {
-          yield* Effect.logInfo(
-            `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
-          );
-          yield* runRepoScript(
-            "apps/server/scripts/migrate-dev-db.ts",
-            ["--base-dir", input.worktreeHome, "--source", source],
-            input.env,
-          );
-        }
-      }
+      return;
     }
-  }
+    const info = yield* fs.stat(source).pipe(Effect.option);
+    if (Option.isNone(info)) return;
+    if (Number(info.value.size) > LARGE_DEV_DATABASE_BYTES) {
+      yield* Effect.logWarning(
+        `[dev-runner] ${source} exceeds 500 MiB; skipping automatic database seeding and starting with an empty database. Run \`vp run migrate-dev-db\` manually with dev stopped if needed; it may use substantial disk space before pruning.`,
+      );
+      return;
+    }
+    yield* Effect.logInfo(
+      `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
+    );
+    yield* runRepoScript(
+      "apps/server/scripts/migrate-dev-db.ts",
+      ["--base-dir", input.worktreeHome, "--source", source],
+      input.env,
+    );
+  });
 
-  const repoRoot = path.dirname(import.meta.dirname);
   // Dev backends load the monitor from its Cargo output, which a fresh
   // checkout or worktree does not have yet.
-  if (input.mode !== "dev:web") {
+  const buildResourceMonitor = Effect.gen(function* () {
+    if (input.mode === "dev:web") return;
     const crate = path.join(repoRoot, "native/resource-monitor");
     const binary =
       (yield* HostProcess.Platform) === "win32" ? "t3-resource-monitor.exe" : "t3-resource-monitor";
     if (
-      !(yield* exists(path.join(crate, "target/release", binary))) &&
-      !(yield* exists(path.join(crate, "target/debug", binary)))
+      (yield* exists(path.join(crate, "target/release", binary))) ||
+      (yield* exists(path.join(crate, "target/debug", binary)))
     ) {
-      yield* Effect.logInfo("[dev-runner] building the resource monitor (first start only).");
-      const exitCode = yield* ChildProcess.make(
-        "cargo",
-        ["build", "--locked", "--release", "--manifest-path", path.join(crate, "Cargo.toml")],
-        {
-          cwd: repoRoot,
-          stdin: "ignore",
-          stdout: "inherit",
-          stderr: "inherit",
-          env: input.env,
-          extendEnv: false,
-        },
-      ).pipe(
-        Effect.flatMap((child) => child.exitCode),
-        Effect.scoped,
-        Effect.orElseSucceed(() => -1),
-      );
-      if (exitCode !== 0) {
-        yield* Effect.logWarning(
-          "[dev-runner] could not build the resource monitor; starting without process telemetry. Install Rust and run `vp run build:resource-monitor`.",
-        );
-      }
+      return;
     }
-  }
+    yield* Effect.logInfo("[dev-runner] building the resource monitor (first start only).");
+    const exitCode = yield* ChildProcess.make(
+      "cargo",
+      ["build", "--locked", "--release", "--manifest-path", path.join(crate, "Cargo.toml")],
+      {
+        cwd: repoRoot,
+        stdin: "ignore",
+        stdout: "inherit",
+        stderr: "inherit",
+        env: input.env,
+        extendEnv: false,
+      },
+    ).pipe(
+      Effect.flatMap((child) => child.exitCode),
+      Effect.scoped,
+      Effect.orElseSucceed(() => -1),
+    );
+    if (exitCode !== 0) {
+      yield* Effect.logWarning(
+        "[dev-runner] could not build the resource monitor; starting without process telemetry. Install Rust and run `vp run build:resource-monitor`.",
+      );
+    }
+  });
 
-  if (
-    input.mode !== "dev:server" &&
-    !(yield* exists(path.join(repoRoot, "apps/web/node_modules/.vite/deps/_metadata.json")))
-  ) {
+  const warmWebDeps = Effect.gen(function* () {
+    if (
+      input.mode === "dev:server" ||
+      (yield* exists(path.join(repoRoot, "apps/web/node_modules/.vite/deps/_metadata.json")))
+    ) {
+      return;
+    }
     yield* runRepoScript("apps/web/scripts/warm-dep-cache.ts", [], input.env);
-  }
+  });
+
+  yield* Effect.all([seedDatabase, buildResourceMonitor, warmWebDeps], {
+    concurrency: 3,
+    discard: true,
+  });
 });
 
 interface DevRunnerCliInput {

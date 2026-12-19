@@ -26,16 +26,25 @@ if (hostPlatform !== "darwin") {
   const sources = ["AppleSpeech.swift", "AppleSpeechEngine.swift"].map((file) =>
     NodePath.resolve(root, file),
   );
-  const output = values.output ?? NodePath.resolve(root, "build", values.arch, "t3-apple-speech");
-  let current = false;
-  try {
-    current =
-      NodeFS.statSync(output).mtimeMs >=
-      Math.max(
-        ...sources.map((source) => NodeFS.statSync(source).mtimeMs),
-        NodeFS.statSync(NodeURL.fileURLToPath(import.meta.url)).mtimeMs,
-      );
-  } catch {}
+  const defaultOutput = NodePath.resolve(root, "build", values.arch, "t3-apple-speech");
+  const output = values.output ?? defaultOutput;
+  const newestSourceMtime = Math.max(
+    ...sources.map((source) => NodeFS.statSync(source).mtimeMs),
+    NodeFS.statSync(NodeURL.fileURLToPath(import.meta.url)).mtimeMs,
+  );
+  const isFresh = (candidate) => {
+    try {
+      return NodeFS.statSync(candidate).mtimeMs >= newestSourceMtime;
+    } catch {
+      return false;
+    }
+  };
+  let current = isFresh(output);
+  if (!current && output !== defaultOutput && isFresh(defaultOutput)) {
+    NodeFS.mkdirSync(NodePath.dirname(output), { recursive: true });
+    NodeFS.copyFileSync(defaultOutput, output);
+    current = true;
+  }
   if (!current) {
     NodeFS.mkdirSync(NodePath.dirname(output), { recursive: true });
     const temporary = `${output}.${process.pid}.tmp`;

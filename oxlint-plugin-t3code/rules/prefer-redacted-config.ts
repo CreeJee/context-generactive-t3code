@@ -5,6 +5,7 @@ import { effectCallName } from "../effectImports.ts";
 
 const PLAIN_READERS = new Set(["String", "string", "NonEmptyString", "nonEmptyString"]);
 const SECRET_NAME = /(?:TOKEN|SECRET|PASSWORD|PASSPHRASE|API_KEY|PRIVATE_KEY|CREDENTIALS?)$/i;
+const SECRET_NAME_HINT = /(?:TOKEN|SECRET|PASSWORD|PASSPHRASE|API_KEY|PRIVATE_KEY|CREDENTIAL)/i;
 
 export default defineRule({
   meta: {
@@ -13,14 +14,14 @@ export default defineRule({
       description: "Require secret-named configuration to be read with `Config.Redacted`.",
     },
   },
-  create(context) {
+  createOnce(context) {
     return {
+      before: () => SECRET_NAME_HINT.test(context.sourceCode.text),
       CallExpression(node) {
-        const reader = effectCallName(context.sourceCode, node, "Config");
-        if (reader === undefined || !PLAIN_READERS.has(reader)) return;
         const [name] = node.arguments;
         if (name?.type !== "Literal" || typeof name.value !== "string") return;
         if (!SECRET_NAME.test(name.value)) return;
+        if (effectCallName(context.sourceCode, node, "Config", PLAIN_READERS) === undefined) return;
         context.report({
           node,
           message: `\`${name.value}\` looks like a secret. Read it with \`Config.Redacted("${name.value}")\` so it stays out of logs and errors.`,

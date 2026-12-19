@@ -9,7 +9,7 @@ export default defineRule({
       description: "Require `Effect.catchTags` over `Effect.catchTag`.",
     },
   },
-  create(context) {
+  createOnce(context) {
     const isEffectNamespace = (identifier: ESTree.IdentifierReference) => {
       let scope = context.sourceCode.getScope(identifier);
       while (true) {
@@ -29,6 +29,7 @@ export default defineRule({
     };
 
     return {
+      before: () => context.sourceCode.text.includes("catchTag"),
       ImportDeclaration(node) {
         if (node.source.value !== "effect/Effect") return;
         for (const specifier of node.specifiers) {

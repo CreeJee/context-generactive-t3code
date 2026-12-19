@@ -5,11 +5,13 @@ import type { DesktopBridge } from "@t3tools/contracts";
 import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
 
+import { cliTestFiles } from "../../scripts/lib/cli-test-files.ts";
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
 const repoEnv = loadRepoEnv();
 const domTests = ["src/preview/PickPreload.test.ts"];
+const desktopSourcemap = process.env.T3CODE_SOURCEMAP !== "0";
 
 // Install only bundle externals; the server bundle already carries its dependency tree.
 const isMainProcessExternal = (id: string) =>
@@ -56,180 +58,202 @@ const pageWorldFunction = (): Rolldown.Plugin => ({
   },
 });
 
-export default defineConfig({
-  run: {
-    tasks: {
-      build: {
-        command:
-          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack",
-        dependsOn: ["ca-desktop#build"],
-        cache: false,
-      },
-      // CI bundle jobs skip the Linux browser secret helper; packaging stages one per arch.
-      "build:bundle": {
-        command: "node scripts/build-preview-annotation-css.mjs && vp pack",
-        dependsOn: ["ca-desktop#build"],
-        cache: false,
-      },
-      dev: {
-        command:
-          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && cross-env T3CODE_DESKTOP_DEV=1 vp pack --watch",
-        dependsOn: ["ca-desktop#build"],
-        cache: false,
-      },
-      "dev:bundle": {
-        command:
-          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack --watch",
-        cache: false,
-      },
-      "dev:electron": {
-        command: "node scripts/dev-electron.mjs",
-        dependsOn: ["ca-desktop#build"],
-        cache: false,
-      },
-    },
-  },
-  pack: [
-    {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      define: publicConfigDefine,
-      // Main only uses a small set of schemas; avoid pulling unused client/RPC re-exports at boot.
-      inputOptions: {
-        treeshake: {
-          moduleSideEffects: [
-            { test: /[\\/]packages[\\/]contracts[\\/]src[\\/][^\\/]+\.ts$/, sideEffects: false },
-            {
-              test: /[\\/]packages[\\/]client-runtime[\\/]src[\\/][^\\/]+[\\/]index\.ts$/,
-              sideEffects: false,
-            },
-          ],
+export default defineConfig(async () => {
+  const namedTestFiles = await cliTestFiles();
+  const namesDomTest = namedTestFiles?.some((file) => domTests.includes(file));
+  const namesUnitTest = namedTestFiles?.some((file) => !domTests.includes(file));
+
+  return {
+    run: {
+      tasks: {
+        "pack:full": {
+          command:
+            "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack",
+          cache: false,
+        },
+        // CI bundle jobs skip the Linux browser secret helper; packaging stages one per arch.
+        "pack:bundle": {
+          command: "node scripts/build-preview-annotation-css.mjs && vp pack",
+          cache: false,
+        },
+        build: {
+          command: "node -e ''",
+          dependsOn: ["pack:full", "ca-desktop#build"],
+          cache: false,
+        },
+        "build:bundle": {
+          command: "node -e ''",
+          dependsOn: ["pack:bundle", "ca-desktop#build"],
+          cache: false,
+        },
+        dev: {
+          command:
+            "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && cross-env T3CODE_DESKTOP_DEV=1 vp pack --watch",
+          dependsOn: ["ca-desktop#build"],
+          cache: false,
+        },
+        "dev:bundle": {
+          command:
+            "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack --watch",
+          cache: false,
+        },
+        "dev:electron": {
+          command: "node scripts/dev-electron.mjs",
+          dependsOn: ["ca-desktop#build"],
+          cache: false,
         },
       },
-      outputOptions: { codeSplitting: false },
-      entry: ["src/main.ts"],
-      clean: true,
-      deps: {
-        alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),
-        neverBundle: isMainProcessExternal,
-        onlyBundle: false,
-      },
-      ...(shouldLaunchElectronAfterPack ? { onSuccess: devElectronCommand } : {}),
     },
-    {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      define: publicConfigDefine,
-      entry: [
-        "src/backend/DesktopBackendRecoveryWorker.ts",
-        "src/electron/WindowsForegroundFocusWorker.ts",
-        "src/snapShot/GlobalShiftShortcutWorker.ts",
-        "src/snapShot/RegionSnapShotWorker.ts",
-        "src/snapShot/SnapShotAccessibilityWorker.ts",
-      ],
-      clean: false,
-      deps: {
-        alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),
-        neverBundle: isMainProcessExternal,
-        onlyBundle: false,
-      },
-    },
-    {
-      // boot.cjs requires the other two at runtime, so all three stay separate files.
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
-      clean: false,
-      deps: {
-        neverBundle: (id) => id === "./main.cjs" || id === "./compileCache.cjs",
-      },
-    },
-    {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      define: publicConfigDefine,
-      entry: ["src/preload.ts"],
-      deps: {
-        // Sandboxed preloads cannot resolve imports inside ASAR; bundle Clerk's bridge.
-        alwaysBundle: (id) => id === "@clerk/electron" || id.startsWith("@clerk/electron/"),
-      },
-    },
-    {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      entry: ["src/preview-pick-preload.ts"],
-      plugins: [pageWorldFunction()],
-      deps: {
-        alwaysBundle: (id) => id === "@t3tools/shared/keybindingMatching",
-      },
-    },
-    {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      entry: ["src/preview-pip-preload.ts"],
-    },
-    {
-      // Sandboxed preloads must be self-contained, without shared runtime chunks.
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
-      entry: ["src/mac-permission-preload.ts"],
-    },
-  ],
-  test: {
-    // The Windows lane runs workspace suites concurrently; filesystem-heavy
-    // desktop integration tests can exceed Vitest's 5 second default there.
-    testTimeout: 15_000,
-    // `require("electron")` downloads a missing binary, so concurrent workers race to
-    // extract it into the same dist/. Install it once before any worker starts.
-    globalSetup: ["./scripts/ensure-electron-runtime.mjs"],
-    projects: [
+    pack: [
       {
-        extends: true,
-        test: {
-          name: "unit",
-          include: [...defaultInclude, "../../native/kde-snap-shot/src/*.test.ts"],
-          exclude: ["**/node_modules/**", ...domTests],
-          setupFiles: [
-            "../../packages/shared/src/testing/longTempDir.ts",
-            "../../packages/shared/src/testing/providerEnv.ts",
-            "../../packages/shared/src/testing/gitEnv.ts",
-          ],
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        define: publicConfigDefine,
+        // Main only uses a small set of schemas; avoid pulling unused client/RPC re-exports at boot.
+        inputOptions: {
+          treeshake: {
+            moduleSideEffects: [
+              { test: /[\\/]packages[\\/]contracts[\\/]src[\\/][^\\/]+\.ts$/, sideEffects: false },
+              {
+                test: /[\\/]packages[\\/]client-runtime[\\/]src[\\/][^\\/]+[\\/]index\.ts$/,
+                sideEffects: false,
+              },
+            ],
+          },
+        },
+        outputOptions: { codeSplitting: false },
+        entry: ["src/main.ts"],
+        clean: true,
+        deps: {
+          alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),
+          neverBundle: isMainProcessExternal,
+          onlyBundle: false,
+        },
+        ...(shouldLaunchElectronAfterPack ? { onSuccess: devElectronCommand } : {}),
+      },
+      {
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        define: publicConfigDefine,
+        entry: [
+          "src/backend/DesktopBackendRecoveryWorker.ts",
+          "src/electron/WindowsForegroundFocusWorker.ts",
+          "src/snapShot/GlobalShiftShortcutWorker.ts",
+          "src/snapShot/RegionSnapShotWorker.ts",
+          "src/snapShot/SnapShotAccessibilityWorker.ts",
+        ],
+        clean: false,
+        deps: {
+          alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),
+          neverBundle: isMainProcessExternal,
+          onlyBundle: false,
         },
       },
       {
-        extends: true,
-        test: {
-          name: "dom",
-          include: domTests,
-          // Guest preloads run in the page; these tests drive them against a DOM.
-          environment: "jsdom",
-          setupFiles: [
-            "../../packages/shared/src/testing/providerEnv.ts",
-            "../../packages/shared/src/testing/gitEnv.ts",
-          ],
+        // boot.cjs requires the other two at runtime, so all three stay separate files.
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
+        clean: false,
+        deps: {
+          neverBundle: (id) => id === "./main.cjs" || id === "./compileCache.cjs",
         },
+      },
+      {
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        define: publicConfigDefine,
+        entry: ["src/preload.ts"],
+        deps: {
+          // Sandboxed preloads cannot resolve imports inside ASAR; bundle Clerk's bridge.
+          alwaysBundle: (id) => id === "@clerk/electron" || id.startsWith("@clerk/electron/"),
+        },
+      },
+      {
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        entry: ["src/preview-pick-preload.ts"],
+        plugins: [pageWorldFunction()],
+        deps: {
+          alwaysBundle: (id) => id === "@t3tools/shared/keybindingMatching",
+        },
+      },
+      {
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        entry: ["src/preview-pip-preload.ts"],
+      },
+      {
+        // Sandboxed preloads must be self-contained, without shared runtime chunks.
+        format: "cjs",
+        outDir: "dist-electron",
+        dts: false,
+        sourcemap: desktopSourcemap,
+        outExtensions: () => ({ js: ".cjs" }),
+        entry: ["src/mac-permission-preload.ts"],
       },
     ],
-  },
+    test: {
+      // The Windows lane runs workspace suites concurrently; filesystem-heavy
+      // desktop integration tests can exceed Vitest's 5 second default there.
+      testTimeout: 15_000,
+      // `require("electron")` downloads a missing binary, so concurrent workers race to
+      // extract it into the same dist/. Install it once before any worker starts.
+      globalSetup: ["./scripts/ensure-electron-runtime.mjs"],
+      projects: [
+        ...(namesUnitTest === false
+          ? []
+          : [
+              {
+                extends: true,
+                test: {
+                  name: "unit",
+                  include: [...defaultInclude, "../../native/kde-snap-shot/src/*.test.ts"],
+                  exclude: ["**/node_modules/**", ...domTests],
+                  setupFiles: [
+                    "../../packages/shared/src/testing/longTempDir.ts",
+                    "../../packages/shared/src/testing/providerEnv.ts",
+                    "../../packages/shared/src/testing/gitEnv.ts",
+                  ],
+                },
+              },
+            ]),
+        ...(namesDomTest === false
+          ? []
+          : [
+              {
+                extends: true,
+                test: {
+                  name: "dom",
+                  include: domTests,
+                  // Guest preloads run in the page; these tests drive them against a DOM.
+                  environment: "jsdom",
+                  setupFiles: [
+                    "../../packages/shared/src/testing/providerEnv.ts",
+                    "../../packages/shared/src/testing/gitEnv.ts",
+                  ],
+                },
+              },
+            ]),
+      ],
+    },
+  };
 });

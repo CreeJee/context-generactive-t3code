@@ -7,7 +7,7 @@ export default defineRule({
       description: "Use Effect.fn for reusable generator-based Effect functions.",
     },
   },
-  create(context) {
+  createOnce(context) {
     const isEffectImport = (identifier: ESTree.IdentifierReference, member: string) => {
       let scope = context.sourceCode.getScope(identifier);
       while (true) {
@@ -108,6 +108,7 @@ export default defineRule({
     };
 
     return {
+      before: () => /\bgen\b/.test(context.sourceCode.text),
       ArrowFunctionExpression: check,
       FunctionExpression: check,
       FunctionDeclaration: check,
