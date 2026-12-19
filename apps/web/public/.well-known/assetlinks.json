@@ -34,7 +34,9 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.creejee.contextagent",
-      "sha256_cert_fingerprints": []
+      "sha256_cert_fingerprints": [
+        "67:41:06:EB:76:5A:DE:8C:94:11:EE:88:9B:23:85:CF:1D:1C:3D:C5:1B:06:3E:03:24:C0:48:55:DF:D9:15:F2"
+      ]
     }
   },
   {
