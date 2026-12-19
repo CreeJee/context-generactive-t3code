@@ -132,7 +132,6 @@ jobs:
         env:
           T3CODE_TELEMETRY_CHANNEL: dev
           T3CODE_WEB_SOURCEMAP: "0"
-          T3CODE_SOURCEMAP: "0"
         run: vp run build:desktop:bundle
 
       # Generate in build_bundle so the publish job does not need a checkout or vp install.

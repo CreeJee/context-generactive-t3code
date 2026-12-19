@@ -1965,7 +1965,7 @@ const buildDesktopBundlesUnlocked = Effect.fn("buildDesktopBundlesUnlocked")(fun
           ChildProcess.make(spawnCommand.command, spawnCommand.args, {
             cwd: repoRoot,
             shell: spawnCommand.shell,
-            env: { APP_VERSION: appVersion, T3CODE_WEB_SOURCEMAP: "0", T3CODE_SOURCEMAP: "0" },
+            env: { APP_VERSION: appVersion, T3CODE_WEB_SOURCEMAP: "0" },
             extendEnv: true,
           }),
           { label: "vp run build:desktop", verbose },
