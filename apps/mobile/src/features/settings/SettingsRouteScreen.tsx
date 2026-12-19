@@ -15,6 +15,7 @@ import {
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useAuth, useUser } from "@clerk/expo";
+import { useAtomValue } from "@effect/atom-react";
 import { useNavigationState } from "@react-navigation/native";
 import { use, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
@@ -24,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
+import { environmentPresentations } from "../../state/presentation";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
@@ -226,6 +228,10 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const providersByEnvironment = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const hasContextAgent = [...providersByEnvironment.values()].some((providers) =>
+    providers.some((provider) => provider.driver === "contextAgent"),
+  );
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -271,6 +277,20 @@ function useSettingsIndexSections(): SettingsListSection[] {
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
       ],
     },
+    ...(hasContextAgent
+      ? [
+          {
+            title: "context-agent",
+            rows: [
+              serverPage("SettingsContextAgentGoals", "target", gt`Goals`),
+              serverPage("SettingsContextAgentMemory", "brain", gt`Memory`),
+              serverPage("SettingsContextAgentKnowledge", "doc.text", gt`Wiki & knowledge`),
+              serverPage("SettingsContextAgentTools", "hammer", gt`Built-in tools`),
+              serverPage("SettingsContextAgentImprovements", "star", gt`Improvements`),
+            ],
+          },
+        ]
+      : []),
     {
       title: gt`Code`,
       rows: [

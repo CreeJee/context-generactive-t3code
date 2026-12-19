@@ -123,6 +123,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand]: AuthProvidersManageScope,
   // A scan reads every item it finds with the improvement model.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.improvementScan]: AuthProvidersManageScope,
+  // Answering a stakeholder question steers the project's Goal decisions.
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: AuthProvidersManageScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

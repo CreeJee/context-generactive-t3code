@@ -26,6 +26,7 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { ConversationImportSection, MemorySections } from "./ContextAgentMemorySettings";
+import { ContextAgentKnowledgeSettings } from "./ContextAgentKnowledgeSettings";
 import { modelChoiceKey, modelChoiceLabel, modelSourceName } from "./contextAgentModelChoices";
 import {
   type Controls,
@@ -217,6 +218,21 @@ export function ContextAgentMemoryPage() {
           <MemorySections settings={settings} controls={controls} />
           <ConversationImportSection environmentId={target.environmentId} />
         </>
+      )}
+    </AppSettingsPage>
+  );
+}
+
+/** Project-level LLM wiki, stakeholder questions, background knowledge, ADRs, glossary, and memory base. */
+export function ContextAgentKnowledgePage() {
+  return (
+    <AppSettingsPage>
+      {({ target, settings }) => (
+        <ContextAgentKnowledgeSettings
+          environmentId={target.environmentId}
+          instanceId={target.input.instanceId}
+          settings={settings}
+        />
       )}
     </AppSettingsPage>
   );

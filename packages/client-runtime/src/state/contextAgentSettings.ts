@@ -55,5 +55,31 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       label: "environment-data:context-agent:improvement-scan",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.improvementScan,
     }),
+    // Project-level LLM Wiki view (Base or Goal Overlay lens), questions, and markdown projection.
+    projectWiki: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:context-agent:project-wiki",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectWiki,
+      staleTimeMs: 5_000,
+      idleTtlMs: 30_000,
+    }),
+    // Project-level Knowledge Base (memory graph search and empty-query browse).
+    projectMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:context-agent:project-memory",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory,
+      staleTimeMs: 5_000,
+      idleTtlMs: 30_000,
+    }),
+    // Exact paginated original evidence and causal correction/provenance trace for one node.
+    memoryEvidence: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:context-agent:memory-evidence",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence,
+      staleTimeMs: 10_000,
+      idleTtlMs: 30_000,
+    }),
+    // Records a stakeholder answer against a Goal session from the project Wiki & knowledge view.
+    answerProjectQuestion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:context-agent:answer-project-question",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion,
+    }),
   };
 }

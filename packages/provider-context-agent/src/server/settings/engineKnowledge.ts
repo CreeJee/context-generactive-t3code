@@ -1,0 +1,813 @@
+/**
+ * Project-level LLM Wiki, Stakeholder Questions, and Knowledge Base (memory graph + evidence +
+ * provenance trace) over the context-agent app's HTTP API, decoded with wire-size caps and
+ * graceful `Unsupported` fallback when talking to an older daemon without these routes.
+ *
+ * @module provider-context-agent/server/settings/engineKnowledge
+ */
+import {
+  type ContextAgentAnswerProjectQuestionResult,
+  type ContextAgentAppSettingsError,
+  ContextAgentAssumptionRecorder,
+  type ContextAgentMemoryEvidenceData,
+  ContextAgentMemoryEvidenceResult,
+  type ContextAgentMemoryKindFilter,
+  ContextAgentMemoryNodeKind,
+  type ContextAgentProjectMemoryData,
+  ContextAgentProjectMemoryResult,
+  type ContextAgentProjectWikiData,
+  ContextAgentProjectWikiResult,
+  ContextAgentQuestionOrigin,
+  ContextAgentQuestionResolution,
+  ContextAgentWikiConflict,
+  ContextAgentWikiEntryKind,
+  ContextAgentWikiOverlayStatus,
+  ContextAgentWikiProvenanceSource,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+
+import { engineRefusalCode } from "../engineRefusals.ts";
+import { JsonTaggedUnion } from "../engineUnion.ts";
+import { normalizeAppUrl } from "../status.ts";
+import { getAppSettingAnswer, readAppSettingAnswer, settingsError } from "./appSettingsHttp.ts";
+import { readEngineAnswer, sendToEngine, type EngineFailures } from "./engineHttp.ts";
+
+const cutTo = (limit: number) => (text: string) =>
+  text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`;
+const cutTitle = cutTo(240);
+const cutNote = cutTo(1_200);
+const cutBody = cutTo(8_000);
+const cutMarkdown = cutTo(24_000);
+const cutEvidence = cutTo(8_000);
+const count = (value: number) => Math.max(0, Math.trunc(value));
+
+const failures: EngineFailures<ContextAgentAppSettingsError> = {
+  unreachable: () => settingsError("unreachable", "The context-agent app did not answer."),
+  refused: (message) => settingsError("refused", message),
+};
+
+const isRouteMissing = (status: number, body: string): boolean => {
+  if (status !== 404) return false;
+  const code = Option.getOrUndefined(engineRefusalCode(body));
+  return code !== "project_not_found" && code !== "memory_node_not_found";
+};
+
+const EngineProvenance = Schema.Struct({
+  source: ContextAgentWikiProvenanceSource,
+  quote: Schema.String,
+  nodeId: Schema.optional(Schema.String),
+});
+
+const EngineSpecAnchor = Schema.Struct({
+  specKind: Schema.Literals(["e2e", "scenario", "unit"]),
+  specRef: Schema.String,
+});
+
+const EngineRule = Schema.Struct({
+  slug: Schema.String,
+  ruleId: Schema.String,
+  body: Schema.String,
+  provenance: EngineProvenance,
+  specAnchor: Schema.optional(EngineSpecAnchor),
+});
+
+const EngineDomainPageItem = Schema.Struct({
+  value: Schema.Struct({
+    slug: Schema.String,
+    title: Schema.String,
+    summary: Schema.String,
+    rules: Schema.Array(EngineRule),
+  }),
+  fromOverlay: Schema.Boolean,
+});
+
+const EngineKnowledgeItem = Schema.Struct({
+  value: Schema.Struct({
+    slug: Schema.String,
+    title: Schema.String,
+    summary: Schema.String,
+    body: Schema.String,
+    provenance: EngineProvenance,
+    relatedDomainSlugs: Schema.Array(Schema.String),
+  }),
+  fromOverlay: Schema.Boolean,
+});
+
+const EngineAdrStatus = JsonTaggedUnion({
+  accepted: {},
+  superseded: { supersededBy: Schema.optional(Schema.String) },
+});
+
+const EngineAdrItem = Schema.Struct({
+  value: Schema.Struct({
+    adrId: Schema.String,
+    title: Schema.String,
+    status: EngineAdrStatus,
+    problem: Schema.String,
+    decision: Schema.String,
+    rejectedAlternatives: Schema.optional(
+      Schema.Array(Schema.Struct({ alternative: Schema.String, reason: Schema.String })),
+    ),
+    invariants: Schema.Array(Schema.String),
+    relatedDomainSlugs: Schema.Array(Schema.String),
+    modulePaths: Schema.Array(Schema.String),
+  }),
+  fromOverlay: Schema.Boolean,
+});
+
+const EngineGlossaryItem = Schema.Struct({
+  value: Schema.Struct({
+    domainTerm: Schema.String,
+    codeTerm: Schema.String,
+    meaning: Schema.String,
+    forbiddenSynonyms: Schema.Array(Schema.String),
+    provenance: Schema.optional(EngineProvenance),
+  }),
+  fromOverlay: Schema.Boolean,
+});
+
+const EngineConflict = JsonTaggedUnion({
+  overlay_overlap: {
+    kind: ContextAgentWikiEntryKind,
+    key: Schema.String,
+    otherGoalInstanceId: Schema.String,
+  },
+  base_changed: {
+    kind: ContextAgentWikiEntryKind,
+    key: Schema.String,
+    baseRevisionAtOpen: Schema.Finite,
+    changedRevision: Schema.Finite,
+  },
+});
+
+const EngineOverlaySummary = Schema.Struct({
+  goalInstanceId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  status: ContextAgentWikiOverlayStatus,
+  baseRevisionAtOpen: Schema.Finite,
+  openedAt: Schema.String,
+  promotedRevision: Schema.NullOr(Schema.Finite),
+  entryCount: Schema.Finite,
+  conflictCount: Schema.Finite,
+});
+
+const EngineChallengedProvenance = Schema.Struct({
+  nodeId: Schema.String,
+  appliedCount: Schema.Finite,
+  unconfirmedCount: Schema.Finite,
+  latestReason: Schema.NullOr(Schema.String),
+  latestChallengingNodeId: Schema.NullOr(Schema.String),
+});
+
+const EngineSuggestedGoal = Schema.Struct({
+  statement: Schema.String,
+  rationale: Schema.String,
+});
+
+const EngineQuestionAnswer = Schema.Struct({
+  choiceId: Schema.String,
+  note: Schema.optional(Schema.String),
+  resolution: ContextAgentQuestionResolution,
+  suggestedGoal: Schema.optional(EngineSuggestedGoal),
+  answeredAt: Schema.String,
+  reconciledCardIds: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const EngineProjectQuestion = Schema.Struct({
+  goalInstanceId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  goalStatus: Schema.NullOr(Schema.String),
+  savedAt: Schema.String,
+  question: Schema.Struct({
+    questionId: Schema.String,
+    number: Schema.Finite,
+    recipientRole: Schema.String,
+    origin: ContextAgentQuestionOrigin,
+    question: Schema.String,
+    context: Schema.String,
+    choices: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        label: Schema.String,
+        experience: Schema.String,
+        buildCost: Schema.String,
+      }),
+    ),
+    defaultChoiceId: Schema.String,
+    defaultRationale: Schema.String,
+    affectedRuleIds: Schema.Array(Schema.String),
+    affectedCardIds: Schema.Array(Schema.String),
+    answer: Schema.NullOr(EngineQuestionAnswer),
+  }),
+});
+
+const EngineProjectAssumption = Schema.Struct({
+  goalInstanceId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  assumption: Schema.Struct({
+    assumptionId: Schema.String,
+    summary: Schema.String,
+    rationale: Schema.String,
+    cardId: Schema.NullOr(Schema.String),
+    recordedBy: ContextAgentAssumptionRecorder,
+    createdAt: Schema.String,
+  }),
+});
+
+const EngineBundle = Schema.Struct({
+  recipientRole: Schema.String,
+  questionIds: Schema.Array(Schema.String),
+  copyText: Schema.String,
+});
+
+const EngineProjectWikiView = Schema.Struct({
+  projectId: Schema.String,
+  baseRevision: Schema.Finite,
+  selectedGoalInstanceId: Schema.NullOr(Schema.String),
+  overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+  view: Schema.Struct({
+    domainPages: Schema.Array(Schema.Unknown),
+    knowledge: Schema.optional(Schema.Array(Schema.Unknown)),
+    adrs: Schema.Array(Schema.Unknown),
+    glossary: Schema.Array(Schema.Unknown),
+  }),
+  diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: Schema.String })),
+  conflicts: Schema.Array(Schema.Unknown),
+  overlays: Schema.Array(Schema.Unknown),
+  challengedProvenance: Schema.optional(Schema.Array(Schema.Unknown)),
+  questions: Schema.Array(Schema.Unknown),
+  assumptions: Schema.Array(Schema.Unknown),
+  openBundles: Schema.Array(Schema.Unknown),
+  openAllCopyText: Schema.String,
+  markdownFiles: Schema.Record(Schema.String, Schema.String),
+});
+
+const decodeDomainPage = Schema.decodeUnknownOption(EngineDomainPageItem);
+const decodeKnowledge = Schema.decodeUnknownOption(EngineKnowledgeItem);
+const decodeAdr = Schema.decodeUnknownOption(EngineAdrItem);
+const decodeGlossary = Schema.decodeUnknownOption(EngineGlossaryItem);
+const decodeConflict = Schema.decodeUnknownOption(EngineConflict);
+const decodeOverlay = Schema.decodeUnknownOption(EngineOverlaySummary);
+const decodeChallenged = Schema.decodeUnknownOption(EngineChallengedProvenance);
+const decodeQuestion = Schema.decodeUnknownOption(EngineProjectQuestion);
+const decodeAssumption = Schema.decodeUnknownOption(EngineProjectAssumption);
+const decodeBundle = Schema.decodeUnknownOption(EngineBundle);
+
+const mapProvenance = (provenance: typeof EngineProvenance.Type) => ({
+  source: provenance.source,
+  quote: cutNote(provenance.quote),
+  ...(provenance.nodeId === undefined ? {} : { nodeId: provenance.nodeId }),
+});
+
+const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgentProjectWikiData => {
+  const markdownEntries = Object.entries(raw.markdownFiles).slice(0, 40);
+  const markdownFiles: Record<string, string> = {};
+  for (const [key, value] of markdownEntries) {
+    markdownFiles[cutTitle(key)] = cutMarkdown(value);
+  }
+  return {
+    projectId: raw.projectId,
+    baseRevision: count(raw.baseRevision),
+    selectedGoalInstanceId: raw.selectedGoalInstanceId,
+    overlayStatus: raw.overlayStatus,
+    domainPages: raw.view.domainPages.flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeDomainPage(item), ({ value, fromOverlay }) => ({
+          slug: value.slug,
+          title: cutTitle(value.title),
+          summary: cutNote(value.summary),
+          rules: value.rules.map((rule) => ({
+            slug: rule.slug,
+            ruleId: rule.ruleId,
+            body: cutNote(rule.body),
+            provenance: mapProvenance(rule.provenance),
+            specAnchor:
+              rule.specAnchor === undefined
+                ? null
+                : {
+                    specKind: rule.specAnchor.specKind,
+                    specRef: cutTitle(rule.specAnchor.specRef),
+                  },
+          })),
+          fromOverlay,
+        })),
+      ),
+    ),
+    knowledge: (raw.view.knowledge ?? []).flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeKnowledge(item), ({ value, fromOverlay }) => ({
+          slug: value.slug,
+          title: cutTitle(value.title),
+          summary: cutNote(value.summary),
+          body: cutBody(value.body),
+          provenance: mapProvenance(value.provenance),
+          relatedDomainSlugs: value.relatedDomainSlugs.slice(0, 20).map(cutTitle),
+          fromOverlay,
+        })),
+      ),
+    ),
+    adrs: raw.view.adrs.flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeAdr(item), ({ value, fromOverlay }) => {
+          const status = EngineAdrStatus.match(value.status, {
+            accepted: () => ({ status: "accepted" as const, supersededBy: null }),
+            superseded: ({ supersededBy }) => ({
+              status: "superseded" as const,
+              supersededBy: supersededBy === undefined ? null : cutTitle(supersededBy),
+            }),
+          });
+          return {
+            adrId: value.adrId,
+            title: cutTitle(value.title),
+            ...status,
+            problem: cutNote(value.problem),
+            decision: cutNote(value.decision),
+            ...(value.rejectedAlternatives === undefined
+              ? {}
+              : {
+                  rejectedAlternatives: value.rejectedAlternatives.slice(0, 20).map((alt) => ({
+                    alternative: cutTitle(alt.alternative),
+                    reason: cutNote(alt.reason),
+                  })),
+                }),
+            invariants: value.invariants.slice(0, 20).map(cutNote),
+            relatedDomainSlugs: value.relatedDomainSlugs.slice(0, 20).map(cutTitle),
+            modulePaths: value.modulePaths.slice(0, 30).map(cutTitle),
+            fromOverlay,
+          };
+        }),
+      ),
+    ),
+    glossary: raw.view.glossary.flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeGlossary(item), ({ value, fromOverlay }) => ({
+          domainTerm: cutTitle(value.domainTerm),
+          codeTerm: cutTitle(value.codeTerm),
+          meaning: cutNote(value.meaning),
+          forbiddenSynonyms: value.forbiddenSynonyms.slice(0, 20).map(cutTitle),
+          ...(value.provenance === undefined
+            ? {}
+            : { provenance: mapProvenance(value.provenance) }),
+          fromOverlay,
+        })),
+      ),
+    ),
+    diffSummaryMarkdown: raw.diff === null ? "" : cutMarkdown(raw.diff.summaryMarkdown),
+    conflicts: raw.conflicts.flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeConflict(item), (conflict) =>
+          EngineConflict.match(conflict, {
+            overlay_overlap: ({ kind, key, otherGoalInstanceId }) =>
+              ContextAgentWikiConflict.cases.OverlayOverlap.make({
+                kind,
+                key: cutTitle(key),
+                otherGoalInstanceId,
+              }),
+            base_changed: ({ kind, key, baseRevisionAtOpen, changedRevision }) =>
+              ContextAgentWikiConflict.cases.BaseChanged.make({
+                kind,
+                key: cutTitle(key),
+                baseRevisionAtOpen: count(baseRevisionAtOpen),
+                changedRevision: count(changedRevision),
+              }),
+          }),
+        ),
+      ),
+    ),
+    overlays: raw.overlays.slice(0, 50).flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeOverlay(item), (overlay) => ({
+          goalInstanceId: overlay.goalInstanceId,
+          sessionId: overlay.sessionId,
+          sessionTitle: overlay.sessionTitle === null ? null : cutTitle(overlay.sessionTitle),
+          status: overlay.status,
+          baseRevisionAtOpen: count(overlay.baseRevisionAtOpen),
+          openedAt: overlay.openedAt,
+          promotedRevision:
+            overlay.promotedRevision === null ? null : count(overlay.promotedRevision),
+          entryCount: count(overlay.entryCount),
+          conflictCount: count(overlay.conflictCount),
+        })),
+      ),
+    ),
+    challengedProvenance: (raw.challengedProvenance ?? []).slice(0, 100).flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeChallenged(item), (entry) => ({
+          nodeId: entry.nodeId,
+          appliedCount: count(entry.appliedCount),
+          unconfirmedCount: count(entry.unconfirmedCount),
+          latestReason: entry.latestReason === null ? null : cutNote(entry.latestReason),
+          latestChallengingNodeId: entry.latestChallengingNodeId,
+        })),
+      ),
+    ),
+    questions: raw.questions.slice(0, 120).flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeQuestion(item), (entry) => ({
+          goalInstanceId: entry.goalInstanceId,
+          sessionId: entry.sessionId,
+          sessionTitle: entry.sessionTitle === null ? null : cutTitle(entry.sessionTitle),
+          goalStatus: entry.goalStatus,
+          savedAt: entry.savedAt,
+          question: {
+            questionId: entry.question.questionId,
+            number: count(entry.question.number),
+            recipientRole: cutTitle(entry.question.recipientRole),
+            origin: entry.question.origin,
+            question: cutNote(entry.question.question),
+            context: cutNote(entry.question.context),
+            choices: entry.question.choices.slice(0, 10).map((choice) => ({
+              id: choice.id,
+              label: cutTitle(choice.label),
+              experience: cutNote(choice.experience),
+              buildCost: cutTitle(choice.buildCost),
+            })),
+            defaultChoiceId: entry.question.defaultChoiceId,
+            defaultRationale: cutNote(entry.question.defaultRationale),
+            affectedRuleIds: entry.question.affectedRuleIds.slice(0, 30),
+            affectedCardIds: entry.question.affectedCardIds.slice(0, 30),
+            answer:
+              entry.question.answer === null
+                ? null
+                : {
+                    choiceId: entry.question.answer.choiceId,
+                    note:
+                      entry.question.answer.note === undefined
+                        ? null
+                        : cutNote(entry.question.answer.note),
+                    resolution: entry.question.answer.resolution,
+                    suggestedGoal:
+                      entry.question.answer.suggestedGoal === undefined
+                        ? null
+                        : {
+                            statement: cutNote(entry.question.answer.suggestedGoal.statement),
+                            rationale: cutNote(entry.question.answer.suggestedGoal.rationale),
+                          },
+                    answeredAt: entry.question.answer.answeredAt,
+                  },
+          },
+        })),
+      ),
+    ),
+    assumptions: raw.assumptions.slice(0, 120).flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeAssumption(item), (entry) => ({
+          goalInstanceId: entry.goalInstanceId,
+          sessionId: entry.sessionId,
+          sessionTitle: entry.sessionTitle === null ? null : cutTitle(entry.sessionTitle),
+          assumption: {
+            assumptionId: entry.assumption.assumptionId,
+            summary: cutNote(entry.assumption.summary),
+            rationale: cutNote(entry.assumption.rationale),
+            cardId: entry.assumption.cardId,
+            recordedBy: entry.assumption.recordedBy,
+            createdAt: entry.assumption.createdAt,
+          },
+        })),
+      ),
+    ),
+    openBundles: raw.openBundles.slice(0, 20).flatMap((item) =>
+      Option.toArray(
+        Option.map(decodeBundle(item), (bundle) => ({
+          recipientRole: cutTitle(bundle.recipientRole),
+          questionIds: bundle.questionIds.slice(0, 100),
+          copyText: cutMarkdown(bundle.copyText),
+        })),
+      ),
+    ),
+    openAllCopyText: cutMarkdown(raw.openAllCopyText),
+    markdownFiles,
+  };
+};
+
+export const readProjectWiki = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  input: { readonly projectId: string; readonly goalInstanceId?: string | undefined },
+): Effect.Effect<ContextAgentProjectWikiResult, ContextAgentAppSettingsError> => {
+  const params = new URLSearchParams();
+  if (input.goalInstanceId !== undefined && input.goalInstanceId.length > 0) {
+    params.set("goalInstanceId", input.goalInstanceId);
+  }
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/wiki${suffix}`;
+  return Effect.gen(function* () {
+    const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
+    if (isRouteMissing(answer.status, answer.body)) {
+      return ContextAgentProjectWikiResult.cases.Unsupported.make({});
+    }
+    const raw = yield* readAppSettingAnswer(EngineProjectWikiView)(answer);
+    return ContextAgentProjectWikiResult.cases.Available.make({ wiki: toProjectWikiData(raw) });
+  });
+};
+
+const EngineMemoryItem = Schema.Struct({
+  nodeId: Schema.String,
+  projectId: Schema.String,
+  projectName: Schema.String,
+  fromOtherProject: Schema.Boolean,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  kind: ContextAgentMemoryNodeKind,
+  isNote: Schema.Boolean,
+  createdAt: Schema.String,
+  snippet: Schema.String,
+  matchedSpan: Schema.NullOr(Schema.Struct({ offset: Schema.Finite, length: Schema.Finite })),
+  score: Schema.NullOr(Schema.Finite),
+  latest: Schema.Literals(["unchanged", "superseded", "branched"]),
+  supersededBy: Schema.Array(Schema.String),
+  unconfirmedChallenges: Schema.Array(Schema.String),
+  topics: Schema.Array(Schema.String),
+});
+
+const EngineProjectMemoryView = Schema.Struct({
+  projectId: Schema.String,
+  query: Schema.String,
+  mode: Schema.Literals(["search", "browse"]),
+  counts: Schema.Struct({
+    totalNodes: Schema.Finite,
+    topicCount: Schema.Finite,
+    noteCount: Schema.Finite,
+    challengedCount: Schema.Finite,
+  }),
+  items: Schema.Array(Schema.Unknown),
+});
+
+const decodeMemoryItem = Schema.decodeUnknownOption(EngineMemoryItem);
+
+const toProjectMemoryData = (
+  raw: typeof EngineProjectMemoryView.Type,
+): ContextAgentProjectMemoryData => ({
+  projectId: raw.projectId,
+  query: cutTitle(raw.query),
+  mode: raw.mode,
+  counts: {
+    totalNodes: count(raw.counts.totalNodes),
+    topicCount: count(raw.counts.topicCount),
+    noteCount: count(raw.counts.noteCount),
+    challengedCount: count(raw.counts.challengedCount),
+  },
+  items: raw.items.slice(0, 80).flatMap((item) =>
+    Option.toArray(
+      Option.map(decodeMemoryItem(item), (entry) => ({
+        nodeId: entry.nodeId,
+        projectId: entry.projectId,
+        projectName: cutTitle(entry.projectName),
+        fromOtherProject: entry.fromOtherProject,
+        sessionId: entry.sessionId,
+        sessionTitle: entry.sessionTitle === null ? null : cutTitle(entry.sessionTitle),
+        kind: entry.kind,
+        isNote: entry.isNote,
+        createdAt: entry.createdAt,
+        snippet: cutNote(entry.snippet),
+        matchedSpan:
+          entry.matchedSpan === null
+            ? null
+            : { offset: count(entry.matchedSpan.offset), length: count(entry.matchedSpan.length) },
+        score: entry.score,
+        latest: entry.latest,
+        supersededBy: entry.supersededBy.slice(0, 20),
+        unconfirmedChallenges: entry.unconfirmedChallenges.slice(0, 20),
+        topics: entry.topics.slice(0, 10).map(cutTitle),
+      })),
+    ),
+  ),
+});
+
+export const searchProjectMemory = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  input: {
+    readonly projectId: string;
+    readonly query?: string | undefined;
+    readonly kind?: ContextAgentMemoryKindFilter | undefined;
+    readonly crossProject?: boolean | undefined;
+    readonly challengedOnly?: boolean | undefined;
+    readonly limit?: number | undefined;
+  },
+): Effect.Effect<ContextAgentProjectMemoryResult, ContextAgentAppSettingsError> => {
+  const params = new URLSearchParams();
+  if (input.query !== undefined && input.query.trim().length > 0) {
+    params.set("q", input.query.trim());
+  }
+  if (input.kind !== undefined && input.kind !== "all") params.set("kind", input.kind);
+  if (input.crossProject) params.set("crossProject", "1");
+  if (input.challengedOnly) params.set("challengedOnly", "1");
+  if (input.limit !== undefined) params.set("limit", String(Math.max(1, Math.trunc(input.limit))));
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/memory${suffix}`;
+  return Effect.gen(function* () {
+    const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
+    if (isRouteMissing(answer.status, answer.body)) {
+      return ContextAgentProjectMemoryResult.cases.Unsupported.make({});
+    }
+    const raw = yield* readAppSettingAnswer(EngineProjectMemoryView)(answer);
+    return ContextAgentProjectMemoryResult.cases.Available.make({
+      memory: toProjectMemoryData(raw),
+    });
+  });
+};
+
+const EngineExcerpt = Schema.Struct({
+  id: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
+  projectId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  recordedAt: Schema.String,
+  text: Schema.String,
+  nextOffset: Schema.NullOr(Schema.Finite),
+  length: Schema.Finite,
+});
+
+const EngineTraceNode = Schema.Struct({
+  id: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
+  projectId: Schema.String,
+  createdAt: Schema.String,
+  snippet: Schema.String,
+});
+
+const EngineMemoryNodeDetail = Schema.Struct({
+  nodeId: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
+  createdAt: Schema.String,
+  projectId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  text: Schema.String,
+  offset: Schema.Finite,
+  endOffset: Schema.Finite,
+  totalChars: Schema.Finite,
+  hasMore: Schema.Boolean,
+  nextOffset: Schema.NullOr(Schema.Finite),
+  assessment: Schema.Literals([
+    "untraced",
+    "recorded_change",
+    "context_changed",
+    "unresolved",
+    "no_recorded_change",
+  ]),
+  hasUnconfirmedChanges: Schema.Boolean,
+  provenanceScopeLimited: Schema.Boolean,
+  provenance: Schema.Array(EngineExcerpt),
+  changes: Schema.Array(
+    Schema.Struct({
+      source: EngineExcerpt,
+      targetId: Schema.String,
+      relation: Schema.Literals(["corrects", "retracts"]),
+      status: Schema.Literals(["applied", "unconfirmed"]),
+    }),
+  ),
+  trace: Schema.Struct({
+    chain: Schema.Array(EngineTraceNode),
+    challengedBy: Schema.Array(
+      Schema.Struct({
+        ...EngineTraceNode.fields,
+        relation: Schema.Literals(["corrects", "retracts"]),
+        target: Schema.String,
+        reason: Schema.NullOr(Schema.String),
+      }),
+    ),
+    unconfirmed: Schema.Array(
+      Schema.Struct({
+        ...EngineTraceNode.fields,
+        possibleRelation: Schema.Literals(["corrects", "retracts"]),
+        target: Schema.String,
+        reason: Schema.NullOr(Schema.String),
+      }),
+    ),
+  }),
+});
+
+const mapExcerpt = (excerpt: typeof EngineExcerpt.Type) => ({
+  id: excerpt.id,
+  kind: excerpt.kind,
+  projectId: excerpt.projectId,
+  sessionId: excerpt.sessionId,
+  recordedAt: excerpt.recordedAt,
+  text: cutNote(excerpt.text),
+  nextOffset: excerpt.nextOffset === null ? null : count(excerpt.nextOffset),
+  length: count(excerpt.length),
+});
+
+const mapTraceNode = (node: typeof EngineTraceNode.Type) => ({
+  id: node.id,
+  kind: node.kind,
+  projectId: node.projectId,
+  createdAt: node.createdAt,
+  snippet: cutNote(node.snippet),
+});
+
+const toMemoryEvidenceData = (
+  raw: typeof EngineMemoryNodeDetail.Type,
+): ContextAgentMemoryEvidenceData => ({
+  nodeId: raw.nodeId,
+  kind: raw.kind,
+  createdAt: raw.createdAt,
+  projectId: raw.projectId,
+  sessionId: raw.sessionId,
+  text: cutEvidence(raw.text),
+  offset: count(raw.offset),
+  endOffset: count(raw.endOffset),
+  totalChars: count(raw.totalChars),
+  hasMore: raw.hasMore,
+  nextOffset: raw.nextOffset === null ? null : count(raw.nextOffset),
+  assessment: raw.assessment,
+  hasUnconfirmedChanges: raw.hasUnconfirmedChanges,
+  provenanceScopeLimited: raw.provenanceScopeLimited,
+  provenance: raw.provenance.slice(0, 10).map(mapExcerpt),
+  changes: raw.changes.slice(0, 20).map((change) => ({
+    source: mapExcerpt(change.source),
+    targetId: change.targetId,
+    relation: change.relation,
+    status: change.status,
+  })),
+  trace: {
+    chain: raw.trace.chain.slice(0, 20).map(mapTraceNode),
+    challengedBy: raw.trace.challengedBy.slice(0, 20).map((entry) => ({
+      ...mapTraceNode(entry),
+      relation: entry.relation,
+      target: entry.target,
+      reason: entry.reason === null ? null : cutNote(entry.reason),
+    })),
+    unconfirmed: raw.trace.unconfirmed.slice(0, 20).map((entry) => ({
+      ...mapTraceNode(entry),
+      possibleRelation: entry.possibleRelation,
+      target: entry.target,
+      reason: entry.reason === null ? null : cutNote(entry.reason),
+    })),
+  },
+});
+
+export const readMemoryEvidence = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  input: {
+    readonly projectId: string;
+    readonly nodeId: string;
+    readonly offset?: number | undefined;
+    readonly crossProject?: boolean | undefined;
+  },
+): Effect.Effect<ContextAgentMemoryEvidenceResult, ContextAgentAppSettingsError> => {
+  const params = new URLSearchParams();
+  if (input.offset !== undefined)
+    params.set("offset", String(Math.max(0, Math.trunc(input.offset))));
+  if (input.crossProject) params.set("crossProject", "1");
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/memory/${encodeURIComponent(input.nodeId)}${suffix}`;
+  return Effect.gen(function* () {
+    const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
+    if (isRouteMissing(answer.status, answer.body)) {
+      return ContextAgentMemoryEvidenceResult.cases.Unsupported.make({});
+    }
+    if (
+      answer.status === 404 &&
+      Option.contains(engineRefusalCode(answer.body), "memory_node_not_found")
+    ) {
+      return ContextAgentMemoryEvidenceResult.cases.NotFound.make({});
+    }
+    const raw = yield* readAppSettingAnswer(EngineMemoryNodeDetail)(answer);
+    return ContextAgentMemoryEvidenceResult.cases.Available.make({
+      detail: toMemoryEvidenceData(raw),
+    });
+  });
+};
+
+export const answerProjectQuestion = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  input: {
+    readonly sessionId: string;
+    readonly questionId: string;
+    readonly choiceId: string;
+    readonly note?: string | undefined;
+  },
+): Effect.Effect<ContextAgentAnswerProjectQuestionResult, ContextAgentAppSettingsError> => {
+  const request = HttpClientRequest.post(
+    `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(input.sessionId)}/questions/${encodeURIComponent(input.questionId)}`,
+  );
+  const body =
+    input.note === undefined
+      ? { choiceId: input.choiceId }
+      : { choiceId: input.choiceId, note: input.note };
+  return sendToEngine(httpClient, HttpClientRequest.bodyJsonUnsafe(request, body), failures).pipe(
+    Effect.flatMap(readEngineAnswer(EngineQuestionAnswer, failures)),
+    Effect.map((answer) => ({
+      resolution: answer.resolution,
+      reconcilingCardIds: answer.reconciledCardIds ?? [],
+      suggestedGoal:
+        answer.suggestedGoal === undefined
+          ? null
+          : {
+              statement: cutNote(answer.suggestedGoal.statement),
+              rationale: cutNote(answer.suggestedGoal.rationale),
+            },
+    })),
+  );
+};

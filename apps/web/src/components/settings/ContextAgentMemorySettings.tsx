@@ -53,6 +53,19 @@ export function MemorySections(props: {
       <SettingsSection
         title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
       >
+        <SettingsRow
+          title={gt`Wiki & knowledge`}
+          description={gt`Inspect LLM wiki domain rules, non-normative background knowledge, ADRs, open PM questions, glossary terms, and stored memory evidence with corrections.`}
+          control={
+            <Button
+              size="sm"
+              variant="outline"
+              render={<Link to="/settings/context-agent/knowledge" />}
+            >
+              <T context="verb, opens a page">Open</T>
+            </Button>
+          }
+        />
         <SummaryStartRow percent={settings.conversation.summaryStartPercent} controls={controls} />
         <CrossProjectRecallRow enabled={settings.recall.crossProjectRecall} controls={controls} />
         <ProjectsFoundByOthersRow projects={settings.recall.projects} controls={controls} />

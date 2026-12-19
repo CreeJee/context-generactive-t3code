@@ -28,6 +28,16 @@ const SECTIONS = [
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
   },
+  {
+    title: "context-agent",
+    rows: [
+      { id: "SettingsContextAgentGoals", label: "Goals" },
+      { id: "SettingsContextAgentMemory", label: "Memory" },
+      { id: "SettingsContextAgentKnowledge", label: "Wiki & knowledge" },
+      { id: "SettingsContextAgentTools", label: "Built-in tools" },
+      { id: "SettingsContextAgentImprovements", label: "Improvements" },
+    ],
+  },
 ];
 
 function visible(query: string) {
@@ -55,6 +65,9 @@ describe("filterSettingsSections", () => {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
     },
+    { query: "llm wiki", expected: [["context-agent", ["Wiki & knowledge"]]] },
+    { query: "knowledge base", expected: [["context-agent", ["Wiki & knowledge"]]] },
+    { query: "kagi", expected: [["context-agent", ["Built-in tools"]]] },
   ])("$query", ({ query, expected }) => {
     expect(visible(query)).toEqual(expected);
   });

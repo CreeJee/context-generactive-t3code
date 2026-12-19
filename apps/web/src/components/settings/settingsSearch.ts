@@ -31,6 +31,7 @@ export type SettingsPath =
   | "/settings/tools"
   | "/settings/context-agent/goals"
   | "/settings/context-agent/memory"
+  | "/settings/context-agent/knowledge"
   | "/settings/context-agent/tools"
   | "/settings/context-agent/improvements"
   | "/settings/threads"
@@ -120,6 +121,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   // Page titles are strings, so these carry no translator context; each names the page alone.
   "/settings/context-agent/goals": msg("Goals"),
   "/settings/context-agent/memory": msg("Memory"),
+  "/settings/context-agent/knowledge": msg("Wiki & knowledge"),
   "/settings/context-agent/tools": msg("Built-in tools"),
   "/settings/context-agent/improvements": msg("Improvements"),
   "/settings/threads": msg("Threads"),
@@ -150,6 +152,7 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string | Msg>> =
 export const CONTEXT_AGENT_SETTINGS_PATHS = [
   "/settings/context-agent/goals",
   "/settings/context-agent/memory",
+  "/settings/context-agent/knowledge",
   "/settings/context-agent/tools",
   "/settings/context-agent/improvements",
 ] as const satisfies ReadonlyArray<SettingsPath>;
@@ -1841,6 +1844,54 @@ const SETTINGS_SEARCH_ITEMS = [
     contextAgentOnly: true,
   },
   {
+    id: "context-agent-wiki-overview",
+    title: msg("LLM wiki"),
+    to: "/settings/context-agent/knowledge",
+    searchTerms: [msg("context-agent wiki domain rules specifications overlay markdown")],
+    contextAgentOnly: true,
+  },
+  {
+    id: "context-agent-wiki-questions",
+    title: msg("PM & stakeholder questions"),
+    to: "/settings/context-agent/knowledge",
+    searchTerms: [msg("context-agent pm po questions assumptions product open problems defaults")],
+    contextAgentOnly: true,
+  },
+  {
+    id: "context-agent-wiki-knowledge",
+    title: msg("Domain background knowledge"),
+    to: "/settings/context-agent/knowledge",
+    searchTerms: [msg("context-agent split-wiki background knowledge non-normative articles")],
+    contextAgentOnly: true,
+  },
+  {
+    id: "context-agent-wiki-adrs",
+    title: msg("Architecture decisions (ADRs)"),
+    to: "/settings/context-agent/knowledge",
+    searchTerms: [
+      msg("context-agent adr architecture decision records invariants superseded alternatives"),
+    ],
+    contextAgentOnly: true,
+  },
+  {
+    id: "context-agent-wiki-glossary",
+    title: msg("Domain glossary"),
+    to: "/settings/context-agent/knowledge",
+    searchTerms: [msg("context-agent glossary domain terms code terms synonyms")],
+    contextAgentOnly: true,
+  },
+  {
+    id: "context-agent-knowledge-base",
+    title: msg("Knowledge base & memory search"),
+    to: "/settings/context-agent/knowledge",
+    searchTerms: [
+      msg(
+        "context-agent knowledge base memory nodes topics notes evidence provenance corrections retracts",
+      ),
+    ],
+    contextAgentOnly: true,
+  },
+  {
     id: "context-agent-kagi",
     title: msg("Kagi web search"),
     to: "/settings/context-agent/tools",
@@ -1909,6 +1960,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/providers": null,
   "/settings/context-agent/goals": null,
   "/settings/context-agent/memory": null,
+  "/settings/context-agent/knowledge": null,
   "/settings/context-agent/tools": null,
   "/settings/context-agent/improvements": null,
   "/settings/threads": null,

@@ -539,12 +539,20 @@ import {
   ContextAgentAccountCommandResult,
   ContextAgentAccountError,
   ContextAgentAccountsUpdate,
+  ContextAgentAnswerProjectQuestionInput,
+  ContextAgentAnswerProjectQuestionResult,
   ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsError,
   ContextAgentAppSettingsUpdate,
   ContextAgentImprovementScanInput,
   ContextAgentImprovements,
+  ContextAgentMemoryEvidenceResult,
+  ContextAgentProjectMemoryResult,
+  ContextAgentProjectWikiResult,
   ContextAgentReadImprovementsInput,
+  ContextAgentReadMemoryEvidenceInput,
+  ContextAgentReadProjectWikiInput,
+  ContextAgentSearchProjectMemoryInput,
   ContextAgentSubscribeAccountsInput,
   ContextAgentSubscribeAppSettingsInput,
 } from "./contextAgentSettings.ts";
@@ -2611,6 +2619,42 @@ const WsContextAgentImprovementScanRpc = Rpc.make(
   },
 );
 
+const WsContextAgentReadProjectWikiRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectWiki,
+  {
+    payload: ContextAgentReadProjectWikiInput,
+    success: ContextAgentProjectWikiResult,
+    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsContextAgentSearchProjectMemoryRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory,
+  {
+    payload: ContextAgentSearchProjectMemoryInput,
+    success: ContextAgentProjectMemoryResult,
+    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsContextAgentReadMemoryEvidenceRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence,
+  {
+    payload: ContextAgentReadMemoryEvidenceInput,
+    success: ContextAgentMemoryEvidenceResult,
+    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsContextAgentAnswerProjectQuestionRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion,
+  {
+    payload: ContextAgentAnswerProjectQuestionInput,
+    success: ContextAgentAnswerProjectQuestionResult,
+    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsSubscribeTerminalMetadataRpc = Rpc.make(WS_METHODS.subscribeTerminalMetadata, {
   payload: Schema.Struct({}),
   success: TerminalMetadataStreamEvent,
@@ -3108,4 +3152,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentAppSettingsCommandRpc,
   WsContextAgentReadImprovementsRpc,
   WsContextAgentImprovementScanRpc,
+  WsContextAgentReadProjectWikiRpc,
+  WsContextAgentSearchProjectMemoryRpc,
+  WsContextAgentReadMemoryEvidenceRpc,
+  WsContextAgentAnswerProjectQuestionRpc,
 ).middleware(RpcScopeAuthorization);

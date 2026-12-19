@@ -49,6 +49,12 @@ export {
 } from "./server/settings/engineSettings.ts";
 export { readImprovements, runImprovementScan } from "./server/settings/engineImprovements.ts";
 export {
+  answerProjectQuestion,
+  readMemoryEvidence,
+  readProjectWiki,
+  searchProjectMemory,
+} from "./server/settings/engineKnowledge.ts";
+export {
   makeContextAgentAppSettingsFeeds,
   type ContextAgentAppSettingsFeeds,
 } from "./server/settings/appSettingsFeed.ts";

@@ -5,6 +5,19 @@
  */
 import * as Schema from "effect/Schema";
 
+import {
+  ContextAgentAssumption,
+  ContextAgentQuestionBundle,
+  ContextAgentQuestionResolution,
+  ContextAgentQuestionSuggestedGoal,
+  ContextAgentStakeholderQuestion,
+  ContextAgentWikiAdr,
+  ContextAgentWikiConflict,
+  ContextAgentWikiDomainPage,
+  ContextAgentWikiGlossaryEntry,
+  ContextAgentWikiOverlayStatus,
+  ContextAgentWikiProvenance,
+} from "./contextAgentBoard.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
@@ -14,6 +27,10 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   appSettingsCommand: "contextAgent.appSettingsCommand",
   readImprovements: "contextAgent.readImprovements",
   improvementScan: "contextAgent.improvementScan",
+  readProjectWiki: "contextAgent.readProjectWiki",
+  searchProjectMemory: "contextAgent.searchProjectMemory",
+  readMemoryEvidence: "contextAgent.readMemoryEvidence",
+  answerProjectQuestion: "contextAgent.answerProjectQuestion",
 } as const;
 
 export const ContextAgentSubscribeAccountsInput = Schema.Struct({ instanceId: ProviderInstanceId });
@@ -723,3 +740,269 @@ export const ContextAgentImprovementScanInput = Schema.Struct({
   command: ContextAgentImprovementScanCommand,
 });
 export type ContextAgentImprovementScanInput = typeof ContextAgentImprovementScanInput.Type;
+
+/** Non-normative reusable domain background knowledge (`split-wiki` Knowledge/ layer). */
+export const ContextAgentWikiKnowledgeArticle = Schema.Struct({
+  slug: Schema.String,
+  title: Schema.String,
+  summary: Schema.String,
+  body: Schema.String,
+  provenance: ContextAgentWikiProvenance,
+  relatedDomainSlugs: Schema.Array(Schema.String),
+  fromOverlay: Schema.Boolean,
+});
+export type ContextAgentWikiKnowledgeArticle = typeof ContextAgentWikiKnowledgeArticle.Type;
+
+export const ContextAgentChallengedProvenance = Schema.Struct({
+  nodeId: Schema.String,
+  appliedCount: Schema.Int,
+  unconfirmedCount: Schema.Int,
+  latestReason: Schema.NullOr(Schema.String),
+  latestChallengingNodeId: Schema.NullOr(Schema.String),
+});
+export type ContextAgentChallengedProvenance = typeof ContextAgentChallengedProvenance.Type;
+
+export const ContextAgentProjectOverlaySummary = Schema.Struct({
+  goalInstanceId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  status: ContextAgentWikiOverlayStatus,
+  baseRevisionAtOpen: Schema.Int,
+  openedAt: Schema.String,
+  promotedRevision: Schema.NullOr(Schema.Int),
+  entryCount: Schema.Int,
+  conflictCount: Schema.Int,
+});
+export type ContextAgentProjectOverlaySummary = typeof ContextAgentProjectOverlaySummary.Type;
+
+export const ContextAgentProjectQuestion = Schema.Struct({
+  goalInstanceId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  goalStatus: Schema.NullOr(Schema.String),
+  savedAt: Schema.String,
+  question: ContextAgentStakeholderQuestion,
+});
+export type ContextAgentProjectQuestion = typeof ContextAgentProjectQuestion.Type;
+
+export const ContextAgentProjectAssumption = Schema.Struct({
+  goalInstanceId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  assumption: ContextAgentAssumption,
+});
+export type ContextAgentProjectAssumption = typeof ContextAgentProjectAssumption.Type;
+
+export const ContextAgentProjectWikiData = Schema.Struct({
+  projectId: Schema.String,
+  baseRevision: Schema.Int,
+  selectedGoalInstanceId: Schema.NullOr(Schema.String),
+  overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+  domainPages: Schema.Array(ContextAgentWikiDomainPage),
+  knowledge: Schema.Array(ContextAgentWikiKnowledgeArticle),
+  adrs: Schema.Array(ContextAgentWikiAdr),
+  glossary: Schema.Array(ContextAgentWikiGlossaryEntry),
+  diffSummaryMarkdown: Schema.String,
+  conflicts: Schema.Array(ContextAgentWikiConflict),
+  overlays: Schema.Array(ContextAgentProjectOverlaySummary),
+  challengedProvenance: Schema.Array(ContextAgentChallengedProvenance),
+  questions: Schema.Array(ContextAgentProjectQuestion),
+  assumptions: Schema.Array(ContextAgentProjectAssumption),
+  openBundles: Schema.Array(ContextAgentQuestionBundle),
+  openAllCopyText: Schema.String,
+  markdownFiles: Schema.Record(Schema.String, Schema.String),
+});
+export type ContextAgentProjectWikiData = typeof ContextAgentProjectWikiData.Type;
+
+export const ContextAgentProjectWikiResult = Schema.TaggedUnion({
+  Available: { wiki: ContextAgentProjectWikiData },
+  Unsupported: {},
+});
+export type ContextAgentProjectWikiResult = typeof ContextAgentProjectWikiResult.Type;
+
+export const ContextAgentReadProjectWikiInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  projectId: Schema.String,
+  goalInstanceId: Schema.optionalKey(Schema.String),
+});
+export type ContextAgentReadProjectWikiInput = typeof ContextAgentReadProjectWikiInput.Type;
+
+export const ContextAgentMemoryKindFilter = Schema.Literals([
+  "all",
+  "topic",
+  "note",
+  "statement",
+  "plan",
+  "observation",
+]);
+export type ContextAgentMemoryKindFilter = typeof ContextAgentMemoryKindFilter.Type;
+
+export const ContextAgentMemoryNodeKind = Schema.Literals([
+  "user",
+  "assistant",
+  "tool_call",
+  "tool_result",
+  "file_observation",
+  "topic",
+  "note",
+  "plan",
+]);
+export type ContextAgentMemoryNodeKind = typeof ContextAgentMemoryNodeKind.Type;
+
+export const ContextAgentMemorySearchItem = Schema.Struct({
+  nodeId: Schema.String,
+  projectId: Schema.String,
+  projectName: Schema.String,
+  fromOtherProject: Schema.Boolean,
+  sessionId: Schema.NullOr(Schema.String),
+  sessionTitle: Schema.NullOr(Schema.String),
+  kind: ContextAgentMemoryNodeKind,
+  isNote: Schema.Boolean,
+  createdAt: Schema.String,
+  snippet: Schema.String,
+  matchedSpan: Schema.NullOr(Schema.Struct({ offset: Schema.Int, length: Schema.Int })),
+  score: Schema.NullOr(Schema.Finite),
+  latest: Schema.Literals(["unchanged", "superseded", "branched"]),
+  supersededBy: Schema.Array(Schema.String),
+  unconfirmedChallenges: Schema.Array(Schema.String),
+  topics: Schema.Array(Schema.String),
+});
+export type ContextAgentMemorySearchItem = typeof ContextAgentMemorySearchItem.Type;
+
+export const ContextAgentProjectMemoryData = Schema.Struct({
+  projectId: Schema.String,
+  query: Schema.String,
+  mode: Schema.Literals(["search", "browse"]),
+  counts: Schema.Struct({
+    totalNodes: Schema.Int,
+    topicCount: Schema.Int,
+    noteCount: Schema.Int,
+    challengedCount: Schema.Int,
+  }),
+  items: Schema.Array(ContextAgentMemorySearchItem),
+});
+export type ContextAgentProjectMemoryData = typeof ContextAgentProjectMemoryData.Type;
+
+export const ContextAgentProjectMemoryResult = Schema.TaggedUnion({
+  Available: { memory: ContextAgentProjectMemoryData },
+  Unsupported: {},
+});
+export type ContextAgentProjectMemoryResult = typeof ContextAgentProjectMemoryResult.Type;
+
+export const ContextAgentSearchProjectMemoryInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  projectId: Schema.String,
+  query: Schema.optionalKey(Schema.String),
+  kind: Schema.optionalKey(ContextAgentMemoryKindFilter),
+  crossProject: Schema.optionalKey(Schema.Boolean),
+  challengedOnly: Schema.optionalKey(Schema.Boolean),
+  limit: Schema.optionalKey(Schema.Int),
+});
+export type ContextAgentSearchProjectMemoryInput = typeof ContextAgentSearchProjectMemoryInput.Type;
+
+export const ContextAgentMemoryExcerpt = Schema.Struct({
+  id: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
+  projectId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  recordedAt: Schema.String,
+  text: Schema.String,
+  nextOffset: Schema.NullOr(Schema.Int),
+  length: Schema.Int,
+});
+export type ContextAgentMemoryExcerpt = typeof ContextAgentMemoryExcerpt.Type;
+
+export const ContextAgentMemoryTraceNode = Schema.Struct({
+  id: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
+  projectId: Schema.String,
+  createdAt: Schema.String,
+  snippet: Schema.String,
+});
+export type ContextAgentMemoryTraceNode = typeof ContextAgentMemoryTraceNode.Type;
+
+export const ContextAgentMemoryEvidenceData = Schema.Struct({
+  nodeId: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
+  createdAt: Schema.String,
+  projectId: Schema.String,
+  sessionId: Schema.NullOr(Schema.String),
+  text: Schema.String,
+  offset: Schema.Int,
+  endOffset: Schema.Int,
+  totalChars: Schema.Int,
+  hasMore: Schema.Boolean,
+  nextOffset: Schema.NullOr(Schema.Int),
+  assessment: Schema.Literals([
+    "untraced",
+    "recorded_change",
+    "context_changed",
+    "unresolved",
+    "no_recorded_change",
+  ]),
+  hasUnconfirmedChanges: Schema.Boolean,
+  provenanceScopeLimited: Schema.Boolean,
+  provenance: Schema.Array(ContextAgentMemoryExcerpt),
+  changes: Schema.Array(
+    Schema.Struct({
+      source: ContextAgentMemoryExcerpt,
+      targetId: Schema.String,
+      relation: Schema.Literals(["corrects", "retracts"]),
+      status: Schema.Literals(["applied", "unconfirmed"]),
+    }),
+  ),
+  trace: Schema.Struct({
+    chain: Schema.Array(ContextAgentMemoryTraceNode),
+    challengedBy: Schema.Array(
+      Schema.Struct({
+        ...ContextAgentMemoryTraceNode.fields,
+        relation: Schema.Literals(["corrects", "retracts"]),
+        target: Schema.String,
+        reason: Schema.NullOr(Schema.String),
+      }),
+    ),
+    unconfirmed: Schema.Array(
+      Schema.Struct({
+        ...ContextAgentMemoryTraceNode.fields,
+        possibleRelation: Schema.Literals(["corrects", "retracts"]),
+        target: Schema.String,
+        reason: Schema.NullOr(Schema.String),
+      }),
+    ),
+  }),
+});
+export type ContextAgentMemoryEvidenceData = typeof ContextAgentMemoryEvidenceData.Type;
+
+export const ContextAgentMemoryEvidenceResult = Schema.TaggedUnion({
+  Available: { detail: ContextAgentMemoryEvidenceData },
+  NotFound: {},
+  Unsupported: {},
+});
+export type ContextAgentMemoryEvidenceResult = typeof ContextAgentMemoryEvidenceResult.Type;
+
+export const ContextAgentReadMemoryEvidenceInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  projectId: Schema.String,
+  nodeId: Schema.String,
+  offset: Schema.optionalKey(Schema.Int),
+  crossProject: Schema.optionalKey(Schema.Boolean),
+});
+export type ContextAgentReadMemoryEvidenceInput = typeof ContextAgentReadMemoryEvidenceInput.Type;
+
+export const ContextAgentAnswerProjectQuestionInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  sessionId: Schema.String,
+  questionId: Schema.String,
+  choiceId: Schema.String,
+  note: Schema.optionalKey(Schema.String),
+});
+export type ContextAgentAnswerProjectQuestionInput =
+  typeof ContextAgentAnswerProjectQuestionInput.Type;
+
+export const ContextAgentAnswerProjectQuestionResult = Schema.Struct({
+  resolution: ContextAgentQuestionResolution,
+  reconcilingCardIds: Schema.Array(Schema.String),
+  suggestedGoal: Schema.NullOr(ContextAgentQuestionSuggestedGoal),
+});
+export type ContextAgentAnswerProjectQuestionResult =
+  typeof ContextAgentAnswerProjectQuestionResult.Type;

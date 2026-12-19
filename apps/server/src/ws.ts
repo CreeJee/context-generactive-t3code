@@ -4992,6 +4992,14 @@ const layerWsRpc = (
             contextAgentAppSettings.readImprovements(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.improvementScan]: (input) =>
             contextAgentAppSettings.improvementScan(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectWiki]: (input) =>
+            contextAgentAppSettings.readProjectWiki(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory]: (input) =>
+            contextAgentAppSettings.searchProjectMemory(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence]: (input) =>
+            contextAgentAppSettings.readMemoryEvidence(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: (input) =>
+            contextAgentAppSettings.answerProjectQuestion(input),
         });
         const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
         const otherHandlers: Pick<typeof handlers, Exclude<RemainingWsRpc, SplitWsRpc>["_tag"]> =

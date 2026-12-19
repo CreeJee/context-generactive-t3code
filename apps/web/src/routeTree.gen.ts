@@ -58,6 +58,7 @@ import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draf
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatSettingsContextAgentToolsRouteImport } from './routes/_chat.settings.context-agent.tools'
 import { Route as ChatSettingsContextAgentMemoryRouteImport } from './routes/_chat.settings.context-agent.memory'
+import { Route as ChatSettingsContextAgentKnowledgeRouteImport } from './routes/_chat.settings.context-agent.knowledge'
 import { Route as ChatSettingsContextAgentImprovementsRouteImport } from './routes/_chat.settings.context-agent.improvements'
 import { Route as ChatSettingsContextAgentGoalsRouteImport } from './routes/_chat.settings.context-agent.goals'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
@@ -315,6 +316,12 @@ const ChatSettingsContextAgentMemoryRoute =
     path: '/memory',
     getParentRoute: () => ChatSettingsContextAgentRoute,
   } as any)
+const ChatSettingsContextAgentKnowledgeRoute =
+  ChatSettingsContextAgentKnowledgeRouteImport.update({
+    id: '/knowledge',
+    path: '/knowledge',
+    getParentRoute: () => ChatSettingsContextAgentRoute,
+  } as any)
 const ChatSettingsContextAgentImprovementsRoute =
   ChatSettingsContextAgentImprovementsRouteImport.update({
     id: '/improvements',
@@ -385,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/settings/context-agent/goals': typeof ChatSettingsContextAgentGoalsRoute
   '/settings/context-agent/improvements': typeof ChatSettingsContextAgentImprovementsRoute
+  '/settings/context-agent/knowledge': typeof ChatSettingsContextAgentKnowledgeRoute
   '/settings/context-agent/memory': typeof ChatSettingsContextAgentMemoryRoute
   '/settings/context-agent/tools': typeof ChatSettingsContextAgentToolsRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
@@ -438,6 +446,7 @@ export interface FileRoutesByTo {
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/settings/context-agent/goals': typeof ChatSettingsContextAgentGoalsRoute
   '/settings/context-agent/improvements': typeof ChatSettingsContextAgentImprovementsRoute
+  '/settings/context-agent/knowledge': typeof ChatSettingsContextAgentKnowledgeRoute
   '/settings/context-agent/memory': typeof ChatSettingsContextAgentMemoryRoute
   '/settings/context-agent/tools': typeof ChatSettingsContextAgentToolsRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
@@ -493,6 +502,7 @@ export interface FileRoutesById {
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/_chat/settings/context-agent/goals': typeof ChatSettingsContextAgentGoalsRoute
   '/_chat/settings/context-agent/improvements': typeof ChatSettingsContextAgentImprovementsRoute
+  '/_chat/settings/context-agent/knowledge': typeof ChatSettingsContextAgentKnowledgeRoute
   '/_chat/settings/context-agent/memory': typeof ChatSettingsContextAgentMemoryRoute
   '/_chat/settings/context-agent/tools': typeof ChatSettingsContextAgentToolsRoute
   '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
@@ -548,6 +558,7 @@ export interface FileRouteTypes {
     | '/threads/$environmentId/$threadId'
     | '/settings/context-agent/goals'
     | '/settings/context-agent/improvements'
+    | '/settings/context-agent/knowledge'
     | '/settings/context-agent/memory'
     | '/settings/context-agent/tools'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
@@ -601,6 +612,7 @@ export interface FileRouteTypes {
     | '/threads/$environmentId/$threadId'
     | '/settings/context-agent/goals'
     | '/settings/context-agent/improvements'
+    | '/settings/context-agent/knowledge'
     | '/settings/context-agent/memory'
     | '/settings/context-agent/tools'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
@@ -655,6 +667,7 @@ export interface FileRouteTypes {
     | '/threads/$environmentId/$threadId'
     | '/_chat/settings/context-agent/goals'
     | '/_chat/settings/context-agent/improvements'
+    | '/_chat/settings/context-agent/knowledge'
     | '/_chat/settings/context-agent/memory'
     | '/_chat/settings/context-agent/tools'
     | '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
@@ -1017,6 +1030,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsContextAgentMemoryRouteImport
       parentRoute: typeof ChatSettingsContextAgentRoute
     }
+    '/_chat/settings/context-agent/knowledge': {
+      id: '/_chat/settings/context-agent/knowledge'
+      path: '/knowledge'
+      fullPath: '/settings/context-agent/knowledge'
+      preLoaderRoute: typeof ChatSettingsContextAgentKnowledgeRouteImport
+      parentRoute: typeof ChatSettingsContextAgentRoute
+    }
     '/_chat/settings/context-agent/improvements': {
       id: '/_chat/settings/context-agent/improvements'
       path: '/improvements'
@@ -1044,6 +1064,7 @@ declare module '@tanstack/react-router' {
 interface ChatSettingsContextAgentRouteChildren {
   ChatSettingsContextAgentGoalsRoute: typeof ChatSettingsContextAgentGoalsRoute
   ChatSettingsContextAgentImprovementsRoute: typeof ChatSettingsContextAgentImprovementsRoute
+  ChatSettingsContextAgentKnowledgeRoute: typeof ChatSettingsContextAgentKnowledgeRoute
   ChatSettingsContextAgentMemoryRoute: typeof ChatSettingsContextAgentMemoryRoute
   ChatSettingsContextAgentToolsRoute: typeof ChatSettingsContextAgentToolsRoute
 }
@@ -1053,6 +1074,8 @@ const ChatSettingsContextAgentRouteChildren: ChatSettingsContextAgentRouteChildr
     ChatSettingsContextAgentGoalsRoute: ChatSettingsContextAgentGoalsRoute,
     ChatSettingsContextAgentImprovementsRoute:
       ChatSettingsContextAgentImprovementsRoute,
+    ChatSettingsContextAgentKnowledgeRoute:
+      ChatSettingsContextAgentKnowledgeRoute,
     ChatSettingsContextAgentMemoryRoute: ChatSettingsContextAgentMemoryRoute,
     ChatSettingsContextAgentToolsRoute: ChatSettingsContextAgentToolsRoute,
   }

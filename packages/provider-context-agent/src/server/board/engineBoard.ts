@@ -1453,6 +1453,12 @@ const EngineAdrStatus = JsonTaggedUnion({
 const EngineWikiProvenance = Schema.Struct({
   source: ContextAgentWikiProvenanceSource,
   quote: Schema.String,
+  nodeId: Schema.optional(Schema.String),
+});
+
+const EngineWikiRejectedAlternative = Schema.Struct({
+  alternative: Schema.String,
+  reason: Schema.String,
 });
 
 const EngineWikiSpecAnchor = Schema.Struct({
@@ -1483,6 +1489,7 @@ const EngineAdr = Schema.Struct({
   status: EngineAdrStatus,
   problem: Schema.String,
   decision: Schema.String,
+  rejectedAlternatives: Schema.optional(Schema.Array(EngineWikiRejectedAlternative)),
   invariants: Schema.Array(Schema.String),
   relatedDomainSlugs: Schema.Array(Schema.String),
   modulePaths: Schema.Array(Schema.String),
@@ -1493,6 +1500,7 @@ const EngineGlossaryEntry = Schema.Struct({
   codeTerm: Schema.String,
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
+  provenance: Schema.optional(EngineWikiProvenance),
 });
 
 const EngineWikiConflict = JsonTaggedUnion({
@@ -1564,6 +1572,9 @@ export const readWiki = (
                   provenance: {
                     source: rule.provenance.source,
                     quote: cutNote(rule.provenance.quote),
+                    ...(rule.provenance.nodeId === undefined
+                      ? {}
+                      : { nodeId: rule.provenance.nodeId }),
                   },
                   specAnchor:
                     rule.specAnchor === undefined
@@ -1595,6 +1606,14 @@ export const readWiki = (
               ...status,
               problem: cutNote(value.problem),
               decision: cutNote(value.decision),
+              ...(value.rejectedAlternatives === undefined
+                ? {}
+                : {
+                    rejectedAlternatives: value.rejectedAlternatives.map((entry) => ({
+                      alternative: cutTitle(entry.alternative),
+                      reason: cutNote(entry.reason),
+                    })),
+                  }),
               invariants: value.invariants.map(cutNote),
               relatedDomainSlugs: value.relatedDomainSlugs.map(cutTitle),
               modulePaths: value.modulePaths.map(cutTitle),
@@ -1610,6 +1629,17 @@ export const readWiki = (
             codeTerm: cutTitle(value.codeTerm),
             meaning: cutNote(value.meaning),
             forbiddenSynonyms: value.forbiddenSynonyms.map(cutTitle),
+            ...(value.provenance === undefined
+              ? {}
+              : {
+                  provenance: {
+                    source: value.provenance.source,
+                    quote: cutNote(value.provenance.quote),
+                    ...(value.provenance.nodeId === undefined
+                      ? {}
+                      : { nodeId: value.provenance.nodeId }),
+                  },
+                }),
             fromOverlay,
           })),
         ),

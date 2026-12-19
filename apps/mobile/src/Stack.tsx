@@ -113,6 +113,13 @@ import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppea
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
 import { SettingsProviderAccountsRouteScreen } from "./features/settings/SettingsProviderAccountsRouteScreen";
+import {
+  SettingsContextAgentGoalsRouteScreen,
+  SettingsContextAgentImprovementsRouteScreen,
+  SettingsContextAgentToolsRouteScreen,
+} from "./features/settings/contextAgent/ContextAgentGoalsToolsImprovementsScreens";
+import { SettingsContextAgentKnowledgeRouteScreen } from "./features/settings/contextAgent/ContextAgentKnowledgeScreen";
+import { SettingsContextAgentMemoryRouteScreen } from "./features/settings/contextAgent/ContextAgentMemoryScreen";
 import { AccountRouteScreen, AccountSheetHost } from "./features/layout/account-presentation";
 import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/SettingsEnvironmentDetailRouteScreen";
 import {
@@ -193,6 +200,13 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsWorktrees: msg("Worktrees"),
   SettingsLabs: msg("Labs"),
   SettingsProviderAccounts: msg("Providers"),
+  SettingsContextAgentGoals: msg("Goals"),
+  SettingsContextAgentMemory: msg({
+    context: "what the context-agent app remembers of conversations",
+  })`Memory`,
+  SettingsContextAgentKnowledge: msg("Wiki & knowledge"),
+  SettingsContextAgentTools: msg("Built-in tools"),
+  SettingsContextAgentImprovements: msg("Improvements"),
   SettingsEnvironmentMaintenance: msg("Maintenance"),
   SettingsNotifications: msg("Notifications"),
   SettingsThreads: msg("Threads"),
@@ -308,6 +322,31 @@ const SETTINGS_SCREENS = {
   SettingsProviderAccounts: createNativeStackScreen({
     screen: SettingsProviderAccountsRouteScreen,
     linking: "settings/provider-accounts",
+    options: settingsPage(),
+  }),
+  SettingsContextAgentGoals: createNativeStackScreen({
+    screen: SettingsContextAgentGoalsRouteScreen,
+    linking: "settings/context-agent/goals",
+    options: settingsPage(),
+  }),
+  SettingsContextAgentMemory: createNativeStackScreen({
+    screen: SettingsContextAgentMemoryRouteScreen,
+    linking: "settings/context-agent/memory",
+    options: settingsPage(),
+  }),
+  SettingsContextAgentKnowledge: createNativeStackScreen({
+    screen: SettingsContextAgentKnowledgeRouteScreen,
+    linking: "settings/context-agent/knowledge",
+    options: settingsPage(),
+  }),
+  SettingsContextAgentTools: createNativeStackScreen({
+    screen: SettingsContextAgentToolsRouteScreen,
+    linking: "settings/context-agent/tools",
+    options: settingsPage(),
+  }),
+  SettingsContextAgentImprovements: createNativeStackScreen({
+    screen: SettingsContextAgentImprovementsRouteScreen,
+    linking: "settings/context-agent/improvements",
     options: settingsPage(),
   }),
   SettingsEnvironmentMaintenance: createNativeStackScreen({

@@ -371,6 +371,7 @@ export type ContextAgentWikiProvenanceSource = typeof ContextAgentWikiProvenance
 export const ContextAgentWikiProvenance = Schema.Struct({
   source: ContextAgentWikiProvenanceSource,
   quote: Schema.String,
+  nodeId: Schema.optionalKey(Schema.String),
 });
 export type ContextAgentWikiProvenance = typeof ContextAgentWikiProvenance.Type;
 
@@ -398,6 +399,12 @@ export const ContextAgentWikiDomainPage = Schema.Struct({
 });
 export type ContextAgentWikiDomainPage = typeof ContextAgentWikiDomainPage.Type;
 
+export const ContextAgentWikiRejectedAlternative = Schema.Struct({
+  alternative: Schema.String,
+  reason: Schema.String,
+});
+export type ContextAgentWikiRejectedAlternative = typeof ContextAgentWikiRejectedAlternative.Type;
+
 export const ContextAgentWikiAdr = Schema.Struct({
   adrId: Schema.String,
   title: Schema.String,
@@ -405,6 +412,7 @@ export const ContextAgentWikiAdr = Schema.Struct({
   supersededBy: Schema.NullOr(Schema.String),
   problem: Schema.String,
   decision: Schema.String,
+  rejectedAlternatives: Schema.optionalKey(Schema.Array(ContextAgentWikiRejectedAlternative)),
   invariants: Schema.Array(Schema.String),
   relatedDomainSlugs: Schema.Array(Schema.String),
   modulePaths: Schema.Array(Schema.String),
@@ -417,6 +425,7 @@ export const ContextAgentWikiGlossaryEntry = Schema.Struct({
   codeTerm: Schema.String,
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
+  provenance: Schema.optionalKey(ContextAgentWikiProvenance),
   fromOverlay: Schema.Boolean,
 });
 export type ContextAgentWikiGlossaryEntry = typeof ContextAgentWikiGlossaryEntry.Type;
@@ -424,6 +433,7 @@ export type ContextAgentWikiGlossaryEntry = typeof ContextAgentWikiGlossaryEntry
 export const ContextAgentWikiEntryKind = Schema.Literals([
   "domain_page",
   "domain_rule",
+  "knowledge_article",
   "adr",
   "glossary_term",
 ]);

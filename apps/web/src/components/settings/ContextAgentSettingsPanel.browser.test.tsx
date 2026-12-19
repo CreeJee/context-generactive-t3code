@@ -13,7 +13,10 @@ import {
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
   ContextAgentKagiSettings,
+  ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
+  ContextAgentProjectMemoryResult,
+  ContextAgentProjectWikiResult,
   ContextAgentWebGpuCheck,
   EnvironmentId,
   ProviderInstanceId,
@@ -32,6 +35,9 @@ const state = vi.hoisted(() => ({
   appSettings: null as ContextAgentAppSettingsUpdate | null,
   accounts: null as ContextAgentAccountsUpdate | null,
   improvements: null as ContextAgentImprovements | null,
+  projectWiki: null as ContextAgentProjectWikiResult | null,
+  projectMemory: null as ContextAgentProjectMemoryResult | null,
+  memoryEvidence: null as ContextAgentMemoryEvidenceResult | null,
   projects: [] as ReadonlyArray<{
     readonly id: string;
     readonly environmentId: string;
@@ -57,6 +63,10 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
     appSettingsCommand: "appSettingsCommand",
     improvements: () => "improvements",
     improvementScan: "improvementScan",
+    projectWiki: () => "projectWiki",
+    projectMemory: () => "projectMemory",
+    memoryEvidence: () => "memoryEvidence",
+    answerProjectQuestion: "answerProjectQuestion",
   } as never,
 }));
 vi.mock(import("../../state/query"), async (original) => ({
@@ -69,7 +79,13 @@ vi.mock(import("../../state/query"), async (original) => ({
           ? state.accounts
           : atom === "improvements"
             ? state.improvements
-            : null;
+            : atom === "projectWiki"
+              ? state.projectWiki
+              : atom === "projectMemory"
+                ? state.projectMemory
+                : atom === "memoryEvidence"
+                  ? state.memoryEvidence
+                  : null;
     return {
       data,
       error: null,
@@ -108,6 +124,7 @@ vi.mock(import("../ui/toast"), async (original) => {
 import {
   ContextAgentGoalsPage,
   ContextAgentImprovementsPage,
+  ContextAgentKnowledgePage,
   ContextAgentMemoryPage,
   ContextAgentSettingsPanel,
   ContextAgentToolsPage,
@@ -725,5 +742,176 @@ describe("ContextAgentSettingsPanel", () => {
     await using hidden = await render(panel(<ContextAgentGoalsPage />));
     await expect.element(hidden.getByText(/lacks permission to manage providers/)).toBeVisible();
     await expect.element(hidden.getByText("Goals")).not.toBeInTheDocument();
+  });
+
+  it("browses the project LLM wiki, challenged provenance, and memory evidence trace", async () => {
+    setup();
+    state.projectWiki = ContextAgentProjectWikiResult.cases.Available.make({
+      wiki: {
+        projectId: "p1",
+        baseRevision: 4,
+        selectedGoalInstanceId: null,
+        overlayStatus: null,
+        domainPages: [
+          {
+            slug: "refund",
+            title: "Refunds",
+            summary: "Customer refund rules",
+            fromOverlay: false,
+            rules: [
+              {
+                slug: "refund",
+                ruleId: "r1",
+                body: "Refunds settle within 7 days",
+                provenance: { source: "memory", quote: "7 days", nodeId: "node-orig" },
+                specAnchor: { specKind: "e2e", specRef: "refund.e2e" },
+              },
+            ],
+          },
+        ],
+        knowledge: [
+          {
+            slug: "card-cycle",
+            title: "Card settlement cycle",
+            summary: "Background on card clearing",
+            body: "Clearing happens on business days.",
+            provenance: { source: "user", quote: "business days" },
+            relatedDomainSlugs: ["refund"],
+            fromOverlay: false,
+          },
+        ],
+        adrs: [
+          {
+            adrId: "ADR-2",
+            title: "Store wiki in SQLite",
+            status: "accepted",
+            supersededBy: null,
+            problem: "Files drifted",
+            decision: "Keep Base and Overlays in SQLite",
+            rejectedAlternatives: [{ alternative: "Git markdown", reason: "Merge conflicts" }],
+            invariants: ["Base only advances on promotion"],
+            relatedDomainSlugs: ["refund"],
+            modulePaths: ["packages/memory-agent/src/wiki/wiki.ts"],
+            fromOverlay: false,
+          },
+        ],
+        glossary: [
+          {
+            domainTerm: "주문",
+            codeTerm: "Order",
+            meaning: "Confirmed purchase",
+            forbiddenSynonyms: ["Purchase"],
+            fromOverlay: false,
+          },
+        ],
+        diffSummaryMarkdown: "",
+        conflicts: [],
+        overlays: [],
+        challengedProvenance: [
+          {
+            nodeId: "node-orig",
+            appliedCount: 1,
+            unconfirmedCount: 0,
+            latestReason: "Updated window to 14 days",
+            latestChallengingNodeId: "node-fix",
+          },
+        ],
+        questions: [
+          {
+            goalInstanceId: "g1",
+            sessionId: "s1",
+            sessionTitle: "Refund Policy",
+            goalStatus: "active",
+            savedAt: "2026-12-19T00:00:00.000Z",
+            question: {
+              questionId: "q1",
+              number: 1,
+              recipientRole: "PM",
+              origin: "new_spec",
+              question: "Should weekends count toward the refund window?",
+              context: "Customers asked about weekend orders.",
+              choices: [
+                { id: "biz", label: "Business days", experience: "Longer", buildCost: "Low" },
+                { id: "cal", label: "Calendar days", experience: "Shorter", buildCost: "Low" },
+              ],
+              defaultChoiceId: "biz",
+              defaultRationale: "Matches card network",
+              affectedRuleIds: ["refund/r1"],
+              affectedCardIds: [],
+              answer: null,
+            },
+          },
+        ],
+        assumptions: [],
+        openBundles: [
+          {
+            recipientRole: "PM",
+            questionIds: ["q1"],
+            copyText: "[PM님께 드리는 질문]\n1. Should weekends count?",
+          },
+        ],
+        openAllCopyText: "[PM님께 드리는 질문]\n1. Should weekends count?",
+        markdownFiles: { "knowledge/card-cycle.md": "# Card settlement cycle" },
+      },
+    });
+    state.projectMemory = ContextAgentProjectMemoryResult.cases.Available.make({
+      memory: {
+        projectId: "p1",
+        query: "",
+        mode: "browse",
+        counts: { totalNodes: 10, topicCount: 2, noteCount: 1, challengedCount: 1 },
+        items: [],
+      },
+    });
+    state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({
+      detail: {
+        nodeId: "node-orig",
+        kind: "user",
+        createdAt: "2026-12-18T00:00:00.000Z",
+        projectId: "p1",
+        sessionId: "s1",
+        text: "Refunds settle within 7 days originally.",
+        offset: 0,
+        endOffset: 40,
+        totalChars: 40,
+        hasMore: false,
+        nextOffset: null,
+        assessment: "recorded_change",
+        hasUnconfirmedChanges: false,
+        provenanceScopeLimited: false,
+        provenance: [],
+        changes: [],
+        trace: {
+          chain: [],
+          challengedBy: [
+            {
+              id: "node-fix",
+              kind: "user",
+              projectId: "p1",
+              createdAt: "2026-12-19T00:00:00.000Z",
+              snippet: "Change refund window to 14 days.",
+              relation: "corrects",
+              target: "node-orig",
+              reason: "Updated window to 14 days",
+            },
+          ],
+          unconfirmed: [],
+        },
+      },
+    });
+
+    await using screen = await render(panel(<ContextAgentKnowledgePage />));
+    await expect.element(screen.getByText("Card settlement cycle")).toBeVisible();
+    await expect.element(screen.getByText("Store wiki in SQLite")).toBeVisible();
+    await expect.element(screen.getByText(/Updated window to 14 days/)).toBeVisible();
+    await expect
+      .element(screen.getByText(/Should weekends count toward the refund window/))
+      .toBeVisible();
+
+    await userEvent.click(browserPage.getByRole("button", { name: "Inspect evidence & trace" }));
+    await expect
+      .element(screen.getByText("Refunds settle within 7 days originally."))
+      .toBeVisible();
+    await expect.element(screen.getByText("Back to Wiki")).toBeVisible();
   });
 });

@@ -1,18 +1,30 @@
 import {
+  type ContextAgentAnswerProjectQuestionInput,
+  type ContextAgentAnswerProjectQuestionResult,
   ContextAgentAppSettingsError,
   type ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsUpdate,
   type ContextAgentImprovementScanInput,
   type ContextAgentImprovements,
+  type ContextAgentMemoryEvidenceResult,
+  type ContextAgentProjectMemoryResult,
+  type ContextAgentProjectWikiResult,
   type ContextAgentReadImprovementsInput,
+  type ContextAgentReadMemoryEvidenceInput,
+  type ContextAgentReadProjectWikiInput,
+  type ContextAgentSearchProjectMemoryInput,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import {
+  answerProjectQuestion,
   ContextAgentApp,
   makeContextAgentAppSettingsFeeds,
   readImprovements,
+  readMemoryEvidence,
+  readProjectWiki,
   runContextAgentAppSettingsCommand,
   runImprovementScan,
+  searchProjectMemory,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -49,6 +61,18 @@ export class ContextAgentAppSettings extends Context.Service<
     readonly improvementScan: (
       input: ContextAgentImprovementScanInput,
     ) => Effect.Effect<void, ContextAgentAppSettingsError>;
+    readonly readProjectWiki: (
+      input: ContextAgentReadProjectWikiInput,
+    ) => Effect.Effect<ContextAgentProjectWikiResult, ContextAgentAppSettingsError>;
+    readonly searchProjectMemory: (
+      input: ContextAgentSearchProjectMemoryInput,
+    ) => Effect.Effect<ContextAgentProjectMemoryResult, ContextAgentAppSettingsError>;
+    readonly readMemoryEvidence: (
+      input: ContextAgentReadMemoryEvidenceInput,
+    ) => Effect.Effect<ContextAgentMemoryEvidenceResult, ContextAgentAppSettingsError>;
+    readonly answerProjectQuestion: (
+      input: ContextAgentAnswerProjectQuestionInput,
+    ) => Effect.Effect<ContextAgentAnswerProjectQuestionResult, ContextAgentAppSettingsError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentAppSettings") {}
 
@@ -98,11 +122,75 @@ const make = Effect.gen(function* () {
     yield* runImprovementScan(httpClient, yield* appUrlOf(instanceId), command);
   });
 
+  const readWiki = Effect.fn("ContextAgentAppSettings.readProjectWiki")(function* ({
+    instanceId,
+    projectId,
+    goalInstanceId,
+  }: ContextAgentReadProjectWikiInput) {
+    return yield* readProjectWiki(httpClient, yield* appUrlOf(instanceId), {
+      projectId,
+      goalInstanceId,
+    });
+  });
+
+  const searchMemory = Effect.fn("ContextAgentAppSettings.searchProjectMemory")(function* ({
+    instanceId,
+    projectId,
+    query,
+    kind,
+    crossProject,
+    challengedOnly,
+    limit,
+  }: ContextAgentSearchProjectMemoryInput) {
+    return yield* searchProjectMemory(httpClient, yield* appUrlOf(instanceId), {
+      projectId,
+      query,
+      kind,
+      crossProject,
+      challengedOnly,
+      limit,
+    });
+  });
+
+  const readEvidence = Effect.fn("ContextAgentAppSettings.readMemoryEvidence")(function* ({
+    instanceId,
+    projectId,
+    nodeId,
+    offset,
+    crossProject,
+  }: ContextAgentReadMemoryEvidenceInput) {
+    return yield* readMemoryEvidence(httpClient, yield* appUrlOf(instanceId), {
+      projectId,
+      nodeId,
+      offset,
+      crossProject,
+    });
+  });
+
+  const answerQuestion = Effect.fn("ContextAgentAppSettings.answerProjectQuestion")(function* ({
+    instanceId,
+    sessionId,
+    questionId,
+    choiceId,
+    note,
+  }: ContextAgentAnswerProjectQuestionInput) {
+    return yield* answerProjectQuestion(httpClient, yield* appUrlOf(instanceId), {
+      sessionId,
+      questionId,
+      choiceId,
+      note,
+    });
+  });
+
   return ContextAgentAppSettings.of({
     subscribe,
     command,
     readImprovements: readAppImprovements,
     improvementScan,
+    readProjectWiki: readWiki,
+    searchProjectMemory: searchMemory,
+    readMemoryEvidence: readEvidence,
+    answerProjectQuestion: answerQuestion,
   });
 });
 

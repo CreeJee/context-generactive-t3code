@@ -204,9 +204,122 @@ jobs:
       cross_build: ${{ endsWith(inputs.mac_runner || 'macos-26-intel', '-intel') }}
       launch_check: ${{ !endsWith(inputs.mac_runner || 'macos-26-intel', '-intel') }}
 
+  android_apk:
+    name: Android APK
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      APP_VARIANT: production
+      T3CODE_MOBILE_VERSION: ${{ needs.preflight.outputs.version }}
+      EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ needs.preflight.outputs.clerk_publishable_key }}
+      EXPO_PUBLIC_CLERK_JWT_TEMPLATE: ${{ needs.preflight.outputs.clerk_jwt_template }}
+      T3CODE_RELAY_URL: ${{ needs.preflight.outputs.relay_url }}
+      EXPO_NO_GIT_STATUS: "1"
+      NODE_OPTIONS: --max-old-space-size=6144
+      ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Gradle and ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.ccache
+          key: android-apk-${{ runner.os }}-${{ hashFiles('apps/mobile/package.json', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            android-apk-${{ runner.os }}-
+
+      - name: Configure Gradle and ccache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle" "$HOME/.ccache"
+          printf 'org.gradle.caching=true\norg.gradle.daemon=false\n' > "$HOME/.gradle/gradle.properties"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ccache ninja-build
+          {
+            echo "CCACHE_DIR=$HOME/.ccache"
+            echo "CCACHE_MAXSIZE=3G"
+            echo "CCACHE_COMPILERCHECK=%compiler% -v"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+          ccache --zero-stats
+
+      - name: Decode Android release keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            keystore_path="$RUNNER_TEMP/context-agent-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+            chmod 600 "$keystore_path"
+            {
+              echo "CONTEXT_AGENT_ANDROID_KEYSTORE_PATH=$keystore_path"
+              echo "CONTEXT_AGENT_ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "CONTEXT_AGENT_ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "CONTEXT_AGENT_ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::notice::ANDROID_KEYSTORE_BASE64 is not set; signing release APK with the fallback debug keystore."
+          fi
+
+      - name: Prebuild Android project
+        working-directory: apps/mobile
+        shell: bash
+        run: vp exec expo prebuild --clean --platform android --no-install
+
+      - name: Build Android release APK
+        working-directory: apps/mobile/android
+        shell: bash
+        run: ./gradlew :app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease --no-daemon
+
+      - name: Stage APK artifact
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "Context-Agent-${VERSION}-android.apk"
+          ls -lh "Context-Agent-${VERSION}-android.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk
+          path: Context-Agent-${{ needs.preflight.outputs.version }}-android.apk
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Publish GitHub Release
-    needs: [preflight, desktop_mac_arm64]
+    needs: [preflight, desktop_mac_arm64, android_apk]
     # A branch build keeps its files as the run's artifacts.
     if: needs.preflight.outputs.publish == 'true'
     runs-on: ubuntu-24.04
@@ -234,6 +347,12 @@ jobs:
           merge-multiple: true
           path: release-assets
 
+      - name: Download Android APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-apk
+          path: release-assets
+
       # Installers verify archives against this file, so it is written from the bytes that get uploaded.
       - name: Write CLI archive checksums
         shell: bash
@@ -242,11 +361,16 @@ jobs:
           cd release-assets
           shopt -s nullglob
           archives=(ca-desktop-*.tar.gz ca-desktop-*.zip)
+          apks=(Context-Agent-*.apk)
           if [[ ${#archives[@]} -eq 0 ]]; then
             echo "No CLI archives were produced." >&2
             exit 1
           fi
-          sha256sum "${archives[@]}" > SHA256SUMS
+          if [[ ${#apks[@]} -eq 0 ]]; then
+            echo "No Android APK was produced." >&2
+            exit 1
+          fi
+          sha256sum "${archives[@]}" "${apks[@]}" > SHA256SUMS
           cat SHA256SUMS
 
       # With one macOS architecture, electron-builder's latest-mac.yml is already the whole feed,
@@ -265,6 +389,7 @@ jobs:
             release-assets/*.blockmap
             release-assets/*.yml
             release-assets/*.tar.gz
+            release-assets/*.apk
             release-assets/SHA256SUMS
             release-assets/release-manifest.json
           fail_on_unmatched_files: true

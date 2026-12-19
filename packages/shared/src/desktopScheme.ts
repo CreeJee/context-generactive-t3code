@@ -13,4 +13,4 @@ export const desktopScheme = (development: boolean) =>
  * which its mobile app still uses, and this app's.
  */
 export const appLinkSchemePattern = () =>
-  new RegExp(`^(?:t3code|${DESKTOP_PRODUCTION_SCHEME})(?:-[a-z]+)?:$`);
+  new RegExp(`^(?:t3code|context-agent|${DESKTOP_PRODUCTION_SCHEME})(?:-[a-z]+)?:$`);
