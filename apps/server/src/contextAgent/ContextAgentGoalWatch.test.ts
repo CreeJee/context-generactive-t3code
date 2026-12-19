@@ -188,6 +188,17 @@ describe("context-agent Goal waits", () => {
       reason: "approval",
       key: "wiki:goal-1:draft",
     });
+    const preKanban = newWaits(
+      { wiki: new Set() },
+      boardWaits(
+        snapshot({
+          goalInstanceId: null,
+          board: { ...board("active"), running: false },
+          wiki: { ...emptyWiki, hasSpec: true },
+        }),
+      ),
+    );
+    assert.deepEqual(preKanban.fresh, [{ key: "wiki:Ship the parser:draft", reason: "approval" }]);
   });
 });
 

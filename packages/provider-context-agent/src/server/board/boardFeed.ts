@@ -11,9 +11,6 @@ import type {
   ContextAgentCardAgentUpdate,
   ContextAgentDecision,
   ContextAgentGoalBoard,
-  ContextAgentGoalQuestions,
-  ContextAgentGoalWiki,
-  ContextAgentPreReleaseBriefing,
   ContextAgentToolApproval,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -41,7 +38,10 @@ import {
   type EngineAgentTranscript,
   type EngineBoard,
   type EngineBoardAgent,
+  type EngineGoalQuestions,
+  type EngineGoalWiki,
   type EngineKanban,
+  type EnginePreReleaseBriefing,
   EngineRead,
   type EngineSessionWorkflow,
   isRead,
@@ -198,9 +198,9 @@ interface BoardReads {
   readonly goal: EngineRead<EngineSessionWorkflow>;
   readonly decisions: EngineRead<ReadonlyArray<ContextAgentDecision>>;
   readonly approvals: EngineRead<ReadonlyArray<ContextAgentToolApproval>>;
-  readonly wiki: EngineRead<ContextAgentGoalWiki | null>;
-  readonly questions: EngineRead<ContextAgentGoalQuestions | null>;
-  readonly briefing: EngineRead<ContextAgentPreReleaseBriefing | null>;
+  readonly wiki: EngineRead<EngineGoalWiki | null>;
+  readonly questions: EngineRead<EngineGoalQuestions | null>;
+  readonly briefing: EngineRead<EnginePreReleaseBriefing | null>;
 }
 
 const UNREAD_BOARD: BoardReads = {
@@ -312,15 +312,23 @@ function boardSnapshot(
     undefined,
   )?.goalInstanceId;
   const kanban = readValue(reads.kanban);
-  const goalInstanceId = kanban?.goalInstanceId ?? latestGoal;
+  const wikiRead = readValue(reads.wiki);
+  const questionsRead = readValue(reads.questions);
+  const briefingRead = readValue(reads.briefing);
+  const goalInstanceId =
+    kanban?.goalInstanceId ??
+    wikiRead?.goalInstanceId ??
+    questionsRead?.goalInstanceId ??
+    briefingRead?.goalInstanceId ??
+    latestGoal;
   const board = readValue(reads.board);
   const titles = new Map(board?.cards.map((card) => [card.id, card.title]));
   const goalAgents = agents.filter((agent) => agent.goalInstanceId === goalInstanceId);
   const decisions = readValue(reads.decisions);
   const approvals = readValue(reads.approvals);
-  const wiki = readValue(reads.wiki);
-  const questions = readValue(reads.questions);
-  const briefing = readValue(reads.briefing);
+  const wiki = wikiRead?.wiki ?? null;
+  const questions = questionsRead?.questions ?? null;
+  const briefing = briefingRead?.briefing ?? null;
   // Only the Goal's own agents' calls: a chat's helpers ask inside the prompt that runs them.
   const agentIds = new Set(goalAgents.map((agent) => agent.id));
   return Option.some({

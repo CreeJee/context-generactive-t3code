@@ -1342,4 +1342,40 @@ describe("context-agent board feed", () => {
       assert.strictEqual(failure.reason, "domain_impure");
     }),
   );
+
+  it.effect("uses pre-kanban wiki goalInstanceId so stale prior Goal agents are excluded", () =>
+    Effect.gen(function* () {
+      const engine = yield* makeEngine;
+      engine.state.agents = [
+        agent("card-c1-g1", "completed", { goalInstanceId: "goal-1", cardId: "c1", role: "card" }),
+      ];
+      engine.state.kanban = { active: false };
+      engine.state.board = {
+        plan: { version: 1, status: "ready", summary: "Second goal" },
+        cards: [{ card: planCard({ id: "c1", title: "Draft work", status: "ready" }) }],
+        outcomes: [],
+        history: [],
+        pendingChanges: [],
+      };
+      engine.state.session = {
+        workflow: { phase: "planning", stageOnly: true, goal: goalArtifact("Second goal") },
+      };
+      engine.state.wiki = {
+        goalInstanceId: "goal-2",
+        overlayStatus: "draft",
+        view: { baseRevision: 1, domainPages: [], adrs: [], glossary: [] },
+        diff: { summaryMarkdown: "" },
+        conflicts: [],
+      };
+      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const scope = yield* Scope.make();
+      const seen = yield* watch(feeds.subscribe(target), scope);
+      const stream = yield* Queue.take(engine.streams);
+      stream.send(ready);
+      const opened = yield* Queue.take(seen);
+      assert.strictEqual(opened?.goalInstanceId, "goal-2");
+      assert.deepEqual(opened?.agents, []);
+      yield* Scope.close(scope, Exit.void);
+    }),
+  );
 });

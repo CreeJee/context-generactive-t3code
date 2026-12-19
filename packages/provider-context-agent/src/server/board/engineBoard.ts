@@ -1522,6 +1522,7 @@ const decodeWikiConflict = Schema.decodeUnknownOption(EngineWikiConflict);
 const decodeSessionWikiView = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
+      goalInstanceId: Schema.optional(Schema.NullOr(Schema.String)),
       overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
       view: Schema.Struct({
         baseRevision: Schema.Finite,
@@ -1535,14 +1536,19 @@ const decodeSessionWikiView = Schema.decodeUnknownOption(
   ),
 );
 
+export interface EngineGoalWiki {
+  readonly goalInstanceId: string | null;
+  readonly wiki: ContextAgentGoalWiki;
+}
+
 /** The Goal's effective wiki view, Overlay diff summary and conflicts; null when the conversation has no Goal. */
 export const readWiki = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
-): Effect.Effect<EngineRead<ContextAgentGoalWiki | null>> =>
+): Effect.Effect<EngineRead<EngineGoalWiki | null>> =>
   readGoalSession(httpClient, appUrl, sessionId, "wiki", (body) =>
-    Option.map(decodeSessionWikiView(body), (wiki): ContextAgentGoalWiki => {
+    Option.map(decodeSessionWikiView(body), (wiki): EngineGoalWiki => {
       const domainPages = wiki.view.domainPages.flatMap((item) =>
         Option.toArray(
           Option.map(decodeWikiDomainPage(item), ({ value, fromOverlay }) => ({
@@ -1630,15 +1636,18 @@ export const readWiki = (
         ),
       );
       return {
-        overlayStatus: wiki.overlayStatus,
-        baseRevision: count(wiki.view.baseRevision),
-        hasSpec:
-          domainPages.some((page) => page.fromOverlay) || adrs.some((adr) => adr.fromOverlay),
-        domainPages,
-        adrs,
-        glossary,
-        diffSummaryMarkdown: cutWikiText(wiki.diff.summaryMarkdown),
-        conflicts,
+        goalInstanceId: wiki.goalInstanceId ?? null,
+        wiki: {
+          overlayStatus: wiki.overlayStatus,
+          baseRevision: count(wiki.view.baseRevision),
+          hasSpec:
+            domainPages.some((page) => page.fromOverlay) || adrs.some((adr) => adr.fromOverlay),
+          domainPages,
+          adrs,
+          glossary,
+          diffSummaryMarkdown: cutWikiText(wiki.diff.summaryMarkdown),
+          conflicts,
+        },
       };
     }),
   );
@@ -1689,6 +1698,7 @@ const decodeQuestionBundle = Schema.decodeUnknownOption(EngineQuestionBundle);
 const decodeSessionQuestionsView = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
+      goalInstanceId: Schema.optional(Schema.NullOr(Schema.String)),
       questions: Schema.Array(Schema.Unknown),
       reconcilingCount: Schema.Finite,
       bundles: Schema.Array(Schema.Unknown),
@@ -1697,63 +1707,72 @@ const decodeSessionQuestionsView = Schema.decodeUnknownOption(
   ),
 );
 
+export interface EngineGoalQuestions {
+  readonly goalInstanceId: string | null;
+  readonly questions: ContextAgentGoalQuestions;
+}
+
 /** The Goal's stakeholder questions, copy bundles and answers; null when the conversation has no Goal. */
 export const readQuestions = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
-): Effect.Effect<EngineRead<ContextAgentGoalQuestions | null>> =>
+): Effect.Effect<EngineRead<EngineGoalQuestions | null>> =>
   readGoalSession(httpClient, appUrl, sessionId, "questions", (body) =>
-    Option.map(decodeSessionQuestionsView(body), (view): ContextAgentGoalQuestions => ({
-      questions: view.questions.flatMap((item) =>
-        Option.toArray(
-          Option.map(decodeStakeholderQuestion(item), (question) => ({
-            questionId: question.questionId,
-            number: count(question.number),
-            recipientRole: cutTitle(question.recipientRole),
-            origin: question.origin,
-            question: cutNote(question.question),
-            context: cutNote(question.context),
-            choices: question.choices.map((choice) => ({
-              id: choice.id,
-              label: cutTitle(choice.label),
-              experience: cutNote(choice.experience),
-              buildCost: cutNote(choice.buildCost),
+    Option.map(decodeSessionQuestionsView(body), (view): EngineGoalQuestions => ({
+      goalInstanceId: view.goalInstanceId ?? null,
+      questions: {
+        questions: view.questions.flatMap((item) =>
+          Option.toArray(
+            Option.map(decodeStakeholderQuestion(item), (question) => ({
+              questionId: question.questionId,
+              number: count(question.number),
+              recipientRole: cutTitle(question.recipientRole),
+              origin: question.origin,
+              question: cutNote(question.question),
+              context: cutNote(question.context),
+              choices: question.choices.map((choice) => ({
+                id: choice.id,
+                label: cutTitle(choice.label),
+                experience: cutNote(choice.experience),
+                buildCost: cutNote(choice.buildCost),
+              })),
+              defaultChoiceId: question.defaultChoiceId,
+              defaultRationale: cutNote(question.defaultRationale),
+              affectedRuleIds: question.affectedRuleIds.map(cutTitle),
+              affectedCardIds: question.affectedCardIds,
+              answer:
+                question.answer === null
+                  ? null
+                  : {
+                      choiceId: question.answer.choiceId,
+                      note:
+                        question.answer.note === undefined ? null : cutNote(question.answer.note),
+                      resolution: question.answer.resolution,
+                      suggestedGoal:
+                        question.answer.suggestedGoal === undefined
+                          ? null
+                          : {
+                              statement: cutStatement(question.answer.suggestedGoal.statement),
+                              rationale: cutNote(question.answer.suggestedGoal.rationale),
+                            },
+                      answeredAt: question.answer.answeredAt,
+                    },
             })),
-            defaultChoiceId: question.defaultChoiceId,
-            defaultRationale: cutNote(question.defaultRationale),
-            affectedRuleIds: question.affectedRuleIds.map(cutTitle),
-            affectedCardIds: question.affectedCardIds,
-            answer:
-              question.answer === null
-                ? null
-                : {
-                    choiceId: question.answer.choiceId,
-                    note: question.answer.note === undefined ? null : cutNote(question.answer.note),
-                    resolution: question.answer.resolution,
-                    suggestedGoal:
-                      question.answer.suggestedGoal === undefined
-                        ? null
-                        : {
-                            statement: cutStatement(question.answer.suggestedGoal.statement),
-                            rationale: cutNote(question.answer.suggestedGoal.rationale),
-                          },
-                    answeredAt: question.answer.answeredAt,
-                  },
-          })),
+          ),
         ),
-      ),
-      reconcilingCount: count(view.reconcilingCount),
-      bundles: view.bundles.flatMap((item) =>
-        Option.toArray(
-          Option.map(decodeQuestionBundle(item), (bundle) => ({
-            recipientRole: cutTitle(bundle.recipientRole),
-            questionIds: bundle.questionIds,
-            copyText: cutWikiText(bundle.copyText),
-          })),
+        reconcilingCount: count(view.reconcilingCount),
+        bundles: view.bundles.flatMap((item) =>
+          Option.toArray(
+            Option.map(decodeQuestionBundle(item), (bundle) => ({
+              recipientRole: cutTitle(bundle.recipientRole),
+              questionIds: bundle.questionIds,
+              copyText: cutWikiText(bundle.copyText),
+            })),
+          ),
         ),
-      ),
-      allCopyText: cutWikiText(view.allCopyText),
+        allCopyText: cutWikiText(view.allCopyText),
+      },
     })),
   );
 
@@ -1770,6 +1789,7 @@ const decodeAssumption = Schema.decodeUnknownOption(EngineAssumption);
 const decodeBriefingView = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
+      goalInstanceId: Schema.optional(Schema.NullOr(Schema.String)),
       overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
       wikiDiff: Schema.Struct({ summaryMarkdown: Schema.String }),
       assumptions: Schema.Array(Schema.Unknown),
@@ -1778,29 +1798,37 @@ const decodeBriefingView = Schema.decodeUnknownOption(
   ),
 );
 
+export interface EnginePreReleaseBriefing {
+  readonly goalInstanceId: string | null;
+  readonly briefing: ContextAgentPreReleaseBriefing;
+}
+
 /** The Goal's Checkpoint ② pre-release briefing without code diffs; null without a Goal. */
 export const readBriefing = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
-): Effect.Effect<EngineRead<ContextAgentPreReleaseBriefing | null>> =>
+): Effect.Effect<EngineRead<EnginePreReleaseBriefing | null>> =>
   readGoalSession(httpClient, appUrl, sessionId, "briefing", (body) =>
-    Option.map(decodeBriefingView(body), (view): ContextAgentPreReleaseBriefing => ({
-      overlayStatus: view.overlayStatus,
-      summaryMarkdown: cutWikiText(view.wikiDiff.summaryMarkdown),
-      assumptions: view.assumptions.flatMap((item) =>
-        Option.toArray(
-          Option.map(decodeAssumption(item), (assumption) => ({
-            assumptionId: assumption.assumptionId,
-            summary: cutNote(assumption.summary),
-            rationale: cutNote(assumption.rationale),
-            cardId: assumption.cardId,
-            recordedBy: assumption.recordedBy,
-            createdAt: assumption.createdAt,
-          })),
+    Option.map(decodeBriefingView(body), (view): EnginePreReleaseBriefing => ({
+      goalInstanceId: view.goalInstanceId ?? null,
+      briefing: {
+        overlayStatus: view.overlayStatus,
+        summaryMarkdown: cutWikiText(view.wikiDiff.summaryMarkdown),
+        assumptions: view.assumptions.flatMap((item) =>
+          Option.toArray(
+            Option.map(decodeAssumption(item), (assumption) => ({
+              assumptionId: assumption.assumptionId,
+              summary: cutNote(assumption.summary),
+              rationale: cutNote(assumption.rationale),
+              cardId: assumption.cardId,
+              recordedBy: assumption.recordedBy,
+              createdAt: assumption.createdAt,
+            })),
+          ),
         ),
-      ),
-      canRelease: view.canRelease,
+        canRelease: view.canRelease,
+      },
     })),
   );
 

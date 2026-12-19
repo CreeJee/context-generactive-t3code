@@ -101,10 +101,8 @@ export function boardWaits(snapshot: ContextAgentBoardSnapshot): BoardWaits {
       ? {}
       : {
           wiki: new Set(
-            snapshot.wiki.overlayStatus === "draft" &&
-              snapshot.wiki.hasSpec &&
-              snapshot.goalInstanceId !== null
-              ? [`wiki:${snapshot.goalInstanceId}:draft`]
+            snapshot.wiki.overlayStatus === "draft" && snapshot.wiki.hasSpec
+              ? [`wiki:${snapshot.goalInstanceId ?? board?.goal?.statement ?? "spec"}:draft`]
               : [],
           ),
         }),
