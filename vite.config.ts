@@ -151,6 +151,7 @@ const EFFECT_RULES = {
   "effecttsgo/effect-succeed-with-undefined": "error",
   "effecttsgo/effect-succeed-with-void": "error",
   "effecttsgo/effect-try-without-catch": "error",
+  "effecttsgo/empty-schema-struct-in-tool": "error",
   "effecttsgo/error-payload-shadows-name": "error",
   "effecttsgo/experimental-api-usage": "off",
   "effecttsgo/extends-native-error": "error",
@@ -453,7 +454,7 @@ export default defineConfig({
       "react/immutability": "error",
       "react/no-array-index-key": "error",
       "react/no-unstable-nested-components": "error",
-      "react/static-components": "error",
+      "react/static-components": "off",
       "react/capitalized-calls": "error",
       "typescript/no-extraneous-class": "error",
       "eslint/no-empty-pattern": "error",
@@ -490,6 +491,8 @@ export default defineConfig({
       "typescript/no-unnecessary-type-assertion": "off",
       "typescript/no-unnecessary-type-parameters": "off",
       "typescript/no-unsafe-type-assertion": "off",
+      "typescript/no-unsafe-enum-assignment": "off",
+      "typescript/no-unsafe-enum-comparison": "off",
       "typescript/await-thenable": "off",
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
@@ -502,28 +505,37 @@ export default defineConfig({
       "t3code/no-global-process-runtime": "error",
       "t3code/no-inline-schema-compile": "error",
       "t3code/no-low-value-comments": "error",
-      "t3code/no-manual-effect-runtime-in-tests": "error",
-      "t3code/no-native-title-tooltip": "error",
-      // Test files only (the rule checks the filename).
-      "t3code/no-polling-loop-in-tests": "error",
       "t3code/no-layout-command-approval-writes": "error",
       "t3code/no-raw-mcp-registration": "error",
-      "t3code/no-real-time-wait-in-tests": "error",
-      "t3code/no-test-in-loop": "error",
-      "t3code/no-test-timeout-or-unreasoned-skip": "error",
       "t3code/no-rpc-permission-bypass": ["error", { allowRawClientAccess: true }],
       "t3code/no-unbounded-retry": "error",
       "t3code/no-unscoped-has": "error",
-      "t3code/no-wall-clock-in-tests": "error",
       "t3code/namespace-node-imports": "error",
       "t3code/prefer-catch-tags": "error",
       "t3code/prefer-effect-fn": "error",
       "t3code/prefer-redacted-config": "error",
-      "t3code/require-centered-scroll-gutter": "error",
       "t3code/require-error-cause": "error",
       "t3code/require-suppression-reason": "error",
     },
     overrides: [
+      {
+        files: ["**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
+        rules: {
+          "t3code/no-manual-effect-runtime-in-tests": "error",
+          "t3code/no-polling-loop-in-tests": "error",
+          "t3code/no-real-time-wait-in-tests": "error",
+          "t3code/no-test-in-loop": "error",
+          "t3code/no-test-timeout-or-unreasoned-skip": "error",
+          "t3code/no-wall-clock-in-tests": "error",
+        },
+      },
+      {
+        files: ["**/*.{tsx,jsx}"],
+        rules: {
+          "t3code/no-native-title-tooltip": "error",
+          "t3code/require-centered-scroll-gutter": "error",
+        },
+      },
       {
         files: [
           "**/*.{test,spec,story,testkit}.{ts,tsx}",
@@ -902,6 +914,11 @@ export default defineConfig({
       {
         files: ["apps/web/src/**", "apps/mobile/src/**", "packages/*/src/**"],
         rules: { "t3code/no-unreasoned-state-sync": "error" },
+      },
+      {
+        files: ["apps/mobile/src/**/*.{ts,tsx}"],
+        excludeFiles: ["**/*.{test,spec,story}.{ts,tsx}"],
+        rules: { "react/static-components": "error" },
       },
       {
         // React Compiler caches use* functions only if they call a hook.

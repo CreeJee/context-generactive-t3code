@@ -3,11 +3,7 @@ import { getImage, Image } from "astro:assets";
 import appIcon from "../assets/icon.webp";
 import socialCard from "../assets/social-card.webp";
 import "@fontsource-variable/inter";
-import {
-  ANDROID_PLAY_STORE_URL,
-  GITHUB_REPOSITORY_URL,
-  IOS_APP_STORE_URL,
-} from "../lib/site";
+import { ANDROID_PLAY_STORE_URL, GITHUB_REPOSITORY_URL, IOS_APP_STORE_URL } from "../lib/site";
 import { MARKETING_STATS } from "../lib/stats";
 import { type JsonLd, jsonLdGraph, organizationJsonLd, websiteJsonLd } from "../lib/seo";
 import { messagesFor } from "../i18n";
@@ -77,7 +73,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
       document.documentElement.classList.add("js");
     </script>
     <meta name="description" content={description} />
-    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonicalUrl} />}
+    {noindex ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <link rel="canonical" href={canonicalUrl} />
+    )}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="T3 Code" />
     <meta property="og:url" content={canonicalUrl} />
@@ -100,7 +100,9 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     {!noindex && (
       <>
-        {alternates.map((entry) => <link rel="alternate" hreflang={entry.hreflang} href={entry.href} />)}
+        {alternates.map((entry) => (
+          <link rel="alternate" hreflang={entry.hreflang} href={entry.href} />
+        ))}
         <link rel="alternate" hreflang="x-default" href={defaultAlternate.href} />
       </>
     )}
@@ -126,9 +128,35 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
             {localizedPath && (
               <details class="nav-lang">
                 <summary class="nav-lang-trigger" aria-label={t.language}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
+                  </svg>
                   <span class="nav-lang-current">{currentLocale.name}</span>
-                  <svg class="nav-lang-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                  <svg
+                    class="nav-lang-chevron"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
                 </summary>
                 <ul class="nav-lang-menu">
                   {LOCALES.map((entry) => (
@@ -141,7 +169,19 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
                       >
                         {entry.name}
                         {entry.code === locale && (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M4 12l5 5L20 6" />
+                          </svg>
                         )}
                       </a>
                     </li>
@@ -149,9 +189,15 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
                 </ul>
               </details>
             )}
-            <a class="nav-link" href="/docs">{t.docs}</a>
-            <a class="nav-link" href="https://app.t3.codes">{t.webApp}</a>
-            <a class="nav-link" href={downloadHref}>{t.download}</a>
+            <a class="nav-link" href="/docs">
+              {t.docs}
+            </a>
+            <a class="nav-link" href="https://app.t3.codes">
+              {t.webApp}
+            </a>
+            <a class="nav-link" href={downloadHref}>
+              {t.download}
+            </a>
             <a
               class="nav-stars"
               href={GITHUB_REPOSITORY_URL}
@@ -159,8 +205,14 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
               rel="noopener noreferrer"
               aria-label={fillTemplate(t.starsLabel, { stars: MARKETING_STATS.githubStars })}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2.3l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.12l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.3z"/>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M12 2.3l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.12l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.3z" />
               </svg>
               <span>
                 {templateParts(t.githubStars).map((part) =>
@@ -190,15 +242,25 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
               loading="lazy"
               decoding="async"
             />
-            <span>&copy; {new Date().getFullYear()} T3 Tools Inc · {t.mitLicensed}</span>
+            <span>
+              &copy; {new Date().getFullYear()} T3 Tools Inc · {t.mitLicensed}
+            </span>
           </div>
           <div class="footer-links">
-            <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a href="https://discord.gg/jn4EGJjrvv" target="_blank" rel="noopener noreferrer">Discord</a>
+            <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+              GitHub
+            </a>
+            <a href="https://discord.gg/jn4EGJjrvv" target="_blank" rel="noopener noreferrer">
+              Discord
+            </a>
             <a href="/docs">{t.docs}</a>
             <a href={downloadHref}>{t.download}</a>
-            <a href={IOS_APP_STORE_URL} target="_blank" rel="noopener noreferrer">{t.iosApp}</a>
-            <a href={ANDROID_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">{t.androidApp}</a>
+            <a href={IOS_APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+              {t.iosApp}
+            </a>
+            <a href={ANDROID_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+              {t.androidApp}
+            </a>
             <a href="/terms-of-service">{t.terms}</a>
             <a href="/privacy-policy">{t.privacy}</a>
             <a href="/security-policy">{t.security}</a>
@@ -252,8 +314,10 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
     --accent: oklch(0.68 0.17 var(--accent-h));
     --ok: oklch(0.72 0.16 150);
     --warn: oklch(0.76 0.15 75);
-    --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
-    --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --font-sans:
+      -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+    --font-mono:
+      ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
     --radius: 12px;
     --radius-sm: 8px;
     --radius-lg: 16px;
@@ -280,7 +344,6 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
     overflow-x: hidden;
     line-height: 1.5;
   }
-
 
   a {
     color: inherit;
@@ -332,8 +395,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
     font-size: 14px;
     padding: 10px 18px;
     border-radius: 8px;
-    transition: transform 0.18s ease, background 0.18s ease,
-      border-color 0.18s ease, color 0.18s ease;
+    transition:
+      transform 0.18s ease,
+      background 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease;
     white-space: nowrap;
   }
 
@@ -397,15 +463,23 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
 
   /* Page-load sequence: [data-rise] plays once with delay --d. */
   @keyframes rise {
-    from { opacity: 0; transform: translateY(16px); }
-    to { opacity: 1; transform: none; }
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
   [data-rise] {
     animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     animation-delay: var(--d, 0ms);
   }
   @media (prefers-reduced-motion: reduce) {
-    [data-rise] { animation: none; }
+    [data-rise] {
+      animation: none;
+    }
   }
 </style>
 
@@ -579,7 +653,9 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
     color: var(--fg-muted);
     font-size: 13px;
     white-space: nowrap;
-    transition: color 0.18s ease, background 0.18s ease;
+    transition:
+      color 0.18s ease,
+      background 0.18s ease;
   }
 
   .nav-lang-menu a:hover {

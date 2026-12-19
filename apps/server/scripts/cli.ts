@@ -67,6 +67,33 @@ const applyDevelopmentIconOverrides = Effect.fn("applyDevelopmentIconOverrides")
   yield* Effect.log("[cli] Applied development icon overrides to dist/client");
 });
 
+const copyClientToServer = Effect.fn("copyClientToServer")(function* (
+  repoRoot: string,
+  serverDir: string,
+) {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const webDist = path.join(repoRoot, "apps/web/dist");
+  const clientTarget = path.join(serverDir, "dist/client");
+
+  if (yield* fs.exists(webDist)) {
+    yield* fs.copy(webDist, clientTarget);
+    yield* applyDevelopmentIconOverrides(repoRoot, serverDir);
+    yield* Effect.log("[cli] Bundled web app into dist/client");
+  } else {
+    yield* Effect.logWarning("[cli] Web dist not found. Skipping client bundle.");
+  }
+});
+
+const copyClientCmd = Command.make("copy-client", {}, () =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const repoRoot = yield* RepoRoot;
+    const serverDir = path.join(repoRoot, "apps/server");
+    yield* copyClientToServer(repoRoot, serverDir);
+  }),
+).pipe(Command.withDescription("Copy the built web app into apps/server/dist/client."));
+
 const buildCmd = Command.make(
   "build",
   {
@@ -75,7 +102,6 @@ const buildCmd = Command.make(
   (config) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      const fs = yield* FileSystem.FileSystem;
       const repoRoot = yield* RepoRoot;
       const serverDir = path.join(repoRoot, "apps/server");
 
@@ -89,16 +115,7 @@ const buildCmd = Command.make(
         }),
       );
 
-      const webDist = path.join(repoRoot, "apps/web/dist");
-      const clientTarget = path.join(serverDir, "dist/client");
-
-      if (yield* fs.exists(webDist)) {
-        yield* fs.copy(webDist, clientTarget);
-        yield* applyDevelopmentIconOverrides(repoRoot, serverDir);
-        yield* Effect.log("[cli] Bundled web app into dist/client");
-      } else {
-        yield* Effect.logWarning("[cli] Web dist not found. Skipping client bundle.");
-      }
+      yield* copyClientToServer(repoRoot, serverDir);
     }),
 ).pipe(Command.withDescription("Build the server package (tsdown + bundle web client)."));
 
@@ -211,7 +228,7 @@ const publishCmd = Command.make(
 
 const cli = Command.make("cli").pipe(
   Command.withDescription("Context Agent server build & publish CLI."),
-  Command.withSubcommands([buildCmd, buildExeCmd, publishCmd]),
+  Command.withSubcommands([buildCmd, copyClientCmd, buildExeCmd, publishCmd]),
 );
 
 Command.run(cli, { version: "0.0.0" }).pipe(

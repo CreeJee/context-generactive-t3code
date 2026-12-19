@@ -54,9 +54,22 @@ export default defineRule({
         "Disallow registering on the MCP server without McpToolAccess; tools must declare who may call them.",
     },
   },
-  create(context) {
-    const isTest = TEST_FILE_PATTERN.test(context.filename);
+  createOnce(context) {
+    let isTest = false;
     return {
+      before() {
+        const text = context.sourceCode.text;
+        if (
+          !text.includes("McpServer") &&
+          !text.includes("effect/ai") &&
+          !text.includes("addTool") &&
+          !text.includes("addResource") &&
+          !text.includes("addPrompt")
+        ) {
+          return false;
+        }
+        isTest = TEST_FILE_PATTERN.test(context.filename);
+      },
       ImportDeclaration(node) {
         if (node.importKind === "type") return;
         const source = literalString(node.source);

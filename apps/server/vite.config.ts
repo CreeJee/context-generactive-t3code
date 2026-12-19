@@ -41,6 +41,7 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
 const packMode = process.env.T3CODE_PACK_EXE;
 const packBootstrap = packMode === "1";
 const packExecutable = packBootstrap || packMode === "bundle";
+const serverSourcemap = !packExecutable && process.env.T3CODE_SOURCEMAP !== "0";
 const cliAssetDir = process.env.T3CODE_CLI_ASSET_DIR ?? "";
 if (packExecutable && !cliAssetDir) throw new Error("Build the executable with build:exe.");
 const SEA_TARGETS = {
@@ -73,18 +74,36 @@ const packExecutableTargets = packExecutableTarget
 
 // The root config's `projects` route repo-root runs to package configs,
 // including this one. Inheriting them would make this config a container.
-const { projects: _rootTestProjects, ...baseTestConfig } = baseConfig.test ?? {};
+// Server tests never use gt-i18n; dropping its setup file avoids loading it in every file.
+const {
+  projects: _rootTestProjects,
+  setupFiles: rootSetupFiles,
+  ...baseTestConfig
+} = baseConfig.test ?? {};
+const serverBaseSetupFiles = Array.isArray(rootSetupFiles)
+  ? rootSetupFiles.filter((file) => !file.endsWith("/testing/i18n.ts"))
+  : rootSetupFiles;
 // Workspace cache configuration is invalid on a package config.
 const { run: _rootRunConfig, ...basePackageConfig } = baseConfig;
 
 export default mergeConfig(
-  { ...basePackageConfig, test: baseTestConfig },
+  {
+    ...basePackageConfig,
+    test: {
+      ...baseTestConfig,
+      ...(serverBaseSetupFiles ? { setupFiles: serverBaseSetupFiles } : {}),
+    },
+  },
   defineConfig({
     run: {
       tasks: {
+        "pack:bundle": {
+          command: "vp pack",
+          cache: false,
+        },
         build: {
-          command: "node scripts/cli.ts build",
-          dependsOn: ["@t3tools/web#build"],
+          command: "node scripts/cli.ts copy-client",
+          dependsOn: ["pack:bundle", "@t3tools/web#build"],
           cache: false,
         },
       },
@@ -110,7 +129,7 @@ export default mergeConfig(
           ? ["src/binMain.ts"]
           : ["src/bin.ts", "src/claude-history-worker.ts"],
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
-      sourcemap: !packExecutable,
+      sourcemap: serverSourcemap,
       // V8 keeps every loaded module's source resident.
       minify: true,
       clean: true,

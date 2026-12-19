@@ -58,6 +58,7 @@ const EXPORT_WORKSPACES = [
 // source file that holds the import.
 const RESOLUTION_FILE =
   /(^|\/)(package\.json|tsconfig[^/]*\.json|knip\.jsonc?|\.gitignore|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^patches\//;
+const NON_CODE_FILE = /^(docs\/|\.github\/|assets\/)|\.md$/i;
 
 // Knip's cache and the schema verdicts each trust the contents of the files
 // they read, so neither notices an unchanged import resolving elsewhere. Both
@@ -92,12 +93,13 @@ const fingerprint = Effect.fn("knipCheck.fingerprint")(function* (
   ).pipe(Effect.orElseSucceed(() => ["", 1] as const));
   if (exitCode !== 0) return Option.none<string>();
 
+  const allFiles = files.split("\0");
+  const relevantFiles = allFiles.filter(
+    (file) => file.length > 0 && (RESOLUTION_FILE.test(file) || !NON_CODE_FILE.test(file)),
+  );
   const contents = yield* Effect.forEach(
     [
-      ...files
-        .split("\0")
-        .filter((file) => RESOLUTION_FILE.test(file))
-        .map((file) => path.join(cwd, file)),
+      ...allFiles.filter((file) => RESOLUTION_FILE.test(file)).map((file) => path.join(cwd, file)),
       path.join(cwd, "node_modules/.pnpm/lock.yaml"),
       ...scripts,
     ],
@@ -112,7 +114,7 @@ const fingerprint = Effect.fn("knipCheck.fingerprint")(function* (
   return Option.some(
     yield* digest.digestHex(
       Digest.sha256,
-      new TextEncoder().encode(`${files}\n${contents.join("\n")}`),
+      new TextEncoder().encode(`${relevantFiles.join("\0")}\n${contents.join("\n")}`),
     ),
   );
 });

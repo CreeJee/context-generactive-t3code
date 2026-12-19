@@ -590,22 +590,32 @@ const renderVariant = Effect.fn("iconExport.renderVariant")(function* (
   const icoRenditions = yield* Effect.forEach(
     WINDOWS_ICON_SIZES,
     (size) => render("iOS", size).pipe(Effect.map((contents) => ({ size, contents }))),
-    { concurrency: 1 },
+    { concurrency: 4 },
   );
   const ico = yield* Effect.try({
     try: () => encodePngIco(icoRenditions),
     catch: (cause) => new IconExportEncodingError({ variant: variant.label, cause }),
   });
+  const [appleTouch, webIcon192, webIcon512, favicon16, favicon32] = yield* Effect.all(
+    [
+      render("iOS", 180),
+      render("iOS", 192),
+      render("iOS", 512),
+      render("iOS", 16),
+      render("iOS", 32),
+    ],
+    { concurrency: 4 },
+  );
 
   return new Map<string, Buffer>([
     [variant.outputs.ios, ios],
     [variant.outputs.macos, macos],
     [variant.outputs.universal, ios],
-    [variant.outputs.appleTouch, yield* render("iOS", 180)],
-    [variant.outputs.webIcon192, yield* render("iOS", 192)],
-    [variant.outputs.webIcon512, yield* render("iOS", 512)],
-    [variant.outputs.favicon16, yield* render("iOS", 16)],
-    [variant.outputs.favicon32, yield* render("iOS", 32)],
+    [variant.outputs.appleTouch, appleTouch],
+    [variant.outputs.webIcon192, webIcon192],
+    [variant.outputs.webIcon512, webIcon512],
+    [variant.outputs.favicon16, favicon16],
+    [variant.outputs.favicon32, favicon32],
     [variant.outputs.faviconIco, ico],
     [variant.outputs.windowsIco, ico],
   ]);
@@ -723,15 +733,16 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (checkOn
     `Exporting icons with Icon Composer ${tool.version}, design generation ${DESIGN_GENERATION}.`,
   );
 
+  const variantMaps = yield* Effect.forEach(
+    ICON_VARIANTS,
+    (variant) =>
+      Console.log(`Rendering ${variant.label} from ${variant.source}...`).pipe(
+        Effect.andThen(renderVariant(tool.path, repositoryRoot, temporaryDirectory, variant)),
+      ),
+    { concurrency: 4 },
+  );
   const generated = new Map<string, Buffer>();
-  for (const variant of ICON_VARIANTS) {
-    yield* Console.log(`Rendering ${variant.label} from ${variant.source}...`);
-    const variantAssets = yield* renderVariant(
-      tool.path,
-      repositoryRoot,
-      temporaryDirectory,
-      variant,
-    );
+  for (const variantAssets of variantMaps) {
     for (const [relativePath, contents] of variantAssets) {
       generated.set(relativePath, contents);
     }

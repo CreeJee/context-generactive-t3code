@@ -17,7 +17,8 @@ const documents = [
   {
     number: "03",
     title: "Security Policy",
-    description: "Our security practices, responsible disclosure process, and shared responsibilities.",
+    description:
+      "Our security practices, responsible disclosure process, and shared responsibilities.",
     href: "/security-policy",
   },
 ] as const;
@@ -43,7 +44,9 @@ const documents = [
             <strong>{document.title}</strong>
             <span>{document.description}</span>
           </span>
-          <span class="document-arrow" aria-hidden="true">&#8599;</span>
+          <span class="document-arrow" aria-hidden="true">
+            &#8599;
+          </span>
         </a>
       ))}
     </nav>
@@ -90,7 +93,9 @@ const documents = [
     align-items: center;
     padding: 30px 8px;
     border-bottom: 1px solid var(--border);
-    transition: background-color 0.18s ease, padding 0.18s ease;
+    transition:
+      background-color 0.18s ease,
+      padding 0.18s ease;
   }
 
   .document-number {
@@ -121,7 +126,9 @@ const documents = [
   .document-arrow {
     color: var(--fg-dim);
     font-size: 1.25rem;
-    transition: color 0.18s ease, transform 0.18s ease;
+    transition:
+      color 0.18s ease,
+      transform 0.18s ease;
   }
 
   @media (hover: hover) and (pointer: fine) {

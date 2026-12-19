@@ -45,13 +45,16 @@ const getSchemaCompilerMethod = (
     return Option.none();
   }
 
+  const method = Option.filter(getPropertyName(expression.value.property), (name) =>
+    COMPILER_METHODS.has(name as keyof typeof Schema),
+  );
+  if (Option.isNone(method)) return Option.none();
+
   const object = unwrapExpression(expression.value.object);
   if (Option.isNone(object) || object.value.type !== "Identifier") return Option.none();
   if (!isSchemaNamespace(object.value)) return Option.none();
 
-  return Option.filter(getPropertyName(expression.value.property), (method) =>
-    COMPILER_METHODS.has(method as keyof typeof Schema),
-  );
+  return method;
 };
 
 const isStaticSchemaReference = (node: unknown): boolean => {
@@ -122,6 +125,7 @@ export default defineRule({
 
     const resetFunctionDepth = () => {
       functionDepth = 0;
+      return context.sourceCode.text.includes("effect");
     };
 
     const isSchemaNamespace: IsSchemaNamespace = (identifier) => {

@@ -43,6 +43,7 @@ export default defineRule({
     const resetBindings = () => {
       nodeOsNamespaces.clear();
       nodeOsRuntimeImports.clear();
+      return /\b(?:process|os)\b/.test(context.sourceCode.text);
     };
 
     const trackImportDeclaration = (node: unknown) => {
