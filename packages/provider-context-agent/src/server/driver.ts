@@ -7,6 +7,7 @@
  */
 import { ContextAgentSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { satisfiesSemverRange } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -27,6 +28,9 @@ import {
   ContextAgentAppUnavailableError,
   type ContextAgentLaunch,
   contextAgentStorageRoot,
+  makeContextAgentSecretEnvironment,
+  SECRET_MIGRATION_MIN_ENGINE_VERSION,
+  SECRET_STORE_NAMESPACE,
 } from "./engineApp.ts";
 import { followEngineModelChanges } from "./engineEvents.ts";
 import {
@@ -119,6 +123,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
+    const platform = yield* HostProcess.Platform;
     const engineSource = yield* resolveEngineSource({
       configuredCommand: Option.map(
         Option.liftPredicate(config.command, Str.isNonEmpty),
@@ -128,7 +133,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         path,
         baseDir: host.paths.baseDir,
         release: ENGINE_RELEASE,
-        platform: yield* HostProcess.Platform,
+        platform,
         arch: yield* HostProcess.Architecture,
       }),
       environment: instanceEnvironment,
@@ -153,12 +158,32 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       enabled,
       command: engineSourceCommand(engineSource),
     } satisfies ContextAgentSettings;
+    const storageRoot = contextAgentStorageRoot(path, { environment: launchEnvironment, home });
+    const useManagedSecrets = EngineSource.$match(engineSource, {
+      Pinned: ({ engine }) =>
+        satisfiesSemverRange(engine.release.version, SECRET_MIGRATION_MIN_ENGINE_VERSION),
+      Configured: () => true,
+      OnPath: () => true,
+    });
+    const prepareSecretEnvironment = useManagedSecrets
+      ? Option.some(
+          yield* makeContextAgentSecretEnvironment({
+            credentials: yield* host.credentials(SECRET_STORE_NAMESPACE, storageRoot),
+            path,
+            platform,
+            storageRoot,
+          }),
+        )
+      : Option.none();
     const launch: ContextAgentLaunch = {
       command: contextAgentCommand(effectiveConfig),
       environment: launchEnvironment,
       home,
-      storageRoot: contextAgentStorageRoot(path, { environment: launchEnvironment, home }),
+      storageRoot,
       canStart: enabled,
+      ...(Option.isSome(prepareSecretEnvironment)
+        ? { prepareEnvironment: prepareSecretEnvironment.value(launchEnvironment) }
+        : {}),
       ...(Option.isSome(engineInstall)
         ? {
             beforeStart: engineInstall.value.awaitInstalled.pipe(
@@ -167,6 +192,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
                 (error) =>
                   new ContextAgentAppUnavailableError({
                     detail: `Context Agent could not install the context-agent engine ${engineInstall.value.engine.release.version}. ${error.detail}`,
+                    cause: error,
                   }),
               ),
             ),
@@ -308,6 +334,9 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       engineCatalog: () => Ref.get(engineCatalog),
       findExecutable,
       appUrl,
+      ...(Option.isSome(prepareSecretEnvironment)
+        ? { prepareEnvironment: prepareSecretEnvironment.value }
+        : {}),
     })
       .create({
         instanceId,

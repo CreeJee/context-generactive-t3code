@@ -77,6 +77,10 @@ export interface ContextAgentAdapterV2Options {
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
   /** The app's URL: the running app's, or one this server starts. */
   readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+  /** Adds managed secret environment variables before spawning the bridge. */
+  readonly prepareEnvironment?: (
+    environment: NodeJS.ProcessEnv,
+  ) => Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
   /** Shows what the engine does between turns: the board calling the planner, a wake. */
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
@@ -191,13 +195,26 @@ export function makeContextAgentAcpAdapterFlavor(
       processEnvironment,
       disabledSkills,
       ...input
-    }) =>
-      Effect.zipWith(
-        preflightContextAgentSession(options),
-        engineSelectionFor(options, modelSelection),
-        (appUrl, model) => ({ appUrl, model }),
-      ).pipe(
-        Effect.flatMap(({ appUrl, model }) =>
+    }) => {
+      const baseEnvironment: NodeJS.ProcessEnv = { ...options.environment, ...processEnvironment };
+      const environmentEffect =
+        options.prepareEnvironment === undefined
+          ? Effect.succeed(baseEnvironment)
+          : options.prepareEnvironment(baseEnvironment).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new EffectAcpErrors.AcpSpawnError({
+                    command: contextAgentCommand(options.settings),
+                    cause,
+                  }),
+              ),
+            );
+      return Effect.all({
+        appUrl: preflightContextAgentSession(options),
+        model: engineSelectionFor(options, modelSelection),
+        runtimeEnvironment: environmentEffect,
+      }).pipe(
+        Effect.flatMap(({ appUrl, model, runtimeEnvironment }) =>
           makeContextAgentAcpRuntime({
             ...input,
             // The engine leaves the skills turned off in T3 out of the conversation's runs.
@@ -210,10 +227,11 @@ export function makeContextAgentAcpAdapterFlavor(
             }),
             contextAgentSettings: options.settings,
             appUrl,
-            environment: { ...options.environment, ...processEnvironment },
+            environment: runtimeEnvironment,
           }),
         ),
-      ),
+      );
+    },
     // The engine applies the thread's mode itself; T3 sends it as the ACP session mode.
     lockSessionModeToPolicy: true,
     sessionModeForPolicy: contextAgentModeForPolicy,
@@ -334,6 +352,9 @@ export const makeContextAgentAdapterV2Driver = (options: {
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
   readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+  readonly prepareEnvironment?: (
+    environment: NodeJS.ProcessEnv,
+  ) => Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
 }): ProviderAdapterDriver<ContextAgentSettings, ContextAgentAdapterV2DriverEnv> => ({
   create: Effect.fn("ContextAgentAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<ContextAgentSettings>) {
@@ -350,6 +371,9 @@ export const makeContextAgentAdapterV2Driver = (options: {
         engineCatalog: options.engineCatalog,
         findExecutable: options.findExecutable,
         appUrl: options.appUrl,
+        ...(options.prepareEnvironment === undefined
+          ? {}
+          : { prepareEnvironment: options.prepareEnvironment }),
         continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
         nativeLogging: (threadId) =>
           makeNativeLogger({

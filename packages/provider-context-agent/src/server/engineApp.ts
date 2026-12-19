@@ -4,12 +4,15 @@
  * @module provider-context-agent/server/engineApp
  */
 import type { ProviderInstanceId } from "@t3tools/contracts";
+import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Data from "effect/Data";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -19,6 +22,7 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
@@ -57,6 +61,8 @@ export interface ContextAgentLaunch {
   readonly canStart: boolean;
   /** Runs before starting the app (for example, waiting for a pinned download to finish). */
   readonly beforeStart?: Effect.Effect<void, ContextAgentAppUnavailableError>;
+  /** Resolves the spawn environment (for example, loading the managed secret key) before start. */
+  readonly prepareEnvironment?: Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
 }
 
 /** The storage folder the app picks: `CONTEXT_AGENT_HOME`, else `~/.context-generactive-agent`. */
@@ -68,12 +74,98 @@ export const contextAgentStorageRoot = (
 /** The app is not running and could not be started, or it runs but does not answer. */
 export class ContextAgentAppUnavailableError extends Schema.TaggedError<ContextAgentAppUnavailableError>()(
   "ContextAgentAppUnavailableError",
-  { detail: Schema.String },
+  {
+    detail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
 ) {
   override get message(): string {
     return this.detail;
   }
 }
+
+const SECRET_KEY_BYTES = 32;
+export const SECRET_STORE_NAMESPACE = "context-agent-secrets";
+/** Pinned releases before 0.7.2 do not migrate existing keychain accounts into the file vault. */
+export const SECRET_MIGRATION_MIN_ENGINE_VERSION = ">=0.7.2";
+
+const hasConfiguredSecretBackend = (environment: NodeJS.ProcessEnv): boolean =>
+  environment.CONTEXT_AGENT_SECRET_DIRECTORY !== undefined ||
+  environment.CONTEXT_AGENT_SECRET_KEY !== undefined ||
+  environment.CONTEXT_AGENT_SECRET_KEY_FILE !== undefined;
+
+/** Headless Linux hosts without a session D-Bus have no Secret Service to migrate from. */
+export const canMigrateFromOsKeychain = (
+  platform: NodeJS.Platform,
+  environment: NodeJS.ProcessEnv,
+): boolean =>
+  platform !== "linux" || (environment.DBUS_SESSION_BUS_ADDRESS?.trim().length ?? 0) > 0;
+
+export const makeContextAgentSecretEnvironment = Effect.fn("ContextAgentApp.makeSecretEnvironment")(
+  function* (input: {
+    readonly credentials: ProviderHost.ProviderCredentials;
+    readonly path: Path.Path;
+    readonly platform: NodeJS.Platform;
+    readonly storageRoot: string;
+  }) {
+    const random = yield* SecureRandom.SecureRandom;
+    const gate = yield* Semaphore.make(1);
+    const cached = yield* Ref.make<Option.Option<string>>(Option.none());
+    const secretDirectory = input.path.join(input.storageRoot, "secrets");
+
+    const secretKey = gate.withPermit(
+      Effect.gen(function* () {
+        const inMemory = yield* Ref.get(cached);
+        if (Option.isSome(inMemory)) return inMemory.value;
+        const stored = yield* input.credentials.get.pipe(
+          Effect.mapError(
+            (cause) =>
+              new ContextAgentAppUnavailableError({
+                detail: `Context Agent could not read the secret key for ${input.storageRoot}: ${cause.message}`,
+                cause,
+              }),
+          ),
+        );
+        const bytes = Option.isSome(stored)
+          ? stored.value.byteLength === SECRET_KEY_BYTES
+            ? stored.value
+            : yield* new ContextAgentAppUnavailableError({
+                detail: `Context Agent found an invalid secret key (${stored.value.byteLength} bytes, expected ${SECRET_KEY_BYTES}) for ${input.storageRoot}.`,
+              })
+          : yield* random.randomBytes(SECRET_KEY_BYTES).pipe(
+              Effect.tap((generated) =>
+                input.credentials.set(generated).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new ContextAgentAppUnavailableError({
+                        detail: `Context Agent could not save the secret key for ${input.storageRoot}: ${cause.message}`,
+                        cause,
+                      }),
+                  ),
+                ),
+              ),
+            );
+        const encoded = Base64.encode(bytes);
+        yield* Ref.set(cached, Option.some(encoded));
+        return encoded;
+      }),
+    );
+
+    return (
+      environment: NodeJS.ProcessEnv,
+    ): Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError> =>
+      hasConfiguredSecretBackend(environment)
+        ? Effect.succeed(environment)
+        : Effect.map(secretKey, (key): NodeJS.ProcessEnv => ({
+            ...environment,
+            CONTEXT_AGENT_SECRET_DIRECTORY: secretDirectory,
+            CONTEXT_AGENT_SECRET_KEY: key,
+            ...(canMigrateFromOsKeychain(input.platform, environment)
+              ? { CONTEXT_AGENT_SECRET_MIGRATE_KEYCHAIN: "1" }
+              : {}),
+          }));
+  },
+);
 
 /** The app's address on this machine; the app listens on 127.0.0.1. */
 export const contextAgentAppUrl = (port: number): string => `http://127.0.0.1:${port}`;
@@ -298,11 +390,15 @@ const make = Effect.gen(function* () {
         if (launch.beforeStart !== undefined) {
           yield* launch.beforeStart;
         }
+        const environment =
+          launch.prepareEnvironment === undefined
+            ? launch.environment
+            : yield* launch.prepareEnvironment;
         const now = yield* Clock.currentTimeMillis;
         const failed = (yield* Ref.get(failedStarts)).get(launch.storageRoot);
         if (failed !== undefined && now - failed.at < Duration.toMillis(START_COOLDOWN))
           return yield* failed.error;
-        return yield* start(launch).pipe(
+        return yield* start({ ...launch, environment }).pipe(
           Effect.tapError((error) =>
             Ref.update(failedStarts, (current) =>
               new Map(current).set(launch.storageRoot, { at: now, error }),

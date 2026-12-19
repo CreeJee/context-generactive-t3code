@@ -1,6 +1,8 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
+import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -16,10 +18,12 @@ import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import {
+  canMigrateFromOsKeychain,
   ContextAgentApp,
   ContextAgentAppUnavailableError,
   type ContextAgentLaunch,
   layer,
+  makeContextAgentSecretEnvironment,
 } from "./engineApp.ts";
 
 /**
@@ -35,7 +39,14 @@ import { join } from "node:path";
 const args = process.argv.slice(2);
 appendFileSync(
   process.env.FAKE_APP_STARTS,
-  JSON.stringify({ pid: process.pid, args, cwd: process.cwd() }) + "\\n",
+  JSON.stringify({
+    pid: process.pid,
+    args,
+    cwd: process.cwd(),
+    secretDirectory: process.env.CONTEXT_AGENT_SECRET_DIRECTORY ?? null,
+    secretKey: process.env.CONTEXT_AGENT_SECRET_KEY ?? null,
+    migrateKeychain: process.env.CONTEXT_AGENT_SECRET_MIGRATE_KEYCHAIN ?? null,
+  }) + "\\n",
 );
 if (process.env.FAKE_APP_MODE === "fail") {
   console.error("port 5173 is in use");
@@ -65,10 +76,33 @@ const Start = Schema.Struct({
   pid: Schema.Int,
   args: Schema.Array(Schema.String),
   cwd: Schema.String,
+  secretDirectory: Schema.NullOr(Schema.String),
+  secretKey: Schema.NullOr(Schema.String),
+  migrateKeychain: Schema.NullOr(Schema.String),
 });
 const decodeStart = Schema.decodeUnknownEffect(Schema.fromJsonString(Start));
 
-const platform = Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer);
+const platform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer);
+
+const memoryCredentials = (initial: Option.Option<Uint8Array> = Option.none()) => {
+  const state = { value: initial, gets: 0, sets: 0 };
+  const credentials: ProviderHost.ProviderCredentials = {
+    binding: { owner: "t3", key: "test-key" },
+    get: Effect.sync(() => {
+      state.gets += 1;
+      return state.value;
+    }),
+    set: (value) =>
+      Effect.sync(() => {
+        state.sets += 1;
+        state.value = Option.some(Uint8Array.from(value));
+      }),
+    remove: Effect.sync(() => {
+      state.value = Option.none();
+    }),
+  };
+  return { credentials, state };
+};
 
 /** One server's app service; closing the scope is the server stopping. */
 const startServer = Effect.fnUntraced(function* (scope: Scope.Scope) {
@@ -238,5 +272,84 @@ describe("the context-agent app", () => {
       assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
       assert.strictEqual((yield* fake.starts).length, 1);
     }).pipe(Effect.scoped, Effect.provide(platform)),
+  );
+
+  it.live("persists one 32-byte Base64 master key and injects secret vault env on start", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const fake = yield* fakeApp();
+      const app = yield* startServer(yield* Effect.scope);
+      const store = memoryCredentials();
+
+      const first = yield* makeContextAgentSecretEnvironment({
+        credentials: store.credentials,
+        path,
+        platform: "darwin",
+        storageRoot: fake.launch.storageRoot,
+      });
+      const second = yield* makeContextAgentSecretEnvironment({
+        credentials: store.credentials,
+        path,
+        platform: "darwin",
+        storageRoot: fake.launch.storageRoot,
+      });
+
+      const firstEnv = yield* first(fake.launch.environment);
+      const secondEnv = yield* second(fake.launch.environment);
+      const key = firstEnv.CONTEXT_AGENT_SECRET_KEY ?? "";
+      assert.strictEqual(key.length, 44);
+      assert.strictEqual(Buffer.from(key, "base64").byteLength, 32);
+      assert.strictEqual(secondEnv.CONTEXT_AGENT_SECRET_KEY, key);
+      assert.strictEqual(store.state.sets, 1);
+
+      assert.isTrue(canMigrateFromOsKeychain("darwin", {}));
+      assert.isTrue(canMigrateFromOsKeychain("win32", {}));
+      assert.isFalse(canMigrateFromOsKeychain("linux", {}));
+      assert.isTrue(
+        canMigrateFromOsKeychain("linux", {
+          DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
+        }),
+      );
+
+      yield* app.url({ ...fake.launch, prepareEnvironment: first(fake.launch.environment) });
+      const starts = yield* fake.starts;
+      assert.strictEqual(starts[0]?.secretDirectory, path.join(fake.launch.storageRoot, "secrets"));
+      assert.strictEqual(starts[0]?.secretKey, key);
+      assert.strictEqual(starts[0]?.migrateKeychain, "1");
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  );
+
+  it.effect("preserves user-configured secret backend env and refuses invalid stored keys", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const unused = memoryCredentials();
+      const prepareUnused = yield* makeContextAgentSecretEnvironment({
+        credentials: unused.credentials,
+        path,
+        platform: "darwin",
+        storageRoot: "/tmp/storage",
+      });
+      const configured = {
+        CONTEXT_AGENT_SECRET_DIRECTORY: "/custom/secrets",
+        CONTEXT_AGENT_SECRET_KEY_FILE: "/run/secrets/key",
+      };
+      assert.deepEqual(yield* prepareUnused(configured), configured);
+      assert.strictEqual(unused.state.gets, 0);
+      assert.strictEqual(unused.state.sets, 0);
+
+      const corruptedBytes = new Uint8Array(10).fill(7);
+      const corrupted = memoryCredentials(Option.some(corruptedBytes));
+      const prepareCorrupted = yield* makeContextAgentSecretEnvironment({
+        credentials: corrupted.credentials,
+        path,
+        platform: "darwin",
+        storageRoot: "/tmp/storage",
+      });
+      const error = yield* Effect.flip(prepareCorrupted({}));
+      assert.isTrue(isUnavailable(error));
+      assert.include(error.message, "invalid secret key");
+      assert.strictEqual(corrupted.state.sets, 0);
+      assert.deepEqual(corrupted.state.value, Option.some(corruptedBytes));
+    }).pipe(Effect.provide(platform)),
   );
 });
