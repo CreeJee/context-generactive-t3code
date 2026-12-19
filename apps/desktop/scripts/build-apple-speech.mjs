@@ -72,6 +72,10 @@ if (hostPlatform !== "darwin") {
         stdio: "inherit",
       });
       NodeFS.renameSync(temporary, output);
+      if (output !== defaultOutput) {
+        NodeFS.mkdirSync(NodePath.dirname(defaultOutput), { recursive: true });
+        NodeFS.copyFileSync(output, defaultOutput);
+      }
     } catch (cause) {
       if (required)
         throw new Error("Building the Apple Speech helper requires Xcode 26 or later.", { cause });
