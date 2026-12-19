@@ -454,7 +454,7 @@ export default defineConfig({
       "react/immutability": "error",
       "react/no-array-index-key": "error",
       "react/no-unstable-nested-components": "error",
-      "react/static-components": "off",
+      "react/static-components": "error",
       "react/capitalized-calls": "error",
       "typescript/no-extraneous-class": "error",
       "eslint/no-empty-pattern": "error",
@@ -491,8 +491,6 @@ export default defineConfig({
       "typescript/no-unnecessary-type-assertion": "off",
       "typescript/no-unnecessary-type-parameters": "off",
       "typescript/no-unsafe-type-assertion": "off",
-      "typescript/no-unsafe-enum-assignment": "off",
-      "typescript/no-unsafe-enum-comparison": "off",
       "typescript/await-thenable": "off",
       "typescript/require-array-sort-compare": "off",
       "typescript/restrict-template-expressions": "off",
@@ -519,7 +517,10 @@ export default defineConfig({
     },
     overrides: [
       {
-        files: ["**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
+        files: [
+          "**/*.{test,spec,story,testkit}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+          "**/{test,tests,testing,testkit,testUtils}/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+        ],
         rules: {
           "t3code/no-manual-effect-runtime-in-tests": "error",
           "t3code/no-polling-loop-in-tests": "error",
@@ -914,11 +915,6 @@ export default defineConfig({
       {
         files: ["apps/web/src/**", "apps/mobile/src/**", "packages/*/src/**"],
         rules: { "t3code/no-unreasoned-state-sync": "error" },
-      },
-      {
-        files: ["apps/mobile/src/**/*.{ts,tsx}"],
-        excludeFiles: ["**/*.{test,spec,story}.{ts,tsx}"],
-        rules: { "react/static-components": "error" },
       },
       {
         // React Compiler caches use* functions only if they call a hook.
