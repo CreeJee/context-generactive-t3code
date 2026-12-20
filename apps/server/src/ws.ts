@@ -5000,6 +5000,10 @@ const layerWsRpc = (
             contextAgentAppSettings.readMemoryEvidence(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: (input) =>
             contextAgentAppSettings.answerProjectQuestion(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: (input) =>
+            contextAgentAppSettings.readProjectKnowledgeJobs(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: (input) =>
+            contextAgentAppSettings.runProjectKnowledgeJob(input),
         });
         const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
         const otherHandlers: Pick<typeof handlers, Exclude<RemainingWsRpc, SplitWsRpc>["_tag"]> =

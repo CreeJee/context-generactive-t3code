@@ -31,6 +31,8 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   searchProjectMemory: "contextAgent.searchProjectMemory",
   readMemoryEvidence: "contextAgent.readMemoryEvidence",
   answerProjectQuestion: "contextAgent.answerProjectQuestion",
+  readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
+  runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
 } as const;
 
 export const ContextAgentSubscribeAccountsInput = Schema.Struct({ instanceId: ProviderInstanceId });
@@ -828,6 +830,7 @@ export const ContextAgentReadProjectWikiInput = Schema.Struct({
 export type ContextAgentReadProjectWikiInput = typeof ContextAgentReadProjectWikiInput.Type;
 
 export const ContextAgentMemoryKindFilter = Schema.Literals([
+  "curated",
   "all",
   "topic",
   "note",
@@ -836,6 +839,13 @@ export const ContextAgentMemoryKindFilter = Schema.Literals([
   "observation",
 ]);
 export type ContextAgentMemoryKindFilter = typeof ContextAgentMemoryKindFilter.Type;
+
+export const ContextAgentTopicSummary = Schema.Struct({
+  topicId: Schema.String,
+  label: Schema.String,
+  linkedCount: Schema.Int,
+});
+export type ContextAgentTopicSummary = typeof ContextAgentTopicSummary.Type;
 
 export const ContextAgentMemoryNodeKind = Schema.Literals([
   "user",
@@ -877,8 +887,13 @@ export const ContextAgentProjectMemoryData = Schema.Struct({
     totalNodes: Schema.Int,
     topicCount: Schema.Int,
     noteCount: Schema.Int,
+    planCount: Schema.Int,
     challengedCount: Schema.Int,
   }),
+  topTopics: Schema.Array(ContextAgentTopicSummary),
+  activeTopic: Schema.NullOr(Schema.String),
+  hasMore: Schema.Boolean,
+  nextBeforeSeq: Schema.NullOr(Schema.Int),
   items: Schema.Array(ContextAgentMemorySearchItem),
 });
 export type ContextAgentProjectMemoryData = typeof ContextAgentProjectMemoryData.Type;
@@ -894,11 +909,139 @@ export const ContextAgentSearchProjectMemoryInput = Schema.Struct({
   projectId: Schema.String,
   query: Schema.optionalKey(Schema.String),
   kind: Schema.optionalKey(ContextAgentMemoryKindFilter),
+  topic: Schema.optionalKey(Schema.String),
+  beforeSeq: Schema.optionalKey(Schema.Int),
   crossProject: Schema.optionalKey(Schema.Boolean),
   challengedOnly: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(Schema.Int),
 });
 export type ContextAgentSearchProjectMemoryInput = typeof ContextAgentSearchProjectMemoryInput.Type;
+
+export const ContextAgentKnowledgeJobFailure = Schema.Literals([
+  "storage",
+  "embedding",
+  "modelUnavailable",
+  "modelUnreachable",
+  "internal",
+  "other",
+]);
+export type ContextAgentKnowledgeJobFailure = typeof ContextAgentKnowledgeJobFailure.Type;
+
+export const ContextAgentKnowledgeCoverage = Schema.Struct({
+  eligibleStatements: Schema.Int,
+  trackedStatements: Schema.Int,
+  pendingStatements: Schema.Int,
+  unqueuedStatements: Schema.Int,
+  failedStatements: Schema.Int,
+  unembeddedNodes: Schema.Int,
+});
+export type ContextAgentKnowledgeCoverage = typeof ContextAgentKnowledgeCoverage.Type;
+
+export const ContextAgentKnowledgeTrackingState = Schema.TaggedUnion({
+  Idle: {},
+  Running: {
+    startedAt: Schema.String,
+    phase: Schema.Literals(["indexing", "interpreting"]),
+    done: Schema.Int,
+    total: Schema.Int,
+    topicsAdded: Schema.Int,
+    correctionsAdded: Schema.Int,
+    failedInRun: Schema.Int,
+  },
+  Completed: {
+    startedAt: Schema.String,
+    completedAt: Schema.String,
+    processed: Schema.Int,
+    topicsAdded: Schema.Int,
+    correctionsAdded: Schema.Int,
+    failedInRun: Schema.Int,
+  },
+  Failed: {
+    failure: ContextAgentKnowledgeJobFailure,
+    at: Schema.String,
+    processed: Schema.Int,
+  },
+  Stopped: {
+    at: Schema.String,
+    processed: Schema.Int,
+  },
+});
+export type ContextAgentKnowledgeTrackingState = typeof ContextAgentKnowledgeTrackingState.Type;
+
+export const ContextAgentWikiCompileAdded = Schema.Struct({
+  domainPages: Schema.Int,
+  domainRules: Schema.Int,
+  knowledgeArticles: Schema.Int,
+  adrs: Schema.Int,
+  glossaryTerms: Schema.Int,
+});
+export type ContextAgentWikiCompileAdded = typeof ContextAgentWikiCompileAdded.Type;
+
+export const ContextAgentWikiCompileState = Schema.TaggedUnion({
+  Idle: {},
+  Running: {
+    startedAt: Schema.String,
+    phase: Schema.Literals(["gathering", "distilling", "promoting"]),
+    clustersDone: Schema.Int,
+    clustersTotal: Schema.Int,
+    entriesPrepared: Schema.Int,
+  },
+  Completed: {
+    startedAt: Schema.String,
+    completedAt: Schema.String,
+    promotedRevision: Schema.NullOr(Schema.Int),
+    clustersProcessed: Schema.Int,
+    added: ContextAgentWikiCompileAdded,
+    skippedImpure: Schema.Int,
+  },
+  Failed: {
+    failure: ContextAgentKnowledgeJobFailure,
+    at: Schema.String,
+  },
+  Stopped: {
+    at: Schema.String,
+  },
+});
+export type ContextAgentWikiCompileState = typeof ContextAgentWikiCompileState.Type;
+
+export const ContextAgentProjectKnowledgeJobsData = Schema.Struct({
+  projectId: Schema.String,
+  coverage: ContextAgentKnowledgeCoverage,
+  tracking: ContextAgentKnowledgeTrackingState,
+  wikiCompilation: ContextAgentWikiCompileState,
+});
+export type ContextAgentProjectKnowledgeJobsData = typeof ContextAgentProjectKnowledgeJobsData.Type;
+
+export const ContextAgentProjectKnowledgeJobsResult = Schema.TaggedUnion({
+  Available: { jobs: ContextAgentProjectKnowledgeJobsData },
+  Unsupported: {},
+});
+export type ContextAgentProjectKnowledgeJobsResult =
+  typeof ContextAgentProjectKnowledgeJobsResult.Type;
+
+export const ContextAgentProjectKnowledgeJobCommand = Schema.TaggedUnion({
+  StartTracking: { retryFailed: Schema.optionalKey(Schema.Boolean) },
+  StopTracking: {},
+  StartWiki: {},
+  StopWiki: {},
+});
+export type ContextAgentProjectKnowledgeJobCommand =
+  typeof ContextAgentProjectKnowledgeJobCommand.Type;
+
+export const ContextAgentReadProjectKnowledgeJobsInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  projectId: Schema.String,
+});
+export type ContextAgentReadProjectKnowledgeJobsInput =
+  typeof ContextAgentReadProjectKnowledgeJobsInput.Type;
+
+export const ContextAgentRunProjectKnowledgeJobInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  projectId: Schema.String,
+  command: ContextAgentProjectKnowledgeJobCommand,
+});
+export type ContextAgentRunProjectKnowledgeJobInput =
+  typeof ContextAgentRunProjectKnowledgeJobInput.Type;
 
 export const ContextAgentMemoryExcerpt = Schema.Struct({
   id: Schema.String,

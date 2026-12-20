@@ -1,8 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  ContextAgentKnowledgeTrackingState,
   ContextAgentMemoryEvidenceResult,
+  ContextAgentProjectKnowledgeJobCommand,
+  ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
+  ContextAgentWikiCompileState,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -12,7 +16,9 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import {
   answerProjectQuestion,
   readMemoryEvidence,
+  readProjectKnowledgeJobs,
   readProjectWiki,
+  runProjectKnowledgeJob,
   searchProjectMemory,
 } from "./engineKnowledge.ts";
 
@@ -163,6 +169,135 @@ describe("context-agent project wiki & knowledge base", () => {
       assert.equal(sent[0]?.path, "/api/sessions/sess-1/questions/q-1");
       assert.equal(result.resolution, "unapplied_post_merge");
       assert.equal(result.suggestedGoal?.statement, "환불 시점을 다음 날로 변경");
+    }),
+  );
+
+  it.effect(
+    "decodes memory topTopics, pagination cursor, and retries curated as note on HTTP 400",
+    () =>
+      Effect.gen(function* () {
+        const calls: Array<string> = [];
+        const client = HttpClient.make((request) =>
+          Effect.sync(() => {
+            calls.push(request.url);
+            const parsed = new URL(request.url);
+            if (parsed.searchParams.get("kind") === "curated") {
+              return HttpClientResponse.fromWeb(
+                request,
+                Response.json({ error: "invalid_kind" }, { status: 400 }),
+              );
+            }
+            return HttpClientResponse.fromWeb(
+              request,
+              Response.json({
+                projectId: "proj-1",
+                query: "",
+                mode: "browse",
+                counts: {
+                  totalNodes: 60000,
+                  topicCount: 120,
+                  noteCount: 14,
+                  planCount: 4,
+                  challengedCount: 3,
+                },
+                topTopics: [{ topicId: "t1", label: "refund", linkedCount: 42 }],
+                activeTopic: "refund",
+                hasMore: true,
+                nextBeforeSeq: 1234,
+                items: [],
+              }),
+            );
+          }),
+        );
+
+        const result = yield* searchProjectMemory(client, APP_URL, {
+          projectId: "proj-1",
+          kind: "curated",
+          topic: "refund",
+          beforeSeq: 2000,
+          limit: 40,
+        });
+        assert.equal(calls.length, 2);
+        assert.isTrue(calls[0]!.includes("kind=curated"));
+        assert.isTrue(calls[0]!.includes("topic=refund"));
+        assert.isTrue(calls[0]!.includes("beforeSeq=2000"));
+        assert.isTrue(calls[1]!.includes("kind=note"));
+        assert.isTrue(ContextAgentProjectMemoryResult.guards.Available(result));
+        if (ContextAgentProjectMemoryResult.guards.Available(result)) {
+          assert.equal(result.memory.counts.planCount, 4);
+          assert.equal(result.memory.topTopics[0]?.label, "refund");
+          assert.equal(result.memory.activeTopic, "refund");
+          assert.equal(result.memory.hasMore, true);
+          assert.equal(result.memory.nextBeforeSeq, 1234);
+        }
+      }),
+  );
+
+  it.effect("reads and triggers project knowledge batch jobs and handles 404 Unsupported", () =>
+    Effect.gen(function* () {
+      const missing = mockApp(404, { error: "not_found" });
+      const unsupported = yield* readProjectKnowledgeJobs(missing.client, APP_URL, {
+        projectId: "proj-1",
+      });
+      assert.isTrue(ContextAgentProjectKnowledgeJobsResult.guards.Unsupported(unsupported));
+
+      const { client, sent } = mockApp(200, {
+        projectId: "proj-1",
+        coverage: {
+          eligibleStatements: 100,
+          trackedStatements: 40,
+          pendingStatements: 60,
+          unqueuedStatements: 0,
+          failedStatements: 2,
+          unembeddedNodes: 5,
+        },
+        tracking: {
+          type: "running",
+          startedAt: "2026-12-20T00:00:00.000Z",
+          phase: "interpreting",
+          done: 10,
+          total: 60,
+          topicsAdded: 3,
+          correctionsAdded: 1,
+          failedInRun: 0,
+        },
+        wikiCompilation: {
+          type: "completed",
+          startedAt: "2026-12-20T00:00:00.000Z",
+          completedAt: "2026-12-20T00:01:00.000Z",
+          promotedRevision: 3,
+          clustersProcessed: 4,
+          added: {
+            domainPages: 1,
+            domainRules: 2,
+            knowledgeArticles: 1,
+            adrs: 0,
+            glossaryTerms: 3,
+          },
+          skippedImpure: 1,
+        },
+      });
+      const started = yield* runProjectKnowledgeJob(client, APP_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.StartTracking.make({
+          retryFailed: true,
+        }),
+      });
+      assert.equal(sent[0]?.method, "POST");
+      assert.equal(sent[0]?.path, "/api/projects/proj-1/knowledge-jobs");
+      assert.equal(JSON.parse(sent[0]!.body).type, "start_tracking");
+      assert.isTrue(ContextAgentProjectKnowledgeJobsResult.guards.Available(started));
+      if (ContextAgentProjectKnowledgeJobsResult.guards.Available(started)) {
+        assert.isTrue(ContextAgentKnowledgeTrackingState.guards.Running(started.jobs.tracking));
+        assert.isTrue(ContextAgentWikiCompileState.guards.Completed(started.jobs.wikiCompilation));
+      }
+
+      const wikiStarted = yield* runProjectKnowledgeJob(client, APP_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.StartWiki.make({}),
+      });
+      assert.equal(JSON.parse(sent[1]!.body).type, "start_wiki");
+      assert.isTrue(ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted));
     }),
   );
 });

@@ -13,11 +13,15 @@ import {
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
   ContextAgentKagiSettings,
+  ContextAgentKnowledgeTrackingState,
   ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
+  ContextAgentProjectKnowledgeJobCommand,
+  ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
   ContextAgentWebGpuCheck,
+  ContextAgentWikiCompileState,
   EnvironmentId,
   ProviderInstanceId,
 } from "@t3tools/contracts";
@@ -37,6 +41,7 @@ const state = vi.hoisted(() => ({
   improvements: null as ContextAgentImprovements | null,
   projectWiki: null as ContextAgentProjectWikiResult | null,
   projectMemory: null as ContextAgentProjectMemoryResult | null,
+  projectKnowledgeJobs: null as ContextAgentProjectKnowledgeJobsResult | null,
   memoryEvidence: null as ContextAgentMemoryEvidenceResult | null,
   projects: [] as ReadonlyArray<{
     readonly id: string;
@@ -65,8 +70,10 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
     improvementScan: "improvementScan",
     projectWiki: () => "projectWiki",
     projectMemory: () => "projectMemory",
+    projectKnowledgeJobs: () => "projectKnowledgeJobs",
     memoryEvidence: () => "memoryEvidence",
     answerProjectQuestion: "answerProjectQuestion",
+    runProjectKnowledgeJob: "runProjectKnowledgeJob",
   } as never,
 }));
 vi.mock(import("../../state/query"), async (original) => ({
@@ -83,9 +90,11 @@ vi.mock(import("../../state/query"), async (original) => ({
               ? state.projectWiki
               : atom === "projectMemory"
                 ? state.projectMemory
-                : atom === "memoryEvidence"
-                  ? state.memoryEvidence
-                  : null;
+                : atom === "projectKnowledgeJobs"
+                  ? state.projectKnowledgeJobs
+                  : atom === "memoryEvidence"
+                    ? state.memoryEvidence
+                    : null;
     return {
       data,
       error: null,
@@ -859,8 +868,52 @@ describe("ContextAgentSettingsPanel", () => {
         projectId: "p1",
         query: "",
         mode: "browse",
-        counts: { totalNodes: 10, topicCount: 2, noteCount: 1, challengedCount: 1 },
-        items: [],
+        counts: {
+          totalNodes: 60000,
+          topicCount: 12,
+          noteCount: 1,
+          planCount: 2,
+          challengedCount: 1,
+        },
+        topTopics: [{ topicId: "t1", label: "refund", linkedCount: 42 }],
+        activeTopic: null,
+        hasMore: true,
+        nextBeforeSeq: 100,
+        items: [
+          {
+            nodeId: "node-note",
+            projectId: "p1",
+            projectName: "Project 1",
+            fromOtherProject: false,
+            sessionId: "s1",
+            sessionTitle: "Refund Policy",
+            kind: "note",
+            isNote: true,
+            createdAt: "2026-12-19T00:00:00.000Z",
+            snippet: "Refund policy note",
+            matchedSpan: null,
+            score: null,
+            latest: "unchanged",
+            supersededBy: [],
+            unconfirmedChallenges: [],
+            topics: ["refund"],
+          },
+        ],
+      },
+    });
+    state.projectKnowledgeJobs = ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+      jobs: {
+        projectId: "p1",
+        coverage: {
+          eligibleStatements: 120,
+          trackedStatements: 80,
+          pendingStatements: 10,
+          unqueuedStatements: 30,
+          failedStatements: 1,
+          unembeddedNodes: 4,
+        },
+        tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
+        wikiCompilation: ContextAgentWikiCompileState.cases.Idle.make({}),
       },
     });
     state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({
@@ -913,5 +966,36 @@ describe("ContextAgentSettingsPanel", () => {
       .element(screen.getByText("Refunds settle within 7 days originally."))
       .toBeVisible();
     await expect.element(screen.getByText("Back to Wiki")).toBeVisible();
+    await userEvent.click(browserPage.getByRole("button", { name: "Close" }));
+
+    await expect.element(screen.getByText("Knowledge batch jobs")).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "refund (42)" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Load more" })).toBeVisible();
+
+    await userEvent.click(browserPage.getByRole("button", { name: "Start tracking" }));
+    expect(state.command).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          projectId: "web",
+          command: ContextAgentProjectKnowledgeJobCommand.cases.StartTracking.make({
+            retryFailed: true,
+          }),
+        }),
+      }),
+    );
+
+    await userEvent.click(browserPage.getByRole("button", { name: "Compile wiki" }));
+    expect(state.command).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          projectId: "web",
+          command: ContextAgentProjectKnowledgeJobCommand.cases.StartWiki.make({}),
+        }),
+      }),
+    );
+
+    await userEvent.click(browserPage.getByRole("button", { name: "refund (42)" }));
+    await expect.element(screen.getByText(/Topic filter/)).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Clear topic" })).toBeVisible();
   });
 });

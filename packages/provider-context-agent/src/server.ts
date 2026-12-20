@@ -51,7 +51,9 @@ export { readImprovements, runImprovementScan } from "./server/settings/engineIm
 export {
   answerProjectQuestion,
   readMemoryEvidence,
+  readProjectKnowledgeJobs,
   readProjectWiki,
+  runProjectKnowledgeJob,
   searchProjectMemory,
 } from "./server/settings/engineKnowledge.ts";
 export {

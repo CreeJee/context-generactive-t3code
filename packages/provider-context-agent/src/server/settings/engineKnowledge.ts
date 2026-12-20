@@ -9,10 +9,16 @@ import {
   type ContextAgentAnswerProjectQuestionResult,
   type ContextAgentAppSettingsError,
   ContextAgentAssumptionRecorder,
+  type ContextAgentKnowledgeJobFailure,
+  ContextAgentKnowledgeTrackingState,
   type ContextAgentMemoryEvidenceData,
   ContextAgentMemoryEvidenceResult,
   type ContextAgentMemoryKindFilter,
   ContextAgentMemoryNodeKind,
+  type ContextAgentProjectKnowledgeJobCommand,
+  ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommandUnion,
+  type ContextAgentProjectKnowledgeJobsData,
+  ContextAgentProjectKnowledgeJobsResult,
   type ContextAgentProjectMemoryData,
   ContextAgentProjectMemoryResult,
   type ContextAgentProjectWikiData,
@@ -20,6 +26,7 @@ import {
   ContextAgentQuestionOrigin,
   ContextAgentQuestionResolution,
   ContextAgentWikiConflict,
+  ContextAgentWikiCompileState,
   ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
@@ -527,6 +534,12 @@ const EngineMemoryItem = Schema.Struct({
   topics: Schema.Array(Schema.String),
 });
 
+const EngineTopicSummary = Schema.Struct({
+  topicId: Schema.String,
+  label: Schema.String,
+  linkedCount: Schema.Finite,
+});
+
 const EngineProjectMemoryView = Schema.Struct({
   projectId: Schema.String,
   query: Schema.String,
@@ -535,12 +548,18 @@ const EngineProjectMemoryView = Schema.Struct({
     totalNodes: Schema.Finite,
     topicCount: Schema.Finite,
     noteCount: Schema.Finite,
+    planCount: Schema.optional(Schema.Finite),
     challengedCount: Schema.Finite,
   }),
+  topTopics: Schema.optional(Schema.Array(Schema.Unknown)),
+  activeTopic: Schema.optional(Schema.NullOr(Schema.String)),
+  hasMore: Schema.optional(Schema.Boolean),
+  nextBeforeSeq: Schema.optional(Schema.NullOr(Schema.Finite)),
   items: Schema.Array(Schema.Unknown),
 });
 
 const decodeMemoryItem = Schema.decodeUnknownOption(EngineMemoryItem);
+const decodeTopicSummary = Schema.decodeUnknownOption(EngineTopicSummary);
 
 const toProjectMemoryData = (
   raw: typeof EngineProjectMemoryView.Type,
@@ -552,8 +571,23 @@ const toProjectMemoryData = (
     totalNodes: count(raw.counts.totalNodes),
     topicCount: count(raw.counts.topicCount),
     noteCount: count(raw.counts.noteCount),
+    planCount: count(raw.counts.planCount ?? 0),
     challengedCount: count(raw.counts.challengedCount),
   },
+  topTopics: (raw.topTopics ?? []).slice(0, 24).flatMap((item) =>
+    Option.toArray(
+      Option.map(decodeTopicSummary(item), (entry) => ({
+        topicId: entry.topicId,
+        label: cutTitle(entry.label),
+        linkedCount: count(entry.linkedCount),
+      })),
+    ),
+  ),
+  activeTopic:
+    raw.activeTopic === undefined || raw.activeTopic === null ? null : cutTitle(raw.activeTopic),
+  hasMore: raw.hasMore ?? false,
+  nextBeforeSeq:
+    raw.nextBeforeSeq === undefined || raw.nextBeforeSeq === null ? null : count(raw.nextBeforeSeq),
   items: raw.items.slice(0, 80).flatMap((item) =>
     Option.toArray(
       Option.map(decodeMemoryItem(item), (entry) => ({
@@ -581,39 +615,67 @@ const toProjectMemoryData = (
   ),
 });
 
-export const searchProjectMemory = (
+const memoryPathFor = (input: {
+  readonly projectId: string;
+  readonly query?: string | undefined;
+  readonly kind?: ContextAgentMemoryKindFilter | undefined;
+  readonly topic?: string | undefined;
+  readonly beforeSeq?: number | undefined;
+  readonly crossProject?: boolean | undefined;
+  readonly challengedOnly?: boolean | undefined;
+  readonly limit?: number | undefined;
+}) => {
+  const params = new URLSearchParams();
+  if (input.query !== undefined && input.query.trim().length > 0) {
+    params.set("q", input.query.trim());
+  }
+  if (input.kind !== undefined) params.set("kind", input.kind);
+  if (input.topic !== undefined && input.topic.trim().length > 0) {
+    params.set("topic", input.topic.trim());
+  }
+  if (input.beforeSeq !== undefined && Number.isFinite(input.beforeSeq)) {
+    params.set("beforeSeq", String(Math.max(1, Math.trunc(input.beforeSeq))));
+  }
+  if (input.crossProject) params.set("crossProject", "1");
+  if (input.challengedOnly) params.set("challengedOnly", "1");
+  if (input.limit !== undefined) params.set("limit", String(Math.max(1, Math.trunc(input.limit))));
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  return `/api/projects/${encodeURIComponent(input.projectId)}/memory${suffix}`;
+};
+
+export const searchProjectMemory = Effect.fn("EngineKnowledge.searchProjectMemory")(function* (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   input: {
     readonly projectId: string;
     readonly query?: string | undefined;
     readonly kind?: ContextAgentMemoryKindFilter | undefined;
+    readonly topic?: string | undefined;
+    readonly beforeSeq?: number | undefined;
     readonly crossProject?: boolean | undefined;
     readonly challengedOnly?: boolean | undefined;
     readonly limit?: number | undefined;
   },
-): Effect.Effect<ContextAgentProjectMemoryResult, ContextAgentAppSettingsError> => {
-  const params = new URLSearchParams();
-  if (input.query !== undefined && input.query.trim().length > 0) {
-    params.set("q", input.query.trim());
+): Effect.fn.Return<ContextAgentProjectMemoryResult, ContextAgentAppSettingsError> {
+  let answer = yield* getAppSettingAnswer(httpClient, appUrl, memoryPathFor(input));
+  if (isRouteMissing(answer.status, answer.body)) {
+    return ContextAgentProjectMemoryResult.cases.Unsupported.make({});
   }
-  if (input.kind !== undefined && input.kind !== "all") params.set("kind", input.kind);
-  if (input.crossProject) params.set("crossProject", "1");
-  if (input.challengedOnly) params.set("challengedOnly", "1");
-  if (input.limit !== undefined) params.set("limit", String(Math.max(1, Math.trunc(input.limit))));
-  const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  const path = `/api/projects/${encodeURIComponent(input.projectId)}/memory${suffix}`;
-  return Effect.gen(function* () {
-    const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
+  if (answer.status === 400 && input.kind === "curated") {
+    answer = yield* getAppSettingAnswer(
+      httpClient,
+      appUrl,
+      memoryPathFor({ ...input, kind: "note" }),
+    );
     if (isRouteMissing(answer.status, answer.body)) {
       return ContextAgentProjectMemoryResult.cases.Unsupported.make({});
     }
-    const raw = yield* readAppSettingAnswer(EngineProjectMemoryView)(answer);
-    return ContextAgentProjectMemoryResult.cases.Available.make({
-      memory: toProjectMemoryData(raw),
-    });
+  }
+  const raw = yield* readAppSettingAnswer(EngineProjectMemoryView)(answer);
+  return ContextAgentProjectMemoryResult.cases.Available.make({
+    memory: toProjectMemoryData(raw),
   });
-};
+});
 
 const EngineExcerpt = Schema.Struct({
   id: Schema.String,
@@ -811,3 +873,239 @@ export const answerProjectQuestion = (
     })),
   );
 };
+
+const knowledgeJobFailureMap: Readonly<Record<string, ContextAgentKnowledgeJobFailure>> = {
+  storage: "storage",
+  embedding: "embedding",
+  model_unavailable: "modelUnavailable",
+  model_unreachable: "modelUnreachable",
+  internal: "internal",
+};
+const toJobFailure = (reason: string): ContextAgentKnowledgeJobFailure =>
+  knowledgeJobFailureMap[reason] ?? "other";
+
+const EngineTrackingState = JsonTaggedUnion({
+  idle: {},
+  running: {
+    startedAt: Schema.String,
+    phase: Schema.Literals(["indexing", "interpreting"]),
+    done: Schema.Finite,
+    total: Schema.Finite,
+    topicsAdded: Schema.Finite,
+    correctionsAdded: Schema.Finite,
+    failedInRun: Schema.Finite,
+  },
+  completed: {
+    startedAt: Schema.String,
+    completedAt: Schema.String,
+    processed: Schema.Finite,
+    topicsAdded: Schema.Finite,
+    correctionsAdded: Schema.Finite,
+    failedInRun: Schema.Finite,
+  },
+  failed: {
+    reason: Schema.String,
+    at: Schema.String,
+    processed: Schema.Finite,
+  },
+  stopped: {
+    at: Schema.String,
+    processed: Schema.Finite,
+  },
+});
+
+const EngineWikiCompileState = JsonTaggedUnion({
+  idle: {},
+  running: {
+    startedAt: Schema.String,
+    phase: Schema.Literals(["gathering", "distilling", "promoting"]),
+    clustersDone: Schema.Finite,
+    clustersTotal: Schema.Finite,
+    entriesPrepared: Schema.Finite,
+  },
+  completed: {
+    startedAt: Schema.String,
+    completedAt: Schema.String,
+    promotedRevision: Schema.NullOr(Schema.Finite),
+    clustersProcessed: Schema.Finite,
+    added: Schema.Struct({
+      domainPages: Schema.Finite,
+      domainRules: Schema.Finite,
+      knowledgeArticles: Schema.Finite,
+      adrs: Schema.Finite,
+      glossaryTerms: Schema.Finite,
+    }),
+    skippedImpure: Schema.Finite,
+  },
+  failed: {
+    reason: Schema.String,
+    at: Schema.String,
+  },
+  stopped: {
+    at: Schema.String,
+  },
+});
+
+const EngineProjectKnowledgeJobsView = Schema.Struct({
+  projectId: Schema.String,
+  coverage: Schema.Struct({
+    eligibleStatements: Schema.Finite,
+    trackedStatements: Schema.Finite,
+    pendingStatements: Schema.Finite,
+    unqueuedStatements: Schema.Finite,
+    failedStatements: Schema.Finite,
+    unembeddedNodes: Schema.Finite,
+  }),
+  tracking: EngineTrackingState,
+  wikiCompilation: EngineWikiCompileState,
+});
+
+const EngineKnowledgeJobCommand = JsonTaggedUnion({
+  start_tracking: { retryFailed: Schema.optional(Schema.Boolean) },
+  stop_tracking: {},
+  start_wiki: {},
+  stop_wiki: {},
+});
+const encodeKnowledgeJobCommand = Schema.encodeEffect(EngineKnowledgeJobCommand);
+
+const toKnowledgeJobsData = (
+  raw: typeof EngineProjectKnowledgeJobsView.Type,
+): ContextAgentProjectKnowledgeJobsData => ({
+  projectId: raw.projectId,
+  coverage: {
+    eligibleStatements: count(raw.coverage.eligibleStatements),
+    trackedStatements: count(raw.coverage.trackedStatements),
+    pendingStatements: count(raw.coverage.pendingStatements),
+    unqueuedStatements: count(raw.coverage.unqueuedStatements),
+    failedStatements: count(raw.coverage.failedStatements),
+    unembeddedNodes: count(raw.coverage.unembeddedNodes),
+  },
+  tracking: EngineTrackingState.match(raw.tracking, {
+    idle: () => ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
+    running: (state) =>
+      ContextAgentKnowledgeTrackingState.cases.Running.make({
+        startedAt: state.startedAt,
+        phase: state.phase,
+        done: count(state.done),
+        total: count(state.total),
+        topicsAdded: count(state.topicsAdded),
+        correctionsAdded: count(state.correctionsAdded),
+        failedInRun: count(state.failedInRun),
+      }),
+    completed: (state) =>
+      ContextAgentKnowledgeTrackingState.cases.Completed.make({
+        startedAt: state.startedAt,
+        completedAt: state.completedAt,
+        processed: count(state.processed),
+        topicsAdded: count(state.topicsAdded),
+        correctionsAdded: count(state.correctionsAdded),
+        failedInRun: count(state.failedInRun),
+      }),
+    failed: (state) =>
+      ContextAgentKnowledgeTrackingState.cases.Failed.make({
+        failure: toJobFailure(state.reason),
+        at: state.at,
+        processed: count(state.processed),
+      }),
+    stopped: (state) =>
+      ContextAgentKnowledgeTrackingState.cases.Stopped.make({
+        at: state.at,
+        processed: count(state.processed),
+      }),
+  }),
+  wikiCompilation: EngineWikiCompileState.match(raw.wikiCompilation, {
+    idle: () => ContextAgentWikiCompileState.cases.Idle.make({}),
+    running: (state) =>
+      ContextAgentWikiCompileState.cases.Running.make({
+        startedAt: state.startedAt,
+        phase: state.phase,
+        clustersDone: count(state.clustersDone),
+        clustersTotal: count(state.clustersTotal),
+        entriesPrepared: count(state.entriesPrepared),
+      }),
+    completed: (state) =>
+      ContextAgentWikiCompileState.cases.Completed.make({
+        startedAt: state.startedAt,
+        completedAt: state.completedAt,
+        promotedRevision: state.promotedRevision === null ? null : count(state.promotedRevision),
+        clustersProcessed: count(state.clustersProcessed),
+        added: {
+          domainPages: count(state.added.domainPages),
+          domainRules: count(state.added.domainRules),
+          knowledgeArticles: count(state.added.knowledgeArticles),
+          adrs: count(state.added.adrs),
+          glossaryTerms: count(state.added.glossaryTerms),
+        },
+        skippedImpure: count(state.skippedImpure),
+      }),
+    failed: (state) =>
+      ContextAgentWikiCompileState.cases.Failed.make({
+        failure: toJobFailure(state.reason),
+        at: state.at,
+      }),
+    stopped: (state) =>
+      ContextAgentWikiCompileState.cases.Stopped.make({
+        at: state.at,
+      }),
+  }),
+});
+
+export const readProjectKnowledgeJobs = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  input: { readonly projectId: string },
+): Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError> => {
+  const path = `/api/projects/${encodeURIComponent(input.projectId)}/knowledge-jobs`;
+  return Effect.gen(function* () {
+    const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
+    if (isRouteMissing(answer.status, answer.body)) {
+      return ContextAgentProjectKnowledgeJobsResult.cases.Unsupported.make({});
+    }
+    const raw = yield* readAppSettingAnswer(EngineProjectKnowledgeJobsView)(answer);
+    return ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+      jobs: toKnowledgeJobsData(raw),
+    });
+  });
+};
+
+export const runProjectKnowledgeJob = Effect.fn("EngineKnowledge.runProjectKnowledgeJob")(
+  function* (
+    httpClient: HttpClient.HttpClient,
+    appUrl: string,
+    input: {
+      readonly projectId: string;
+      readonly command: ContextAgentProjectKnowledgeJobCommand;
+    },
+  ): Effect.fn.Return<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError> {
+    const encoded = yield* encodeKnowledgeJobCommand(
+      ProjectKnowledgeJobCommandUnion.match(input.command, {
+        StartTracking: ({ retryFailed }) =>
+          EngineKnowledgeJobCommand.cases.start_tracking.make(
+            retryFailed === undefined ? {} : { retryFailed },
+          ),
+        StopTracking: () => EngineKnowledgeJobCommand.cases.stop_tracking.make({}),
+        StartWiki: () => EngineKnowledgeJobCommand.cases.start_wiki.make({}),
+        StopWiki: () => EngineKnowledgeJobCommand.cases.stop_wiki.make({}),
+      }),
+    ).pipe(
+      Effect.mapError(() =>
+        settingsError("refused", "Could not encode knowledge batch job command."),
+      ),
+    );
+    const request = HttpClientRequest.post(
+      `${normalizeAppUrl(appUrl)}/api/projects/${encodeURIComponent(input.projectId)}/knowledge-jobs`,
+    );
+    const answer = yield* sendToEngine(
+      httpClient,
+      HttpClientRequest.bodyJsonUnsafe(request, encoded),
+      failures,
+    );
+    if (isRouteMissing(answer.status, answer.body)) {
+      return ContextAgentProjectKnowledgeJobsResult.cases.Unsupported.make({});
+    }
+    const raw = yield* readEngineAnswer(EngineProjectKnowledgeJobsView, failures)(answer);
+    return ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+      jobs: toKnowledgeJobsData(raw),
+    });
+  },
+);

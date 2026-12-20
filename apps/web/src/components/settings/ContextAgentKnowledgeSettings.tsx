@@ -612,6 +612,11 @@ export function ContextAgentKnowledgeSettings(props: {
           projectId={project.id}
           selectedNodeId={selectedNodeId}
           onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+          onOpenWiki={() => {
+            wikiQuery.refresh();
+            setMode("wiki");
+            setCameFromWiki(false);
+          }}
           backToWiki={
             cameFromWiki
               ? () => {
@@ -679,17 +684,27 @@ export function ContextAgentKnowledgeSettings(props: {
                       <SelectValue>
                         {selectedGoalOverlay === "base"
                           ? gt`Base wiki`
-                          : (wikiData.overlays.find(
-                              (entry) => entry.goalInstanceId === selectedGoalOverlay,
-                            )?.sessionTitle ?? selectedGoalOverlay)}
+                          : (() => {
+                              const found = wikiData.overlays.find(
+                                (entry) => entry.goalInstanceId === selectedGoalOverlay,
+                              );
+                              if (found?.sessionTitle) return found.sessionTitle;
+                              if (selectedGoalOverlay.startsWith("wiki-distill:")) {
+                                return gt`Memory distillation`;
+                              }
+                              return selectedGoalOverlay;
+                            })()}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectPopup>
                       <SelectItem value="base">{gt`Base wiki`}</SelectItem>
                       {wikiData.overlays.map((overlay) => (
                         <SelectItem key={overlay.goalInstanceId} value={overlay.goalInstanceId}>
-                          {overlay.sessionTitle ?? overlay.goalInstanceId} ·{" "}
-                          {m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}
+                          {overlay.sessionTitle ??
+                            (overlay.goalInstanceId.startsWith("wiki-distill:")
+                              ? gt`Memory distillation`
+                              : overlay.goalInstanceId)}{" "}
+                          · {m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}
                         </SelectItem>
                       ))}
                     </SelectPopup>
@@ -739,6 +754,20 @@ export function ContextAgentKnowledgeSettings(props: {
                     ),
                   )}
                 </div>
+
+                {wikiData.domainPages.length === 0 &&
+                wikiData.knowledge.length === 0 &&
+                wikiData.adrs.length === 0 &&
+                wikiData.glossary.length === 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border/70 bg-muted/20 p-3 text-xs">
+                    <span className="text-muted-foreground">
+                      {gt`No LLM Wiki entries yet. You can compile non-superseded project memory clusters into the Wiki from the Knowledge base tab.`}
+                    </span>
+                    <Button size="xs" variant="outline" onClick={() => setMode("memory")}>
+                      {gt`Open batch compiler`}
+                    </Button>
+                  </div>
+                ) : null}
 
                 {showSection("questions") ? (
                   <div className="flex flex-col gap-3">

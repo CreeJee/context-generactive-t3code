@@ -2,6 +2,9 @@ import {
   CONTEXT_AGENT_SETTINGS_WS_METHODS,
   ContextAgentImprovements,
   ContextAgentImprovementScanState,
+  ContextAgentKnowledgeTrackingState,
+  ContextAgentProjectKnowledgeJobsResult,
+  ContextAgentWikiCompileState,
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
 
@@ -80,6 +83,24 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
     answerProjectQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:answer-project-question",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion,
+    }),
+    // Per-project knowledge base batch jobs (provenance tracking + LLM Wiki compilation), polled
+    // every two seconds only while either job is running.
+    projectKnowledgeJobs: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:context-agent:project-knowledge-jobs",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs,
+      staleTimeMs: 0,
+      idleTtlMs: 10_000,
+      refreshIntervalMs: 2_000,
+      isFinal: (result) =>
+        !ContextAgentProjectKnowledgeJobsResult.guards.Available(result) ||
+        (!ContextAgentKnowledgeTrackingState.guards.Running(result.jobs.tracking) &&
+          !ContextAgentWikiCompileState.guards.Running(result.jobs.wikiCompilation)),
+    }),
+    // Starts or stops a project's provenance batch tracking or LLM Wiki compilation job.
+    runProjectKnowledgeJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:context-agent:run-project-knowledge-job",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob,
     }),
   };
 }

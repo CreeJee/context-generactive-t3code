@@ -310,7 +310,12 @@ function KnowledgeContent({
     { id: "base", title: gt`Base wiki`, state: selectedGoalOverlay === "base" ? "on" : "off" },
     ...(wikiData?.overlays ?? []).map((overlay): MenuAction => ({
       id: overlay.goalInstanceId,
-      title: `${overlay.sessionTitle ?? overlay.goalInstanceId} · ${m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}`,
+      title: `${
+        overlay.sessionTitle ??
+        (overlay.goalInstanceId.startsWith("wiki-distill:")
+          ? gt`Memory distillation`
+          : overlay.goalInstanceId)
+      } · ${m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}`,
       state: selectedGoalOverlay === overlay.goalInstanceId ? "on" : "off",
     })),
   ];
@@ -359,6 +364,12 @@ function KnowledgeContent({
           projectId={project.id}
           selectedNodeId={selectedNodeId}
           onSelectNode={setSelectedNodeId}
+          onError={onError}
+          onOpenWiki={() => {
+            wikiQuery.refresh();
+            setMode("wiki");
+            setCameFromWiki(false);
+          }}
           backToWiki={
             cameFromWiki
               ? () => {
@@ -459,6 +470,22 @@ function KnowledgeContent({
                   onPress={wikiQuery.refresh}
                 />
               </View>
+
+              {wikiData.domainPages.length === 0 &&
+              wikiData.knowledge.length === 0 &&
+              wikiData.adrs.length === 0 &&
+              wikiData.glossary.length === 0 ? (
+                <View className="gap-2 rounded-xl border border-dashed border-border-subtle bg-subtle p-3">
+                  <Text textRole="caption" className="text-foreground-muted">
+                    {gt`No LLM Wiki entries yet. You can compile non-superseded project memory clusters into the Wiki from the Knowledge base tab.`}
+                  </Text>
+                  <Button
+                    size="compact"
+                    label={gt`Open batch compiler`}
+                    onPress={() => setMode("memory")}
+                  />
+                </View>
+              ) : null}
 
               {wikiData.conflicts.length > 0 ? (
                 <View className="gap-1 rounded-xl border border-warning-border bg-card-alt p-3">

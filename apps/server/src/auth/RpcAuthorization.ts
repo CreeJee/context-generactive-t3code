@@ -107,6 +107,8 @@ export const RPC_REQUIRED_SCOPES = {
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: AuthProvidersManageScope,
   [WS_METHODS.providerInstallStart]: AuthProvidersManageScope,
   [WS_METHODS.providerInstallCancel]: AuthProvidersManageScope,
   [WS_METHODS.providerInstallSubscribe]: AuthOrchestrationReadScope,

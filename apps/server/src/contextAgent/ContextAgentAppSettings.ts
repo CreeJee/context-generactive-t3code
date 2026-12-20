@@ -8,10 +8,13 @@ import {
   type ContextAgentImprovements,
   type ContextAgentMemoryEvidenceResult,
   type ContextAgentProjectMemoryResult,
+  type ContextAgentProjectKnowledgeJobsResult,
   type ContextAgentProjectWikiResult,
   type ContextAgentReadImprovementsInput,
   type ContextAgentReadMemoryEvidenceInput,
+  type ContextAgentReadProjectKnowledgeJobsInput,
   type ContextAgentReadProjectWikiInput,
+  type ContextAgentRunProjectKnowledgeJobInput,
   type ContextAgentSearchProjectMemoryInput,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
@@ -21,9 +24,11 @@ import {
   makeContextAgentAppSettingsFeeds,
   readImprovements,
   readMemoryEvidence,
+  readProjectKnowledgeJobs,
   readProjectWiki,
   runContextAgentAppSettingsCommand,
   runImprovementScan,
+  runProjectKnowledgeJob,
   searchProjectMemory,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
@@ -73,6 +78,12 @@ export class ContextAgentAppSettings extends Context.Service<
     readonly answerProjectQuestion: (
       input: ContextAgentAnswerProjectQuestionInput,
     ) => Effect.Effect<ContextAgentAnswerProjectQuestionResult, ContextAgentAppSettingsError>;
+    readonly readProjectKnowledgeJobs: (
+      input: ContextAgentReadProjectKnowledgeJobsInput,
+    ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
+    readonly runProjectKnowledgeJob: (
+      input: ContextAgentRunProjectKnowledgeJobInput,
+    ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentAppSettings") {}
 
@@ -182,6 +193,25 @@ const make = Effect.gen(function* () {
     });
   });
 
+  const readKnowledgeJobs = Effect.fn("ContextAgentAppSettings.readProjectKnowledgeJobs")(
+    function* ({ instanceId, projectId }: ContextAgentReadProjectKnowledgeJobsInput) {
+      return yield* readProjectKnowledgeJobs(httpClient, yield* appUrlOf(instanceId), {
+        projectId,
+      });
+    },
+  );
+
+  const runKnowledgeJob = Effect.fn("ContextAgentAppSettings.runProjectKnowledgeJob")(function* ({
+    instanceId,
+    projectId,
+    command,
+  }: ContextAgentRunProjectKnowledgeJobInput) {
+    return yield* runProjectKnowledgeJob(httpClient, yield* appUrlOf(instanceId), {
+      projectId,
+      command,
+    });
+  });
+
   return ContextAgentAppSettings.of({
     subscribe,
     command,
@@ -191,6 +221,8 @@ const make = Effect.gen(function* () {
     searchProjectMemory: searchMemory,
     readMemoryEvidence: readEvidence,
     answerProjectQuestion: answerQuestion,
+    readProjectKnowledgeJobs: readKnowledgeJobs,
+    runProjectKnowledgeJob: runKnowledgeJob,
   });
 });
 
