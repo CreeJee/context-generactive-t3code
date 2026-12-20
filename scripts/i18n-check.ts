@@ -5,6 +5,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import { Command } from "effect/cli";
@@ -13,8 +14,18 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 const APPS = ["apps/web", "apps/mobile", "apps/desktop"] as const;
 
 const checkApp = Effect.fn("i18nCheck.checkApp")(function* (root: string, app: string) {
+  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const cwd = path.join(root, app);
+  if (!(yield* fs.exists(path.join(cwd, "node_modules/gt/bin/main.js")))) {
+    return {
+      app,
+      exitCode: 1,
+      missingCli: true,
+      output: "GT CLI is missing. Install this app's dependencies before checking catalogs.",
+    };
+  }
   // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
   return yield* Effect.scoped(
     Effect.gen(function* () {
@@ -23,7 +34,7 @@ const checkApp = Effect.fn("i18nCheck.checkApp")(function* (root: string, app: s
           process.execPath,
           ["node_modules/gt/bin/main.js", "generate", "--check"],
           {
-            cwd: path.join(root, app),
+            cwd,
           },
         ),
       );
@@ -35,7 +46,7 @@ const checkApp = Effect.fn("i18nCheck.checkApp")(function* (root: string, app: s
         ],
         { concurrency: 3 },
       );
-      return { app, exitCode, output: `${stdout}${stderr}` };
+      return { app, exitCode, missingCli: false, output: `${stdout}${stderr}` };
     }),
   );
 });
@@ -49,11 +60,17 @@ export const i18nCheck = Effect.fn("i18nCheck")(function* () {
   const failed = results.filter((result) => result.exitCode !== 0);
   if (failed.length > 0) {
     for (const result of failed) {
-      yield* Console.error(`${result.app}: catalogs are out of date\n${result.output}`);
+      yield* Console.error(
+        result.missingCli
+          ? `${result.app}: ${result.output}`
+          : `${result.app}: catalog check failed\n${result.output}`,
+      );
     }
-    yield* Console.error(
-      "\nRun `vp run i18n:generate` in the app, then translate any new keys in every locale catalog.",
-    );
+    if (failed.some((result) => !result.missingCli)) {
+      yield* Console.error(
+        "\nIf catalogs drifted, run `vp run i18n:generate` in the app and translate any new keys.",
+      );
+    }
     yield* Effect.sync(() => {
       process.exitCode = 1;
     });

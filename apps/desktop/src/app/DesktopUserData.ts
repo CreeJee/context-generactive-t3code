@@ -4,8 +4,15 @@ import * as Path from "effect/Path";
 
 /** Chromium needs a profile of its own, so this app never opens T3 Code's. */
 export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPath")(
-  function* (input: { readonly appDataDirectory: string; readonly isDevelopment: boolean }) {
+  function* (input: {
+    readonly appDataDirectory: string;
+    readonly userDataDirectoryOverride?: string | undefined;
+    readonly isDevelopment: boolean;
+  }) {
     const path = yield* Path.Path;
+    if (input.isDevelopment && input.userDataDirectoryOverride !== undefined) {
+      return path.resolve(input.userDataDirectoryOverride);
+    }
     return path.join(
       input.appDataDirectory,
       input.isDevelopment ? "context-agent-desktop-dev" : "context-agent-desktop",

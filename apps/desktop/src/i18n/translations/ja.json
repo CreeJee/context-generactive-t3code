@@ -188,21 +188,30 @@
   "eb2ce7d5b0fa3cb5": "今回の起動では Windows バックエンドを使用し、次回アプリの起動時に WSL を再試行します。",
   "ba001602af10aafc": "Context Agent を開けるように Windows バックエンドに切り替えます。WSL ディストリビューションを修正したら、設定 > 共有とアクセスで WSL バックエンドを再度有効にしてください。",
   "570aefb994e5ccb8": "バックグラウンドサービスなどの別の Context Agent サーバーがこのデータディレクトリを使用しているか、古いバックグラウンドサービスがこのディレクトリ用に設定されています。そのサーバーを停止するか、`ca-desktop update` を試してください。古いランチャーが更新できない場合は、`ca-desktop service uninstall` を実行し、必要に応じて最新の CLI から `ca-desktop service install` で再インストールしてください。`ca-desktop` がない、または古い場合は Context Agent のインストールスクリプトを実行し、各コマンドにサービスの T3 ホームを指定した `--base-dir` を渡してください。その後、Context Agent を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。",
-  "d6792b2d0859a95a": [
-    "Context Agent のバックグラウンドサービスがこの T3 ホームを使用しています (PID ",
-    ["pid"],
-    "、ポート ",
-    ["port"],
-    "、バージョン ",
-    ["version"],
-    ")。この T3 ホームを指定した `--base-dir` を付けて `ca-desktop service uninstall` で停止し、Context Agent を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
+  "99f1f8965b7d36ec": [
+    "Another Context Agent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `ca-desktop update`. If the older launcher cannot update, run `ca-desktop service uninstall` and optionally reinstall with `ca-desktop service install` from a current CLI. Run the Context Agent install script if `ca-desktop` is missing or outdated, and pass `",
+    ["flag"],
+    "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "1d1804142ddd7ffb": [
-    "Context Agent のバックグラウンドサービスがこの T3 ホームを使用しています (PID ",
+  "a3da0f28dd88177c": [
+    "The Context Agent background service is using this T3 home (PID ",
     ["pid"],
-    "、ポート ",
+    ", port ",
     ["port"],
-    ")。この T3 ホームを指定した `--base-dir` を付けて `ca-desktop service uninstall` で停止し、Context Agent を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
+    ", version ",
+    ["version"],
+    "). Stop it with `",
+    ["command"],
+    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+  ],
+  "20f5bfbfc24c06cd": [
+    "The Context Agent background service is using this T3 home (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Stop it with `",
+    ["command"],
+    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "804d0933984ea29b": [
     "別の Context Agent サーバー (`ca-desktop serve` や SSH 経由で起動したものなど) がこの T3 ホームを使用しています (PID ",

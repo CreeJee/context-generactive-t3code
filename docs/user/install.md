@@ -61,7 +61,7 @@ The desktop app bundles `ca-desktop` and sets it up on first launch (manage anyt
 
 ### Windows Subsystem for Linux
 
-Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). Context Agent manages its own server runtime inside WSL automatically.
+Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). Context Agent manages its own server runtime inside WSL automatically. With **WSL only** on, the `ca-desktop` command installs inside that distro, where it uses the same server and data as the app.
 
 ## Mobile app
 

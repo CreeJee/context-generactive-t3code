@@ -436,6 +436,7 @@ const serviceProtectCommand = Command.make("protect", {
             return yield* Console.log(unsupported);
           }
           const userUnitDir = (yield* Path.Path).dirname(unitPath);
+          const restart = yield* resolveHostCliHint("service restart", flags.baseDir);
 
           if (flags.undo) {
             const installed = yield* ServiceProtection.installedProtection(
@@ -460,7 +461,7 @@ const serviceProtectCommand = Command.make("protect", {
             if (!(yield* confirm(flags.yes, "Remove Context Agent service protection?"))) return;
             yield* ServiceProtection.removeProtection(installed);
             return yield* Console.log(
-              "Removed Context Agent service protection. The server's OOM score returns to normal after `ca-desktop service restart`.",
+              `Removed Context Agent service protection. The server's OOM score returns to normal after \`${restart}\`.`,
             );
           }
 
@@ -500,8 +501,8 @@ const serviceProtectCommand = Command.make("protect", {
           yield* ServiceProtection.applyProtection(plan);
           yield* Console.log(
             memoryController
-              ? "Protected Context Agent. Memory protection applies now; the server takes its OOM score after `ca-desktop service restart`. Undo with `ca-desktop service protect --undo`."
-              : "Protected Context Agent's OOM score; the server takes it after `ca-desktop service restart`. Memory protection applies once the kernel's memory controller is enabled. Undo with `ca-desktop service protect --undo`.",
+              ? `Protected Context Agent. Memory protection applies now; the server takes its OOM score after \`${restart}\`. Undo with \`ca-desktop service protect --undo\`.`
+              : `Protected Context Agent's OOM score; the server takes it after \`${restart}\`. Memory protection applies once the kernel's memory controller is enabled. Undo with \`ca-desktop service protect --undo\`.`,
           );
         }).pipe(Effect.provide(ProcessRunner.layer)),
       );

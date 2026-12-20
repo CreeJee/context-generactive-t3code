@@ -1,10 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- electron-builder calls this hook outside any Effect runtime.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 
-const prepareServerCompileCache: (context: AfterPackContext) => Promise<void> =
-  NodeModule.createRequire(import.meta.url)("./prepare-server-compile-cache.cjs");
+import macosAfterPack from "./macos-after-pack.ts";
 
 interface AfterPackContext {
   readonly appOutDir: string;
@@ -27,7 +25,7 @@ export function adHocDesignatedRequirement(appId: string): string {
 // the fuse flip that follows re-signs ad hoc with --preserve-metadata=requirements, so the
 // requirement set here is the one the shipped app carries.
 export default async function afterPack(context: AfterPackContext): Promise<void> {
-  await prepareServerCompileCache(context);
+  await macosAfterPack(context);
   const { id, productFilename } = context.packager.appInfo;
   const app = NodePath.join(context.appOutDir, `${productFilename}.app`);
   // Signs the outer bundle only; --deep would give nested helpers the app's identifier.

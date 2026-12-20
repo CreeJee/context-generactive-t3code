@@ -406,7 +406,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         // Squirrel.Mac rejects an update that misses the running app's designated requirement,
         // and an ad hoc signature's implicit one is its own cdhash.
         assert.equal(yield* afterPack("mac", false), "mac-after-pack.ts");
-        assert.equal(yield* afterPack("mac", true), "prepare-server-compile-cache.cjs");
+        assert.equal(yield* afterPack("mac", true), "macos-after-pack.ts");
         assert.equal(yield* afterPack("win", false), "prepare-server-compile-cache.cjs");
         assert.equal(
           adHocDesignatedRequirement("com.creejee.context-agent"),
@@ -1156,6 +1156,35 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.isFalse(
           yield* fs.exists(path.join(stageDir, "node_modules/onnxruntime-node/bin/napi-v6/darwin")),
         );
+      }),
+    ),
+  );
+
+  it.effect("keeps only the ONNX dylib the macOS binding loads", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const stageDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stage-onnx-dylib-" });
+        const machineDir = path.join(
+          stageDir,
+          "node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64",
+        );
+        yield* fs.makeDirectory(machineDir, { recursive: true });
+        for (const file of [
+          "onnxruntime_binding.node",
+          "libonnxruntime.1.dylib",
+          "libonnxruntime.1.31.1.dylib",
+        ]) {
+          yield* fs.writeFileString(path.join(machineDir, file), file);
+        }
+
+        yield* pruneOnnxBindings(stageDir, "mac", "arm64");
+
+        assert.deepStrictEqual((yield* fs.readDirectory(machineDir)).toSorted(), [
+          "libonnxruntime.1.dylib",
+          "onnxruntime_binding.node",
+        ]);
       }),
     ),
   );

@@ -2419,7 +2419,15 @@
   "fa8574804caba656": [["step"], " でスリープ中"],
   "2f83677044ff3a39": [["pool"], " を待機中"],
   "9857884318f5d36c": [["run"], " を実行"],
-  "b587ba15d20394a8": [["count"], " 件の実行が進行中"],
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の実行が進行中"]
+      }
+    ]
+  ],
   "6826ad7049c1da32": "待機中",
   "3f4c4394275ba960": [["step"], " を待機中"],
   "96e261ec462ae465": "完了",
@@ -2796,6 +2804,7 @@
     ]
   ],
   "5906e2d9c2a37c35": ["「", ["name"], "」は添付ファイルの上限 ", ["size"], " を超えています。"],
+  "b4761d662bed1fc9": "最後の応答からフォークできません。",
   "7a852a806bf97a90": "このアカウントでは T3 Connect 経由でその環境に到達できませんでした。",
   "2cab5cc58b8bf952": "デバイスツールのバージョンはまだ確認されていません。",
   "faf9a54c3da0cfa0": "デバイスハブ",
@@ -3548,11 +3557,19 @@
   "9993eae2878cea04": "コンテキストを圧縮しています",
   "652d49a870f94e28": ["コンテキストを圧縮しました (", ["before"], " → ", ["after"], " トークン)"],
   "16c02d4e869171fd": "コンテキストを圧縮しました",
+  "5ef0f0c490befdec": ["拒否 · ", ["label"]],
+  "dd7a0e610bf902ea": ["停止 · ", ["label"]],
+  "9853fc48123a72bc": ["失敗 · ", ["label"]],
   "72161971be7a78f6": "コマンドを実行中",
   "0ab0a23e9ef2d537": "失敗したコマンド",
   "f1a5c9265c6696b0": "拒否されたコマンド",
   "0e2fac3a29f00795": "停止したコマンド",
   "88a050751d858e0e": "コマンドを実行しました",
+  "07376fb60aafbb40": ["拒否 · ", ["path"]],
+  "fab434b13ad60559": ["停止 · ", ["path"]],
+  "ab679a5ba95bf9b2": [["label"], " を作成できませんでした"],
+  "ff98175d9ea0ed3b": [["label"], " を編集できませんでした"],
+  "2c35be7a859941f0": [["label"], " を作成中"],
   "c86bded629290a45": [
     [
       "count",
@@ -3628,7 +3645,6 @@
     ]
   ],
   "55be5bf2ac6ed38e": [["first"], "、", ["second"]],
-  "b3b574a4fc90cc14": [["items"], "、", ["last"]],
   "645318050ff9cf71": "思考",
   "fa44b4c161a9e427": ["思考 (×", ["count"], ")"],
   "db156f54150910d9": [
@@ -5515,6 +5531,7 @@
   "68a6002c522ab033": ["ファイルと他 ", ["count"], " 件を読み取りました"],
   "27b24e3e8eaada60": [["path"], " と他 ", ["count"], " 件を読み取りました"],
   "1eda8f0046341481": [["path"], " を読み取りました"],
+  "9934be8a15d616f3": [["amount"], "（一部）"],
   "730cbd27813906fc": [
     [
       "count",
@@ -6889,6 +6906,7 @@
   "f1f3d81d2a97f0ed": "初期化しています...",
   "463a465f7da99e88": "Git を初期化",
   "f138b297bd462725": "Git 操作のオプション",
+  "2f138fe15b316411": "合計を読み込み中",
   "52a49c91029053f0": "フォルダー",
   "49ab62abc64e7594": "デフォルトブランチ",
   "105f99a4e5b6c362": "ファイル",
@@ -7425,6 +7443,7 @@
   "58be89b53188dea6": "このスレッドの会話履歴が完全に消去されます。",
   "2713f967f437f01d": "スレッドを削除できませんでした",
   "2a75a0477e58f02c": ["プロジェクト: ", ["projects"]],
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "プロジェクトを検索",
   "c5411f9b4e5753a8": "プロジェクトを検索...",
   "a39800db88f2d5c6": [["project"], " のプロジェクト設定"],
@@ -7455,6 +7474,7 @@
   "08ff4b5e32bc46b8": "一致するプロジェクトはありません。",
   "6392f9e0f61ae70c": "プロジェクトはまだありません",
   "19df05d390e2c3ae": "すべてのプロジェクトを表示",
+  "2c9a9539e606d4fd": "選択した環境にスレッドはありません",
   "84fa7d3765db7e84": "スレッドはまだありません",
   "5a1318ba39deca58": [
     {
@@ -7835,6 +7855,8 @@
   "455a49ba1fb24aef": "新しいターミナル",
   "cbbd08753f9cc234": ["ターミナルを閉じる (", ["shortcut"], ")"],
   "c058cbab7f260701": "ターミナルを閉じる",
+  "f438fadd0a448d3c": ["ターミナルを非表示にする (", ["shortcut"], ")"],
+  "e78f574e0e98f656": "ターミナルを非表示にする",
   "9b1326a11cfe3308": "このスレッドにはまだターミナルセッションがありません。",
   "f49a87f1d9610d58": "ワークツリースレッドの開始時と、そのフォルダーの復元時に実行されます",
   "98afc858aabb8604": "スレッドのワークツリーが削除されるときに実行されます",
@@ -8289,6 +8311,16 @@
   "3b890173a6021412": "アクティブなスレッドを並べ替えるには、この環境のサーバーを更新してください。",
   "54604e3f4e62f601": ["グループ「", ["name"], "」のピン留めを解除しますか？"],
   "a7c968e6e1d16e87": "グループのスレッドがピン留めセクションから移動します。",
+  "7bac7ac07f4f49f6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のスレッドのピン留めを解除しますか？"]
+      }
+    ]
+  ],
+  "d6c1accd646153b4": "これらのスレッドがピン留めセクションから移動します。",
   "d1b05dce314d9c1e": "スレッド「このスレッド」のピン留めを解除しますか？",
   "d76787f796274a3c": ["スレッド「", ["title"], "」のピン留めを解除しますか？"],
   "6695b76e97426e7a": "スレッドがピン留めセクションから移動します。",
@@ -8769,10 +8801,13 @@
   "d3287679a6193a80": "実行中",
   "2188eee8f81b0f51": "サブエージェントを開く",
   "b90e87f4b7125237": "詳細",
-  "16dc67f5429d8bae": "バックグラウンドの作業",
+  "d95c0ec500affcbd": "非表示",
+  "a3a757da09429992": "バックグラウンドの作業",
   "cd4d7b3556bc9fdf": "貼り付けた画像のコピーがまだ完了していません。少し待ってからもう一度貼り付けてください。",
   "3a630343c380cc91": "質問への回答にターミナルの出力は追加できません。",
   "f18898795b277134": "先に質問に回答するか閉じてから、チャットに追加してください。",
+  "f375755981ab2e2b": "送信前にキー名の重複を解消してください。",
+  "32137d14e14a2f21": "送信前に保留中のキーを保護または削除してください。",
   "8178a60ae9696668": "質問への回答でファイルを送信するには、このサーバーを更新してください",
   "ed9c6eb7c5321dcf": "中断されたファイルをもう一度添付するか、削除してください",
   "9c1fd8d1616cfe23": "中断されたファイルをもう一度添付するか、削除してください",
@@ -8794,6 +8829,8 @@
   "bbe74fb72b580e54": "フォルダーを追加できません",
   "3d8f1885a3a44cc6": "フォルダーを参照できるのは、このコンピューターで実行中のサーバーのみです",
   "06b27eebdd3f33be": "フォルダーの選択を開けませんでした",
+  "107939c6a1f8b95e": "この回答には選択が必要です。回答後に下書きで貼り付けたキーを確認してください。",
+  "ceb38970ff933095": "一部のキーを保護できませんでした。もう一度お試しください。",
   "e09777ac514010b6": "スレッドのコンテキストを読み込んでいます…",
   "479375e8d537cea3": [
     [
@@ -8825,6 +8862,8 @@
   "dda50387fe076103": "スレッドを開始するには上でプロジェクトを選択してください",
   "94722bcbd8fb621e": "メッセージを送信するには設定でプロバイダーを有効にしてください",
   "aa043d5d3cbc027c": "提案されたプロンプトを使用",
+  "6f4555929091e289": "キーを保護",
+  "c26bcadea290b1d5": ["すべて保護（", ["count"], "）"],
   "f8f53a7be3e36bb7": [
     {
       "i": 1,
@@ -9342,7 +9381,6 @@
   "1b701d046029f013": "ブラウザーでファイルを開けません",
   "e302f2ff8b95e12b": "相対パスをコピーできませんでした",
   "62464c2e857ca14f": "フルパスをコピーできませんでした",
-  "b0f0eb1ac68d5dc8": "Clipboard API を利用できません。",
   "c0da2587fc795ced": "メディアをプレビュー",
   "ca22903258f8a238": "統合ブラウザーで開く",
   "46377bad527326ed": "ダウンロード",
@@ -9442,28 +9480,9 @@
   "af6bc7ae73374c91": "作業履歴を読み込んでいます",
   "015a485547489ae6": "まだメッセージはありません",
   "70267e0b78c1df51": "メッセージを送信して会話を始めましょう。",
-  "8c2d81e40e6a8454": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    {
-      "t": "ArrowRightIcon",
-      "i": 3
-    },
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " トークン"
-  ],
-  "1ef62b9636671aea": [
-    "コンテキストを圧縮しました ",
+  "34cd7ecdba15034c": "コンテキストを圧縮しました",
+  "6e66ea25a61c51a4": [
+    "(",
     {
       "i": 1,
       "v": "v"
@@ -9476,7 +9495,7 @@
       "i": 3,
       "v": "v"
     },
-    " トークン"
+    " トークン)"
   ],
   "5e304d3afa0b58f1": "軌道修正で中断",
   "a060187e70ab99ff": "新しいモデル",
@@ -9560,6 +9579,11 @@
   "c49793ad30124210": "パネルを最大化",
   "624adfca6a962529": ["パネルのサイズを戻す (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["パネルを最大化 (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "キー名",
+  "0754bbb9be3c7dbc": "そのまま貼り付け",
+  "9b20df3e21a3d401": "名前を変更",
+  "8cbef9d49220e19b": "キー名が重複しています",
+  "8322e484448eb9c1": "既存のキーを置き換える",
   "6235ffd3f9e6e53e": "プランをコピーする際にクリップボード API を利用できませんでした。",
   "b2087513c8c98673": "プランをクリップボードにコピーできませんでした。",
   "4ec45d8f95fdcfe2": "プランをコピーできませんでした",
@@ -9693,6 +9717,7 @@
   "6f0e108a57a89d78": "プルリクエストを利用できません",
   "9d4dd7d1d3c2c1bf": "Issue を利用できません",
   "d11234c744676a1e": [["label"], "を表示"],
+  "fe7cbb7c366db384": "キーの全文が下書きに表示され、送信するとチャット履歴にも残ります。",
   "993dcd04611f9571": "安全に保存",
   "c4e024a0269050de": ["サイドチャット「", ["title"], "」を削除しますか？"],
   "a64b88f40d61fcbb": "会話履歴が完全に消去されます。",
@@ -9852,7 +9877,6 @@
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "利用不可",
   "9086c514bf648d6b": [["count"], " 個の CPU"],
-  "84abaaf04253aea5": "処理が空き CPU またはディスクを待っているため、エージェントの動作が遅くなっています。",
   "74e11fa4858279e7": "メモリ",
   "1c528b5b00db717f": [["available"], " 使用可能"],
   "2a38ecc77815d9a8": "システムがメモリを解放する間、エージェントが待たされ続けています。",
@@ -10449,6 +10473,7 @@
       }
     }
   ],
+  "08e4f118ba567126": "再試行を待っています",
   "46119b67f9a0235a": [["time"], " に再開"],
   "d476966d0432c477": [["time"], " にリセット済み"],
   "48ccf4190b671dc7": [["time"], " にリセット"],
@@ -10674,6 +10699,8 @@
   "8adb8d5bf0dd8021": "マシンの負荷",
   "65ffeb57c792abf4": "系譜とサイドチャット",
   "be81ceabbb653b72": [["label"], " を編集中"],
+  "0f8f5455c3cd666f": [["label"], " を作成しました"],
+  "e33b2780c2056117": [["label"], " を編集しました"],
   "42f51f3ddf0d05fa": ["Web で ", ["label"], " を検索中"],
   "d5e49858274cf431": [["label"], " を検索中"],
   "d68b45e475008816": [["text"], " 続きはスレッドで。"],
@@ -10776,6 +10803,7 @@
   "9b9e4718603d7ee4": "このスレッドの応答モデルを切り替え",
   "7622fc5f36567f48": "新しいサイドチャットで別の質問をする",
   "fc03ea4f0b8998b7": "/side と同じ",
+  "18617c48ad63b6fb": "最後の応答からフォーク",
   "cdba0f49a3696806": "新しいセッションを開始します。以前のメッセージは表示されたままです",
   "5b64e8bec77304dd": "プロバイダーのコマンドを実行",
   "e9be2b28ba668425": [["scope"], " のスキル"],
@@ -10855,6 +10883,7 @@
   "742ce4cd7cd769fd": "一部の添付ファイルは復元されませんでした",
   "6ca648b265e746d8": "退避した項目が戻る可能性があります",
   "989a6088ad746efc": "ブラウザーのストレージが削除を拒否したため、再読み込み後にこのプロンプトが再表示される可能性があります。",
+  "fca93266dde179b4": "下書きを退避する前に、保留中のキーを保護または削除してください。",
   "b345a9b725d6628f": "チップが確定したら、もう一度退避してください。",
   "eb62502ae9bd9efb": "貼り付けた画像をまだ圧縮しています。",
   "007822d7fd32df98": "圧縮が終わったら、もう一度退避してください。",
@@ -11273,30 +11302,6 @@
   "ad797bc56094cf47": "3D 表示に戻す",
   "1b47646e9cbdde4c": "小",
   "bfe26ebd9eb97d4f": "デフォルト",
-  "e4c8dc9be6f7d5ee": "Agent assumptions",
-  "31db4d018979404b": [["count"], " minor assumptions recorded."],
-  "7b70446128ff6600": "No minor assumptions recorded.",
-  "282f2ab3923cc460": "Reopen spec",
-  "28d9899638a72c5f": "Domain rules",
-  "f19e9319e14f738a": "Changed",
-  "8e3e8257e86e797b": "ADRs",
-  "54fd846b27575c7a": "Superseded",
-  "22e1961fdd2f74f4": ["Superseded by ", ["id"]],
-  "4c2e7e235c9b07a7": "Glossary",
-  "26dc0b44865f70c0": ["Avoid: ", ["terms"]],
-  "0db526d018ee9182": ["Default rationale: ", ["rationale"]],
-  "79635ceec5426651": ["Recorded answer: ", ["choice"]],
-  "3938b837781da343": "Follow-up Goal suggested",
-  "5bf380bda2412756": "Optional note for the team…",
-  "7f2d722b99a2ce82": ["Note for question #", ["number"]],
-  "e72fde0355deef79": "Send answer",
-  "dc8a8043cc2ceafe": "Update answer",
-  "ca0144a127682446": "Copy all",
-  "f10ed93782adcbce": ["Copy for ", ["role"]],
-  "767106eb20846473": [["count"], " answers are still reconciling against cards."],
-  "ce3406e5cc9c1729": "Pre-release briefing",
-  "4f69c6108d7d1542": "Spec & wiki",
-  "2e23df8d5f88fb59": "Stakeholder questions",
   "29d01a21b68f3db0": "大",
   "fe5152e353840f46": "特大",
   "316ac452c3c225a4": "縦向き",
@@ -11668,6 +11673,7 @@
   "56d3f4a265db57b9": "更新しています…",
   "17b6d4a362afabc4": "ファイルを更新",
   "3e7ac644de5ef747": "ファイルを検索",
+  "fa7de5b27d4622aa": "新しいタブで開く",
   "c505637f45050dc1": "プレビューを開く",
   "9b06e8601b5b3727": "メンションをコピー",
   "b0e67819483ba238": "メンションをコピーできませんでした",
@@ -11984,6 +11990,7 @@
   "6040bfe66c32b5d2": "ワークスペースのクエリに失敗しました。",
   "ba30c99f384b47e2": ["'", ["path"], "' は存在しません。"],
   "889dc706634b035f": "フォルダーを読み込めません。",
+  "fd0322cdd77dacec": "ファイルのダウンロードを準備中…",
   "5b1c5de444b1e917": "ファイルをダウンロードできませんでした",
   "d498e8e9a32fe62b": "サーバーに接続できませんでした。",
   "0f6d03b1323bca27": "問題が発生しました。もう一度お試しください。",
@@ -11993,6 +12000,7 @@
   "df5572b5037fcc00": "このリンクは終了しました",
   "b9c414af6d2a3ed0": "所有者がこのスレッドの共有を停止しました。",
   "f6edcb17e2af24fe": "あなたの名前",
+  "04251538afa1eaf4": "所有者",
   "f5506b73a24c8877": "あなた",
   "9133aab202ae40be": ["モデル: ", ["model"]],
   "d850daf1b6b2ef12": "添付ファイル",
@@ -12937,6 +12945,12 @@
     },
     "のアクティビティを読み込めませんでした"
   ],
+  "8ee720af9d54a762": "プレビューを表示できません",
+  "21143872c444ccc5": "成果物を読み込めませんでした",
+  "8a1f9bbe21d7c3c8": "前へ",
+  "5eb8c8980296dbfb": "次へ",
+  "c317fa79a76d4963": "ソース",
+  "552a619e54d5a384": "このリビジョンに成果物はありません",
   "92bb23bf0e906311": ["このブランチは ", ["baseBranch"], " より古くなっています。"],
   "03183bdbc98d63e5": [
     [
@@ -12987,6 +13001,7 @@
       }
     ]
   ],
+  "ddadb39f4b251309": [["count"], "+ 個のファイル"],
   "f192df1431dc553d": [["app"], " で確認済み"],
   "b220feac2662ad6e": "確認済み",
   "5ed25b84783d8069": "これらの確認済みマークはホストではなく、ここに保存されます",
@@ -13277,6 +13292,7 @@
   "024ec064a9f0b185": "ガイド",
   "74e3163daa24f352": "タイムライン",
   "260d3f90ee2189e8": "コード",
+  "fbbc0fcfaa7c13a2": "成果物",
   "2b93a48530141456": "チェックアウトコマンドをコピーできませんでした",
   "3024842038c65a19": [
     [
@@ -14385,6 +14401,7 @@
   "7b11edc242a29002": "レビュー中",
   "5fdab46eb9ca236f": "作成したもの",
   "bfe64d19a9ab2aa8": "マージの準備状況",
+  "414c9ade40857df8": "番号",
   "b6edb2d330721604": "自分の対応待ち",
   "331f9006b4859f9c": "新しい順",
   "982b7558f3bba684": "古い順",
@@ -14790,8 +14807,11 @@
   "8945d4f46f6f548f": "推論レベルの表示をデフォルトにリセット",
   "ed11c79aa6b8865d": "推論レベルの表示",
   "09e3374ce6e149d0": "文字 (デフォルト)",
+  "45b09710cf223ed7": "検出したメールアドレス、IP アドレス、API キーを画面上で隠します。一部の情報は表示されたままになる場合があります。送信やコピーするテキストは変わりません。",
   "b39959839820cb3f": "メッセージと Markdown のプレビューで、$x^2$ や \\[x^2\\] などの LaTeX 数式を組版します。入力欄では TeX のソースを編集できるままです。",
   "fbf55f7b88a7ed01": "数式のレンダリングをデフォルトにリセット",
+  "a81738c75c1f0847": "配信モード",
+  "2b918a120ee107fa": "ストリーミング 画面共有 プライバシー 機密情報",
   "742e09370bcf1022": "数式をレンダリング",
   "d63c0bde4186681f": "パネルの開閉の速さを設定します。",
   "a7bf434e6b31c8fd": "パネルのアニメーション時間",
@@ -15140,6 +15160,20 @@
       "v": "v"
     },
     ")"
+  ],
+  "985671631c3dd1db": [
+    "WSL (",
+    ["distro"],
+    ") の ",
+    ["path"],
+    " にインストールしました。使うには新しい WSL ターミナルを開いてください。"
+  ],
+  "57edc5bb265f88ae": [
+    "Installed in WSL (",
+    ["distro"],
+    ") at ",
+    ["path"],
+    ", which is not on your PATH yet. Add its folder to your PATH to run `ca-desktop`."
   ],
   "497204e7b2dfae2d": [
     ["path"],
@@ -16279,6 +16313,8 @@
   "7e162f5e585f704e": "スレッド: 停止",
   "fc6b079f314157b8": "スレッド: 前へ",
   "1c49865d3474a6fc": "スレッド: 次へ",
+  "b81f5fc9003057ee": "スレッド: 前のターン",
+  "173fd40dfa216f55": "スレッド: 次のターン",
   "30d79ff11cedf981": "スレッド：既読と未読を切り替え",
   "f3d8f81de0f3f663": "スレッド: 対応済みにする",
   "81af34b9e2bb4ed7": "スレッド: ピン留め",
@@ -16335,6 +16371,7 @@
   "7654e172ff3b2511": "キーボードショートカットを削除できません",
   "f8c163a469780599": "キーボードショートカットは削除されませんでした。",
   "0d1271defa812dae": "keybindings.json を開く",
+  "7baeba88b961ec4c": "環境全体の設定です。変更するには「すべてのプロジェクト」を選択してください。",
   "ba861fd9cbf4595e": "キーボードショートカットを変更するには環境に接続してください。",
   "d2579ef5c9a5da83": "この接続ではキーボードショートカットを表示できますが、変更はできません。",
   "be1f3ea0fa490562": "両方の条件が当てはまる場合は、最後に一致した割り当てが優先されます。",
@@ -17668,7 +17705,7 @@
   "89f807b5e63060fe": "アカウントの表示を切り替え",
   "c65abbd37077ac5b": ["未対応のプロバイダー (", ["kind"], ")"],
   "13d4f258e93f1dc1": "プロバイダー変数の読み取り元となるシークレットプロバイダーを管理するには、環境に接続してください。",
-  "88466f5a03be2419": "環境全体の設定です。変更するには環境を選択してください。",
+  "613ad09677b05c45": "環境全体の設定です。変更するには「すべてのプロジェクト」を選択してください。",
   "086f5a6d6476d383": [
     {
       "i": 1,
@@ -18188,43 +18225,6 @@
   "a8c2b705bbb43a80": "一致するものはありません。",
   "9918143fb25b59c9": "設定のセクション",
   "37f93cf8a394f529": "検索",
-  "3ec5fb24a1d31358": "Clear",
-  "a5bffc106e8a5df3": "Corrected / Challenged only",
-  "d0b6769d40f455a7": "Include allowed projects",
-  "1e282e483535225b": "Top topics",
-  "e1821617741e95d0": "Topic filter",
-  "c5180c80c49770c4": "Clear topic",
-  "09263f6d486bc736": "Loading knowledge base…",
-  "458aaef7d8be2f2e": "No matching memory nodes were found for this query.",
-  "850a89d6ec9b433d": "No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw turns.",
-  "6d852235f4d7b010": "No stored memory nodes match the current filters yet.",
-  "d1a97ae68d98abdf": "Show all nodes",
-  "f4d825f3265e12f1": "Corrected",
-  "ec863d882f32b151": "Unconfirmed challenge",
-  "b01501d9c407e4f4": "Evidence & provenance trace",
-  "f9436b407c2538b9": "Inspect verbatim source text, recorded corrections, and the causal provenance chain.",
-  "7387b7123e9c1b15": "Could not read or write project memory storage.",
-  "3fc5eeae40b0d149": "Embedding or text indexing failed during the job.",
-  "8b4b1dd911638312": "No signed-in model is available. Check provider sign-in and try again.",
-  "fefe8549ebb58fab": "The model stopped answering twice in a row. Check your connection and try again.",
-  "689e1cfaafb8303b": "The batch job stopped unexpectedly. Try again.",
-  "4225107804a6ebef": "The batch job could not finish. Try again.",
-  "301855de9ed17017": "No recorded change",
-  "6211404c79e3da43": "Corrected or retracted",
-  "2aa0fcb0218c3ede": "Ancestor context changed",
-  "53737124cf7f796c": "Unconfirmed challenge pending",
-  "d470a706dc5c067e": "No provenance trace",
-  "6d9e35f578d63286": "User",
-  "9e7efc7aa9e65225": "Assistant",
-  "d6ce7733a9f95c94": "Tool result",
-  "94bd41135228a749": "File observation",
-  "dbb51569c4288f48": "Topic",
-  "f1e1dc74eb233c16": "Plan",
-  "7a08f3a03bb65c6b": "Curated",
-  "4ad1d03bd3e9f16d": "Statements",
-  "8c1e9eab4726fd83": "Plans",
-  "4f1910ec76aadb9d": "Observations",
-  "e78af5d86545def4": "Inspect LLM wiki domain rules, non-normative background knowledge, ADRs, open PM questions, glossary terms, and stored memory evidence with corrections.",
   "776b57ff6b80a04d": "設定を検索",
   "9576ed9e37ba8a78": "設定の検索をクリア",
   "df39fd80b3b9e7e7": "設定の検索結果",
@@ -19420,7 +19420,9 @@
   "c8d5543577ecec87": "スレッドタイトルの指示をデフォルトにリセット",
   "4a1a459e284d0d3e": "タイトルは数語にしてください。主な話題を先頭にしてください。",
   "66029954dc3532cb": "MCP サーバー",
-  "c5f83d20a9dc96d6": "MCP サーバーは環境全体に適用されます。変更するには「すべてのプロジェクト」を選択してください。",
+  "1ed037385c0ab77b": "このプロジェクトのサーバー",
+  "c05d6d0dace18dc4": "このプロジェクトで作業するエージェントだけが利用できます。",
+  "a9a28873cfcc18bd": "これらのサーバーは環境全体に適用されます。変更するには「すべてのプロジェクト」を選択してください。",
   "87fb3f6be3f8e816": [["tool"], " の承認を取り消す"],
   "f0636125267e255b": ["サインアウトできませんでした: ", ["server"]],
   "7f29049c25857579": ["サインアウトしました: ", ["server"]],
@@ -19428,6 +19430,7 @@
   "e63d54d19bfab6c5": [["server"], " を削除しました"],
   "3945df5ce3096fc9": ["サインアウト: ", ["server"]],
   "ca1bdac0c5379462": [["server"], " を再確認"],
+  "2354a8fa6832f30f": ["Turn ", ["server"], " back on for agents in T3 Code"],
   "68175de4e6df4d1d": [["server"], " を削除しますか？"],
   "88159ef0732ea254": [
     [
@@ -19450,8 +19453,10 @@
   "56f2dbd498ad43c7": "サインインの有無を確認するために接続できませんでした。",
   "6e26e63dc5feafca": "ヘッダー使用",
   "f32721eb9465ffc3": "ここで設定したヘッダーを使います。すべてのエージェントが利用できます。",
+  "2c61b7165fa9c4bb": "ここで設定したヘッダーを使います。このプロジェクトのすべてのエージェントが利用できます。",
   "599789f783e8fee1": "サインイン不要",
   "9eac33b5dfe37339": "サインインは不要です。すべてのエージェントが利用できます。",
+  "c81395b5770debd2": "サインインは不要です。このプロジェクトのすべてのエージェントが利用できます。",
   "df44fd2648fe2216": "このマシンで動作し、エージェントが自分で起動します。",
   "87f474254f5564fe": "設定でオフになっています。",
   "d7bf7c4fdd617190": "MCP サーバーを確認しています…",
@@ -19569,6 +19574,7 @@
   "635dac88b4f0e978": [["name"], " のダウンロードをキャンセル"],
   "0387aace40c65bee": [["name"], " ファイルの使用を停止します。ファイルはディスクに残ります"],
   "d810ec7c6078968a": [["name"], " を削除"],
+  "929573e3cfc82ae9": "一度にダウンロードまたは変更できるモデルは1つだけです。現在の処理が完了してから、もう一度お試しください。",
   "07eef13e9bd59a25": "単語をカンマ区切りで追加",
   "79bd76f73cb78738": [["label"], " に単語またはフレーズを追加"],
   "77c7740b0f77268b": [["term"], " の別名"],
@@ -19834,14 +19840,12 @@
   "12036a935185b94f": "この設定を保存するには環境に接続してください。",
   "a13bf104e9658b64": "この上書きをリセットするには、選択したチェックアウトに接続するか、その環境を更新してください。",
   "ccbf9b85953438d9": "これらの上書きをリセットするには環境に接続してください。",
-  "8be4036beffe9c24": "This setting no longer exists in the Context Agent version this environment runs.",
   "bb07d11abf370eed": "バックグラウンドポリシーの詳細",
   "0a8e9faa011e7f80": [["title"], " をデフォルトにリセット"],
   "c0b6755ebd063022": "上書きをデフォルトにリセット",
   "e84e6c201ab89df1": "継承された値にリセット",
   "ee3a7b625ec7399d": "この接続にはプライマリ環境の設定を変更する権限がありません。",
   "68449937bfdab97c": "この設定を変更するには、選択した環境に再接続してください。",
-  "2e31de228d8d4aa6": "環境全体の設定です。変更するには環境を選択してください。",
   "ef28651b439c7ef2": "このデバイスに保存されています。変更するには「すべてのプロジェクト」を選択してください。",
   "4bec371d2bc40155": "選択した環境間で混在",
   "3e5dfaef8d5cc08a": "このプロジェクトで上書きされています",
@@ -20164,17 +20168,20 @@
   "c153f5c952ec25fd": [["count"], " 台のマシンに対応が必要です"],
   "dbf65348c52b51c2": [["count"], " 台のマシンでメモリが不足しています"],
   "a7bebb258ce00a08": [["count"], " 台のマシンでディスクの空き容量がほとんどありません"],
+  "5941295d99a5750d": [["count"], " 台のマシンでディスク I/O 待ちが発生しています"],
   "363c45212a7c270b": [["count"], " 台のマシンが過負荷です"],
   "a5f1381358ff85c4": "メモリ不足",
   "17cd422cc04c96ad": [["name"], " のメモリが不足しています"],
   "73c1c19ec2b2398d": "ディスク容量がほぼありません",
   "ac73cf5a2fe2e009": [["name"], " のディスク容量がほぼありません"],
+  "761dcc4ab9495a43": "ディスク I/O 待ち",
+  "7a223883fd320bba": [["name"], " でディスク I/O 待ちが発生しています"],
   "d931ea4a823c5243": "マシンが過負荷です",
   "20de429f218cecde": [["name"], " が過負荷です"],
   "cc68f10e6c5a1150": "システムがメモリを解放する間、エージェントが待たされ続けるため、応答しなくなる可能性があります。最も大きいエージェントを停止すると、他のエージェントが楽になります。",
   "86bfd4007360f1b2": "ディスクがいっぱいになるとエージェントは失敗します。不要になったワークツリーを削除してください。",
-  "79c1175191d93fb9": "ほとんどの時間、処理が空き CPU を待っているため、エージェントとビルドの動作が遅くなっています。",
-  "a6932d527b6e3772": "ほとんどの時間、処理がディスクの読み書きを待っているため、エージェントの動作が遅くなっています。",
+  "a2ef71d438eccb33": "一部のタスクが CPU の空きを待っています。",
+  "17fa2f20e4ca5c3f": "一部のタスクがディスクの読み書きの完了を待っています。",
   "3bcac46e6636e88c": [["count"], " コア"],
   "c49a17fe2c9e1346": "通知を閉じる",
   "4845d80ee1fe19a3": "解消するまで",
@@ -20235,13 +20242,6 @@
   "615d2fdc0a93bb24": "再開",
   "3289313a9cc92802": "完了",
   "915c92ecde05b381": "保留中",
-  "ccf1fe99e7e7eb7c": "Unembedded",
-  "8e3f3865d3490eb9": "Compile into LLM Wiki",
-  "8ece4f5997a58292": "Extracts pure domain rules, knowledge, ADRs, and glossary terms.",
-  "313e05e9fedf70fe": "Could not stop LLM Wiki compilation",
-  "b3ac24c1f1e20f41": "Could not start LLM Wiki compilation",
-  "75253f34c001b4db": "Compile wiki",
-  "2ef736a25cd67f25": "Open LLM Wiki",
   "231c9f85d96ddef0": ["課題 ", ["key"], ": ", ["title"], "、", ["state"]],
   "aa39617918698ec0": [
     [
@@ -20880,6 +20880,7 @@
       }
     ]
   ],
+  "6595ad358d877e28": "環境を絞り込む",
   "05df841368f3c7ec": "一部の環境で使用量を報告できませんでした",
   "d66fb5526257009b": "スキャン中…",
   "9e0cde6ba449c59f": "準備完了",
@@ -21247,10 +21248,6 @@
   "44d2da5f43eb82da": "実行一覧に戻る",
   "653d4c0672c71cf7": "実行をキャンセル",
   "d7d74ac6a9f96f6a": "停止",
-  "471a7c15fc2df713": "Could not start batch tracking",
-  "9297ad265f3b4e5d": "Start tracking",
-  "73a4ef02981d2c10": "Tracked",
-  "9eb8d78bf867f364": "Unqueued",
   "3ef72248aecef948": ["所要時間 ", ["duration"]],
   "4de86ef104523c56": [["duration"], " 経過"],
   "21e5f768537773a1": "この実行が扱ったもの",
@@ -21718,6 +21715,9 @@
   "dad537d19fd2b20d": [["total"], " 中 ", ["free"], " 空き"],
   "5e392fe6184a9cfd": [["percent"], "% 使用中"],
   "41301931ddd142c7": [["total"], " 中 ", ["used"], " 使用中、空き ", ["free"]],
+  "1e8399e4f616e26d": "ディスク I/O",
+  "e8b1eff0331c7115": "待ち時間が長い",
+  "4c87b38125336ea7": "待ち時間がやや長い",
   "8c4d63afc3ec27fc": "ディスク空き容量が少なくなっています",
   "efe351f7ec99eea8": "この応答を読み上げられませんでした。",
   "15dd6ee655517763": "読み上げを再開できませんでした。",
@@ -22139,6 +22139,209 @@
       }
     ]
   ],
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["ホーム画面ウィジェットを ", ["count"], " 回設定しました"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["ホーム画面ウィジェットを ", ["count"], " 回設定しようとしました"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["ホーム画面ウィジェットを ", ["count"], " 回一覧表示しました"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["ホーム画面ウィジェットを ", ["count"], " 回一覧表示しようとしました"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["ホーム画面ウィジェットを ", ["count"], " 回削除しました"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["ホーム画面ウィジェットを ", ["count"], " 回削除しようとしました"]
+      }
+    ]
+  ],
+  "c9dfe145a351c5d0": "ホーム画面ウィジェット",
+  "f50e3d0a2b067ba7": "このプラットフォームではホーム画面ウィジェットに対応していません。T3 Code スマートフォンアプリの次のバージョンでこのウィジェットを追加できます。",
+  "a0a40e4f3b7652dd": [["label"], "の項目"],
+  "6bfbb7478e35f0f6": "辞書",
+  "08af79b31299d04c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " (",
+        {
+          "i": 3,
+          "v": "v"
+        },
+        " 経由)"
+      ]
+    }
+  ],
+  "1d39176684bf17b3": "スキルの指示を挿入できませんでした。読み取り可能な完全なローカルスキルファイルを選択してください。",
+  "c626556267b04869": "音声入力は送信されませんでした。元の下書きのキーを安全に保存するか削除してから、もう一度送信してください。",
+  "215ec8bfe5df602c": "スキルの指示をまだこのメッセージに挿入しています。",
+  "3f03e263cdc77407": "下書きに表示されたら、もう一度送信してください。",
+  "1774ab1bf4f8947d": "パネル幅の共有",
+  "0a29678f5952bd2d": "右 サイド パネル 差分 変更 ブラウザー リサイズ サイズ すべて 各 スレッド panel width",
+  "b782e83d7a9d58a7": "すべてのスレッドで同じ右パネルの幅を使用します。オフにすると、スレッドごとに独自の幅を保持します。",
+  "73002d07c97d5cdf": "パネル幅の共有をデフォルトにリセット",
+  "7617d40445b3d64c": "すべてのスレッドで同じ右パネルの幅を使用する",
+  "ecc1823f3b7b99dc": [["owner"], " の ", ["label"], " アカウント（", ["host"], "）"],
+  "371d90deafc56de4": [["repository"], " の ", ["label"], " アカウント（", ["host"], "）"],
+  "54603e12d94d2b7d": [["label"], " アカウント · ", ["environment"]],
+  "d9d03bb9f1e156ab": [["label"], " アカウント"],
+  "639231705b9eebf8": "選択したログインはサインインしていないため、デフォルトのアカウントを使用します。",
+  "cdea84304882e4b6": [
+    ["repository"],
+    " のプルリクエストを読み書きするログインです。デフォルトはソース管理設定の ",
+    ["owner"],
+    " オーナーの設定に従います。"
+  ],
+  "a21254b9f28477f8": [["repository"], " の ", ["label"], " アカウント"],
+  "ee6b90e6f14ca6b5": [
+    "デフォルト（",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    "）"
+  ],
+  "affaa9baf4210546": "デフォルト",
+  "9074ac3bf0bf490a": [
+    "このログインはサインインしていないため、",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " はデフォルトのアカウントを使用します。"
+  ],
+  "4e1b110c75783939": "上書きを解除",
+  "8c55d525001ecbb6": "リポジトリのオーナー",
+  "4e15e440ba9dc3f5": "リポジトリ",
+  "3835b3c7433ed636": [
+    "サーバーで ",
+    ["variable"],
+    " が設定されているため、解除するまでこの選択より優先されます。"
+  ],
+  "aaa9c9ba42349d8f": [["name"], " の上書きを解除"],
+  "a53fb5c2c4ea1862": "デフォルトのアカウント",
+  "db7510b9fd01d062": "上書き",
+  "4b0d04596075e4c8": "すべてのリポジトリでデフォルトのアカウントを使用します。オーナーやリポジトリごとに別のログインを使うには、上書きを追加してください。",
+  "1c62629150f90c20": "このオーナーのすべてのリポジトリ",
+  "d474542c17ada902": "上書きを追加",
+  "8077d6efcae6cf94": "Issue 一覧を読み込んでいます",
+  "cd87cdd348f8dc82": "Issue 一覧を読み込めませんでした",
+  "e4c8dc9be6f7d5ee": "Agent assumptions",
+  "31db4d018979404b": [["count"], " minor assumptions recorded."],
+  "7b70446128ff6600": "No minor assumptions recorded.",
+  "282f2ab3923cc460": "Reopen spec",
+  "28d9899638a72c5f": "Domain rules",
+  "f19e9319e14f738a": "Changed",
+  "8e3e8257e86e797b": "ADRs",
+  "54fd846b27575c7a": "Superseded",
+  "22e1961fdd2f74f4": ["Superseded by ", ["id"]],
+  "4c2e7e235c9b07a7": "Glossary",
+  "26dc0b44865f70c0": ["Avoid: ", ["terms"]],
+  "0db526d018ee9182": ["Default rationale: ", ["rationale"]],
+  "79635ceec5426651": ["Recorded answer: ", ["choice"]],
+  "3938b837781da343": "Follow-up Goal suggested",
+  "5bf380bda2412756": "Optional note for the team…",
+  "7f2d722b99a2ce82": ["Note for question #", ["number"]],
+  "e72fde0355deef79": "Send answer",
+  "dc8a8043cc2ceafe": "Update answer",
+  "ca0144a127682446": "Copy all",
+  "f10ed93782adcbce": ["Copy for ", ["role"]],
+  "767106eb20846473": [["count"], " answers are still reconciling against cards."],
+  "ce3406e5cc9c1729": "Pre-release briefing",
+  "4f69c6108d7d1542": "Spec & wiki",
+  "2e23df8d5f88fb59": "Stakeholder questions",
+  "3ec5fb24a1d31358": "Clear",
+  "a5bffc106e8a5df3": "Corrected / Challenged only",
+  "d0b6769d40f455a7": "Include allowed projects",
+  "1e282e483535225b": "Top topics",
+  "e1821617741e95d0": "Topic filter",
+  "c5180c80c49770c4": "Clear topic",
+  "09263f6d486bc736": "Loading knowledge base…",
+  "458aaef7d8be2f2e": "No matching memory nodes were found for this query.",
+  "850a89d6ec9b433d": "No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw turns.",
+  "6d852235f4d7b010": "No stored memory nodes match the current filters yet.",
+  "d1a97ae68d98abdf": "Show all nodes",
+  "f4d825f3265e12f1": "Corrected",
+  "ec863d882f32b151": "Unconfirmed challenge",
+  "b01501d9c407e4f4": "Evidence & provenance trace",
+  "f9436b407c2538b9": "Inspect verbatim source text, recorded corrections, and the causal provenance chain.",
+  "7387b7123e9c1b15": "Could not read or write project memory storage.",
+  "3fc5eeae40b0d149": "Embedding or text indexing failed during the job.",
+  "8b4b1dd911638312": "No signed-in model is available. Check provider sign-in and try again.",
+  "fefe8549ebb58fab": "The model stopped answering twice in a row. Check your connection and try again.",
+  "689e1cfaafb8303b": "The batch job stopped unexpectedly. Try again.",
+  "4225107804a6ebef": "The batch job could not finish. Try again.",
+  "301855de9ed17017": "No recorded change",
+  "6211404c79e3da43": "Corrected or retracted",
+  "2aa0fcb0218c3ede": "Ancestor context changed",
+  "53737124cf7f796c": "Unconfirmed challenge pending",
+  "d470a706dc5c067e": "No provenance trace",
+  "6d9e35f578d63286": "User",
+  "9e7efc7aa9e65225": "Assistant",
+  "d6ce7733a9f95c94": "Tool result",
+  "94bd41135228a749": "File observation",
+  "dbb51569c4288f48": "Topic",
+  "f1e1dc74eb233c16": "Plan",
+  "7a08f3a03bb65c6b": "Curated",
+  "4ad1d03bd3e9f16d": "Statements",
+  "8c1e9eab4726fd83": "Plans",
+  "4f1910ec76aadb9d": "Observations",
+  "e78af5d86545def4": "Inspect LLM wiki domain rules, non-normative background knowledge, ADRs, open PM questions, glossary terms, and stored memory evidence with corrections.",
+  "8be4036beffe9c24": "This setting no longer exists in the Context Agent version this environment runs.",
+  "ccf1fe99e7e7eb7c": "Unembedded",
+  "8e3f3865d3490eb9": "Compile into LLM Wiki",
+  "8ece4f5997a58292": "Extracts pure domain rules, knowledge, ADRs, and glossary terms.",
+  "313e05e9fedf70fe": "Could not stop LLM Wiki compilation",
+  "b3ac24c1f1e20f41": "Could not start LLM Wiki compilation",
+  "75253f34c001b4db": "Compile wiki",
+  "2ef736a25cd67f25": "Open LLM Wiki",
+  "471a7c15fc2df713": "Could not start batch tracking",
+  "9297ad265f3b4e5d": "Start tracking",
+  "73a4ef02981d2c10": "Tracked",
+  "9eb8d78bf867f364": "Unqueued",
   "ccc1219a9a606085": "判断が必要",
   "79e4545b02b8eeca": "承認待ち",
   "a48cd390b6322b8c": "ブロック中",
@@ -22782,6 +22985,11 @@
     "新しいターミナルでは ",
     ["path"],
     " にある別の ca-desktop が先に実行されます。Context Agent の ca-desktop を使うには、それを削除してください。"
+  ],
+  "eb55ee74884981bb": [
+    "Run Context Agent's CLI as `ca-desktop` from any terminal in WSL (",
+    ["distro"],
+    ")."
   ],
   "c1c7915c3da45ad0": "Context Agent の CLI を、どのターミナルからでも `ca-desktop` として実行できるようにします。",
   "5233e9f3edd3cb1a": [

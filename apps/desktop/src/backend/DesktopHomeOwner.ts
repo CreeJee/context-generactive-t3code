@@ -220,14 +220,26 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
   return true;
 });
 
-export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
-  Option.match(owner, {
-    onNone: () =>
-      m(
+/**
+ * For a home whose owner is unknown. `baseDir` is the T3 home itself (not its `userdata`), or null
+ * when the backend's home is not known here, as for a WSL distro without an absolute T3CODE_HOME.
+ */
+export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
+  baseDir === null
+    ? m(
         msg(
           "Another Context Agent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `ca-desktop update`. If the older launcher cannot update, run `ca-desktop service uninstall` and optionally reinstall with `ca-desktop service install` from a current CLI. Run the Context Agent install script if `ca-desktop` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server.",
         ),
-      ),
+      )
+    : m(
+        msg`Another Context Agent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`ca-desktop update\`. If the older launcher cannot update, run \`ca-desktop service uninstall\` and optionally reinstall with \`ca-desktop service install\` from a current CLI. Run the Context Agent install script if \`ca-desktop\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server.`,
+      );
+
+/** `baseDir` is the T3 home itself, not its `userdata` state directory. */
+export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
+  const uninstallCommand = `ca-desktop service uninstall --base-dir "${baseDir}"`;
+  return Option.match(owner, {
+    onNone: () => unknownHomeOwnerMessage(baseDir),
     onSome: (owner) => {
       const variables = {
         pid: String(owner.pid),
@@ -237,10 +249,10 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg`The Context Agent background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`ca-desktop service uninstall\`, passing \`--base-dir\` with this T3 home, and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The Context Agent background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server.`,
             )
           : m(
-              msg`The Context Agent background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`ca-desktop service uninstall\`, passing \`--base-dir\` with this T3 home, and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The Context Agent background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server.`,
             );
       }
       return owner.serverVersion
@@ -252,3 +264,4 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
           );
     },
   });
+};

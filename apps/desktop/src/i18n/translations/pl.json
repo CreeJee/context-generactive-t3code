@@ -178,21 +178,30 @@
   "eb2ce7d5b0fa3cb5": "Przy tym uruchomieniu Context Agent użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "ba001602af10aafc": "Przechodzimy na backend Windows, aby Context Agent mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
   "570aefb994e5ccb8": "Inny serwer Context Agent, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `ca-desktop update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `ca-desktop service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `ca-desktop service install` z aktualnego interfejsu CLI. Uruchom skrypt instalacyjny Context Agent, jeśli polecenie `ca-desktop` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `--base-dir` z katalogiem domowym T3 usługi. Następnie otwórz Context Agent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
-  "d6792b2d0859a95a": [
-    "Usługa w tle Context Agent korzysta z tego katalogu domowego T3 (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", wersja ",
-    ["version"],
-    "). Zatrzymaj ją poleceniem `ca-desktop service uninstall`, przekazując `--base-dir` z tym katalogiem domowym T3, a następnie otwórz Context Agent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+  "99f1f8965b7d36ec": [
+    "Another Context Agent server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `ca-desktop update`. If the older launcher cannot update, run `ca-desktop service uninstall` and optionally reinstall with `ca-desktop service install` from a current CLI. Run the Context Agent install script if `ca-desktop` is missing or outdated, and pass `",
+    ["flag"],
+    "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "1d1804142ddd7ffb": [
-    "Usługa w tle Context Agent korzysta z tego katalogu domowego T3 (PID ",
+  "a3da0f28dd88177c": [
+    "The Context Agent background service is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Zatrzymaj ją poleceniem `ca-desktop service uninstall`, przekazując `--base-dir` z tym katalogiem domowym T3, a następnie otwórz Context Agent ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    ", version ",
+    ["version"],
+    "). Stop it with `",
+    ["command"],
+    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+  ],
+  "20f5bfbfc24c06cd": [
+    "The Context Agent background service is using this T3 home (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Stop it with `",
+    ["command"],
+    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "804d0933984ea29b": [
     "Inny serwer Context Agent (na przykład `ca-desktop serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",

@@ -74,7 +74,7 @@ export const FeedbackAwaitingApproval = Schema.Struct({
 export type FeedbackAwaitingApproval = typeof FeedbackAwaitingApproval.Type;
 
 export const FEEDBACK_OFF_MESSAGE =
-  "Agent feedback is off. Turn it on in T3 Code under Settings > Labs, then try again.";
+  "Agent feedback is off. Turn it on in T3 Code under Settings > Maintenance, then try again.";
 
 export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   "FeedbackOffError",
@@ -160,7 +160,10 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "ca-desktop environment link",
   "ca-desktop environment list",
   "ca-desktop environment unlink",
+  "ca-desktop mcp",
+  "ca-desktop mcp url",
   "ca-desktop browser",
+  "ca-desktop browser open",
   "ca-desktop browser setup",
   "ca-desktop project",
   "ca-desktop project add",
@@ -172,6 +175,10 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "ca-desktop thread send",
   "ca-desktop thread show",
   "ca-desktop thread configure",
+  "ca-desktop usage",
+  "ca-desktop usage limits",
+  "ca-desktop usage tokens",
+  "ca-desktop usage cost",
   "ca-desktop feedback",
   "ca-desktop feedback list",
   "ca-desktop workflow",
