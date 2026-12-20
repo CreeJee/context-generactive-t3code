@@ -15,7 +15,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
-import { ENGINE_MCP_SERVER_NAME } from "./acpSupport.ts";
+import { ENGINE_MCP_SERVER_NAME } from "./constants.ts";
 import { contextAgentStorageRoot } from "./engineApp.ts";
 import { normalizeAppUrl } from "./status.ts";
 

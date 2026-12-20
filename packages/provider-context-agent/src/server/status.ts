@@ -43,7 +43,7 @@ import {
   CONTEXT_AGENT_DRIVER_KIND,
   contextAgentEffortDescriptor,
   CONTEXT_AGENT_SUPPORTED_RUNTIME_MODES,
-} from "./acpSupport.ts";
+} from "./constants.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import { engineUnion, JsonTaggedUnion } from "./engineUnion.ts";
 

@@ -8,7 +8,7 @@ import {
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
-import { ContextAgentDriver } from "@t3tools/provider-context-agent/server";
+import { ContextAgentDriver } from "@t3tools/provider-context-agent/server/driver";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

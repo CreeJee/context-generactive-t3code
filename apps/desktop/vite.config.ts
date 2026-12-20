@@ -59,9 +59,10 @@ const pageWorldFunction = (): Rolldown.Plugin => ({
 });
 
 export default defineConfig(async () => {
+  const isDomTest = (file: string) => domTests.includes(file.replace(/^apps\/desktop\//, ""));
   const namedTestFiles = await cliTestFiles();
-  const namesDomTest = namedTestFiles?.some((file) => domTests.includes(file));
-  const namesUnitTest = namedTestFiles?.some((file) => !domTests.includes(file));
+  const namesDomTest = namedTestFiles?.some(isDomTest);
+  const namesUnitTest = namedTestFiles?.some((file) => !isDomTest(file));
 
   return {
     run: {

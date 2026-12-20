@@ -75,9 +75,10 @@ const loadOxcTransform = async () => {
 };
 
 export default defineConfig(async () => {
+  const isReactTest = (file: string) => reactTests.includes(file.replace(/^apps\/mobile\//, ""));
   const namedTestFiles = await cliTestFiles();
-  const namesReactTest = namedTestFiles?.some((file) => reactTests.includes(file));
-  const namesUnitTest = namedTestFiles?.some((file) => !reactTests.includes(file));
+  const namesReactTest = namedTestFiles?.some(isReactTest);
+  const namesUnitTest = namedTestFiles?.some((file) => !isReactTest(file));
 
   return {
     resolve: {

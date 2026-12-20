@@ -23,7 +23,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { CONTEXT_AGENT_COMMAND } from "./acpSupport.ts";
+import { CONTEXT_AGENT_COMMAND } from "./constants.ts";
 import {
   type EngineRelease,
   type EngineReleaseAsset,

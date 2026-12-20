@@ -6,7 +6,7 @@
 import { releaseAssetUrl } from "@t3tools/shared/cliRelease";
 import * as Option from "effect/Option";
 
-import { CONTEXT_AGENT_COMMAND } from "./acpSupport.ts";
+import { CONTEXT_AGENT_COMMAND } from "./constants.ts";
 
 export interface EngineRelease {
   readonly version: string;

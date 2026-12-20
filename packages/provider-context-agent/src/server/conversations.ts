@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import type { ContextAgentPermissionMode } from "./acpSupport.ts";
+import type { ContextAgentPermissionMode } from "./constants.ts";
 import { normalizeAppUrl } from "./status.ts";
 import { type EngineFailures, readEngineAnswer, sendToEngine } from "./settings/engineHttp.ts";
 

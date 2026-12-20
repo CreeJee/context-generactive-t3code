@@ -18,7 +18,7 @@ import * as PubSub from "effect/PubSub";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import { ContextAgentDriver } from "@t3tools/provider-context-agent/server";
+import { ContextAgentDriver } from "@t3tools/provider-context-agent/server/driver";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { forkParked } from "../serverActivation.ts";

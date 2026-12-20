@@ -1,5 +1,5 @@
 import { defaultInstanceIdForDriver, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
-import { ContextAgentDriver } from "@t3tools/provider-context-agent/server";
+import { ContextAgentDriver } from "@t3tools/provider-context-agent/server/driver";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

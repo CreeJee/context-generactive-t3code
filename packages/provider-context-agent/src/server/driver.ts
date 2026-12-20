@@ -31,7 +31,7 @@ import {
   CONTEXT_AGENT_DRIVER_KIND,
   ContextAgentProviderCapabilitiesV2,
   contextAgentCommand,
-} from "./acpSupport.ts";
+} from "./constants.ts";
 import { makeContextAgentAuth } from "./auth.ts";
 import {
   ContextAgentApp,
