@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
 import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@t3tools/shared/codexAuthHandoff";
+import { DESKTOP_PRODUCTION_SCHEME } from "@t3tools/shared/desktopScheme";
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
@@ -406,7 +407,7 @@ describe("DesktopClerk", () => {
       // Clerk OAuth callbacks on the app scheme never trigger a channel-switch prompt.
       listeners.get("second-instance")!(
         {},
-        ["nightly", "t3code://app/?__clerk_oauth_attempt=abc"],
+        ["nightly", `${DESKTOP_PRODUCTION_SCHEME}://app/?__clerk_oauth_attempt=abc`],
         "/tmp",
         nightly,
       );

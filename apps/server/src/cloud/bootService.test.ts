@@ -672,7 +672,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
       expect(error).toMatchObject({
         _tag: "BootServiceUpdatePendingError",
-        recoveryCommand: expect.stringContaining("/runtime/versions/1.2.3/t3' __service-launcher"),
+        recoveryCommand: expect.stringContaining(
+          "/runtime/versions/1.2.3/ca-desktop' __service-launcher",
+        ),
       });
       expect(yield* fs.readFileString(statePath)).toBe(pendingState);
     }),
@@ -1255,7 +1257,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(repaired).toMatchObject({ _tag: "Success", value: "repaired" });
       expect(commands).toContain(`${TASKKILL} /PID 4242 /F`);
       expect(control.task).toMatchObject({ enabled: true });
-      expect(commands.at(-1)).toBe(`${SCHTASKS} /Run /TN t3code-PC-theo`);
+      expect(commands.at(-1)).toBe(`${SCHTASKS} /Run /TN ca-desktop-PC-theo`);
     }),
   );
 

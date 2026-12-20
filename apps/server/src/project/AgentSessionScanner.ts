@@ -2722,7 +2722,8 @@ export const make = Effect.gen(function* () {
     const root = path.resolve(expandHomePath(workspaceRoot, homeDir));
     const rootIdentity = yield* directoryIdentity(root);
     const conversations = (yield* contextAgentConversations.list).flatMap((entry) => {
-      const expanded = expandHomePath(entry.conversation.folder.trim(), homeDir);
+      if (entry.conversation.folder.trim().length === 0) return [];
+      const expanded = expandHomePath(entry.conversation.folder, homeDir);
       return path.isAbsolute(expanded) ? [{ entry, folder: path.resolve(expanded) }] : [];
     });
     // A gone or T3-owned folder resolves to no project, so its conversations stay out.

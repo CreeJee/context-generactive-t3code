@@ -159,6 +159,8 @@ describe("T3 device instructions", () => {
       "PR #123 checks failed.\nPlease fix them.",
     );
     assert.equal(stripT3PromptInstructions(runtimeBlock), "");
+    const legacyRuntimeBlock = runtimeBlock.replaceAll("Context Agent", "T3 Code");
+    assert.equal(stripT3PromptInstructions(legacyRuntimeBlock), "");
     const fullRuntimeBlock = buildRuntimeInstructions({
       harness: "acpRegistry",
       agentFeedback: "auto",

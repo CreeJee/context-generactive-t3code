@@ -38,7 +38,7 @@ vi.mock(import("../../state/entities"), () => ({
   useQuietThreadShell: (() => ({ id: "thread", providerInstanceId: "agent" })) as never,
 }));
 vi.mock(import("../../state/environments"), () => ({
-  useEnvironmentProviders: () =>
+  useEnvironmentProvidersIgnoringCheckedAt: () =>
     new Map([
       [
         EnvironmentId.make("environment"),

@@ -19,9 +19,11 @@ import { useId, useState, type ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { useChildThreadInputs, useQuietThreadShell } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
+import { useIsContextAgentThread } from "../contextAgent/contextAgentThread";
 import { InlineButton } from "../ui/button";
 import { BackgroundWorkStatus } from "./AgentElapsed";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
@@ -51,6 +53,7 @@ function buildBackgroundSections(
   streamsOutput: boolean,
   lineLabel: string | undefined,
   gt: ReturnType<typeof useGT>,
+  isContextAgent = false,
 ) {
   const kindLabel = (kind: string) => {
     switch (kind) {
@@ -98,7 +101,8 @@ function buildBackgroundSections(
         (describedApart && description !== lineLabel) ||
         (!!command && command.trim() !== lineLabel) ||
         !!childThreadId ||
-        !!agent;
+        !!agent ||
+        (isContextAgent && task.kind === "subagent");
       return {
         task,
         item,
@@ -141,12 +145,14 @@ function PendingSubagentRow({
   title,
   action,
   onOpenThread,
+  onOpenCardAgent,
 }: {
   environmentId: EnvironmentId;
   childThreadId: ThreadId | null | undefined;
   title: string;
   action: React.ReactNode;
   onOpenThread: ComponentProps<typeof SubagentTurnItemLink>["onOpenThread"];
+  onOpenCardAgent?: (() => void) | undefined;
 }) {
   const m = useMessages();
   const trigger = useSideThreadTrigger();
@@ -161,7 +167,9 @@ function PendingSubagentRow({
         ? trigger((intent) => {
             onOpenThread(childThreadId, undefined, intent);
           })
-        : { render: <div /> })}
+        : onOpenCardAgent
+          ? { onClick: onOpenCardAgent }
+          : { render: <div /> })}
     >
       <span className="min-w-0 flex-1 truncate text-xs font-normal text-muted-foreground transition-colors group-hover/subagent:text-foreground">
         {formatSubagentDisplayTitle(title)}
@@ -179,12 +187,20 @@ export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
   const gt = useGT();
   const { open, setOpen, panelId } = useThreadNowDisclosure();
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
+  const parentShell = useQuietThreadShell(
+    scopeThreadRef(props.environmentId, props.threadId),
+  )?.source;
+  const isContextAgent = useIsContextAgentThread(
+    props.environmentId,
+    parentShell?.providerInstanceId,
+  );
   const sections = buildBackgroundSections(
     props.tasks,
     props.turnItems,
     streamsOutput,
     props.lineLabel,
     gt,
+    isContextAgent,
   );
   const [only] = props.tasks.length === 1 ? sections : [];
   const [outputSeenFor, setOutputSeenFor] = useState<TurnItemId | null>(null);
@@ -230,6 +246,11 @@ function BackgroundWorkDetailsContent(
   const subagentsId = useId();
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
   const parentRef = scopeThreadRef(props.environmentId, props.threadId);
+  const parentShell = useQuietThreadShell(parentRef)?.source;
+  const isContextAgent = useIsContextAgentThread(
+    props.environmentId,
+    parentShell?.providerInstanceId,
+  );
   const requests = useChildThreadInputs(parentRef);
   const watches = props.tasks.filter(isPullRequestWatchTask);
   const sections = buildBackgroundSections(
@@ -238,6 +259,7 @@ function BackgroundWorkDetailsContent(
     streamsOutput,
     props.lineLabel,
     gt,
+    isContextAgent,
   );
   const agents = sections
     .filter((row) => row.task.kind === "subagent")
@@ -288,6 +310,15 @@ function BackgroundWorkDetailsContent(
                     title={title}
                     action={action}
                     onOpenThread={props.onOpenThread}
+                    onOpenCardAgent={
+                      isContextAgent && !childThreadId
+                        ? () =>
+                            useRightPanelStore.getState().openContextAgent(parentRef, {
+                              subagentId: task.taskId,
+                              title,
+                            })
+                        : undefined
+                    }
                   />
                 ) : (
                   <SubagentTurnItemLink

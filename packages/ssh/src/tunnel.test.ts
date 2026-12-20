@@ -1189,7 +1189,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
           "--port",
           "0",
           "--base-dir",
-          `${home}/.t3`,
+          `${home}/${APP_HOME_DIRECTORY_NAME}`,
         ]),
       );
       const externalPort = Number(
@@ -1208,7 +1208,10 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
               process.kill(
                 Number(
                   JSON.parse(
-                    NodeFS.readFileSync(`${home}/.t3/userdata/server-runtime.json`, "utf8"),
+                    NodeFS.readFileSync(
+                      `${home}/${APP_HOME_DIRECTORY_NAME}/userdata/server-runtime.json`,
+                      "utf8",
+                    ),
                   ).pid,
                 ),
                 "SIGKILL",
@@ -1365,7 +1368,10 @@ const canBind = (port) =>
   } else if (helper === "wait-ready") {
     const timeout = path.join(process.env.HOME, "migration-timeouts");
     if (fs.existsSync(timeout)) {
-      const log = path.join(process.env.HOME, ".t3/ssh-launch/test-state/server.log");
+      const log = path.join(
+        process.env.HOME,
+        "${APP_HOME_DIRECTORY_NAME}/ssh-launch/test-state/server.log",
+      );
       fs.appendFileSync(log, "${DATABASE_MIGRATION_PROGRESS_MESSAGE} (4 of 14, long step)\\n");
       const remaining = Number(fs.readFileSync(timeout, "utf8")) - 1;
       if (remaining > 0) fs.writeFileSync(timeout, String(remaining));

@@ -9,7 +9,7 @@ import { isElectron } from "~/env";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
 import { desktopWslStateAtom } from "~/state/desktopWslState";
 import {
-  useEnvironmentProviders,
+  useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "~/state/environments";
@@ -50,7 +50,7 @@ export function useHasMcpGatewayEnvironment() {
 
 /** Any environment running a context-agent provider; gates the context-agent page, nav and search. */
 export function useHasContextAgentEnvironment() {
-  const providersByEnvironment = useEnvironmentProviders();
+  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   return [...providersByEnvironment.values()].some((providers) =>
     providers.some((provider) => provider.driver === "contextAgent"),
   );

@@ -5,7 +5,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import { useRightPanelStore } from "../../rightPanelStore";
 import { contextAgentBoardEnvironment } from "../../state/contextAgentBoard";
-import { useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentProvidersIgnoringCheckedAt } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 
 /** Whether a thread runs on context-agent, by the driver of its provider instance. */
@@ -13,7 +13,7 @@ export function useIsContextAgentThread(
   environmentId: EnvironmentId,
   providerInstanceId: EnvironmentThreadShell["providerInstanceId"] | undefined,
 ): boolean {
-  const providers = useEnvironmentProviders().get(environmentId);
+  const providers = useEnvironmentProvidersIgnoringCheckedAt().get(environmentId);
   return (
     providers?.find((provider) => provider.instanceId === providerInstanceId)?.driver ===
     "contextAgent"

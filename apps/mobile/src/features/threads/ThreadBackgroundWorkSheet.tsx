@@ -29,6 +29,7 @@ import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useChildThreadInputs } from "../../state/entities";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { useReconciledThreadPullRequests } from "../../state/pull-request-observations";
+import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { PullRequestDiffStats } from "../pull-requests/PullRequestPresentation";
 import { pullRequestListReviewStatus } from "../pull-requests/pullRequestList";
@@ -63,6 +64,10 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const threadRef = scopeThreadRef(target.environmentId, target.threadId);
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
   const detail = useAtomValue(environmentThreadDetails.threadAtom(threadRef));
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(target.environmentId));
+  const isContextAgent =
+    serverConfig?.providers.find((provider) => provider.instanceId === thread?.providerInstanceId)
+      ?.driver === "contextAgent";
   const pendingTasks = thread?.pendingBackgroundTasks ?? [];
   const turnItems = detail?.projection.turnItems ?? [];
   const presentation = presentPendingBackgroundWork(pendingTasks, m);
@@ -167,13 +172,28 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                       ? gt`Open approval`
                       : gt`Open question`
                     : info?.statusLabel;
+                const canOpenCardAgent = !child && isContextAgent;
                 return (
                   <Pressable
                     key={item.taskId}
-                    disabled={!child}
-                    accessibilityRole={child ? "link" : "text"}
+                    disabled={!child && !canOpenCardAgent}
+                    accessibilityRole={child ? "link" : canOpenCardAgent ? "button" : "text"}
                     onPress={() => {
-                      if (child) openThread(child, item.label);
+                      if (child) {
+                        openThread(child, item.label);
+                        return;
+                      }
+                      if (canOpenCardAgent) {
+                        void Haptics.selectionAsync();
+                        navigation.dispatch(
+                          StackActions.replace("ContextAgentCardAgent", {
+                            environmentId: target.environmentId,
+                            threadId: target.threadId,
+                            subagentId: item.taskId,
+                            title: title ?? item.label,
+                          }),
+                        );
+                      }
                     }}
                     className="min-h-14 justify-center gap-0.5 py-1.5 active:opacity-60"
                   >

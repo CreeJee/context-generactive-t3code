@@ -112,7 +112,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
-  useEnvironmentProviders: (() => new Map([["local", state.providers]])) as never,
+  useEnvironmentProvidersIgnoringCheckedAt: (() => new Map([["local", state.providers]])) as never,
 }));
 vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),

@@ -20,8 +20,18 @@ import * as Str from "effect/String";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { type ContextAgentAdapterV2DriverEnv, makeContextAgentAdapterV2Driver } from "./adapter.ts";
-import { CONTEXT_AGENT_DRIVER_KIND, contextAgentCommand } from "./acpSupport.ts";
+import {
+  loadProviderModule,
+  makeLazyProviderAdapter,
+  makeLazyProviderTextGeneration,
+} from "@t3tools/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import type { ContextAgentAdapterV2DriverEnv } from "./adapter.ts";
+import {
+  CONTEXT_AGENT_DRIVER_KIND,
+  ContextAgentProviderCapabilitiesV2,
+  contextAgentCommand,
+} from "./acpSupport.ts";
 import { makeContextAgentAuth } from "./auth.ts";
 import {
   ContextAgentApp,
@@ -70,7 +80,6 @@ import {
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
-import { makeContextAgentTextGeneration } from "./textGeneration.ts";
 import { fetchEngineSkills } from "./skills.ts";
 
 const decodeContextAgentSettings = Schema.decodeSync(ContextAgentSettings);
@@ -328,35 +337,46 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       onChanged: snapshot.refresh.pipe(Effect.asVoid),
     });
 
-    const orchestrationAdapter = yield* makeContextAgentAdapterV2Driver({
-      settings: effectiveConfig,
-      httpClient,
-      engineCatalog: () => Ref.get(engineCatalog),
-      findExecutable,
-      appUrl,
-      ...(Option.isSome(prepareSecretEnvironment)
-        ? { prepareEnvironment: prepareSecretEnvironment.value }
-        : {}),
-    })
-      .create({
-        instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config: effectiveConfig,
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: CONTEXT_AGENT_DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build the context-agent orchestration adapter.",
-              cause,
-            }),
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: CONTEXT_AGENT_DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(ContextAgentProviderCapabilitiesV2),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeContextAgentAdapterV2Driver }) =>
+        makeContextAgentAdapterV2Driver({
+          settings: effectiveConfig,
+          httpClient,
+          engineCatalog: () => Ref.get(engineCatalog),
+          findExecutable,
+          appUrl,
+          ...(Option.isSome(prepareSecretEnvironment)
+            ? { prepareEnvironment: prepareSecretEnvironment.value }
+            : {}),
+        }).create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+        }),
+    });
+
+    const textGeneration = yield* makeLazyProviderTextGeneration({
+      driver: CONTEXT_AGENT_DRIVER_KIND,
+      load: loadProviderModule(() => import("./textGeneration.ts")).pipe(
+        Effect.map(({ makeContextAgentTextGeneration }) =>
+          makeContextAgentTextGeneration({
+            appUrl,
+            httpClient,
+            engineCatalog: () => Ref.get(engineCatalog),
+            resolveAttachmentPath: host.resolveAttachmentPath,
+            fileSystem,
+          }),
         ),
-      );
+      ),
+    });
 
     return {
       instanceId,
@@ -387,13 +407,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
             ]).pipe(Effect.map(([machineSnapshot, skills]) => ({ ...machineSnapshot, skills }))),
       auth,
       orchestrationAdapter,
-      textGeneration: makeContextAgentTextGeneration({
-        appUrl,
-        httpClient,
-        engineCatalog: () => Ref.get(engineCatalog),
-        resolveAttachmentPath: host.resolveAttachmentPath,
-        fileSystem,
-      }),
+      textGeneration,
     } satisfies ProviderInstance;
   }),
 };

@@ -17,7 +17,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
-import { useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentProvidersIgnoringCheckedAt } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -67,7 +67,7 @@ export function ContextAgentSettingsPanel(props: {
   readonly children: ReactNode;
 }) {
   const gt = useGT();
-  const providers = useEnvironmentProviders().get(props.environmentId) ?? [];
+  const providers = useEnvironmentProvidersIgnoringCheckedAt().get(props.environmentId) ?? [];
   const instances = providers.filter((provider) => provider.driver === "contextAgent");
   const canManage = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   // Kept here, so moving between the pages keeps the provider chosen.

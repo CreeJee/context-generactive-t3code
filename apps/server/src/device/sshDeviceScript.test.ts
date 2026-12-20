@@ -199,10 +199,11 @@ it.effect("stop kills a hub that ignores SIGTERM instead of leaving it running",
         });
       let pid: number | undefined;
       try {
-        const state = NodePath.join(home, ".t3/device/hosts/owner");
+        const state = NodePath.join(home, APP_HOME_DIRECTORY_NAME, "device/hosts/owner");
         const install = NodePath.join(
           home,
-          ".t3/device/tools",
+          APP_HOME_DIRECTORY_NAME,
+          "device/tools",
           `expo-device-hub@${DEVICE_HUB_VERSION}`,
         );
         const entry = NodePath.join(install, "node_modules/expo-device-hub/dist/server/cli.mjs");

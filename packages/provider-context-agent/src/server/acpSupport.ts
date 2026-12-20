@@ -26,8 +26,21 @@ import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
 
 export const CONTEXT_AGENT_DRIVER_KIND = ProviderDriverKind.make("contextAgent");
+/** The engine takes a new model or permission mode for a conversation at any time. */
+export const ContextAgentProviderCapabilitiesV2 = {
+  ...AcpProviderCapabilities,
+  sessions: {
+    ...AcpProviderCapabilities.sessions,
+    supportsModelSwitchInSession: true,
+    // The engine changes a conversation's permission mode in place (`session/set_mode`).
+    supportsRuntimeModeSwitchInSession: true,
+  },
+  // The engine's Plan, while it waits for approval, is sent as a plan document.
+  planning: { ...AcpProviderCapabilities.planning, emitsProposedPlan: true },
+};
 /** The server's name in T3's settings; agents see its tools as `mcp__context-agent__…`. */
 export const ENGINE_MCP_SERVER_NAME: McpServerName = "context-agent";
 /** T3's slug for the model the context-agent app itself has selected. */

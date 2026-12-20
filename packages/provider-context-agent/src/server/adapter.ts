@@ -30,11 +30,7 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
-import {
-  AcpProviderCapabilities,
-  makeAcpAdapter,
-  type AcpAdapterFlavor,
-} from "@t3tools/provider-acp/server/adapter";
+import { makeAcpAdapter, type AcpAdapterFlavor } from "@t3tools/provider-acp/server/adapter";
 
 import {
   CONTEXT_AGENT_AGENTS_NOTIFICATION,
@@ -42,6 +38,7 @@ import {
   CONTEXT_AGENT_DEFAULT_MODEL_SLUG,
   CONTEXT_AGENT_DRIVER_KIND,
   CONTEXT_AGENT_EFFORT_CONFIG_ID,
+  ContextAgentProviderCapabilitiesV2,
   contextAgentApprovalOptions,
   contextAgentForkFromTurn,
   contextAgentModeForPolicy,
@@ -105,19 +102,6 @@ const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function
     ),
   );
 });
-
-/** The engine takes a new model or permission mode for a conversation at any time. */
-const ContextAgentProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilities,
-  sessions: {
-    ...AcpProviderCapabilities.sessions,
-    supportsModelSwitchInSession: true,
-    // The engine changes a conversation's permission mode in place (`session/set_mode`).
-    supportsRuntimeModeSwitchInSession: true,
-  },
-  // The engine's Plan, while it waits for approval, is sent as a plan document.
-  planning: { ...AcpProviderCapabilities.planning, emitsProposedPlan: true },
-};
 
 /**
  * The engine selection a thread's model stands for. A slug the engine does not list (and

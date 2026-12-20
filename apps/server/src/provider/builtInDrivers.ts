@@ -5,7 +5,7 @@ import {
 import {
   ContextAgentDriver,
   type ContextAgentDriverEnv,
-} from "@t3tools/provider-context-agent/server";
+} from "@t3tools/provider-context-agent/server/driver";
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
 import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
