@@ -926,7 +926,6 @@ const EngineWikiCompileState = JsonTaggedUnion({
   completed: {
     startedAt: Schema.String,
     completedAt: Schema.String,
-    promotedRevision: Schema.NullOr(Schema.Finite),
     clustersProcessed: Schema.Finite,
     added: Schema.Struct({
       domainPages: Schema.Finite,
@@ -936,6 +935,8 @@ const EngineWikiCompileState = JsonTaggedUnion({
       glossaryTerms: Schema.Finite,
     }),
     skippedImpure: Schema.Finite,
+    skippedWithoutUserStatement: Schema.Finite,
+    skippedNonReusableKnowledge: Schema.Finite,
   },
   failed: {
     reason: Schema.String,
@@ -958,6 +959,13 @@ const EngineProjectKnowledgeJobsView = Schema.Struct({
   }),
   tracking: EngineTrackingState,
   wikiCompilation: EngineWikiCompileState,
+  pendingDistilledOverlays: Schema.Array(
+    Schema.Struct({
+      overlayId: Schema.String,
+      openedAt: Schema.String,
+      entryCount: Schema.Finite,
+    }),
+  ),
 });
 
 const EngineKnowledgeJobCommand = JsonTaggedUnion({
@@ -965,6 +973,8 @@ const EngineKnowledgeJobCommand = JsonTaggedUnion({
   stop_tracking: {},
   start_wiki: {},
   stop_wiki: {},
+  approve_distilled_overlay: { overlayId: Schema.String },
+  discard_distilled_overlay: { overlayId: Schema.String },
 });
 const encodeKnowledgeJobCommand = Schema.encodeEffect(EngineKnowledgeJobCommand);
 
@@ -1027,7 +1037,6 @@ const toKnowledgeJobsData = (
       ContextAgentWikiCompileState.cases.Completed.make({
         startedAt: state.startedAt,
         completedAt: state.completedAt,
-        promotedRevision: state.promotedRevision === null ? null : count(state.promotedRevision),
         clustersProcessed: count(state.clustersProcessed),
         added: {
           domainPages: count(state.added.domainPages),
@@ -1037,6 +1046,8 @@ const toKnowledgeJobsData = (
           glossaryTerms: count(state.added.glossaryTerms),
         },
         skippedImpure: count(state.skippedImpure),
+        skippedWithoutUserStatement: count(state.skippedWithoutUserStatement),
+        skippedNonReusableKnowledge: count(state.skippedNonReusableKnowledge),
       }),
     failed: (state) =>
       ContextAgentWikiCompileState.cases.Failed.make({
@@ -1048,6 +1059,11 @@ const toKnowledgeJobsData = (
         at: state.at,
       }),
   }),
+  pendingDistilledOverlays: raw.pendingDistilledOverlays.map((overlay) => ({
+    overlayId: overlay.overlayId,
+    openedAt: overlay.openedAt,
+    entryCount: count(overlay.entryCount),
+  })),
 });
 
 export const readProjectKnowledgeJobs = (
@@ -1086,6 +1102,10 @@ export const runProjectKnowledgeJob = Effect.fn("EngineKnowledge.runProjectKnowl
         StopTracking: () => EngineKnowledgeJobCommand.cases.stop_tracking.make({}),
         StartWiki: () => EngineKnowledgeJobCommand.cases.start_wiki.make({}),
         StopWiki: () => EngineKnowledgeJobCommand.cases.stop_wiki.make({}),
+        ApproveDistilledOverlay: ({ overlayId }) =>
+          EngineKnowledgeJobCommand.cases.approve_distilled_overlay.make({ overlayId }),
+        DiscardDistilledOverlay: ({ overlayId }) =>
+          EngineKnowledgeJobCommand.cases.discard_distilled_overlay.make({ overlayId }),
       }),
     ).pipe(
       Effect.mapError(() =>

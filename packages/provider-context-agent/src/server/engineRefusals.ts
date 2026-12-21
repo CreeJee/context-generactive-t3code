@@ -37,6 +37,7 @@ const EngineRefusalCode = Schema.Literals([
   "invalid_kanban_settings",
   "role_model_unavailable",
   "project_not_found",
+  "distilled_overlay_not_pending",
   "settings_failed",
   "storage_failed",
   "schedule_storage_failed",
@@ -81,6 +82,7 @@ const ENGINE_REFUSALS = {
   role_model_unavailable:
     "The context-agent app cannot run this model. Check that its provider is signed in and that the model and effort are right.",
   project_not_found: "The context-agent app no longer has this project.",
+  distilled_overlay_not_pending: "These proposed wiki entries are no longer waiting for approval.",
   settings_failed: "The context-agent app could not save the setting. Try again in a moment.",
   storage_failed: "The context-agent app could not save the setting. Try again in a moment.",
   schedule_storage_failed:

@@ -265,7 +265,6 @@ describe("context-agent project wiki & knowledge base", () => {
           type: "completed",
           startedAt: "2026-12-20T00:00:00.000Z",
           completedAt: "2026-12-20T00:01:00.000Z",
-          promotedRevision: 3,
           clustersProcessed: 4,
           added: {
             domainPages: 1,
@@ -275,7 +274,16 @@ describe("context-agent project wiki & knowledge base", () => {
             glossaryTerms: 3,
           },
           skippedImpure: 1,
+          skippedWithoutUserStatement: 2,
+          skippedNonReusableKnowledge: 1,
         },
+        pendingDistilledOverlays: [
+          {
+            overlayId: "wiki-distill:1",
+            openedAt: "2026-12-20T00:01:00.000Z",
+            entryCount: 7,
+          },
+        ],
       });
       const started = yield* runProjectKnowledgeJob(client, APP_URL, {
         projectId: "proj-1",
@@ -298,6 +306,37 @@ describe("context-agent project wiki & knowledge base", () => {
       });
       assert.equal(JSON.parse(sent[1]!.body).type, "start_wiki");
       assert.isTrue(ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted));
+      if (ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted)) {
+        assert.deepEqual(wikiStarted.jobs.pendingDistilledOverlays, [
+          {
+            overlayId: "wiki-distill:1",
+            openedAt: "2026-12-20T00:01:00.000Z",
+            entryCount: 7,
+          },
+        ]);
+      }
+
+      yield* runProjectKnowledgeJob(client, APP_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveDistilledOverlay.make({
+          overlayId: "wiki-distill:1",
+        }),
+      });
+      assert.deepEqual(JSON.parse(sent[2]!.body), {
+        type: "approve_distilled_overlay",
+        overlayId: "wiki-distill:1",
+      });
+
+      yield* runProjectKnowledgeJob(client, APP_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.DiscardDistilledOverlay.make({
+          overlayId: "wiki-distill:1",
+        }),
+      });
+      assert.deepEqual(JSON.parse(sent[3]!.body), {
+        type: "discard_distilled_overlay",
+        overlayId: "wiki-distill:1",
+      });
     }),
   );
 });

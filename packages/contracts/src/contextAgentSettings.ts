@@ -989,10 +989,11 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
   Completed: {
     startedAt: Schema.String,
     completedAt: Schema.String,
-    promotedRevision: Schema.NullOr(Schema.Int),
     clustersProcessed: Schema.Int,
     added: ContextAgentWikiCompileAdded,
     skippedImpure: Schema.Int,
+    skippedWithoutUserStatement: Schema.Int,
+    skippedNonReusableKnowledge: Schema.Int,
   },
   Failed: {
     failure: ContextAgentKnowledgeJobFailure,
@@ -1004,11 +1005,19 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
 });
 export type ContextAgentWikiCompileState = typeof ContextAgentWikiCompileState.Type;
 
+export const ContextAgentPendingDistilledOverlay = Schema.Struct({
+  overlayId: Schema.String,
+  openedAt: Schema.String,
+  entryCount: Schema.Int,
+});
+export type ContextAgentPendingDistilledOverlay = typeof ContextAgentPendingDistilledOverlay.Type;
+
 export const ContextAgentProjectKnowledgeJobsData = Schema.Struct({
   projectId: Schema.String,
   coverage: ContextAgentKnowledgeCoverage,
   tracking: ContextAgentKnowledgeTrackingState,
   wikiCompilation: ContextAgentWikiCompileState,
+  pendingDistilledOverlays: Schema.Array(ContextAgentPendingDistilledOverlay),
 });
 export type ContextAgentProjectKnowledgeJobsData = typeof ContextAgentProjectKnowledgeJobsData.Type;
 
@@ -1024,6 +1033,8 @@ export const ContextAgentProjectKnowledgeJobCommand = Schema.TaggedUnion({
   StopTracking: {},
   StartWiki: {},
   StopWiki: {},
+  ApproveDistilledOverlay: { overlayId: Schema.String },
+  DiscardDistilledOverlay: { overlayId: Schema.String },
 });
 export type ContextAgentProjectKnowledgeJobCommand =
   typeof ContextAgentProjectKnowledgeJobCommand.Type;

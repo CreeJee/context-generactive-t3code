@@ -23378,6 +23378,11 @@
   "313e05e9fedf70fe": "Could not stop LLM Wiki compilation",
   "b3ac24c1f1e20f41": "Could not start LLM Wiki compilation",
   "75253f34c001b4db": "Compile wiki",
+  "4710f70193fcba86": ["Proposed wiki entries waiting for your approval: ", ["count"]],
+  "916bc7e0c8d03d97": "Could not discard the proposed wiki entries",
+  "ac2c256f269242bf": "Discard",
+  "ca8c27f4f852f081": "Could not approve the proposed wiki entries",
+  "569b720be50fc2ba": "Approve",
   "2ef736a25cd67f25": "Open LLM Wiki",
   "471a7c15fc2df713": "Could not start batch tracking",
   "9297ad265f3b4e5d": "Start tracking",
@@ -24313,22 +24318,18 @@
   "6b7ee12e3a406282": ["Stopped after processing ", ["processed"], " statements."],
   "95b941f3d480e93b": "Distills non-superseded notes, plans, corrections, and top topic clusters into Base LLM Wiki entries.",
   "d08dc4eb8dbe0c8d": "Gathering non-superseded evidence clusters…",
-  "0b4f19c7eb7e74bc": ["Promoting ", ["count"], " validated entries to Base wiki…"],
+  "70a8cb71270ead60": ["Saving ", ["count"], " entries as a proposal…"],
   "57166a20247045ab": ["Distilling clusters: ", ["done"], " / ", ["total"]],
   "49f98d73ccd5d309": [["count"], " entries prepared"],
-  "47762a111b97d0ee": [
+  "14c2c3f4cecb61e5": [
     "Finished scanning ",
     ["clusters"],
-    " clusters; no new Wiki entries were needed (",
+    " clusters; nothing new to propose (",
     ["skipped"],
-    " skipped for purity)."
+    " skipped)."
   ],
-  "0d935b0cbabdfd12": [
-    "Promoted Base r",
-    ["revision"],
-    " from ",
-    ["clusters"],
-    " clusters (+",
+  "3d2d50dad5abed50": [
+    "Proposed +",
     ["pages"],
     " pages, +",
     ["rules"],
@@ -24338,11 +24339,13 @@
     ["adrs"],
     " ADRs, +",
     ["glossary"],
-    " glossary; ",
+    " glossary from ",
+    ["clusters"],
+    " clusters (",
     ["skipped"],
-    " skipped for purity)."
+    " skipped). They join the wiki once you approve them."
   ],
-  "ad4d70916c12689e": "LLM Wiki compilation was stopped before promotion.",
+  "ab8a78fb761488c1": "LLM Wiki compilation was stopped before it proposed anything.",
   "b46eee3444c86b22": "Loading original evidence and provenance trace…",
   "00a7634c1157bec5": "Update and restart the context-agent app to inspect original evidence and traces.",
   "f358826fb9b5a4b4": "This memory node was not found or is outside the selected project recall scope.",

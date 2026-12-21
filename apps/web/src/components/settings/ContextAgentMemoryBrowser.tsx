@@ -199,7 +199,7 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
             {phase === "gathering"
               ? gt`Gathering non-superseded evidence clusters…`
               : phase === "promoting"
-                ? gt`Promoting ${{ count: entriesPrepared.toLocaleString() }} validated entries to Base wiki…`
+                ? gt`Saving ${{ count: entriesPrepared.toLocaleString() }} entries as a proposal…`
                 : gt`Distilling clusters: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }}`}
           </span>
           <span className="text-muted-foreground">
@@ -216,12 +216,27 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
         ) : null}
       </div>
     ),
-    Completed: ({ promotedRevision, clustersProcessed, added, skippedImpure }) =>
-      promotedRevision === null
-        ? gt`Finished scanning ${{ clusters: clustersProcessed.toLocaleString() }} clusters; no new Wiki entries were needed (${{ skipped: skippedImpure.toLocaleString() }} skipped for purity).`
-        : gt`Promoted Base r${{ revision: promotedRevision }} from ${{ clusters: clustersProcessed.toLocaleString() }} clusters (+${{ pages: added.domainPages }} pages, +${{ rules: added.domainRules }} rules, +${{ knowledge: added.knowledgeArticles }} knowledge, +${{ adrs: added.adrs }} ADRs, +${{ glossary: added.glossaryTerms }} glossary; ${{ skipped: skippedImpure }} skipped for purity).`,
+    Completed: ({
+      clustersProcessed,
+      added,
+      skippedImpure,
+      skippedWithoutUserStatement,
+      skippedNonReusableKnowledge,
+    }) => {
+      const addedEntries =
+        added.domainPages +
+        added.domainRules +
+        added.knowledgeArticles +
+        added.adrs +
+        added.glossaryTerms;
+      const skippedEntries =
+        skippedImpure + skippedWithoutUserStatement + skippedNonReusableKnowledge;
+      return addedEntries === 0
+        ? gt`Finished scanning ${{ clusters: clustersProcessed.toLocaleString() }} clusters; nothing new to propose (${{ skipped: skippedEntries.toLocaleString() }} skipped).`
+        : gt`Proposed +${{ pages: added.domainPages }} pages, +${{ rules: added.domainRules }} rules, +${{ knowledge: added.knowledgeArticles }} knowledge, +${{ adrs: added.adrs }} ADRs, +${{ glossary: added.glossaryTerms }} glossary from ${{ clusters: clustersProcessed.toLocaleString() }} clusters (${{ skipped: skippedEntries.toLocaleString() }} skipped). They join the wiki once you approve them.`;
+    },
     Failed: ({ failure }) => jobFailureText(failure, gt),
-    Stopped: () => gt`LLM Wiki compilation was stopped before promotion.`,
+    Stopped: () => gt`LLM Wiki compilation was stopped before it proposed anything.`,
   });
 }
 
@@ -696,6 +711,49 @@ export function ContextAgentMemoryBrowser(props: {
                 <div className="text-xs text-muted-foreground" role="status">
                   <WikiCompileStatus state={jobsData.wikiCompilation} />
                 </div>
+                {jobsData.pendingDistilledOverlays.map((overlay) => (
+                  <div
+                    key={overlay.overlayId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 px-2.5 py-2"
+                  >
+                    <span className="text-xs text-foreground">
+                      {gt`Proposed wiki entries waiting for your approval: ${{ count: overlay.entryCount.toLocaleString() }}`}
+                    </span>
+                    <div className="flex gap-1.5">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={jobPending !== null || wikiRunning}
+                        onClick={() =>
+                          void sendJobCommand(
+                            "wiki",
+                            ProjectKnowledgeJobCommand.cases.DiscardDistilledOverlay.make({
+                              overlayId: overlay.overlayId,
+                            }),
+                            gt`Could not discard the proposed wiki entries`,
+                          )
+                        }
+                      >
+                        {gt({ context: "verb, throws away proposed wiki entries" })`Discard`}
+                      </Button>
+                      <Button
+                        size="xs"
+                        disabled={jobPending !== null || wikiRunning}
+                        onClick={() =>
+                          void sendJobCommand(
+                            "wiki",
+                            ProjectKnowledgeJobCommand.cases.ApproveDistilledOverlay.make({
+                              overlayId: overlay.overlayId,
+                            }),
+                            gt`Could not approve the proposed wiki entries`,
+                          )
+                        }
+                      >
+                        {gt({ context: "verb, adds proposed wiki entries to the wiki" })`Approve`}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
                 {props.onOpenWiki ? (
                   <div>
                     <Button size="xs" variant="ghost" onClick={props.onOpenWiki}>
