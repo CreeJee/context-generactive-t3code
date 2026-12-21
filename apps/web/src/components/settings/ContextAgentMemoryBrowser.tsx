@@ -198,7 +198,7 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
           <span>
             {phase === "gathering"
               ? gt`Gathering non-superseded evidence clusters…`
-              : phase === "promoting"
+              : phase === "saving_proposal"
                 ? gt`Saving ${{ count: entriesPrepared.toLocaleString() }} entries as a proposal…`
                 : gt`Distilling clusters: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }}`}
           </span>
@@ -206,7 +206,7 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
             {gt`${{ count: entriesPrepared.toLocaleString() }} entries prepared`}
           </span>
         </div>
-        {phase === "distilling" && clustersTotal > 0 ? (
+        {phase === "proposing" && clustersTotal > 0 ? (
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
               className="h-full bg-primary transition-[width]"
@@ -711,13 +711,13 @@ export function ContextAgentMemoryBrowser(props: {
                 <div className="text-xs text-muted-foreground" role="status">
                   <WikiCompileStatus state={jobsData.wikiCompilation} />
                 </div>
-                {jobsData.pendingDistilledOverlays.map((overlay) => (
+                {jobsData.pendingWikiProposals.map((proposal) => (
                   <div
-                    key={overlay.overlayId}
+                    key={proposal.proposalId}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 px-2.5 py-2"
                   >
                     <span className="text-xs text-foreground">
-                      {gt`Proposed wiki entries waiting for your approval: ${{ count: overlay.entryCount.toLocaleString() }}`}
+                      {gt`Proposed wiki entries waiting for your approval: ${{ count: proposal.entryCount.toLocaleString() }}`}
                     </span>
                     <div className="flex gap-1.5">
                       <Button
@@ -727,8 +727,8 @@ export function ContextAgentMemoryBrowser(props: {
                         onClick={() =>
                           void sendJobCommand(
                             "wiki",
-                            ProjectKnowledgeJobCommand.cases.DiscardDistilledOverlay.make({
-                              overlayId: overlay.overlayId,
+                            ProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
+                              proposalId: proposal.proposalId,
                             }),
                             gt`Could not discard the proposed wiki entries`,
                           )
@@ -742,8 +742,8 @@ export function ContextAgentMemoryBrowser(props: {
                         onClick={() =>
                           void sendJobCommand(
                             "wiki",
-                            ProjectKnowledgeJobCommand.cases.ApproveDistilledOverlay.make({
-                              overlayId: overlay.overlayId,
+                            ProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+                              proposalId: proposal.proposalId,
                             }),
                             gt`Could not approve the proposed wiki entries`,
                           )

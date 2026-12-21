@@ -180,11 +180,11 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
         <Text textRole="caption" className="text-foreground">
           {phase === "gathering"
             ? gt`Gathering non-superseded evidence clusters…`
-            : phase === "promoting"
+            : phase === "saving_proposal"
               ? gt`Saving ${{ count: entriesPrepared.toLocaleString() }} entries as a proposal…`
               : gt`Distilling clusters: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }}`}
         </Text>
-        {phase === "distilling" && clustersTotal > 0 ? (
+        {phase === "proposing" && clustersTotal > 0 ? (
           <View className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
             <View
               className="h-full bg-focus"
@@ -744,13 +744,13 @@ export function ContextAgentMobileMemoryBrowser(props: {
                     <Button size="compact" label={gt`Open LLM Wiki`} onPress={props.onOpenWiki} />
                   ) : null}
                 </View>
-                {jobsData.pendingDistilledOverlays.map((overlay) => (
+                {jobsData.pendingWikiProposals.map((proposal) => (
                   <View
-                    key={overlay.overlayId}
+                    key={proposal.proposalId}
                     className="gap-2 rounded-lg border border-border-subtle p-2.5"
                   >
                     <Text textRole="caption" className="text-foreground">
-                      {gt`Proposed wiki entries waiting for your approval: ${{ count: overlay.entryCount.toLocaleString() }}`}
+                      {gt`Proposed wiki entries waiting for your approval: ${{ count: proposal.entryCount.toLocaleString() }}`}
                     </Text>
                     <View className="flex-row flex-wrap gap-2">
                       <Button
@@ -763,8 +763,8 @@ export function ContextAgentMobileMemoryBrowser(props: {
                         onPress={() =>
                           sendJobCommand(
                             "wiki",
-                            ProjectKnowledgeJobCommand.cases.ApproveDistilledOverlay.make({
-                              overlayId: overlay.overlayId,
+                            ProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+                              proposalId: proposal.proposalId,
                             }),
                             gt`Could not approve the proposed wiki entries`,
                           )
@@ -777,8 +777,8 @@ export function ContextAgentMobileMemoryBrowser(props: {
                         onPress={() =>
                           sendJobCommand(
                             "wiki",
-                            ProjectKnowledgeJobCommand.cases.DiscardDistilledOverlay.make({
-                              overlayId: overlay.overlayId,
+                            ProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
+                              proposalId: proposal.proposalId,
                             }),
                             gt`Could not discard the proposed wiki entries`,
                           )

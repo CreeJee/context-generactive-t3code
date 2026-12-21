@@ -241,9 +241,9 @@ const EngineProjectWikiView = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   view: Schema.Struct({
     domainPages: Schema.Array(Schema.Unknown),
-    knowledge: Schema.optional(Schema.Array(Schema.Unknown)),
+    knowledgeArticles: Schema.Array(Schema.Unknown),
     adrs: Schema.Array(Schema.Unknown),
-    glossary: Schema.Array(Schema.Unknown),
+    glossaryTerms: Schema.Array(Schema.Unknown),
   }),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: Schema.String })),
   conflicts: Schema.Array(Schema.Unknown),
@@ -307,7 +307,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         })),
       ),
     ),
-    knowledge: (raw.view.knowledge ?? []).flatMap((item) =>
+    knowledge: raw.view.knowledgeArticles.flatMap((item) =>
       Option.toArray(
         Option.map(decodeKnowledge(item), ({ value, fromOverlay }) => ({
           slug: value.slug,
@@ -352,7 +352,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         }),
       ),
     ),
-    glossary: raw.view.glossary.flatMap((item) =>
+    glossary: raw.view.glossaryTerms.flatMap((item) =>
       Option.toArray(
         Option.map(decodeGlossary(item), ({ value, fromOverlay }) => ({
           domainTerm: cutTitle(value.domainTerm),
@@ -918,7 +918,7 @@ const EngineWikiCompileState = JsonTaggedUnion({
   idle: {},
   running: {
     startedAt: Schema.String,
-    phase: Schema.Literals(["gathering", "distilling", "promoting"]),
+    phase: Schema.Literals(["gathering", "proposing", "saving_proposal"]),
     clustersDone: Schema.Finite,
     clustersTotal: Schema.Finite,
     entriesPrepared: Schema.Finite,
@@ -959,9 +959,9 @@ const EngineProjectKnowledgeJobsView = Schema.Struct({
   }),
   tracking: EngineTrackingState,
   wikiCompilation: EngineWikiCompileState,
-  pendingDistilledOverlays: Schema.Array(
+  pendingWikiProposals: Schema.Array(
     Schema.Struct({
-      overlayId: Schema.String,
+      proposalId: Schema.String,
       openedAt: Schema.String,
       entryCount: Schema.Finite,
     }),
@@ -973,8 +973,8 @@ const EngineKnowledgeJobCommand = JsonTaggedUnion({
   stop_tracking: {},
   start_wiki: {},
   stop_wiki: {},
-  approve_distilled_overlay: { overlayId: Schema.String },
-  discard_distilled_overlay: { overlayId: Schema.String },
+  approve_wiki_proposal: { proposalId: Schema.String },
+  discard_wiki_proposal: { proposalId: Schema.String },
 });
 const encodeKnowledgeJobCommand = Schema.encodeEffect(EngineKnowledgeJobCommand);
 
@@ -1059,10 +1059,10 @@ const toKnowledgeJobsData = (
         at: state.at,
       }),
   }),
-  pendingDistilledOverlays: raw.pendingDistilledOverlays.map((overlay) => ({
-    overlayId: overlay.overlayId,
-    openedAt: overlay.openedAt,
-    entryCount: count(overlay.entryCount),
+  pendingWikiProposals: raw.pendingWikiProposals.map((proposal) => ({
+    proposalId: proposal.proposalId,
+    openedAt: proposal.openedAt,
+    entryCount: count(proposal.entryCount),
   })),
 });
 
@@ -1102,10 +1102,10 @@ export const runProjectKnowledgeJob = Effect.fn("EngineKnowledge.runProjectKnowl
         StopTracking: () => EngineKnowledgeJobCommand.cases.stop_tracking.make({}),
         StartWiki: () => EngineKnowledgeJobCommand.cases.start_wiki.make({}),
         StopWiki: () => EngineKnowledgeJobCommand.cases.stop_wiki.make({}),
-        ApproveDistilledOverlay: ({ overlayId }) =>
-          EngineKnowledgeJobCommand.cases.approve_distilled_overlay.make({ overlayId }),
-        DiscardDistilledOverlay: ({ overlayId }) =>
-          EngineKnowledgeJobCommand.cases.discard_distilled_overlay.make({ overlayId }),
+        ApproveWikiProposal: ({ proposalId }) =>
+          EngineKnowledgeJobCommand.cases.approve_wiki_proposal.make({ proposalId }),
+        DiscardWikiProposal: ({ proposalId }) =>
+          EngineKnowledgeJobCommand.cases.discard_wiki_proposal.make({ proposalId }),
       }),
     ).pipe(
       Effect.mapError(() =>

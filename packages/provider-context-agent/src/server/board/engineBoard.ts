@@ -1536,7 +1536,7 @@ const decodeSessionWikiView = Schema.decodeUnknownOption(
         baseRevision: Schema.Finite,
         domainPages: Schema.Array(Schema.Unknown),
         adrs: Schema.Array(Schema.Unknown),
-        glossary: Schema.Array(Schema.Unknown),
+        glossaryTerms: Schema.Array(Schema.Unknown),
       }),
       diff: Schema.Struct({ summaryMarkdown: Schema.String }),
       conflicts: Schema.Array(Schema.Unknown),
@@ -1622,7 +1622,7 @@ export const readWiki = (
           }),
         ),
       );
-      const glossary = wiki.view.glossary.flatMap((item) =>
+      const glossary = wiki.view.glossaryTerms.flatMap((item) =>
         Option.toArray(
           Option.map(decodeWikiGlossaryEntry(item), ({ value, fromOverlay }) => ({
             domainTerm: cutTitle(value.domainTerm),

@@ -77,7 +77,7 @@ describe("context-agent project wiki & knowledge base", () => {
                 fromOverlay: false,
               },
             ],
-            knowledge: [
+            knowledgeArticles: [
               {
                 value: {
                   slug: "settlement",
@@ -91,7 +91,7 @@ describe("context-agent project wiki & knowledge base", () => {
               },
             ],
             adrs: [],
-            glossary: [],
+            glossaryTerms: [],
           },
           diff: null,
           conflicts: [],
@@ -277,9 +277,9 @@ describe("context-agent project wiki & knowledge base", () => {
           skippedWithoutUserStatement: 2,
           skippedNonReusableKnowledge: 1,
         },
-        pendingDistilledOverlays: [
+        pendingWikiProposals: [
           {
-            overlayId: "wiki-distill:1",
+            proposalId: "wiki-distill:1",
             openedAt: "2026-12-20T00:01:00.000Z",
             entryCount: 7,
           },
@@ -307,9 +307,9 @@ describe("context-agent project wiki & knowledge base", () => {
       assert.equal(JSON.parse(sent[1]!.body).type, "start_wiki");
       assert.isTrue(ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted));
       if (ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted)) {
-        assert.deepEqual(wikiStarted.jobs.pendingDistilledOverlays, [
+        assert.deepEqual(wikiStarted.jobs.pendingWikiProposals, [
           {
-            overlayId: "wiki-distill:1",
+            proposalId: "wiki-distill:1",
             openedAt: "2026-12-20T00:01:00.000Z",
             entryCount: 7,
           },
@@ -318,24 +318,24 @@ describe("context-agent project wiki & knowledge base", () => {
 
       yield* runProjectKnowledgeJob(client, APP_URL, {
         projectId: "proj-1",
-        command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveDistilledOverlay.make({
-          overlayId: "wiki-distill:1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+          proposalId: "wiki-distill:1",
         }),
       });
       assert.deepEqual(JSON.parse(sent[2]!.body), {
-        type: "approve_distilled_overlay",
-        overlayId: "wiki-distill:1",
+        type: "approve_wiki_proposal",
+        proposalId: "wiki-distill:1",
       });
 
       yield* runProjectKnowledgeJob(client, APP_URL, {
         projectId: "proj-1",
-        command: ContextAgentProjectKnowledgeJobCommand.cases.DiscardDistilledOverlay.make({
-          overlayId: "wiki-distill:1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
+          proposalId: "wiki-distill:1",
         }),
       });
       assert.deepEqual(JSON.parse(sent[3]!.body), {
-        type: "discard_distilled_overlay",
-        overlayId: "wiki-distill:1",
+        type: "discard_wiki_proposal",
+        proposalId: "wiki-distill:1",
       });
     }),
   );

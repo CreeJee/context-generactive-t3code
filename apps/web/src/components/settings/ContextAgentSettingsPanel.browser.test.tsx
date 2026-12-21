@@ -914,7 +914,7 @@ describe("ContextAgentSettingsPanel", () => {
         },
         tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
         wikiCompilation: ContextAgentWikiCompileState.cases.Idle.make({}),
-        pendingDistilledOverlays: [],
+        pendingWikiProposals: [],
       },
     });
     state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({

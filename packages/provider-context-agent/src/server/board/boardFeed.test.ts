@@ -1093,7 +1093,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
-            glossary: [
+            glossaryTerms: [
               {
                 value: {
                   domainTerm: "토큰",
@@ -1363,7 +1363,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { baseRevision: 1, domainPages: [], adrs: [], glossary: [] },
+        view: { baseRevision: 1, domainPages: [], adrs: [], glossaryTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };
