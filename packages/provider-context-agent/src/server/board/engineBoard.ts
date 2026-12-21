@@ -1495,7 +1495,7 @@ const EngineAdr = Schema.Struct({
   modulePaths: Schema.Array(Schema.String),
 });
 
-const EngineGlossaryEntry = Schema.Struct({
+const EngineGlossaryTerm = Schema.Struct({
   domainTerm: Schema.String,
   codeTerm: Schema.String,
   meaning: Schema.String,
@@ -1523,8 +1523,8 @@ const decodeWikiDomainPage = Schema.decodeUnknownOption(
 const decodeWikiAdr = Schema.decodeUnknownOption(
   Schema.Struct({ value: EngineAdr, fromOverlay: Schema.Boolean }),
 );
-const decodeWikiGlossaryEntry = Schema.decodeUnknownOption(
-  Schema.Struct({ value: EngineGlossaryEntry, fromOverlay: Schema.Boolean }),
+const decodeWikiGlossaryTerm = Schema.decodeUnknownOption(
+  Schema.Struct({ value: EngineGlossaryTerm, fromOverlay: Schema.Boolean }),
 );
 const decodeWikiConflict = Schema.decodeUnknownOption(EngineWikiConflict);
 const decodeSessionWikiView = Schema.decodeUnknownOption(
@@ -1622,9 +1622,9 @@ export const readWiki = (
           }),
         ),
       );
-      const glossary = wiki.view.glossaryTerms.flatMap((item) =>
+      const glossaryTerms = wiki.view.glossaryTerms.flatMap((item) =>
         Option.toArray(
-          Option.map(decodeWikiGlossaryEntry(item), ({ value, fromOverlay }) => ({
+          Option.map(decodeWikiGlossaryTerm(item), ({ value, fromOverlay }) => ({
             domainTerm: cutTitle(value.domainTerm),
             codeTerm: cutTitle(value.codeTerm),
             meaning: cutNote(value.meaning),
@@ -1674,7 +1674,7 @@ export const readWiki = (
             domainPages.some((page) => page.fromOverlay) || adrs.some((adr) => adr.fromOverlay),
           domainPages,
           adrs,
-          glossary,
+          glossaryTerms,
           diffSummaryMarkdown: cutWikiText(wiki.diff.summaryMarkdown),
           conflicts,
         },

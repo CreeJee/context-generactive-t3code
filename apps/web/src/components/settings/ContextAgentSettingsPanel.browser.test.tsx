@@ -778,7 +778,7 @@ describe("ContextAgentSettingsPanel", () => {
             ],
           },
         ],
-        knowledge: [
+        knowledgeArticles: [
           {
             slug: "card-cycle",
             title: "Card settlement cycle",
@@ -804,7 +804,7 @@ describe("ContextAgentSettingsPanel", () => {
             fromOverlay: false,
           },
         ],
-        glossary: [
+        glossaryTerms: [
           {
             domainTerm: "주문",
             codeTerm: "Order",

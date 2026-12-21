@@ -307,7 +307,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         })),
       ),
     ),
-    knowledge: raw.view.knowledgeArticles.flatMap((item) =>
+    knowledgeArticles: raw.view.knowledgeArticles.flatMap((item) =>
       Option.toArray(
         Option.map(decodeKnowledge(item), ({ value, fromOverlay }) => ({
           slug: value.slug,
@@ -352,7 +352,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         }),
       ),
     ),
-    glossary: raw.view.glossaryTerms.flatMap((item) =>
+    glossaryTerms: raw.view.glossaryTerms.flatMap((item) =>
       Option.toArray(
         Option.map(decodeGlossary(item), ({ value, fromOverlay }) => ({
           domainTerm: cutTitle(value.domainTerm),

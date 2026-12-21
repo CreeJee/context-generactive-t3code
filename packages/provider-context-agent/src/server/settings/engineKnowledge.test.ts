@@ -116,7 +116,7 @@ describe("context-agent project wiki & knowledge base", () => {
         assert.equal(sent[0]?.path, "/api/projects/proj-1/wiki");
         assert.isTrue(ContextAgentProjectWikiResult.guards.Available(result));
         if (ContextAgentProjectWikiResult.guards.Available(result)) {
-          assert.equal(result.wiki.knowledge[0]?.slug, "settlement");
+          assert.equal(result.wiki.knowledgeArticles[0]?.slug, "settlement");
           assert.equal(result.wiki.domainPages[0]?.rules[0]?.provenance.nodeId, "n-1");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }

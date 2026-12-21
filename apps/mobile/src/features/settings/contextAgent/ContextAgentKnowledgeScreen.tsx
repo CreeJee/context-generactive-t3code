@@ -262,7 +262,7 @@ function KnowledgeContent({
     ),
   );
 
-  const filteredKnowledge = (wikiData?.knowledge ?? []).filter((article) =>
+  const filteredKnowledge = (wikiData?.knowledgeArticles ?? []).filter((article) =>
     matchesFilter(
       article.slug,
       article.title,
@@ -284,7 +284,7 @@ function KnowledgeContent({
     ),
   );
 
-  const filteredGlossary = (wikiData?.glossary ?? []).filter((entry) =>
+  const filteredGlossary = (wikiData?.glossaryTerms ?? []).filter((entry) =>
     matchesFilter(entry.domainTerm, entry.codeTerm, entry.meaning, ...entry.forbiddenSynonyms),
   );
 
@@ -412,12 +412,15 @@ function KnowledgeContent({
                   label={`${gt`Open PM questions`}: ${openQuestionsCount}`}
                 />
                 <Chip size="small" label={`${gt`Domain rules`}: ${totalRuleCount}`} />
-                <Chip size="small" label={`${gt`Knowledge`}: ${wikiData.knowledge.length}`} />
+                <Chip
+                  size="small"
+                  label={`${gt`Knowledge`}: ${wikiData.knowledgeArticles.length}`}
+                />
                 <Chip
                   size="small"
                   label={`${gt`ADRs`}: ${wikiData.adrs.length - supersededAdrCount} / ${wikiData.adrs.length}`}
                 />
-                <Chip size="small" label={`${gt`Glossary`}: ${wikiData.glossary.length}`} />
+                <Chip size="small" label={`${gt`Glossary`}: ${wikiData.glossaryTerms.length}`} />
                 {wikiData.challengedProvenance.length > 0 ? (
                   <Chip
                     size="small"
@@ -472,9 +475,9 @@ function KnowledgeContent({
               </View>
 
               {wikiData.domainPages.length === 0 &&
-              wikiData.knowledge.length === 0 &&
+              wikiData.knowledgeArticles.length === 0 &&
               wikiData.adrs.length === 0 &&
-              wikiData.glossary.length === 0 ? (
+              wikiData.glossaryTerms.length === 0 ? (
                 <View className="gap-2 rounded-xl border border-dashed border-border-subtle bg-subtle p-3">
                   <Text textRole="caption" className="text-foreground-muted">
                     {gt`No LLM Wiki entries yet. You can compile non-superseded project memory clusters into the Wiki from the Knowledge base tab.`}
