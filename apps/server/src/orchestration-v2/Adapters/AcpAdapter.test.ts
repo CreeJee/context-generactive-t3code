@@ -4605,6 +4605,111 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect.each(["during", "after"] as const)(
+    "a child whose end only its transcript tells ends %s the turn that started it",
+    (when) =>
+      Effect.gen(function* () {
+        const childSessionId = "agent-1:tool-call-generic-1";
+        const promptGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
+        let childEnded = false;
+        const acp = yield* openAcpHarness({
+          continuation: true,
+          flavor: {
+            enablePostSettleContinuation: true,
+            extractSubagentUpdate: makeBgSubagentExtractor(() => "spawn", childSessionId),
+            readSubagentTranscript: () =>
+              Effect.sync(() => ({
+                entries: [
+                  {
+                    kind: "assistant_message" as const,
+                    itemId: "m1",
+                    text: childEnded ? "All done" : "Working",
+                  },
+                ],
+                ended: childEnded
+                  ? { status: "completed" as const, result: "All done" }
+                  : undefined,
+              })),
+          },
+          runtime: {
+            onPrompt: (_p, _o, ctrl) =>
+              ctrl
+                .emitSessionUpdate(
+                  u.tc("tool-call-generic-1", "run_subagent", "other", "completed"),
+                )
+                .pipe(Effect.andThen(Deferred.await(promptGate))),
+          },
+        });
+        const statuses = () => acp.eventsOf("subagent.updated").map((e) => e.subagent.status);
+        const endTurn = Effect.fnUntraced(function* () {
+          yield* Deferred.succeed(promptGate, END_TURN);
+          yield* TestClock.adjust("1 second");
+          assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        });
+        const turn = yield* acp.thread.startTurn("turn 1");
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust("1 second");
+        assert.equal(statuses().at(-1), "running");
+
+        if (when === "after") yield* endTurn();
+        assert.equal(statuses().at(-1), "running");
+        childEnded = true;
+        yield* TestClock.adjust("10 seconds");
+        const ended = acp.eventsOf("subagent.updated").at(-1)?.subagent;
+        assert.equal(ended?.status, "completed");
+        assert.equal(ended?.result, "All done");
+        assert.equal(
+          acp
+            .eventsOf("message.updated")
+            .filter((e) => e.message.threadId === ended?.childThreadId)
+            .at(-1)?.message.text,
+          "All done",
+        );
+        if (when === "during") yield* endTurn();
+        assert.lengthOf(acp.eventsOf("app_thread.created"), 1);
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("a subagent call that started none shows as the tool call it is", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        flavor: {
+          extractSubagentUpdate: (tool) =>
+            tool.status === "completed"
+              ? undefined
+              : {
+                  nativeTaskId: tool.toolCallId,
+                  prompt: "",
+                  title: null,
+                  model: null,
+                  status: "running",
+                  childSessionId: null,
+                  result: null,
+                },
+        },
+        runtime: {
+          onPrompt: (_p, _o, ctrl) =>
+            emit(
+              ctrl,
+              u.tc("refused-call", "run_subagent", "other", "pending"),
+              u.tcu("refused-call", { status: "in_progress" }),
+              u.done("refused-call"),
+            ).pipe(Effect.as(END_TURN)),
+        },
+      });
+      const turn = yield* acp.thread.startTurn("turn 1");
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.isEmpty(acp.eventsOf("app_thread.created"));
+      const rows = acp
+        .eventsOf("turn_item.updated")
+        .filter((e) => e.turnItem.nativeItemRef?.nativeId === "refused-call");
+      assert.deepEqual(
+        rows.map((e) => e.turnItem.status),
+        ["completed"],
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("projects completed-root carryover eagerly and drain cannot resurrect it", () =>
     Effect.gen(function* () {
       const childSessionId = "019f44a6-4820-7402-925d-bc862ee711dd";
