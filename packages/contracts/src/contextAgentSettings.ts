@@ -15,6 +15,7 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
   ContextAgentWikiGlossaryTerm,
+  ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenance,
 } from "./contextAgentBoard.ts";
@@ -768,6 +769,7 @@ export const ContextAgentProjectOverlaySummary = Schema.Struct({
   goalInstanceId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
+  origin: ContextAgentWikiOverlayOrigin,
   status: ContextAgentWikiOverlayStatus,
   baseRevisionAtOpen: Schema.Int,
   openedAt: Schema.String,

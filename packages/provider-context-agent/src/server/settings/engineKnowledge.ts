@@ -28,6 +28,7 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiCompileState,
   ContextAgentWikiEntryKind,
+  ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
 } from "@t3tools/contracts";
@@ -155,6 +156,7 @@ const EngineOverlaySummary = Schema.Struct({
   goalInstanceId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
+  origin: ContextAgentWikiOverlayOrigin,
   status: ContextAgentWikiOverlayStatus,
   baseRevisionAtOpen: Schema.Finite,
   openedAt: Schema.String,
@@ -394,6 +396,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
           goalInstanceId: overlay.goalInstanceId,
           sessionId: overlay.sessionId,
           sessionTitle: overlay.sessionTitle === null ? null : cutTitle(overlay.sessionTitle),
+          origin: overlay.origin,
           status: overlay.status,
           baseRevisionAtOpen: count(overlay.baseRevisionAtOpen),
           openedAt: overlay.openedAt,

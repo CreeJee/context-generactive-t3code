@@ -95,7 +95,20 @@ describe("context-agent project wiki & knowledge base", () => {
           },
           diff: null,
           conflicts: [],
-          overlays: [],
+          overlays: [
+            {
+              goalInstanceId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+              sessionId: null,
+              sessionTitle: null,
+              origin: "wiki_proposal",
+              status: "draft",
+              baseRevisionAtOpen: 2,
+              openedAt: "2026-12-20T00:01:00.000Z",
+              promotedRevision: null,
+              entryCount: 7,
+              conflictCount: 0,
+            },
+          ],
           challengedProvenance: [
             {
               nodeId: "n-1",
@@ -118,6 +131,7 @@ describe("context-agent project wiki & knowledge base", () => {
         if (ContextAgentProjectWikiResult.guards.Available(result)) {
           assert.equal(result.wiki.knowledgeArticles[0]?.slug, "settlement");
           assert.equal(result.wiki.domainPages[0]?.rules[0]?.provenance.nodeId, "n-1");
+          assert.equal(result.wiki.overlays[0]?.origin, "wiki_proposal");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
       }),
@@ -279,7 +293,7 @@ describe("context-agent project wiki & knowledge base", () => {
         },
         pendingWikiProposals: [
           {
-            proposalId: "wiki-distill:1",
+            proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
             openedAt: "2026-12-20T00:01:00.000Z",
             entryCount: 7,
           },
@@ -309,7 +323,7 @@ describe("context-agent project wiki & knowledge base", () => {
       if (ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted)) {
         assert.deepEqual(wikiStarted.jobs.pendingWikiProposals, [
           {
-            proposalId: "wiki-distill:1",
+            proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
             openedAt: "2026-12-20T00:01:00.000Z",
             entryCount: 7,
           },
@@ -319,23 +333,23 @@ describe("context-agent project wiki & knowledge base", () => {
       yield* runProjectKnowledgeJob(client, APP_URL, {
         projectId: "proj-1",
         command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
-          proposalId: "wiki-distill:1",
+          proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
         }),
       });
       assert.deepEqual(JSON.parse(sent[2]!.body), {
         type: "approve_wiki_proposal",
-        proposalId: "wiki-distill:1",
+        proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
       });
 
       yield* runProjectKnowledgeJob(client, APP_URL, {
         projectId: "proj-1",
         command: ContextAgentProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
-          proposalId: "wiki-distill:1",
+          proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
         }),
       });
       assert.deepEqual(JSON.parse(sent[3]!.body), {
         type: "discard_wiki_proposal",
-        proposalId: "wiki-distill:1",
+        proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
       });
     }),
   );

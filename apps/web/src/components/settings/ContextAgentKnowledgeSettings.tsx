@@ -689,7 +689,7 @@ export function ContextAgentKnowledgeSettings(props: {
                                 (entry) => entry.goalInstanceId === selectedGoalOverlay,
                               );
                               if (found?.sessionTitle) return found.sessionTitle;
-                              if (selectedGoalOverlay.startsWith("wiki-distill:")) {
+                              if (found?.origin === "wiki_proposal") {
                                 return gt`Memory distillation`;
                               }
                               return selectedGoalOverlay;
@@ -701,7 +701,7 @@ export function ContextAgentKnowledgeSettings(props: {
                       {wikiData.overlays.map((overlay) => (
                         <SelectItem key={overlay.goalInstanceId} value={overlay.goalInstanceId}>
                           {overlay.sessionTitle ??
-                            (overlay.goalInstanceId.startsWith("wiki-distill:")
+                            (overlay.origin === "wiki_proposal"
                               ? gt`Memory distillation`
                               : overlay.goalInstanceId)}{" "}
                           · {m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}

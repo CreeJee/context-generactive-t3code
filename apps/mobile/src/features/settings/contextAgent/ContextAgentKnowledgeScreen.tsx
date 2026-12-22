@@ -312,9 +312,7 @@ function KnowledgeContent({
       id: overlay.goalInstanceId,
       title: `${
         overlay.sessionTitle ??
-        (overlay.goalInstanceId.startsWith("wiki-distill:")
-          ? gt`Memory distillation`
-          : overlay.goalInstanceId)
+        (overlay.origin === "wiki_proposal" ? gt`Memory distillation` : overlay.goalInstanceId)
       } · ${m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}`,
       state: selectedGoalOverlay === overlay.goalInstanceId ? "on" : "off",
     })),
