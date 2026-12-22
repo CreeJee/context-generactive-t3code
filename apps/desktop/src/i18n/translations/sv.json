@@ -148,7 +148,7 @@
   "212f81a832f97856": "Lägg alla överst",
   "b6cdad5a66a21f36": "Hjälp",
   "cfbdf75fdb0c8102": "Anpassat gränssnitt",
-  "a2177e063575e325": "T3 Code läser in gränssnittet vid start. Du kan byta tillbaka när som helst via Visa.",
+  "91e76392b306320e": "Context Agent läser in gränssnittet vid start. Du kan byta tillbaka när som helst via Visa.",
   "8186594f19285dea": "Utvecklingsserverns URL eller byggmapp",
   "d0e24bc088b596e9": "Bläddra…",
   "823f1de841139edb": "Använd bara kod du litar på.",
@@ -188,24 +188,24 @@
     "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "a3da0f28dd88177c": [
-    "The Context Agent background service is using this T3 home (PID ",
+    "Context Agents bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stop it with `",
+    "). Stoppa den med `",
     ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
   "20f5bfbfc24c06cd": [
-    "The Context Agent background service is using this T3 home (PID ",
+    "Context Agents bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stop it with `",
+    "). Stoppa den med `",
     ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
   "804d0933984ea29b": [
     "En annan Context Agent-server (till exempel `ca-desktop serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",

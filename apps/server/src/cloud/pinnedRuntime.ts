@@ -815,10 +815,7 @@ export const recordPinnedRuntimeLauncher = Effect.fn("cloud.pinned_runtime.recor
   },
 );
 
-const VERSION_EXECUTABLE = new RegExp(
-  String.raw`^(?!\.\.)[^\\/]+[\\/]${CLI_COMMAND_NAME}(?:\.exe)?$`,
-  "i",
-);
+const VERSION_EXECUTABLE = new RegExp(String.raw`^${CLI_COMMAND_NAME}(?:\.exe)?$`, "i");
 
 /** Whether `candidate` is a version's own executable, `<versionsDir>/<version>/ca-desktop[.exe]`. */
 export function isVersionExecutable(
@@ -827,8 +824,18 @@ export function isVersionExecutable(
   candidate: string,
 ): boolean {
   const relative = path.relative(versionsDir, path.resolve(candidate));
-  // On another Windows drive, relative() returns the absolute path, like `D:\ca-desktop.exe`.
-  return !path.isAbsolute(relative) && VERSION_EXECUTABLE.test(relative);
+  // On another Windows drive, relative() returns the absolute path, like `D:\ca-desktop.exe`. Split on
+  // the host separator only: on POSIX a backslash is part of a filename.
+  const [version, executable, ...rest] = relative.split(path.sep);
+  return (
+    !path.isAbsolute(relative) &&
+    rest.length === 0 &&
+    !!version &&
+    !version.startsWith("..") &&
+    !version.includes("\\") &&
+    executable !== undefined &&
+    VERSION_EXECUTABLE.test(executable)
+  );
 }
 
 /** The executable a `ca-desktop.cmd` shim written by the install script or `ca-desktop update` runs. */
