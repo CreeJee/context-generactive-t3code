@@ -6,6 +6,7 @@
  */
 import {
   OrchestrationV2ProviderGoal,
+  PositiveInt,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
 } from "@t3tools/contracts";
@@ -75,6 +76,19 @@ export function contextAgentReportedGoal(
   if (notification.update.sessionUpdate !== "session_info_update") return undefined;
   const reported = decodeReportedGoal(notification.update._meta);
   return Option.isSome(reported) ? reported.value["context-agent"].goal : undefined;
+}
+
+const decodeAutoCompactThreshold = Schema.decodeUnknownOption(
+  Schema.Struct({ "context-agent": Schema.Struct({ autoCompactThreshold: PositiveInt }) }),
+);
+
+/** The input size past which the engine compacts a conversation; its context meter marks it. */
+export function contextAgentAutoCompactThreshold(
+  notification: EffectAcpSchema.SessionNotification,
+): number | undefined {
+  if (notification.update.sessionUpdate !== "usage_update") return undefined;
+  const reported = decodeAutoCompactThreshold(notification.update._meta);
+  return Option.isSome(reported) ? reported.value["context-agent"].autoCompactThreshold : undefined;
 }
 
 const BridgeSteering = Schema.Struct({

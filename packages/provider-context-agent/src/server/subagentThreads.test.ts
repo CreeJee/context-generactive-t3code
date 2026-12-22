@@ -138,6 +138,48 @@ describe("context-agent subagent transcripts", () => {
     }),
   );
 
+  it.effect("show results as the conversation's own calls do, not as the model's JSON", () =>
+    Effect.gen(function* () {
+      const call = (id: string, name: string, args: string, content: string) => [
+        { type: "tool-call", id, name, arguments: args, state: "input-complete" },
+        { type: "tool-result", toolCallId: id, content, state: "complete" },
+      ];
+      const { entries } = yield* read(
+        {
+          status: "completed",
+          messages: [
+            message("m1", "user", text("Test it")),
+            message(
+              "m2",
+              "assistant",
+              ...call(
+                "t1",
+                "run_command",
+                '{"script":"npm test"}',
+                '{"status":"failed","exitCode":2,"stdout":"1 failed","stderr":""}',
+              ),
+              ...call(
+                "t2",
+                "search_files",
+                '{"query":"a"}',
+                '{"matches":[{"path":"a.ts","line":3,"text":"let a"}]}',
+              ),
+              ...call("t3", "web_search", '{"query":"effect"}', '{"results":[]}'),
+            ),
+          ],
+        },
+        "Test it",
+      );
+      const [ran, searched, web] = entries.flatMap((entry) =>
+        entry.kind === "tool" ? [entry.toolCall] : [],
+      );
+      assert.strictEqual(ran?.status, "failed");
+      assert.deepEqual(ran?.data.rawOutput, { output: "1 failed", exitCode: 2 });
+      assert.include(JSON.stringify(searched?.data.content), "a.ts:3:let a");
+      assert.deepEqual(web?.data.rawInput, { query: "effect", variant: "web_search" });
+    }),
+  );
+
   it.effect("keep each task of a named helper in the thread of its own call", () =>
     Effect.gen(function* () {
       const messages = [

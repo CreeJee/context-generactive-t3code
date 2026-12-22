@@ -172,6 +172,7 @@ const messagesOfCall = (page: SubagentPage, prompt: string): CallMessages => {
   });
 };
 
+/** The kinds the engine's bridge gives the calls of the conversation itself (`acp/tool-view.ts`). */
 const TOOL_KINDS: Readonly<Record<string, EffectAcpSchema.ToolKind>> = {
   run_command: "execute",
   run_shell: "execute",
@@ -181,21 +182,24 @@ const TOOL_KINDS: Readonly<Record<string, EffectAcpSchema.ToolKind>> = {
   read_outside_file: "read",
   read_evidence: "read",
   read_skill: "read",
+  read_tool_result: "read",
+  trace_evidence: "read",
   list_files: "search",
   search_files: "search",
   list_outside_files: "search",
   search_outside_file: "search",
-  find_memory: "search",
-  trace_evidence: "search",
-  find_skill: "search",
   write_file: "edit",
   edit_file: "edit",
   write_outside_file: "edit",
   delete_file: "delete",
   delete_outside_file: "delete",
-  kagi_search: "fetch",
+  kagi_search: "search",
+  web_search: "search",
   kagi_extract: "fetch",
+  web_fetch: "fetch",
 };
+/** Searches of the web, which T3 tells from searches of files by `rawInput.variant`. */
+const WEB_SEARCHES: ReadonlySet<string> = new Set(["kagi_search", "web_search"]);
 
 const decodeArguments = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
@@ -203,10 +207,70 @@ const decodeArguments = Schema.decodeUnknownOption(
 const decodeSubject = Schema.decodeUnknownOption(
   Schema.Struct({
     script: Schema.optional(Schema.String),
+    code: Schema.optional(Schema.String),
     path: Schema.optional(Schema.String),
     query: Schema.optional(Schema.String),
   }),
 );
+
+const decodeCommandResult = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      status: Schema.String,
+      exitCode: Schema.NullOr(Schema.Finite),
+      stdout: Schema.String,
+      stderr: Schema.String,
+    }),
+  ),
+);
+const decodeFileResult = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ content: Schema.String })),
+);
+const decodeListing = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ paths: Schema.Array(Schema.String) })),
+);
+const decodeMatches = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      matches: Schema.Array(
+        Schema.Struct({ path: Schema.String, line: Schema.Finite, text: Schema.String }),
+      ),
+    }),
+  ),
+);
+
+interface ResultView {
+  readonly text: string;
+  readonly failed?: boolean;
+  readonly rawOutput?: { readonly output: string; readonly exitCode?: number };
+}
+
+const commandView = (content: string): Option.Option<ResultView> =>
+  Option.map(decodeCommandResult(content), ({ status, exitCode, stdout, stderr }) => {
+    const output = cutShort([stdout, stderr].filter((stream) => stream !== "").join("\n"));
+    return {
+      text: output,
+      failed: status !== "succeeded",
+      rawOutput: { output, ...(exitCode === null ? {} : { exitCode }) },
+    };
+  });
+const fileView = (content: string): Option.Option<ResultView> =>
+  Option.map(decodeFileResult(content), (file) => ({ text: file.content }));
+const searchView = (content: string): Option.Option<ResultView> =>
+  Option.orElse(
+    Option.map(decodeListing(content), ({ paths }) => ({ text: paths.join("\n") })),
+    () =>
+      Option.map(decodeMatches(content), ({ matches }) => ({
+        text: matches.map(({ path, line, text }) => `${path}:${line}:${text}`).join("\n"),
+      })),
+  );
+const RESULT_VIEWS: Partial<
+  Record<EffectAcpSchema.ToolKind, (content: string) => Option.Option<ResultView>>
+> = { execute: commandView, read: fileView, search: searchView };
+
+/** A result as the bridge shows one of the conversation itself; the app gives the model's JSON. */
+const resultView = (kind: EffectAcpSchema.ToolKind, content: string): ResultView =>
+  Option.getOrElse(RESULT_VIEWS[kind]?.(content) ?? Option.none(), () => ({ text: content }));
 
 /** One call as the shared adapter keeps the calls of the conversation itself. */
 const toolCallState = (
@@ -217,9 +281,15 @@ const toolCallState = (
 ): ReadonlyArray<AcpToolCallState> => {
   const input = Option.getOrElse(decodeArguments(call.arguments), () => ({}));
   const subject = Option.getOrUndefined(decodeSubject(input));
+  const command = subject?.script ?? subject?.code;
+  const kind = TOOL_KINDS[call.name] ?? "other";
+  const searchesWeb = WEB_SEARCHES.has(call.name);
+  const view = result === undefined ? undefined : resultView(kind, result.content);
   const status =
     result?.state === "complete"
-      ? "completed"
+      ? view?.failed === true
+        ? "failed"
+        : "completed"
       : result?.state === "error" || !agentRuns
         ? "failed"
         : "in_progress";
@@ -228,17 +298,21 @@ const toolCallState = (
     update: {
       sessionUpdate: "tool_call",
       toolCallId: call.id,
-      title: subject?.script ?? subject?.path ?? subject?.query ?? call.name,
-      kind: TOOL_KINDS[call.name] ?? "other",
+      // T3 puts the query after the title of a web search by itself.
+      title: searchesWeb ? "Web search" : (command ?? subject?.path ?? subject?.query ?? call.name),
+      kind,
       status,
-      // T3 reads a command from `command`; the engine's tools call it `script`.
-      rawInput: subject?.script === undefined ? input : { ...input, command: subject.script },
-      ...(result === undefined
+      // T3 reads a command from `command`; the engine's tools call it `script` or `code`.
+      rawInput: {
+        ...input,
+        ...(command === undefined ? {} : { command }),
+        ...(searchesWeb ? { variant: "web_search" } : {}),
+      },
+      ...(view?.rawOutput === undefined ? {} : { rawOutput: view.rawOutput }),
+      ...(view === undefined
         ? {}
         : {
-            content: [
-              { type: "content", content: { type: "text", text: cutShort(result.content) } },
-            ],
+            content: [{ type: "content", content: { type: "text", text: cutShort(view.text) } }],
           }),
     },
   }).events.flatMap((event) => (event._tag === "ToolCallUpdated" ? [event.toolCall] : []));

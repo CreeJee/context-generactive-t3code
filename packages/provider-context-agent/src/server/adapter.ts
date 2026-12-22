@@ -40,6 +40,7 @@ import {
   CONTEXT_AGENT_EFFORT_CONFIG_ID,
   ContextAgentProviderCapabilitiesV2,
   contextAgentApprovalOptions,
+  contextAgentAutoCompactThreshold,
   contextAgentForkFromTurn,
   contextAgentModeForPolicy,
   contextAgentReportedGoal,
@@ -233,6 +234,7 @@ export function makeContextAgentAcpAdapterFlavor(
     // The engine's Goal outlives the prompt that set it; the bridge reports how it stands.
     supportsNativeGoals: Effect.succeed(true),
     readGoal: contextAgentReportedGoal,
+    readAutoCompactThreshold: contextAgentAutoCompactThreshold,
     // An archived or deleted thread stops the engine's Goal and archives its conversation. The
     // session closes either way; the server's ThreadClosedReactor tries a failed close again.
     onThreadClosed: ({ sessionId }) =>

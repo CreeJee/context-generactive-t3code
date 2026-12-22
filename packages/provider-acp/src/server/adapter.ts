@@ -586,6 +586,10 @@ export interface AcpAdapterFlavor {
   readonly extractContextUsage?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => ThreadTokenUsageSnapshot | undefined;
+  /** Where the agent compacts the session by itself, when its `usage_update` says so. */
+  readonly readAutoCompactThreshold?: (
+    notification: EffectAcpSchema.SessionNotification,
+  ) => number | undefined;
   /**
    * Agent updates that belong to no turn (Kiro's own cloud-config fetch). They
    * are dropped before anything reads them, so they neither show in the turn
@@ -8714,11 +8718,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
+              const autoCompactThreshold = flavor.readAutoCompactThreshold?.(notification);
+              const usage: ThreadTokenUsageSnapshot = {
+                ...stateEvent.usage,
+                ...(autoCompactThreshold === undefined ? {} : { autoCompactThreshold }),
+              };
               yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
+                new Map(current).set(notification.sessionId, usage),
               );
               if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+                context.contextUsage = usage;
               }
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {

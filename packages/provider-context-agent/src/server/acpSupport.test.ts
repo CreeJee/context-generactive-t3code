@@ -6,6 +6,7 @@ import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/Prov
 import {
   contextAgentAcpArgs,
   contextAgentApprovalOptions,
+  contextAgentAutoCompactThreshold,
   contextAgentForkFromTurn,
   contextAgentModeForPolicy,
   contextAgentReportedGoal,
@@ -84,6 +85,20 @@ describe("context-agent goal reports", () => {
         update: { sessionUpdate: "usage_update", used: 1, size: 2 },
       }),
     );
+  });
+});
+
+describe("context-agent automatic compaction", () => {
+  const threshold = (_meta?: NonNullable<EffectAcpSchema.SessionNotification["_meta"]>) =>
+    contextAgentAutoCompactThreshold({
+      sessionId: "session-1",
+      update: { sessionUpdate: "usage_update", used: 1, size: 2, ...(_meta ? { _meta } : {}) },
+    });
+
+  it("reads where the engine compacts, which an older engine does not say", () => {
+    assert.strictEqual(threshold({ "context-agent": { autoCompactThreshold: 167_000 } }), 167_000);
+    assert.isUndefined(threshold({ "context-agent": { autoCompactThreshold: 0 } }));
+    assert.isUndefined(threshold());
   });
 });
 
