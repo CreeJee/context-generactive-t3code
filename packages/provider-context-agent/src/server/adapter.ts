@@ -40,6 +40,7 @@ import {
   CONTEXT_AGENT_EFFORT_CONFIG_ID,
   ContextAgentProviderCapabilitiesV2,
   contextAgentApprovalOptions,
+  contextAgentAutoCompactThreshold,
   contextAgentForkFromTurn,
   contextAgentModeForPolicy,
   contextAgentReportedGoal,
@@ -59,6 +60,7 @@ import {
   type ContextAgentExecutableMissingError,
   type ContextAgentSessionModel,
 } from "./status.ts";
+import { readSubagentThread, subagentIdOf, subagentUpdateOfCall } from "./subagentThreads.ts";
 
 export { CONTEXT_AGENT_DRIVER_KIND } from "./acpSupport.ts";
 
@@ -167,6 +169,8 @@ export const preflightContextAgentSession = (
 export function makeContextAgentAcpAdapterFlavor(
   options: ContextAgentAdapterV2Options,
 ): AcpAdapterFlavor {
+  /** The call whose child thread shows an agent at work now, by the engine's id for the agent. */
+  const callsByAgentId = new Map<string, string>();
   return {
     driver: CONTEXT_AGENT_DRIVER_KIND,
     runtimeHarness: "context-agent",
@@ -230,6 +234,7 @@ export function makeContextAgentAcpAdapterFlavor(
     // The engine's Goal outlives the prompt that set it; the bridge reports how it stands.
     supportsNativeGoals: Effect.succeed(true),
     readGoal: contextAgentReportedGoal,
+    readAutoCompactThreshold: contextAgentAutoCompactThreshold,
     // An archived or deleted thread stops the engine's Goal and archives its conversation. The
     // session closes either way; the server's ThreadClosedReactor tries a failed close again.
     onThreadClosed: ({ sessionId }) =>
@@ -290,12 +295,23 @@ export function makeContextAgentAcpAdapterFlavor(
             context.reportAgentsAtWork({
               sessionId: notice.sessionId,
               agents: notice.agents.map((agent) => ({
-                taskId: agent.id,
+                // An agent with a child thread goes by that thread's call, so it counts once.
+                taskId: callsByAgentId.get(agent.id) ?? agent.id,
                 description: agent.title,
               })),
             }),
         ),
       ),
+    // A subagent the turn gives work shows as a child thread, read from the app; card agents stay
+    // in the board's panel, which the board starts without a tool call of the conversation.
+    extractSubagentUpdate: (tool) => {
+      const update = subagentUpdateOfCall(tool);
+      const agentId = update?.childSessionId == null ? null : subagentIdOf(update.childSessionId);
+      if (agentId !== null) callsByAgentId.set(agentId, tool.toolCallId);
+      return update;
+    },
+    readSubagentTranscript: ({ sessionId, childSessionId, launch }) =>
+      readSubagentThread(options, { sessionId, childSessionId, prompt: launch.prompt }),
     applyModelSelection: ({ startResult, modelSelection }) =>
       applyContextAgentModelSelection(options, startResult.sessionId, modelSelection),
     // The effort goes to the app with the model, so the ACP option loop leaves it alone.

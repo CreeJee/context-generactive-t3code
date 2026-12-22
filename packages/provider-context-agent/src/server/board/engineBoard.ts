@@ -195,7 +195,7 @@ const readEndpoint = <A>(
  * One read of the conversation's `path`. A 404 with one of `gone` reads as the conversation the app
  * does not know: the transcript of an agent it does not have answers `subagent_not_found`.
  */
-const readSession = <A>(
+export const readSession = <A>(
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,

@@ -586,6 +586,10 @@ export interface AcpAdapterFlavor {
   readonly extractContextUsage?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => ThreadTokenUsageSnapshot | undefined;
+  /** Where the agent compacts the session by itself, when its `usage_update` says so. */
+  readonly readAutoCompactThreshold?: (
+    notification: EffectAcpSchema.SessionNotification,
+  ) => number | undefined;
   /**
    * Agent updates that belong to no turn (Kiro's own cloud-config fetch). They
    * are dropped before anything reads them, so they neither show in the turn
@@ -776,6 +780,8 @@ export interface AcpAdapterFlavor {
     readonly entries: ReadonlyArray<AcpSubagentTranscriptEntry>;
     readonly model?: string | undefined;
     readonly modelSelection?: ModelSelection | undefined;
+    /** The child ended, for agents that report no end of their own; its transcript is the report. */
+    readonly ended?: AcpSubagentTranscriptEnd | undefined;
   }>;
   readonly supportsCompaction?: boolean;
   /** Sends `/compact` as a prompt, only to sessions whose advertised commands include `compact`. */
@@ -1073,6 +1079,11 @@ export interface AcpAdapterSubagentUpdate {
   readonly suppressNormalTool?: boolean;
   /** With `idle`: the child is alive and waits to be woken. */
   readonly parked?: boolean;
+}
+
+export interface AcpSubagentTranscriptEnd {
+  readonly status: "completed" | "failed" | "cancelled";
+  readonly result: string | null;
 }
 
 export type AcpSubagentTranscriptEntry = (
@@ -2451,6 +2462,8 @@ interface ActiveAcpSubagent {
   readonly transcriptOpenEntries: Map<string, AcpSubagentTranscriptEntry>;
   readonly lastTranscriptEntryKinds: Map<string, AcpSubagentTranscriptEntry["kind"]>;
   readonly transcriptExecutionEntryIds: Set<string>;
+  /** The end the latest transcript read reported. */
+  transcriptEnd: AcpSubagentTranscriptEnd | undefined;
   readonly transcriptDrainPermit: Semaphore.Semaphore;
   transcriptFollowerStop: Deferred.Deferred<void> | undefined;
   transcriptFollowerStarted: boolean;
@@ -5569,7 +5582,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const nativeTaskId =
                 subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id);
               const siblings = yield* subagentSiblings(subagent);
-              const { entries, model, modelSelection } = yield* readTranscript({
+              const { entries, model, modelSelection, ended } = yield* readTranscript({
                 sessionId: subagent.rootSessionId,
                 nativeTaskId,
                 childSessionId: subagent.childSessionId,
@@ -5578,10 +5591,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 finalize,
               }).pipe(
                 Effect.catchCause(() =>
-                  Effect.succeed({ entries: [], model: undefined, modelSelection: undefined }),
+                  Effect.succeed({
+                    entries: [],
+                    model: undefined,
+                    modelSelection: undefined,
+                    ended: undefined,
+                  }),
                 ),
               );
               if (stop !== undefined && (yield* Deferred.isDone(stop))) return false;
+              subagent.transcriptEnd = ended;
               const previous = subagent.task.modelSelection;
               const selectionChanged =
                 previous && modelSelection
@@ -5756,6 +5775,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         });
 
+        // let breaks circular inference: finishing a subagent stops its follower.
+        let finishSubagentFromNotice: (notice: {
+          readonly childSessionId: string;
+          readonly status: "completed" | "failed" | "cancelled";
+          readonly result: string | null;
+        }) => Effect.Effect<void> = () => Effect.void;
+
         const startSubagentTranscriptFollower = Effect.fnUntraced(function* (
           subagent: ActiveAcpSubagent,
         ) {
@@ -5770,6 +5796,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             while (acpSubagentStatusBlocksTurnSettlement(subagent.task.status)) {
               const changed = yield* drainSubagentTranscript(subagent, false, stop);
               if (yield* Deferred.isDone(stop)) break;
+              const ended = subagent.transcriptEnd;
+              const childSessionId = subagent.childSessionId;
+              if (ended !== undefined && childSessionId !== null) {
+                yield* runtimeCallbackPermit.withPermit(
+                  Effect.gen(function* () {
+                    if ((yield* Deferred.isDone(stop)) || (yield* Ref.get(stoppedRunQuarantine))) {
+                      return;
+                    }
+                    if ((yield* Ref.get(activeSessionId)) !== subagent.rootSessionId) return;
+                    yield* finishSubagentFromNotice({ childSessionId, ...ended });
+                  }),
+                );
+                if (yield* Deferred.isDone(stop)) break;
+              }
               if (flavor.subagentsOutlivingPrompt !== undefined) {
                 const active = yield* Ref.get(activeTurn);
                 if (
@@ -5950,6 +5990,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             transcriptOpenEntries: new Map(),
             lastTranscriptEntryKinds: new Map(),
             transcriptExecutionEntryIds: new Set(),
+            transcriptEnd: undefined,
             transcriptDrainPermit: yield* Semaphore.make(1),
             transcriptFollowerStop: undefined,
             transcriptFollowerStarted: false,
@@ -8677,11 +8718,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
+              const autoCompactThreshold = flavor.readAutoCompactThreshold?.(notification);
+              const usage: ThreadTokenUsageSnapshot = {
+                ...stateEvent.usage,
+                ...(autoCompactThreshold === undefined ? {} : { autoCompactThreshold }),
+              };
               yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
+                new Map(current).set(notification.sessionId, usage),
               );
               if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+                context.contextUsage = usage;
               }
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {
@@ -9735,11 +9781,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return true;
         });
 
-        const finishSubagentFromNotice = Effect.fnUntraced(function* (notice: {
-          readonly childSessionId: string;
-          readonly status: "completed" | "failed" | "cancelled";
-          readonly result: string | null;
-        }) {
+        finishSubagentFromNotice = Effect.fnUntraced(function* (notice) {
           const context = yield* Ref.get(activeTurn);
           const subagent =
             context === null ? undefined : context.subagentsBySessionId.get(notice.childSessionId);
