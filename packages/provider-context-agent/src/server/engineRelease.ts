@@ -17,11 +17,11 @@ export interface EngineRelease {
 }
 
 export const ENGINE_RELEASE: EngineRelease = {
-  version: "0.8.0",
+  version: "0.9.0",
   repository: "CreeJee/context-generactive-ai-agent",
   sha256: {
-    "darwin-arm64": "3f5044229cb70dde5dc7fca87daa8aeeb6f262b0ac8173a894b04f2003589fdb",
-    "win32-x64": "62d58216eaa6b459e7c2ece5881621fcd17f835a3852f718eb59aaecfd65a796",
+    "darwin-arm64": "226ad49ccd5209eb55d095161bf241f5a2ce50afdaa661c6872666b8a564415a",
+    "win32-x64": "c09e9c9692cc8b3b540af6d2a2ae6b7757a1dbd7e4d27ccfd7ccc085d45e9229",
   },
 };
 
