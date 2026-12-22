@@ -310,6 +310,7 @@ function GoalLineWithPanel() {
     onSendCommand: () => Promise.resolve(),
     onOpenBoard: openBoard,
     boardWaiting,
+    locale: undefined,
   });
   return (
     <>

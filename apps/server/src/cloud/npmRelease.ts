@@ -15,6 +15,7 @@ import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -121,11 +122,8 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
     return manifest.value.databaseMigration;
   });
 
-  const cache = yield* Cache.make({
-    capacity: 32,
-    // Unauthenticated GitHub API calls allow 60 an hour per address; clients refresh every 5 minutes.
-    timeToLive: Duration.minutes(5),
-    lookup: Effect.fn("NpmRelease.lookup")(
+  const cache = yield* Cache.makeWith(
+    Effect.fn("NpmRelease.lookup")(
       function* (spec: string) {
         const found = yield* spec === "latest" || spec === "nightly"
           ? findChannelRelease(spec === "latest" ? "stable" : "nightly", 1)
@@ -148,7 +146,13 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
           ),
         ),
     ),
-  });
+    {
+      capacity: 32,
+      // Unauthenticated GitHub API calls allow 60 an hour per address; clients refresh every 5
+      // minutes. A failed lookup is not kept, so the next request asks again.
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.minutes(5) : Duration.zero),
+    },
+  );
   return NpmRelease.of({
     get: Effect.fn("NpmRelease.get")(function* (input) {
       const { spec } = yield* decodeInput(input).pipe(

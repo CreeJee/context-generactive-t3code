@@ -1,6 +1,6 @@
 import { msg } from "gt-i18n";
 import { T3MarkdownView } from "app-t3markdown";
-import { memo, type ReactNode, useCallback } from "react";
+import { memo, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { registerView, type SharedViewProps, View, viewPropsSetters } from "nitro-ui-renderer";
 
@@ -14,9 +14,7 @@ import {
   markdownLinksJson,
   markdownCitationRange,
   markdownParts,
-  markdownWithHtmlImages,
-  markdownWithMultilineFileLinks,
-  markdownWithNativeAutolinks,
+  preparedMarkdown,
 } from "./markdownDocument.ts";
 import { fileLinkColor, markdownStyleJson, type MarkdownStyleVariant } from "./markdownStyle.ts";
 
@@ -69,14 +67,9 @@ const NativeMarkdown = registerView("T3MarkdownView", () => new T3MarkdownView()
   },
 });
 
-function preparedMarkdown(text: string, windowsDrivePaths: boolean | undefined): string {
-  const markdown = markdownWithHtmlImages(text);
-  // Only the iOS renderer parses with md4c; Android's links these URLs itself.
-  return markdownWithMultilineFileLinks(
-    Platform.OS === "ios" ? markdownWithNativeAutolinks(markdown) : markdown,
-    windowsDrivePaths,
-  );
-}
+// Only the iOS renderer parses with md4c; Android's links bare URLs itself.
+const preparedForRenderer = (text: string, windowsDrivePaths: boolean | undefined) =>
+  preparedMarkdown(text, Platform.OS === "ios", windowsDrivePaths);
 
 let prewarmHost: T3MarkdownView | null = null;
 
@@ -102,12 +95,12 @@ export function prewarmMarkdown(
     const parts = markdownParts(text);
     for (const part of parts) {
       if (part.kind !== "markdown" || part.text.trim().length === 0) continue;
-      const prepared = preparedMarkdown(part.text, windowsDrivePaths);
+      const prepared = preparedForRenderer(part.text, windowsDrivePaths);
       prewarmHost.prewarm(prepared, styleJson, markdownLinksJson(prepared, fileColor), width);
     }
     return;
   }
-  const prepared = preparedMarkdown(text, windowsDrivePaths);
+  const prepared = preparedForRenderer(text, windowsDrivePaths);
   prewarmHost.prewarm(prepared, styleJson, markdownLinksJson(prepared, fileColor), width);
 }
 
@@ -147,8 +140,31 @@ const PARTS_LAYOUT = { gap: 8, alignItems: "stretch" } as const;
 const IMAGE_PART_LAYOUT = { alignItems: "flex-start" } as const;
 
 /** Markdown drawn by the enriched-markdown renderer, the one the React Native app uses. */
+/**
+ * What the text parts of one split message share for Cite. One object for the
+ * life of the message, read when the user cites, so a new delta or a new `onCite`
+ * rebinds no native listener.
+ */
+interface CitationGroup {
+  readonly views: Map<number, T3MarkdownView>;
+  /** The committed parts and `onCite`, set after each commit. */
+  readonly latest: {
+    current: {
+      readonly parts: ReturnType<typeof markdownParts>;
+      readonly cite: MarkdownProps["onCite"];
+    };
+  };
+}
+
 export const Markdown = memo(function Markdown(props: MarkdownProps) {
+  const latest = useRef<CitationGroup["latest"]["current"]>({ parts: [], cite: undefined });
+  const [group] = useState<CitationGroup>(() => ({ views: new Map(), latest }));
   const parts = props.renderImage ? markdownParts(props.text) : null;
+  const cite = props.onCite;
+  // A render that never commits must not change what the committed text views cite.
+  useLayoutEffect(() => {
+    latest.current = { parts: parts ?? [], cite };
+  }, [parts, cite]);
   if (parts === null || parts.length === 1) {
     const only = parts?.[0];
     return only?.kind === "image" ? (
@@ -171,8 +187,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
       />
     );
   }
-  const cite = props.onCite;
-  const views = cite ? new Map<number, T3MarkdownView>() : undefined;
+  const citationGroup = props.onCite ? group : undefined;
   const imageIndexes = parts.map((_, idx) =>
     parts.slice(0, idx).reduce((count, item) => count + (item.kind === "image" ? 1 : 0), 0),
   );
@@ -190,28 +205,8 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
             streaming={props.streaming === true && index === parts.length - 1}
             onLinkPress={props.onLinkPress}
             linkMenusJson={props.linkMenusJson}
-            bindCitationView={
-              views
-                ? (view) => {
-                    if (view) views.set(index, view);
-                    else views.delete(index);
-                  }
-                : undefined
-            }
-            onCite={
-              cite && views
-                ? (text, start, end) => {
-                    const range = markdownCitationRange(
-                      parts,
-                      index,
-                      (i) => (i === index ? text : (views.get(i)?.citationText() ?? "")),
-                      start,
-                      end,
-                    );
-                    cite(range.text, range.start, range.end);
-                  }
-                : undefined
-            }
+            citationGroup={citationGroup}
+            citationIndex={index}
             onLinkMenuAction={props.onLinkMenuAction}
             linksJson={props.linksJson}
             variant={props.variant}
@@ -232,7 +227,9 @@ const MarkdownText = memo(function MarkdownText(props: {
   readonly streaming?: boolean | undefined;
   readonly onLinkPress?: ((url: string) => void) | undefined;
   readonly linkMenusJson?: string | undefined;
-  readonly bindCitationView?: ((view: T3MarkdownView | null) => void) | undefined;
+  /** Set on the text parts of a split message, which cite across their siblings. */
+  readonly citationGroup?: CitationGroup | undefined;
+  readonly citationIndex?: number | undefined;
   readonly onCite?: MarkdownProps["onCite"];
   readonly onLinkMenuAction?: ((url: string, id: string) => void) | undefined;
   readonly linksJson?: string | undefined;
@@ -249,13 +246,14 @@ const MarkdownText = memo(function MarkdownText(props: {
   const typography = useAppearanceTypography();
   const m = useMessages();
   const styleJson = markdownStyleJson(theme, m, typography, props.variant, props.windowsDrivePaths);
-  const preparedText = preparedMarkdown(props.text, props.windowsDrivePaths);
+  const preparedText = preparedForRenderer(props.text, props.windowsDrivePaths);
   const linksJson = joinLinksJson(
     props.linksJson ?? "",
     markdownLinksJson(preparedText, fileLinkColor(theme)),
   );
   const {
-    bindCitationView,
+    citationGroup,
+    citationIndex = 0,
     onCite,
     onLinkPress,
     onLinkMenuAction,
@@ -267,8 +265,21 @@ const MarkdownText = memo(function MarkdownText(props: {
   const bind = useCallback(
     (view: T3MarkdownView | null) => {
       if (view === null) return;
-      bindCitationView?.(view);
-      if (onCite) view.setOnCite(m(msg({ context: "verb, quote selected text" })`Cite`), onCite);
+      citationGroup?.views.set(citationIndex, view);
+      const cite = citationGroup
+        ? (text: string, start: number, end: number) => {
+            const range = markdownCitationRange(
+              citationGroup.latest.current.parts,
+              citationIndex,
+              (i) =>
+                i === citationIndex ? text : (citationGroup.views.get(i)?.citationText() ?? ""),
+              start,
+              end,
+            );
+            citationGroup.latest.current.cite?.(range.text, range.start, range.end);
+          }
+        : onCite;
+      if (cite) view.setOnCite(m(msg({ context: "verb, quote selected text" })`Cite`), cite);
       if (onLinkPress !== undefined) {
         view.setOnLinkPress(onLinkPress);
       }
@@ -285,8 +296,8 @@ const MarkdownText = memo(function MarkdownText(props: {
         view.setOnBlockSlotsLayout(onBlockSlotsLayout);
       }
       return () => {
-        bindCitationView?.(null);
-        if (onCite) view.setOnCite("", undefined);
+        citationGroup?.views.delete(citationIndex);
+        if (cite) view.setOnCite("", undefined);
         view.setOnLinkPress(undefined);
         view.setOnLinkMenuAction(undefined);
         view.setOnImagePress(undefined);
@@ -295,7 +306,8 @@ const MarkdownText = memo(function MarkdownText(props: {
       };
     },
     [
-      bindCitationView,
+      citationGroup,
+      citationIndex,
       m,
       onCite,
       onLinkPress,
