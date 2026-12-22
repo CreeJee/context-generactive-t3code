@@ -774,6 +774,8 @@ export class ContextAgentCommandError extends Schema.TaggedError<ContextAgentCom
       "spec_empty",
       "domain_impure",
       "overlay_not_active",
+      // The Goal never wrote to the wiki, so it has no spec to lock.
+      "overlay_not_found",
       "question_not_found",
       "choice_invalid",
       "refused",

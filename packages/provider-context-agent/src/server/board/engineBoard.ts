@@ -1874,6 +1874,7 @@ const WIKI_REFUSALS = {
   spec_empty: "spec_empty",
   domain_impure: "domain_impure",
   overlay_not_active: "overlay_not_active",
+  overlay_not_found: "overlay_not_found",
 } satisfies Record<string, ContextAgentCommandError["reason"]>;
 
 /** Locks (`ApproveOverlay`) or reopens (`ReopenOverlay`) the Goal's wiki spec Overlay. */

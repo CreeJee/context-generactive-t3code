@@ -15638,6 +15638,7 @@
   "0ac46a3c17cdfb42": "Add at least one domain rule or ADR before locking the spec.",
   "3165cb102f1e7f30": "Domain pages and rules cannot name code paths or file extensions.",
   "399d9ea9f6030d87": "This Goal's spec overlay is already closed.",
+  "af50aa463c07930f": "This Goal has no wiki spec to lock yet.",
   "b98348005a2a86e7": "That question is no longer on this Goal.",
   "b64d7e3d7ebe5270": "Choose one of the listed options.",
   "e47913a2b2e518d6": "context-agent отклонил ответ.",
