@@ -45,7 +45,11 @@ import type { usageCommand } from "./cli/usage.ts";
 import type { workflowCommand } from "./cli/workflow.ts";
 import { isServerRunning } from "./cli/serverStop.ts";
 import { hasCloudPublicConfig } from "./cloud/hasCloudPublicConfig.ts";
-import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
+import {
+  extendConnectionAttemptTimeout,
+  keepOutboundFetchOnHttp1,
+  trustSystemCertificates,
+} from "./outboundHttp.ts";
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
@@ -268,7 +272,7 @@ function makeSubcommandEntries(
     {
       name: "update",
       description:
-        "Download a newer t3 and switch this machine to it, including the background service when one is installed.",
+        "Download a newer ca-desktop and switch this machine to it, including the background service when one is installed.",
       load: () => import("./cli/update.ts").then((m) => m.updateCommand),
     },
     {
@@ -279,7 +283,7 @@ function makeSubcommandEntries(
     {
       name: "uninstall",
       description:
-        "Remove t3 from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
+        "Remove ca-desktop from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
       load: () => import("./cli/uninstall.ts").then((m) => m.uninstallCommand),
     },
     serviceLauncherCommand,
@@ -414,6 +418,7 @@ export const runCliWith = (
 export function runCli() {
   extendConnectionAttemptTimeout();
   keepOutboundFetchOnHttp1();
+  trustSystemCertificates();
   const args = process.argv.slice(2);
   // A child started over IPC (a service launcher) has no one to answer.
   const interactive =

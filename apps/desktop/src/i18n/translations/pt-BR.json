@@ -147,7 +147,7 @@
   "212f81a832f97856": "Trazer tudo para a frente",
   "b6cdad5a66a21f36": "Ajuda",
   "cfbdf75fdb0c8102": "Interface personalizada",
-  "a2177e063575e325": "O T3 Code carregará esta interface ao iniciar. Você pode voltar à anterior em Exibir.",
+  "91e76392b306320e": "O Context Agent carregará esta interface ao iniciar. Você pode voltar à anterior em Exibir.",
   "8186594f19285dea": "URL do servidor de desenvolvimento ou pasta de compilação",
   "d0e24bc088b596e9": "Procurar…",
   "823f1de841139edb": "Use apenas código em que você confia.",
@@ -187,24 +187,24 @@
     "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "a3da0f28dd88177c": [
-    "The Context Agent background service is using this T3 home (PID ",
+    "O serviço em segundo plano do Context Agent está usando este T3 home (PID ",
     ["pid"],
-    ", port ",
+    ", porta ",
     ["port"],
-    ", version ",
+    ", versão ",
     ["version"],
-    "). Stop it with `",
+    "). Pare-o com `",
     ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` e reabra o Context Agent. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
   "20f5bfbfc24c06cd": [
-    "The Context Agent background service is using this T3 home (PID ",
+    "O serviço em segundo plano do Context Agent está usando este T3 home (PID ",
     ["pid"],
-    ", port ",
+    ", porta ",
     ["port"],
-    "). Stop it with `",
+    "). Pare-o com `",
     ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` e reabra o Context Agent. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
   "804d0933984ea29b": [
     "Outro servidor do Context Agent (por exemplo, `ca-desktop serve` ou um iniciado por SSH) está usando este T3 home (PID ",

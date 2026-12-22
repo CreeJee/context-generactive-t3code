@@ -283,4 +283,44 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       });
     }),
   );
+
+  it.effect("follows an alias that links to the launcher symlink", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const baseDir = path.join(root, ".context-agent-desktop");
+      const executable = path.join(root, "data/ca-desktop/runtime/versions/1.0.0/ca-desktop");
+      const launcher = path.join(root, "real/bin/ca-desktop");
+      yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+      yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
+      yield* fs.makeDirectory(path.join(root, "alias"));
+      yield* fs.makeDirectory(path.join(root, "loop"));
+      yield* fs.writeFileString(executable, "", { mode: 0o755 });
+      yield* fs.symlink(path.join(root, "data/ca-desktop"), baseDir);
+      // `..` in a relative target counts from the link's real directory, not the one PATH named.
+      yield* fs.symlink("../../.context-agent-desktop/runtime/versions/1.0.0/ca-desktop", launcher);
+      yield* fs.symlink(path.dirname(launcher), path.join(root, "bin"));
+      yield* fs.symlink("../bin/ca-desktop", path.join(root, "alias/ca-desktop"));
+      yield* fs.symlink("b", path.join(root, "loop/a"));
+      yield* fs.symlink("a", path.join(root, "loop/b"));
+      const resolve = (invokedAs: string) =>
+        resolveServerInstallation.pipe(
+          Effect.provideService(HostProcess.ExecutablePath, executable),
+          Effect.provideService(HostProcess.IsExecutable, true),
+          Effect.provideService(HostProcess.InvokedAs, invokedAs),
+          Effect.provideService(HostProcess.WorkingDirectory, root),
+          Effect.provideService(HostProcess.Environment, { PATH: "alias" }),
+          Effect.provideService(HostProcess.HomeDirectory, root),
+          Effect.provideService(HostProcess.Platform, "linux"),
+        );
+
+      expect(yield* resolve("ca-desktop")).toEqual({
+        kind: "ca-desktop-launcher",
+        launcher,
+        baseDir,
+      });
+      expect(yield* resolve(path.join(root, "loop/a"))).toBeNull();
+    }),
+  );
 });

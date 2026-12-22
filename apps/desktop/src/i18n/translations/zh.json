@@ -144,7 +144,7 @@
   "212f81a832f97856": "前置全部窗口",
   "b6cdad5a66a21f36": "帮助",
   "cfbdf75fdb0c8102": "自定义前端",
-  "a2177e063575e325": "T3 Code 将在启动时加载此前端。你可以随时通过“视图”菜单切换回来。",
+  "91e76392b306320e": "Context Agent 将在启动时加载此前端。你可以随时通过“视图”菜单切换回来。",
   "8186594f19285dea": "开发服务器 URL 或构建目录",
   "d0e24bc088b596e9": "浏览…",
   "823f1de841139edb": "请仅使用你信任的代码。",
@@ -179,24 +179,24 @@
     "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "a3da0f28dd88177c": [
-    "The Context Agent background service is using this T3 home (PID ",
+    "Context Agent 后台服务正在使用此 T3 主目录（PID ",
     ["pid"],
-    ", port ",
+    "，端口 ",
     ["port"],
-    ", version ",
+    "，版本 ",
     ["version"],
-    "). Stop it with `",
+    "）。请使用 `",
     ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` 停止它，然后重新打开 Context Agent。你也可以设置单独的 T3CODE_HOME 并与正在运行的服务器配对。"
   ],
   "20f5bfbfc24c06cd": [
-    "The Context Agent background service is using this T3 home (PID ",
+    "Context Agent 后台服务正在使用此 T3 主目录（PID ",
     ["pid"],
-    ", port ",
+    "，端口 ",
     ["port"],
-    "). Stop it with `",
+    "）。请使用 `",
     ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` 停止它，然后重新打开 Context Agent。你也可以设置单独的 T3CODE_HOME 并与正在运行的服务器配对。"
   ],
   "804d0933984ea29b": [
     "另一个 Context Agent 服务器（例如 `ca-desktop serve`，或通过 SSH 启动的服务器）正在使用此 T3 主目录（PID ",
