@@ -77,7 +77,7 @@ describe("context-agent project wiki & knowledge base", () => {
                 fromOverlay: false,
               },
             ],
-            knowledge: [
+            knowledgeArticles: [
               {
                 value: {
                   slug: "settlement",
@@ -91,11 +91,24 @@ describe("context-agent project wiki & knowledge base", () => {
               },
             ],
             adrs: [],
-            glossary: [],
+            glossaryTerms: [],
           },
           diff: null,
           conflicts: [],
-          overlays: [],
+          overlays: [
+            {
+              goalInstanceId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+              sessionId: null,
+              sessionTitle: null,
+              origin: "wiki_proposal",
+              status: "draft",
+              baseRevisionAtOpen: 2,
+              openedAt: "2026-12-20T00:01:00.000Z",
+              promotedRevision: null,
+              entryCount: 7,
+              conflictCount: 0,
+            },
+          ],
           challengedProvenance: [
             {
               nodeId: "n-1",
@@ -116,8 +129,9 @@ describe("context-agent project wiki & knowledge base", () => {
         assert.equal(sent[0]?.path, "/api/projects/proj-1/wiki");
         assert.isTrue(ContextAgentProjectWikiResult.guards.Available(result));
         if (ContextAgentProjectWikiResult.guards.Available(result)) {
-          assert.equal(result.wiki.knowledge[0]?.slug, "settlement");
+          assert.equal(result.wiki.knowledgeArticles[0]?.slug, "settlement");
           assert.equal(result.wiki.domainPages[0]?.rules[0]?.provenance.nodeId, "n-1");
+          assert.equal(result.wiki.overlays[0]?.origin, "wiki_proposal");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
       }),
@@ -265,7 +279,6 @@ describe("context-agent project wiki & knowledge base", () => {
           type: "completed",
           startedAt: "2026-12-20T00:00:00.000Z",
           completedAt: "2026-12-20T00:01:00.000Z",
-          promotedRevision: 3,
           clustersProcessed: 4,
           added: {
             domainPages: 1,
@@ -275,7 +288,16 @@ describe("context-agent project wiki & knowledge base", () => {
             glossaryTerms: 3,
           },
           skippedImpure: 1,
+          skippedWithoutUserStatement: 2,
+          skippedNonReusableKnowledge: 1,
         },
+        pendingWikiProposals: [
+          {
+            proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+            openedAt: "2026-12-20T00:01:00.000Z",
+            entryCount: 7,
+          },
+        ],
       });
       const started = yield* runProjectKnowledgeJob(client, APP_URL, {
         projectId: "proj-1",
@@ -298,6 +320,37 @@ describe("context-agent project wiki & knowledge base", () => {
       });
       assert.equal(JSON.parse(sent[1]!.body).type, "start_wiki");
       assert.isTrue(ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted));
+      if (ContextAgentProjectKnowledgeJobsResult.guards.Available(wikiStarted)) {
+        assert.deepEqual(wikiStarted.jobs.pendingWikiProposals, [
+          {
+            proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+            openedAt: "2026-12-20T00:01:00.000Z",
+            entryCount: 7,
+          },
+        ]);
+      }
+
+      yield* runProjectKnowledgeJob(client, APP_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+          proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+        }),
+      });
+      assert.deepEqual(JSON.parse(sent[2]!.body), {
+        type: "approve_wiki_proposal",
+        proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+      });
+
+      yield* runProjectKnowledgeJob(client, APP_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
+          proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+        }),
+      });
+      assert.deepEqual(JSON.parse(sent[3]!.body), {
+        type: "discard_wiki_proposal",
+        proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
+      });
     }),
   );
 });

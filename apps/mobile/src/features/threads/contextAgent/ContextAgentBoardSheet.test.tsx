@@ -325,7 +325,7 @@ it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoin
         },
       ],
       adrs: [],
-      glossary: [],
+      glossaryTerms: [],
       diffSummaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
       conflicts: [],
     },

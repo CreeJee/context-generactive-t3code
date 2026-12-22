@@ -338,7 +338,7 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
     wiki.overlayStatus === null &&
     wiki.domainPages.length === 0 &&
     wiki.adrs.length === 0 &&
-    wiki.glossary.length === 0
+    wiki.glossaryTerms.length === 0
   ) {
     return null;
   }
@@ -461,17 +461,17 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
         </View>
       )}
 
-      {wiki.glossary.length === 0 ? null : (
+      {wiki.glossaryTerms.length === 0 ? null : (
         <View className="gap-1">
           <FoldRow
             label={gt`Glossary`}
-            count={wiki.glossary.length}
+            count={wiki.glossaryTerms.length}
             open={glossaryOpen}
             onToggle={() => setGlossaryOpen(!glossaryOpen)}
           />
           {glossaryOpen ? (
             <View className="gap-1.5 pl-4">
-              {wiki.glossary.map((entry) => (
+              {wiki.glossaryTerms.map((entry) => (
                 <View key={entry.domainTerm} className="gap-0.5">
                   <Text className="font-t3-medium text-xs text-foreground">
                     {entry.domainTerm}

@@ -1093,7 +1093,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
-            glossary: [
+            glossaryTerms: [
               {
                 value: {
                   domainTerm: "토큰",
@@ -1208,7 +1208,7 @@ describe("context-agent board feed", () => {
         assert.strictEqual(opened?.wiki?.domainPages[0]?.rules.length, 1);
         assert.strictEqual(opened?.wiki?.adrs.length, 1);
         assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
-        assert.strictEqual(opened?.wiki?.glossary.length, 1);
+        assert.strictEqual(opened?.wiki?.glossaryTerms.length, 1);
         assert.deepEqual(opened?.wiki?.conflicts, [
           ContextAgentWikiConflict.cases.OverlayOverlap.make({
             kind: "domain_rule",
@@ -1363,7 +1363,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { baseRevision: 1, domainPages: [], adrs: [], glossary: [] },
+        view: { baseRevision: 1, domainPages: [], adrs: [], glossaryTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };

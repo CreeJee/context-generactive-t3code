@@ -450,6 +450,9 @@ export function boardCommandOutcomeText(
         Match.when("overlay_not_active", () =>
           resolve(msg("This Goal's spec overlay is already closed.")),
         ),
+        Match.when("overlay_not_found", () =>
+          resolve(msg("This Goal has no wiki spec to lock yet.")),
+        ),
         Match.when("question_not_found", () =>
           resolve(msg("That question is no longer on this Goal.")),
         ),
@@ -576,6 +579,7 @@ export function cardAgentSendOutcomeText(
           "spec_empty",
           "domain_impure",
           "overlay_not_active",
+          "overlay_not_found",
           "question_not_found",
           "choice_invalid",
           "refused",

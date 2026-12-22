@@ -720,7 +720,7 @@ it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, a
           fromOverlay: true,
         },
       ],
-      glossary: [
+      glossaryTerms: [
         {
           domainTerm: "토큰",
           codeTerm: "Token",

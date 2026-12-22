@@ -14,7 +14,8 @@ import {
   ContextAgentWikiAdr,
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
-  ContextAgentWikiGlossaryEntry,
+  ContextAgentWikiGlossaryTerm,
+  ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenance,
 } from "./contextAgentBoard.ts";
@@ -768,6 +769,7 @@ export const ContextAgentProjectOverlaySummary = Schema.Struct({
   goalInstanceId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
+  origin: ContextAgentWikiOverlayOrigin,
   status: ContextAgentWikiOverlayStatus,
   baseRevisionAtOpen: Schema.Int,
   openedAt: Schema.String,
@@ -801,9 +803,9 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   selectedGoalInstanceId: Schema.NullOr(Schema.String),
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
-  knowledge: Schema.Array(ContextAgentWikiKnowledgeArticle),
+  knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  glossary: Schema.Array(ContextAgentWikiGlossaryEntry),
+  glossaryTerms: Schema.Array(ContextAgentWikiGlossaryTerm),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
   overlays: Schema.Array(ContextAgentProjectOverlaySummary),
@@ -981,7 +983,7 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
   Idle: {},
   Running: {
     startedAt: Schema.String,
-    phase: Schema.Literals(["gathering", "distilling", "promoting"]),
+    phase: Schema.Literals(["gathering", "proposing", "saving_proposal"]),
     clustersDone: Schema.Int,
     clustersTotal: Schema.Int,
     entriesPrepared: Schema.Int,
@@ -989,10 +991,11 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
   Completed: {
     startedAt: Schema.String,
     completedAt: Schema.String,
-    promotedRevision: Schema.NullOr(Schema.Int),
     clustersProcessed: Schema.Int,
     added: ContextAgentWikiCompileAdded,
     skippedImpure: Schema.Int,
+    skippedWithoutUserStatement: Schema.Int,
+    skippedNonReusableKnowledge: Schema.Int,
   },
   Failed: {
     failure: ContextAgentKnowledgeJobFailure,
@@ -1004,11 +1007,19 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
 });
 export type ContextAgentWikiCompileState = typeof ContextAgentWikiCompileState.Type;
 
+export const ContextAgentWikiProposal = Schema.Struct({
+  proposalId: Schema.String,
+  openedAt: Schema.String,
+  entryCount: Schema.Int,
+});
+export type ContextAgentWikiProposal = typeof ContextAgentWikiProposal.Type;
+
 export const ContextAgentProjectKnowledgeJobsData = Schema.Struct({
   projectId: Schema.String,
   coverage: ContextAgentKnowledgeCoverage,
   tracking: ContextAgentKnowledgeTrackingState,
   wikiCompilation: ContextAgentWikiCompileState,
+  pendingWikiProposals: Schema.Array(ContextAgentWikiProposal),
 });
 export type ContextAgentProjectKnowledgeJobsData = typeof ContextAgentProjectKnowledgeJobsData.Type;
 
@@ -1024,6 +1035,8 @@ export const ContextAgentProjectKnowledgeJobCommand = Schema.TaggedUnion({
   StopTracking: {},
   StartWiki: {},
   StopWiki: {},
+  ApproveWikiProposal: { proposalId: Schema.String },
+  DiscardWikiProposal: { proposalId: Schema.String },
 });
 export type ContextAgentProjectKnowledgeJobCommand =
   typeof ContextAgentProjectKnowledgeJobCommand.Type;

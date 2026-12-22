@@ -361,6 +361,10 @@ export const ContextAgentWikiOverlayStatus = Schema.Literals([
 ]);
 export type ContextAgentWikiOverlayStatus = typeof ContextAgentWikiOverlayStatus.Type;
 
+/** Who opened an Overlay: a Goal, or the compile job proposing wiki entries. */
+export const ContextAgentWikiOverlayOrigin = Schema.Literals(["goal", "wiki_proposal"]);
+export type ContextAgentWikiOverlayOrigin = typeof ContextAgentWikiOverlayOrigin.Type;
+
 export const ContextAgentWikiProvenanceSource = Schema.Literals([
   "user",
   "memory",
@@ -420,7 +424,7 @@ export const ContextAgentWikiAdr = Schema.Struct({
 });
 export type ContextAgentWikiAdr = typeof ContextAgentWikiAdr.Type;
 
-export const ContextAgentWikiGlossaryEntry = Schema.Struct({
+export const ContextAgentWikiGlossaryTerm = Schema.Struct({
   domainTerm: Schema.String,
   codeTerm: Schema.String,
   meaning: Schema.String,
@@ -428,7 +432,7 @@ export const ContextAgentWikiGlossaryEntry = Schema.Struct({
   provenance: Schema.optionalKey(ContextAgentWikiProvenance),
   fromOverlay: Schema.Boolean,
 });
-export type ContextAgentWikiGlossaryEntry = typeof ContextAgentWikiGlossaryEntry.Type;
+export type ContextAgentWikiGlossaryTerm = typeof ContextAgentWikiGlossaryTerm.Type;
 
 export const ContextAgentWikiEntryKind = Schema.Literals([
   "domain_page",
@@ -460,7 +464,7 @@ export const ContextAgentGoalWiki = Schema.Struct({
   hasSpec: Schema.Boolean,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  glossary: Schema.Array(ContextAgentWikiGlossaryEntry),
+  glossaryTerms: Schema.Array(ContextAgentWikiGlossaryTerm),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
 });
@@ -774,6 +778,8 @@ export class ContextAgentCommandError extends Schema.TaggedError<ContextAgentCom
       "spec_empty",
       "domain_impure",
       "overlay_not_active",
+      // The Goal never wrote to the wiki, so it has no spec to lock.
+      "overlay_not_found",
       "question_not_found",
       "choice_invalid",
       "refused",

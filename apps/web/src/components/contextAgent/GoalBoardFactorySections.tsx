@@ -342,7 +342,7 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
     wiki.overlayStatus === null &&
     wiki.domainPages.length === 0 &&
     wiki.adrs.length === 0 &&
-    wiki.glossary.length === 0
+    wiki.glossaryTerms.length === 0
   ) {
     return null;
   }
@@ -495,7 +495,7 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
           </div>
         )}
 
-        {wiki.glossary.length === 0 ? null : (
+        {wiki.glossaryTerms.length === 0 ? null : (
           <div className="flex flex-col">
             <button
               type="button"
@@ -505,11 +505,11 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
             >
               <GlossaryChevron aria-hidden className="size-3.5 shrink-0" />
               <span className="min-w-0 truncate">{gt`Glossary`}</span>
-              <span className="tabular-nums">{wiki.glossary.length}</span>
+              <span className="tabular-nums">{wiki.glossaryTerms.length}</span>
             </button>
             {glossaryOpen ? (
               <ul className="flex flex-col gap-1.5 ps-5 pt-1 text-xs">
-                {wiki.glossary.map((entry) => (
+                {wiki.glossaryTerms.map((entry) => (
                   <li key={entry.domainTerm} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-medium text-foreground/90">{entry.domainTerm}</span>

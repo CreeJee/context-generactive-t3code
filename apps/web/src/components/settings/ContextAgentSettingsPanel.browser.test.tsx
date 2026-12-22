@@ -778,7 +778,7 @@ describe("ContextAgentSettingsPanel", () => {
             ],
           },
         ],
-        knowledge: [
+        knowledgeArticles: [
           {
             slug: "card-cycle",
             title: "Card settlement cycle",
@@ -804,7 +804,7 @@ describe("ContextAgentSettingsPanel", () => {
             fromOverlay: false,
           },
         ],
-        glossary: [
+        glossaryTerms: [
           {
             domainTerm: "주문",
             codeTerm: "Order",
@@ -914,6 +914,7 @@ describe("ContextAgentSettingsPanel", () => {
         },
         tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
         wikiCompilation: ContextAgentWikiCompileState.cases.Idle.make({}),
+        pendingWikiProposals: [],
       },
     });
     state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({

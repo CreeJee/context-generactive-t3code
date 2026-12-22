@@ -501,7 +501,7 @@ export function ContextAgentKnowledgeSettings(props: {
     ),
   );
 
-  const filteredKnowledge = (wikiData?.knowledge ?? []).filter((article) =>
+  const filteredKnowledge = (wikiData?.knowledgeArticles ?? []).filter((article) =>
     matchesFilter(
       article.slug,
       article.title,
@@ -523,7 +523,7 @@ export function ContextAgentKnowledgeSettings(props: {
     ),
   );
 
-  const filteredGlossary = (wikiData?.glossary ?? []).filter((entry) =>
+  const filteredGlossary = (wikiData?.glossaryTerms ?? []).filter((entry) =>
     matchesFilter(entry.domainTerm, entry.codeTerm, entry.meaning, ...entry.forbiddenSynonyms),
   );
 
@@ -658,13 +658,13 @@ export function ContextAgentKnowledgeSettings(props: {
                     {gt`Domain rules`}: {totalRuleCount}
                   </Badge>
                   <Badge variant="outline" size="sm">
-                    {gt`Knowledge`}: {wikiData.knowledge.length}
+                    {gt`Knowledge`}: {wikiData.knowledgeArticles.length}
                   </Badge>
                   <Badge variant="outline" size="sm">
                     {gt`ADRs`}: {wikiData.adrs.length - supersededAdrCount} / {wikiData.adrs.length}
                   </Badge>
                   <Badge variant="outline" size="sm">
-                    {gt`Glossary`}: {wikiData.glossary.length}
+                    {gt`Glossary`}: {wikiData.glossaryTerms.length}
                   </Badge>
                   {wikiData.challengedProvenance.length > 0 ? (
                     <Badge variant="warning" size="sm">
@@ -689,7 +689,7 @@ export function ContextAgentKnowledgeSettings(props: {
                                 (entry) => entry.goalInstanceId === selectedGoalOverlay,
                               );
                               if (found?.sessionTitle) return found.sessionTitle;
-                              if (selectedGoalOverlay.startsWith("wiki-distill:")) {
+                              if (found?.origin === "wiki_proposal") {
                                 return gt`Memory distillation`;
                               }
                               return selectedGoalOverlay;
@@ -701,7 +701,7 @@ export function ContextAgentKnowledgeSettings(props: {
                       {wikiData.overlays.map((overlay) => (
                         <SelectItem key={overlay.goalInstanceId} value={overlay.goalInstanceId}>
                           {overlay.sessionTitle ??
-                            (overlay.goalInstanceId.startsWith("wiki-distill:")
+                            (overlay.origin === "wiki_proposal"
                               ? gt`Memory distillation`
                               : overlay.goalInstanceId)}{" "}
                           · {m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}
@@ -756,9 +756,9 @@ export function ContextAgentKnowledgeSettings(props: {
                 </div>
 
                 {wikiData.domainPages.length === 0 &&
-                wikiData.knowledge.length === 0 &&
+                wikiData.knowledgeArticles.length === 0 &&
                 wikiData.adrs.length === 0 &&
-                wikiData.glossary.length === 0 ? (
+                wikiData.glossaryTerms.length === 0 ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border/70 bg-muted/20 p-3 text-xs">
                     <span className="text-muted-foreground">
                       {gt`No LLM Wiki entries yet. You can compile non-superseded project memory clusters into the Wiki from the Knowledge base tab.`}

@@ -28,6 +28,7 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiCompileState,
   ContextAgentWikiEntryKind,
+  ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
 } from "@t3tools/contracts";
@@ -155,6 +156,7 @@ const EngineOverlaySummary = Schema.Struct({
   goalInstanceId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
+  origin: ContextAgentWikiOverlayOrigin,
   status: ContextAgentWikiOverlayStatus,
   baseRevisionAtOpen: Schema.Finite,
   openedAt: Schema.String,
@@ -241,9 +243,9 @@ const EngineProjectWikiView = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   view: Schema.Struct({
     domainPages: Schema.Array(Schema.Unknown),
-    knowledge: Schema.optional(Schema.Array(Schema.Unknown)),
+    knowledgeArticles: Schema.Array(Schema.Unknown),
     adrs: Schema.Array(Schema.Unknown),
-    glossary: Schema.Array(Schema.Unknown),
+    glossaryTerms: Schema.Array(Schema.Unknown),
   }),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: Schema.String })),
   conflicts: Schema.Array(Schema.Unknown),
@@ -307,7 +309,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         })),
       ),
     ),
-    knowledge: (raw.view.knowledge ?? []).flatMap((item) =>
+    knowledgeArticles: raw.view.knowledgeArticles.flatMap((item) =>
       Option.toArray(
         Option.map(decodeKnowledge(item), ({ value, fromOverlay }) => ({
           slug: value.slug,
@@ -352,7 +354,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         }),
       ),
     ),
-    glossary: raw.view.glossary.flatMap((item) =>
+    glossaryTerms: raw.view.glossaryTerms.flatMap((item) =>
       Option.toArray(
         Option.map(decodeGlossary(item), ({ value, fromOverlay }) => ({
           domainTerm: cutTitle(value.domainTerm),
@@ -394,6 +396,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
           goalInstanceId: overlay.goalInstanceId,
           sessionId: overlay.sessionId,
           sessionTitle: overlay.sessionTitle === null ? null : cutTitle(overlay.sessionTitle),
+          origin: overlay.origin,
           status: overlay.status,
           baseRevisionAtOpen: count(overlay.baseRevisionAtOpen),
           openedAt: overlay.openedAt,
@@ -918,7 +921,7 @@ const EngineWikiCompileState = JsonTaggedUnion({
   idle: {},
   running: {
     startedAt: Schema.String,
-    phase: Schema.Literals(["gathering", "distilling", "promoting"]),
+    phase: Schema.Literals(["gathering", "proposing", "saving_proposal"]),
     clustersDone: Schema.Finite,
     clustersTotal: Schema.Finite,
     entriesPrepared: Schema.Finite,
@@ -926,7 +929,6 @@ const EngineWikiCompileState = JsonTaggedUnion({
   completed: {
     startedAt: Schema.String,
     completedAt: Schema.String,
-    promotedRevision: Schema.NullOr(Schema.Finite),
     clustersProcessed: Schema.Finite,
     added: Schema.Struct({
       domainPages: Schema.Finite,
@@ -936,6 +938,8 @@ const EngineWikiCompileState = JsonTaggedUnion({
       glossaryTerms: Schema.Finite,
     }),
     skippedImpure: Schema.Finite,
+    skippedWithoutUserStatement: Schema.Finite,
+    skippedNonReusableKnowledge: Schema.Finite,
   },
   failed: {
     reason: Schema.String,
@@ -958,6 +962,13 @@ const EngineProjectKnowledgeJobsView = Schema.Struct({
   }),
   tracking: EngineTrackingState,
   wikiCompilation: EngineWikiCompileState,
+  pendingWikiProposals: Schema.Array(
+    Schema.Struct({
+      proposalId: Schema.String,
+      openedAt: Schema.String,
+      entryCount: Schema.Finite,
+    }),
+  ),
 });
 
 const EngineKnowledgeJobCommand = JsonTaggedUnion({
@@ -965,6 +976,8 @@ const EngineKnowledgeJobCommand = JsonTaggedUnion({
   stop_tracking: {},
   start_wiki: {},
   stop_wiki: {},
+  approve_wiki_proposal: { proposalId: Schema.String },
+  discard_wiki_proposal: { proposalId: Schema.String },
 });
 const encodeKnowledgeJobCommand = Schema.encodeEffect(EngineKnowledgeJobCommand);
 
@@ -1027,7 +1040,6 @@ const toKnowledgeJobsData = (
       ContextAgentWikiCompileState.cases.Completed.make({
         startedAt: state.startedAt,
         completedAt: state.completedAt,
-        promotedRevision: state.promotedRevision === null ? null : count(state.promotedRevision),
         clustersProcessed: count(state.clustersProcessed),
         added: {
           domainPages: count(state.added.domainPages),
@@ -1037,6 +1049,8 @@ const toKnowledgeJobsData = (
           glossaryTerms: count(state.added.glossaryTerms),
         },
         skippedImpure: count(state.skippedImpure),
+        skippedWithoutUserStatement: count(state.skippedWithoutUserStatement),
+        skippedNonReusableKnowledge: count(state.skippedNonReusableKnowledge),
       }),
     failed: (state) =>
       ContextAgentWikiCompileState.cases.Failed.make({
@@ -1048,6 +1062,11 @@ const toKnowledgeJobsData = (
         at: state.at,
       }),
   }),
+  pendingWikiProposals: raw.pendingWikiProposals.map((proposal) => ({
+    proposalId: proposal.proposalId,
+    openedAt: proposal.openedAt,
+    entryCount: count(proposal.entryCount),
+  })),
 });
 
 export const readProjectKnowledgeJobs = (
@@ -1086,6 +1105,10 @@ export const runProjectKnowledgeJob = Effect.fn("EngineKnowledge.runProjectKnowl
         StopTracking: () => EngineKnowledgeJobCommand.cases.stop_tracking.make({}),
         StartWiki: () => EngineKnowledgeJobCommand.cases.start_wiki.make({}),
         StopWiki: () => EngineKnowledgeJobCommand.cases.stop_wiki.make({}),
+        ApproveWikiProposal: ({ proposalId }) =>
+          EngineKnowledgeJobCommand.cases.approve_wiki_proposal.make({ proposalId }),
+        DiscardWikiProposal: ({ proposalId }) =>
+          EngineKnowledgeJobCommand.cases.discard_wiki_proposal.make({ proposalId }),
       }),
     ).pipe(
       Effect.mapError(() =>
