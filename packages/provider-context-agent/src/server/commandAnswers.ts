@@ -61,7 +61,11 @@ export const exitOneAnswers = (script: string, output: string): boolean => {
     // Quoted text can hold the very signs that part steps: `grep "a|b"`.
     .replace(/'[^']*'|"[^"]*"/gu, "_")
     .replace(/(^|\s)#[^\n]*/gu, "$1")
+    // A line that ends in `&&`, `||` or `|` goes on in the next one.
+    .replace(/(&&|\|)\s*\n/gu, "$1 ")
     .replace(/&>>?\s*[^\s;|&()]+|\d*(?:>>?|<)(?:&[\d-]|\s*[^\s;|&()<>]+)/gu, " ");
+  // A step that reads `$?` passes on the failure of the one before it, quoted or not.
+  if (script.includes("$?")) return false;
   // Substitutions, groups, here documents, and shells that stop at another step's failure.
   if (/[`(){}<>'"]|\bpipefail\b|\berrexit\b|\bset\s+-\w*e/u.test(plain)) return false;
   // `;` and a new line drop the code of what ran before them; `&&` and `||` can pass it on.

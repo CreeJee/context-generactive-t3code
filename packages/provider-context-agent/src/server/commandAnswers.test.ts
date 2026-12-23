@@ -14,6 +14,7 @@ describe("exit code 1 of a context-agent command", () => {
     "git -C app --no-pager diff --quiet",
     "test -f a || [ -d b ]",
     "command -v bun",
+    "cat log |\ngrep ok",
     "echo '--- uses'\ngrep x y # none is fine",
   ])("answers no in %s", (script) => {
     assert.isTrue(exitOneAnswers(script, ""));
@@ -27,6 +28,10 @@ describe("exit code 1 of a context-agent command", () => {
     "set -euo pipefail\nnpm test | grep x",
     "grep x $(make list)",
     "grep x y || exit 1",
+    "npm run build &&\ngrep -q x dist/a.js",
+    "npm run build && # then look\n\n  grep -q x dist/a.js",
+    "npm test\n[ $? -eq 0 ]",
+    'npm test; test "$?" -eq 0',
     "if grep x y; then npm test; fi",
     "npm test & grep x y",
     "find . -name x",
