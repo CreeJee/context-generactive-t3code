@@ -115,6 +115,24 @@ describe("context-agent accounts", () => {
     }),
   );
 
+  it.effect.each([
+    ["an app without the route has none", 404, { error: "not_found" }, undefined],
+    [
+      "a refusal is told beside the accounts",
+      500,
+      { error: "settings_unavailable" },
+      "The context-agent app could not read or save its settings. Try again.",
+    ],
+  ] as const)("default model: %s", ([, status, body, failure]) =>
+    Effect.gen(function* () {
+      const { client } = app({ routes: { "/api/models/selection": { status, body } } });
+      const accounts = yield* readContextAgentAccounts(client, LOOPBACK_APP);
+      assert.lengthOf(accounts.endpoints, 2);
+      assert.isNull(accounts.defaultModel);
+      assert.strictEqual(accounts.defaultModelFailure, failure);
+    }),
+  );
+
   it.effect("an app that does not answer its accounts is unreachable", () =>
     Effect.gen(function* () {
       const silent = HttpClient.make(() => Effect.die("connection refused"));
@@ -191,7 +209,7 @@ describe("context-agent model choices", () => {
         ),
         Stream.runCollect,
       );
-      assert.deepEqual(answers[0], { choices: [], reading: true });
+      assert.deepEqual(answers[0], { choices: [], failures: [], reading: true });
       const beforeOpenai = answers.at(-2);
       assert.isTrue(beforeOpenai?.reading);
       assert.isFalse(beforeOpenai?.choices.some(({ provider }) => provider === "openai"));
@@ -214,7 +232,7 @@ describe("context-agent model choices", () => {
     }),
   );
 
-  it.effect("a source the app refuses offers none", () =>
+  it.effect("names a source the app refuses, and still offers the others' models", () =>
     Effect.gen(function* () {
       const { client } = app({
         routes: {
@@ -225,8 +243,16 @@ describe("context-agent model choices", () => {
       const answers = yield* Stream.runCollect(
         readContextAgentModelChoices(client, LOOPBACK_APP, accounts),
       );
-      assert.lengthOf(answers.at(-1)?.choices ?? [], 5 + 3 + 2);
-      assert.isFalse(answers.at(-1)?.reading);
+      const read = answers.at(-1);
+      assert.lengthOf(read?.choices ?? [], 5 + 3 + 2);
+      assert.isFalse(read?.reading);
+      assert.deepEqual(read?.failures, [
+        {
+          provider: "anthropic",
+          endpointId: null,
+          message: "The sign-in has ended. Sign in to this account again.",
+        },
+      ]);
     }),
   );
 });

@@ -1,7 +1,7 @@
 /**
  * The context-agent app's accounts over its HTTP API: read from `/api/accounts` into T3's
- * contract, their models from `/api/models` only when a picker asks, and changed by T3's account commands. Nothing is kept here; every answer is
- * the app's.
+ * contract, their models from `/api/models` only when a picker asks, and changed by T3's account
+ * commands. Nothing is kept here; every answer is the app's.
  *
  * @module provider-context-agent/server/settings/engineAccounts
  */
@@ -28,11 +28,12 @@ import { isLegacyBridgeEndpoint, normalizeAppUrl } from "../status.ts";
 import {
   acceptEngineAnswer,
   type EngineFailures,
+  isRouteMissing,
   readEngineAnswer,
   sendToEngine,
 } from "./engineHttp.ts";
 
-const COMPATIBLE = "openai-compatible";
+const COMPATIBLE = "openai-compatible" as const;
 const AccountProvider = Schema.Literals(["openai", "anthropic", COMPATIBLE]);
 
 const Levels = Schema.Struct({
@@ -148,6 +149,20 @@ const getFrom =
     send(httpClient, HttpClientRequest.get(`${base}${path}`)).pipe(Effect.flatMap(accept(schema)));
 
 /**
+ * The app's default model. A failure to read it is told beside the accounts, which it does not hide.
+ * An app before 0.11.0 has no such route, and gives none.
+ */
+const readSelectedModel = (httpClient: HttpClient.HttpClient, base: string) =>
+  send(httpClient, HttpClientRequest.get(`${base}/api/models/selection`)).pipe(
+    Effect.flatMap((answer) =>
+      isRouteMissing(answer)
+        ? Effect.succeed({ selected: null })
+        : accept(SelectedModelView)(answer),
+    ),
+    Effect.catch(({ message }) => Effect.succeed({ selected: null, failure: message })),
+  );
+
+/**
  * The app's accounts, its endpoints and its default model, all of which the app keeps itself: no
  * provider or endpoint is asked, so none can hold them up.
  */
@@ -157,15 +172,12 @@ export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(f
 ) {
   const base = normalizeAppUrl(appUrl);
   const get = getFrom(httpClient, base);
-  const [openai, anthropic, compatible, selected] = yield* Effect.all(
+  const [openai, anthropic, compatible, { selected, ...selection }] = yield* Effect.all(
     [
       get(SubscriptionAccountsView, "/api/accounts?provider=openai"),
       get(SubscriptionAccountsView, "/api/accounts?provider=anthropic"),
       get(CompatibleAccountsView, `/api/accounts?provider=${COMPATIBLE}`),
-      get(SelectedModelView, "/api/models/selection").pipe(
-        Effect.map((view) => view.selected),
-        Effect.orElseSucceed(() => null),
-      ),
+      readSelectedModel(httpClient, base),
     ],
     { concurrency: "unbounded" },
   );
@@ -211,6 +223,8 @@ export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(f
             model: selected.model,
             reasoningEffort: selected.reasoningEffort,
           },
+    ...("failure" in selection ? { defaultModelFailure: selection.failure } : {}),
+    defaultModelChoices: [],
   } satisfies ContextAgentAccounts;
 });
 
@@ -219,7 +233,7 @@ export type ContextAgentModelSources = Pick<ContextAgentAccounts, "subscriptions
 
 /**
  * The models each signed-in subscription and each endpoint offers, adding each answer as it comes.
- * One the app refuses, or that does not answer, offers none and holds up no other.
+ * One the app refuses, or that does not answer, is named with the reason and holds up no other.
  */
 export const readContextAgentModelChoices = (
   httpClient: HttpClient.HttpClient,
@@ -230,44 +244,52 @@ export const readContextAgentModelChoices = (
   const sources = [
     ...subscriptions
       .filter(({ accounts }) => accounts.length > 0)
-      .map(({ provider }) => ({ endpointId: null, query: `provider=${provider}` })),
+      .map(({ provider }) => ({ provider, endpointId: null, query: `provider=${provider}` })),
     ...endpoints
       .filter(({ models }) => models.length > 0)
       .map(({ id }) => ({
+        provider: COMPATIBLE,
         endpointId: id,
         query: `provider=${COMPATIBLE}&account=${encodeURIComponent(id)}`,
       })),
   ];
-  const unread: ReadonlyArray<ReadonlyArray<ContextAgentDefaultModelChoice> | null> = sources.map(
+  const unread: ReadonlyArray<Omit<ContextAgentModelChoices, "reading"> | null> = sources.map(
     () => null,
   );
   return Stream.fromIterable(sources.entries()).pipe(
     Stream.mapEffect(
-      ([index, { endpointId, query }]) =>
+      ([index, { provider, endpointId, query }]) =>
         get(ModelCatalogView, `/api/models?${query}`).pipe(
-          Effect.map(({ models }) =>
-            models.map((model): ContextAgentDefaultModelChoice => ({
-              provider: model.provider,
-              endpointId,
-              model: model.id,
-              displayName: model.displayName,
-              reasoningEfforts: model.supportedReasoningEfforts,
-              defaultReasoningEffort: model.defaultReasoningEffort,
-            })),
-          ),
-          Effect.orElseSucceed(() => []),
-          Effect.map((choices) => ({ index, choices })),
+          Effect.match({
+            onFailure: ({ message }) => ({
+              choices: [],
+              failures: [{ provider, endpointId, message }],
+            }),
+            onSuccess: ({ models }) => ({
+              choices: models.map((model): ContextAgentDefaultModelChoice => ({
+                provider: model.provider,
+                endpointId,
+                model: model.id,
+                displayName: model.displayName,
+                reasoningEfforts: model.supportedReasoningEfforts,
+                defaultReasoningEffort: model.defaultReasoningEffort,
+              })),
+              failures: [],
+            }),
+          }),
+          Effect.map((list) => ({ index, list })),
         ),
       { concurrency: "unbounded", unordered: true },
     ),
     Stream.scan(
       () => unread,
-      (answers, { index, choices }) => answers.with(index, choices),
+      (lists, { index, list }) => lists.with(index, list),
     ),
     // The order stays that of the accounts, whichever answers first.
-    Stream.map((answers) => ({
-      choices: answers.flatMap((choices) => choices ?? []),
-      reading: answers.includes(null),
+    Stream.map((lists) => ({
+      choices: lists.flatMap((list) => list?.choices ?? []),
+      failures: lists.flatMap((list) => list?.failures ?? []),
+      reading: lists.includes(null),
     })),
   );
 };

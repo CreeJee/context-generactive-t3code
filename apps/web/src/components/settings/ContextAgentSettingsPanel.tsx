@@ -30,6 +30,7 @@ import { ContextAgentMemoryBrowser } from "./ContextAgentMemoryBrowser";
 import { ConversationImportSection, MemorySections } from "./ContextAgentMemorySettings";
 import { ContextAgentWikiSettings } from "./ContextAgentWikiSettings";
 import { modelLabel } from "./contextAgentModelChoices";
+import { ContextAgentModelListFailures } from "./ContextAgentModelListFailures";
 import {
   type Controls,
   type RunCommand,
@@ -530,7 +531,7 @@ function ModelRow(props: {
   const gt = useGT();
   const searchable = useSearchableSetting();
   const { selection } = props;
-  const { modelChoices, reading, onOpenChange } = useContextAgentModelChoices({
+  const { modelChoices, reading, failures, retry, onOpenChange } = useContextAgentModelChoices({
     environmentId: props.target.environmentId,
     instanceId: props.target.input.instanceId,
   });
@@ -601,6 +602,11 @@ function ModelRow(props: {
               ) : null}
             </SelectPopup>
           </Select>
+          <ContextAgentModelListFailures
+            failures={failures}
+            endpoints={endpoints}
+            onRetry={retry}
+          />
           {selection !== null && subscription !== undefined && subscription.accounts.length > 0 ? (
             <Select
               value={selection.account ?? SELECTED_ACCOUNT}

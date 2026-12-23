@@ -361,8 +361,7 @@ export const ContextAgentWikiOverlayStatus = Schema.Literals([
 ]);
 export type ContextAgentWikiOverlayStatus = typeof ContextAgentWikiOverlayStatus.Type;
 
-/** Who opened an Overlay: a Goal, or the compile job proposing wiki entries. */
-/** A Goal, the job that proposes entries from memory, or the user changing an entry by hand. */
+/** Who opened an Overlay: a Goal, the job that proposes entries from memory, or the user changing an entry by hand. */
 export const ContextAgentWikiOverlayOrigin = Schema.Literals([
   "goal",
   "wiki_proposal",

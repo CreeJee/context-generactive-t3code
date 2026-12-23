@@ -21,14 +21,19 @@ export const hasConnectedModels = (accounts: ContextAgentAccounts) =>
 
 /**
  * Whether the app can run a model already chosen. The accounts alone answer it, except for a model
- * its subscription no longer lists, which shows once every list has been read.
+ * its subscription no longer lists, which shows once that list has been read: one that failed says
+ * nothing about its models.
  */
 export const isModelAvailable = (
   accounts: ContextAgentAccounts,
   modelChoices: ContextAgentModelChoices | null,
   source: ContextAgentModelSource,
 ) =>
-  modelChoices !== null && !modelChoices.reading
+  modelChoices !== null &&
+  !modelChoices.reading &&
+  !modelChoices.failures.some(
+    ({ provider, endpointId }) => provider === source.provider && endpointId === source.endpointId,
+  )
     ? modelChoices.choices.some((choice) => modelChoiceKey(choice) === modelChoiceKey(source))
     : source.provider === "openai-compatible"
       ? accounts.endpoints.some(

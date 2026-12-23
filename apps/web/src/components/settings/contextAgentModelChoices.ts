@@ -8,7 +8,7 @@ import type {
 export const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
 
 /** Where a model runs: the subscription's name, or the endpoint's label. */
-const modelSourceName = (
+export const modelSourceName = (
   source: { readonly provider: ContextAgentAccountProvider; readonly endpointId: string | null },
   endpoints: ReadonlyArray<ContextAgentEndpoint>,
 ) =>

@@ -21,7 +21,6 @@ import {
   type ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectGlossaryCommand,
-  type ContextAgentProjectGlossaryEntry,
   type ContextAgentProjectMemoryData,
   ContextAgentProjectMemoryResult,
   type ContextAgentProjectWikiData,
@@ -45,7 +44,12 @@ import { engineRefusalCode } from "../engineRefusals.ts";
 import { JsonTaggedUnion } from "../engineUnion.ts";
 import { normalizeAppUrl } from "../status.ts";
 import { getAppSettingAnswer, readAppSettingAnswer, settingsError } from "./appSettingsHttp.ts";
-import { readEngineAnswer, sendToEngine, type EngineFailures } from "./engineHttp.ts";
+import {
+  type EngineFailures,
+  isRouteMissing,
+  readEngineAnswer,
+  sendToEngine,
+} from "./engineHttp.ts";
 
 const cutTo = (limit: number) => (text: string) =>
   text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`;
@@ -59,12 +63,6 @@ const count = (value: number) => Math.max(0, Math.trunc(value));
 const failures: EngineFailures<ContextAgentAppSettingsError> = {
   unreachable: () => settingsError("unreachable", "The context-agent app did not answer."),
   refused: (message) => settingsError("refused", message),
-};
-
-const isRouteMissing = (status: number, body: string): boolean => {
-  if (status !== 404) return false;
-  const code = Option.getOrUndefined(engineRefusalCode(body));
-  return code !== "project_not_found" && code !== "memory_node_not_found";
 };
 
 const EngineProvenance = Schema.Struct({
@@ -286,15 +284,6 @@ const mapProvenance = (provenance: typeof EngineProvenance.Type) => ({
   ...(provenance.nodeId === undefined ? {} : { nodeId: provenance.nodeId }),
 });
 
-const toGlossaryEntry = (
-  entry: typeof EngineProjectGlossaryEntry.Type,
-): ContextAgentProjectGlossaryEntry => ({
-  term: cutTitle(entry.term),
-  codeTerm: entry.codeTerm === null ? null : cutTitle(entry.codeTerm),
-  meaning: cutNote(entry.meaning),
-  forbiddenSynonyms: entry.forbiddenSynonyms.slice(0, 20).map(cutTitle),
-});
-
 /** The overlays a client is told of; the ones still open come first, so a long history never hides them. */
 const OVERLAY_LIMIT = 50;
 const openOverlaysFirst = (overlays: ReadonlyArray<typeof EngineOverlaySummary.Type>) => {
@@ -396,7 +385,8 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         })),
       ),
     ),
-    glossary: raw.glossary === undefined ? null : raw.glossary.map(toGlossaryEntry),
+    // Whole words: a change names the word as it was read, and saving writes all of it back.
+    glossary: raw.glossary ?? null,
     diffSummaryMarkdown: raw.diff === null ? "" : cutMarkdown(raw.diff.summaryMarkdown),
     conflicts: raw.conflicts.flatMap((item) =>
       Option.toArray(
@@ -425,7 +415,9 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         goalInstanceId: overlay.goalInstanceId,
         sessionId: overlay.sessionId,
         sessionTitle: overlay.sessionTitle === null ? null : cutTitle(overlay.sessionTitle),
-        origin: overlay.origin,
+        ...(overlay.origin === "user_edit"
+          ? { origin: "wiki_proposal" as const, editedByUser: true }
+          : { origin: overlay.origin }),
         status: overlay.status,
         baseRevisionAtOpen: count(overlay.baseRevisionAtOpen),
         openedAt: overlay.openedAt,
@@ -537,7 +529,7 @@ export const readProjectWiki = (
   const path = `/api/projects/${encodeURIComponent(input.projectId)}/wiki${suffix}`;
   return Effect.gen(function* () {
     const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
-    if (isRouteMissing(answer.status, answer.body)) {
+    if (isRouteMissing(answer)) {
       return ContextAgentProjectWikiResult.cases.Unsupported.make({});
     }
     const raw = yield* readAppSettingAnswer(EngineProjectWikiView)(answer);
@@ -549,8 +541,9 @@ const EngineGlossaryCommand = JsonTaggedUnion({
   put: {
     ...EngineProjectGlossaryEntry.fields,
     replaces: Schema.optionalKey(Schema.String),
+    asRead: Schema.optionalKey(EngineProjectGlossaryEntry),
   },
-  remove: { term: Schema.String },
+  remove: { term: Schema.String, asRead: Schema.optionalKey(EngineProjectGlossaryEntry) },
 });
 const encodeGlossaryCommand = Schema.encodeEffect(EngineGlossaryCommand);
 
@@ -561,15 +554,8 @@ export const editProjectGlossary = Effect.fn("EngineKnowledge.editProjectGlossar
 ): Effect.fn.Return<ContextAgentEditProjectGlossaryResult, ContextAgentAppSettingsError> {
   const encoded = yield* encodeGlossaryCommand(
     ContextAgentProjectGlossaryCommand.match(input.command, {
-      Put: ({ term, codeTerm, meaning, forbiddenSynonyms, replaces }) =>
-        EngineGlossaryCommand.cases.put.make({
-          term,
-          codeTerm,
-          meaning,
-          forbiddenSynonyms,
-          ...(replaces === undefined ? {} : { replaces }),
-        }),
-      Remove: ({ term }) => EngineGlossaryCommand.cases.remove.make({ term }),
+      Put: ({ _tag: _, ...word }) => EngineGlossaryCommand.cases.put.make(word),
+      Remove: ({ _tag: _, ...word }) => EngineGlossaryCommand.cases.remove.make(word),
     }),
   ).pipe(Effect.mapError(() => settingsError("refused", "Could not encode the glossary change.")));
   const request = HttpClientRequest.post(
@@ -580,14 +566,14 @@ export const editProjectGlossary = Effect.fn("EngineKnowledge.editProjectGlossar
     HttpClientRequest.bodyJsonUnsafe(request, encoded),
     failures,
   );
-  if (isRouteMissing(answer.status, answer.body)) {
+  if (isRouteMissing(answer)) {
     return yield* settingsError(
       "refused",
       "Update and restart the context-agent app to change the glossary.",
     );
   }
   const raw = yield* readEngineAnswer(Schema.Array(EngineProjectGlossaryEntry), failures)(answer);
-  return { glossary: raw.map(toGlossaryEntry) };
+  return { glossary: raw };
 });
 
 const EngineMemoryItem = Schema.Struct({
@@ -733,7 +719,7 @@ export const searchProjectMemory = Effect.fn("EngineKnowledge.searchProjectMemor
   },
 ): Effect.fn.Return<ContextAgentProjectMemoryResult, ContextAgentAppSettingsError> {
   let answer = yield* getAppSettingAnswer(httpClient, appUrl, memoryPathFor(input));
-  if (isRouteMissing(answer.status, answer.body)) {
+  if (isRouteMissing(answer)) {
     return ContextAgentProjectMemoryResult.cases.Unsupported.make({});
   }
   if (answer.status === 400 && input.kind === "curated") {
@@ -742,7 +728,7 @@ export const searchProjectMemory = Effect.fn("EngineKnowledge.searchProjectMemor
       appUrl,
       memoryPathFor({ ...input, kind: "note" }),
     );
-    if (isRouteMissing(answer.status, answer.body)) {
+    if (isRouteMissing(answer)) {
       return ContextAgentProjectMemoryResult.cases.Unsupported.make({});
     }
   }
@@ -900,7 +886,7 @@ export const readMemoryEvidence = (
   const path = `/api/projects/${encodeURIComponent(input.projectId)}/memory/${encodeURIComponent(input.nodeId)}${suffix}`;
   return Effect.gen(function* () {
     const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
-    if (isRouteMissing(answer.status, answer.body)) {
+    if (isRouteMissing(answer)) {
       return ContextAgentMemoryEvidenceResult.cases.Unsupported.make({});
     }
     if (
@@ -1149,7 +1135,7 @@ export const readProjectKnowledgeJobs = (
   const path = `/api/projects/${encodeURIComponent(input.projectId)}/knowledge-jobs`;
   return Effect.gen(function* () {
     const answer = yield* getAppSettingAnswer(httpClient, appUrl, path);
-    if (isRouteMissing(answer.status, answer.body)) {
+    if (isRouteMissing(answer)) {
       return ContextAgentProjectKnowledgeJobsResult.cases.Unsupported.make({});
     }
     const raw = yield* readAppSettingAnswer(EngineProjectKnowledgeJobsView)(answer);
@@ -1195,7 +1181,7 @@ export const runProjectKnowledgeJob = Effect.fn("EngineKnowledge.runProjectKnowl
       HttpClientRequest.bodyJsonUnsafe(request, encoded),
       failures,
     );
-    if (isRouteMissing(answer.status, answer.body)) {
+    if (isRouteMissing(answer)) {
       return ContextAgentProjectKnowledgeJobsResult.cases.Unsupported.make({});
     }
     const raw = yield* readEngineAnswer(EngineProjectKnowledgeJobsView, failures)(answer);

@@ -9,15 +9,19 @@ import type {
   ContextAgentAccountProvider,
   ContextAgentDefaultModelChoice,
   ContextAgentEndpoint,
+  ContextAgentModelListFailure,
   ContextAgentModelSelection,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { type M, mSource, msg } from "gt-react-native";
+import type { MenuAction } from "@react-native-menu/menu";
+import { type M, mSource, msg, type useGT } from "gt-react-native";
 
 export const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
 
 /** The menu row shown while some models are still being read. */
-export const READING_MODELS = "reading";
+const READING_MODELS = "reading";
+/** The menu row that reads the lists that failed again. */
+export const READ_MODELS_AGAIN = "read-again";
 
 export const selectionSource = (
   selection: ContextAgentModelSelection,
@@ -43,6 +47,27 @@ export const modelLabel = (
   choice: ContextAgentDefaultModelChoice | undefined,
   endpoints: ReadonlyArray<ContextAgentEndpoint>,
 ) => `${choice?.displayName ?? source.model} · ${modelSourceName(source, endpoints)}`;
+
+/** The model menu's last rows: that lists are still being read, or whose could not be, and why. */
+export const modelListStateActions = (
+  state: {
+    readonly reading: boolean;
+    readonly failures: ReadonlyArray<ContextAgentModelListFailure>;
+  },
+  endpoints: ReadonlyArray<ContextAgentEndpoint>,
+  gt: ReturnType<typeof useGT>,
+): ReadonlyArray<MenuAction> => [
+  ...(state.reading
+    ? [{ id: READING_MODELS, title: gt`Reading models…`, attributes: { disabled: true } }]
+    : []),
+  ...state.failures.map((failure) => ({
+    id: `failed:${failure.provider}:${failure.endpointId ?? ""}`,
+    title: gt`Could not read the models of ${{ source: modelSourceName(failure, endpoints) }}.`,
+    subtitle: failure.message,
+    attributes: { disabled: true },
+  })),
+  ...(state.failures.length > 0 ? [{ id: READ_MODELS_AGAIN, title: gt`Try again` }] : []),
+];
 
 export const wholeNumber = (text: string): number | null =>
   /^\d+$/.test(text.trim()) ? Number(text.trim()) : null;

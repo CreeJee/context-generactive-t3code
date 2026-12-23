@@ -6772,6 +6772,28 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("reopens an idle Claude process that started without the project's glossary", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const projectGlossary = "[Project glossary]\n- 주문: what a customer asked for";
+      yield* h.startTurn("Review this change.");
+      yield* h.finishTurn();
+      const without = h.claude.latestOptions();
+
+      yield* h.startTurn("Run the tests.", { runtimePolicy: { projectGlossary } });
+      const reopened = h.claude.latestOptions();
+      assert.notStrictEqual(reopened, without);
+      assert.equal(reopened?.resume, NATIVE_SESSION);
+      assert.include(JSON.stringify(reopened?.systemPrompt), "[Project glossary]");
+      yield* h.finishTurn();
+
+      // Neither an engine that stops answering nor other words reopen it: that costs its cache.
+      yield* h.startTurn("Check the build.");
+      yield* h.finishTurn();
+      assert.strictEqual(h.claude.latestOptions(), reopened);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each(["root", "mcp", "subagent", "remote"] as const)(
     "asks Claude for prompt suggestions only on user-driven threads (%s)",
     (lineage) =>

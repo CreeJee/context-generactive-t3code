@@ -191,6 +191,7 @@ const modelChoices: ContextAgentModelChoices = {
     },
   ],
   reading: false,
+  failures: [],
 };
 
 const goals: ContextAgentGoalSettings = {
@@ -979,7 +980,13 @@ describe("ContextAgentSettingsPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Glossary 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Edit “주문”" }));
-    await userEvent.fill(screen.getByLabelText("Words to avoid"), "Purchase, Buy");
+    await userEvent.fill(screen.getByLabelText("Words to avoid"), "Purchase\nBuy");
+    // What was typed is still there after a look at another part and a filter that hides the word.
+    await userEvent.click(screen.getByRole("button", { name: "Questions 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Glossary 1" }));
+    await userEvent.fill(screen.getByLabelText("Filter the wiki"), "no such word");
+    await expect.element(screen.getByLabelText("Words to avoid")).toHaveValue("Purchase\nBuy");
+    await userEvent.fill(screen.getByLabelText("Filter the wiki"), "");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(state.command).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -991,6 +998,12 @@ describe("ContextAgentSettingsPanel", () => {
             meaning: "Confirmed purchase",
             forbiddenSynonyms: ["Purchase", "Buy"],
             replaces: "주문",
+            asRead: {
+              term: "주문",
+              codeTerm: "Order",
+              meaning: "Confirmed purchase",
+              forbiddenSynonyms: [],
+            },
           }),
         }),
       }),

@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import {
   glossaryEntries,
+  type OpenGlossaryWord,
   pendingWikiChanges,
   questionNeedsAttention,
   wikiMarkdown,
@@ -363,6 +364,8 @@ function ProjectWiki(props: {
   const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
   const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
+  // Kept here, so words being edited outlive a look at another part of the wiki.
+  const [openGlossaryWords, setOpenGlossaryWords] = useState<ReadonlyArray<OpenGlossaryWord>>([]);
 
   const wikiQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -501,15 +504,28 @@ function ProjectWiki(props: {
             <p className="text-sm text-muted-foreground">
               {gt`Update and restart the context-agent app to see the project's wiki.`}
             </p>
-          ) : wikiQuery.error !== null ? (
-            <p className="text-sm text-destructive">{wikiQuery.error}</p>
           ) : wikiData === null ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Spinner size="sm" />
-              {gt`Loading the wiki…`}
-            </div>
+            wikiQuery.error !== null ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm text-destructive">{wikiQuery.error}</p>
+                <Button size="xs" variant="outline" onClick={wikiQuery.refresh}>
+                  {gt`Try again`}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Spinner size="sm" />
+                {gt`Loading the wiki…`}
+              </div>
+            )
           ) : (
             <>
+              {wikiQuery.error === null ? null : (
+                <p role="alert" className="text-sm text-destructive">
+                  {gt`Could not read the wiki again, so this is how it was before.`}{" "}
+                  {wikiQuery.error}
+                </p>
+              )}
               <PendingWikiChanges
                 target={props.target}
                 changes={pendingChanges}
@@ -909,9 +925,11 @@ function ProjectWiki(props: {
               {tab === "glossary" ? (
                 <ContextAgentGlossary
                   target={props.target}
+                  glossary={glossary}
                   entries={filteredGlossary}
-                  total={glossary.length}
                   editable={wikiData.glossary !== null}
+                  openWords={openGlossaryWords}
+                  setOpenWords={setOpenGlossaryWords}
                   onChanged={wikiQuery.refresh}
                 />
               ) : null}
