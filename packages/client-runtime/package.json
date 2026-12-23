@@ -820,6 +820,10 @@
       "types": "./src/state/contextAgentSettings.ts",
       "default": "./src/state/contextAgentSettings.ts"
     },
+    "./context-agent-wiki": {
+      "types": "./src/contextAgentWiki.ts",
+      "default": "./src/contextAgentWiki.ts"
+    },
     "./context-agent-board-presentation": {
       "types": "./src/contextAgentBoardPresentation.ts",
       "default": "./src/contextAgentBoardPresentation.ts"

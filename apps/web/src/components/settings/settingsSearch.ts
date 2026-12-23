@@ -122,7 +122,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   // Page titles are strings, so these carry no translator context; each names the page alone.
   "/settings/context-agent/goals": msg("Goals"),
   "/settings/context-agent/memory": msg("Memory"),
-  "/settings/context-agent/knowledge": msg("Wiki & knowledge"),
+  "/settings/context-agent/knowledge": msg("Wiki"),
   "/settings/context-agent/tools": msg("Built-in tools"),
   "/settings/context-agent/improvements": msg("Improvements"),
   "/settings/threads": msg("Threads"),
@@ -1872,9 +1872,13 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-wiki-overview",
-    title: msg("LLM wiki"),
+    title: msg("Wiki"),
     to: "/settings/context-agent/knowledge",
-    searchTerms: [msg("context-agent wiki domain rules specifications overlay markdown")],
+    searchTerms: [
+      msg(
+        "context-agent wiki documents domain rules specifications pending changes history markdown",
+      ),
+    ],
     contextAgentOnly: true,
   },
   {
@@ -1893,7 +1897,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-wiki-adrs",
-    title: msg("Architecture decisions (ADRs)"),
+    title: msg("Decisions (ADRs)"),
     to: "/settings/context-agent/knowledge",
     searchTerms: [
       msg("context-agent adr architecture decision records invariants superseded alternatives"),
@@ -1902,18 +1906,18 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-wiki-glossary",
-    title: msg("Domain glossary"),
+    title: msg("Glossary"),
     to: "/settings/context-agent/knowledge",
-    searchTerms: [msg("context-agent glossary domain terms code terms synonyms")],
+    searchTerms: [msg("context-agent glossary words terms code names synonyms add edit")],
     contextAgentOnly: true,
   },
   {
     id: "context-agent-knowledge-base",
-    title: msg("Knowledge base & memory search"),
-    to: "/settings/context-agent/knowledge",
+    title: msg("Stored memories"),
+    to: "/settings/context-agent/memory",
     searchTerms: [
       msg(
-        "context-agent knowledge base memory nodes topics notes evidence provenance corrections retracts",
+        "context-agent knowledge base memory search nodes topics notes evidence provenance corrections retracts",
       ),
     ],
     contextAgentOnly: true,

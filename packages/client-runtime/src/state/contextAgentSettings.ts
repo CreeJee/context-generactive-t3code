@@ -102,5 +102,10 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       label: "environment-data:context-agent:run-project-knowledge-job",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob,
     }),
+    // Adds, changes or removes one word of a project's glossary.
+    editProjectGlossary: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:context-agent:edit-project-glossary",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary,
+    }),
   };
 }

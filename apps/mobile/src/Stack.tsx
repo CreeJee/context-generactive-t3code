@@ -119,7 +119,7 @@ import {
   SettingsContextAgentImprovementsRouteScreen,
   SettingsContextAgentToolsRouteScreen,
 } from "./features/settings/contextAgent/ContextAgentGoalsToolsImprovementsScreens";
-import { SettingsContextAgentKnowledgeRouteScreen } from "./features/settings/contextAgent/ContextAgentKnowledgeScreen";
+import { SettingsContextAgentWikiRouteScreen } from "./features/settings/contextAgent/ContextAgentWikiScreen";
 import { SettingsContextAgentMemoryRouteScreen } from "./features/settings/contextAgent/ContextAgentMemoryScreen";
 import { AccountRouteScreen, AccountSheetHost } from "./features/layout/account-presentation";
 import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/SettingsEnvironmentDetailRouteScreen";
@@ -206,7 +206,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsContextAgentMemory: msg({
     context: "what the context-agent app remembers of conversations",
   })`Memory`,
-  SettingsContextAgentKnowledge: msg("Wiki & knowledge"),
+  SettingsContextAgentKnowledge: msg("Wiki"),
   SettingsContextAgentTools: msg("Built-in tools"),
   SettingsContextAgentImprovements: msg("Improvements"),
   SettingsEnvironmentMaintenance: msg("Maintenance"),
@@ -338,7 +338,7 @@ const SETTINGS_SCREENS = {
     options: settingsPage(),
   }),
   SettingsContextAgentKnowledge: createNativeStackScreen({
-    screen: SettingsContextAgentKnowledgeRouteScreen,
+    screen: SettingsContextAgentWikiRouteScreen,
     linking: "settings/context-agent/knowledge",
     options: settingsPage(),
   }),

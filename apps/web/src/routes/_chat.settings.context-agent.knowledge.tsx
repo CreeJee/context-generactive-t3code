@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContextAgentKnowledgePage } from "../components/settings/ContextAgentSettingsPanel";
+import { ContextAgentWikiPage } from "../components/settings/ContextAgentSettingsPanel";
 
 export const Route = createFileRoute("/_chat/settings/context-agent/knowledge")({
-  component: ContextAgentKnowledgePage,
+  component: ContextAgentWikiPage,
 });

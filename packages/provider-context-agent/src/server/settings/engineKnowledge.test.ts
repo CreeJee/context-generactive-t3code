@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ContextAgentKnowledgeTrackingState,
   ContextAgentMemoryEvidenceResult,
+  ContextAgentProjectGlossaryCommand,
   ContextAgentProjectKnowledgeJobCommand,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
@@ -15,6 +16,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
   answerProjectQuestion,
+  editProjectGlossary,
   readMemoryEvidence,
   readProjectKnowledgeJobs,
   readProjectWiki,
@@ -96,6 +98,18 @@ describe("context-agent project wiki & knowledge base", () => {
           diff: null,
           conflicts: [],
           overlays: [
+            ...Array.from({ length: 60 }, (_, index) => ({
+              goalInstanceId: `user-edit-${index}`,
+              sessionId: null,
+              sessionTitle: null,
+              origin: "user_edit",
+              status: "promoted",
+              baseRevisionAtOpen: 1,
+              openedAt: "2026-12-21T00:00:00.000Z",
+              promotedRevision: 2,
+              entryCount: 1,
+              conflictCount: 0,
+            })),
             {
               goalInstanceId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
               sessionId: null,
@@ -131,7 +145,12 @@ describe("context-agent project wiki & knowledge base", () => {
         if (ContextAgentProjectWikiResult.guards.Available(result)) {
           assert.equal(result.wiki.knowledgeArticles[0]?.slug, "settlement");
           assert.equal(result.wiki.domainPages[0]?.rules[0]?.provenance.nodeId, "n-1");
-          assert.equal(result.wiki.overlays[0]?.origin, "wiki_proposal");
+          assert.equal(
+            result.wiki.overlays[0]?.origin,
+            "wiki_proposal",
+            "a change still open comes before a long history",
+          );
+          assert.isNull(result.wiki.glossary, "an engine that cannot edit words gives no list");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
       }),
@@ -158,6 +177,31 @@ describe("context-agent project wiki & knowledge base", () => {
         nodeId: "missing",
       });
       assert.isTrue(ContextAgentMemoryEvidenceResult.guards.NotFound(notFound));
+    }),
+  );
+
+  it.effect("posts a glossary change and gives back every word", () =>
+    Effect.gen(function* () {
+      const word = { term: "주문", codeTerm: null, meaning: "확정된 구매", forbiddenSynonyms: [] };
+      const { client, sent } = mockApp(200, [word]);
+      const { Put, Remove } = ContextAgentProjectGlossaryCommand.cases;
+      const result = yield* editProjectGlossary(client, APP_URL, {
+        projectId: "proj-1",
+        command: Put.make({ ...word, replaces: "구매" }),
+      });
+      yield* editProjectGlossary(client, APP_URL, {
+        projectId: "proj-1",
+        command: Remove.make({ term: "구매" }),
+      });
+      assert.deepEqual(result.glossary, [word]);
+      assert.equal(sent[0]?.path, "/api/projects/proj-1/glossary");
+      assert.deepEqual(
+        sent.map(({ body }) => JSON.parse(body)),
+        [
+          { type: "put", ...word, replaces: "구매" },
+          { type: "remove", term: "구매" },
+        ],
+      );
     }),
   );
 

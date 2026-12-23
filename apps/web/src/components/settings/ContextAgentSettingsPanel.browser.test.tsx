@@ -16,6 +16,7 @@ import {
   ContextAgentKnowledgeTrackingState,
   ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
+  ContextAgentProjectGlossaryCommand,
   ContextAgentProjectKnowledgeJobCommand,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
@@ -74,6 +75,7 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
     memoryEvidence: () => "memoryEvidence",
     answerProjectQuestion: "answerProjectQuestion",
     runProjectKnowledgeJob: "runProjectKnowledgeJob",
+    editProjectGlossary: "editProjectGlossary",
   } as never,
 }));
 vi.mock(import("../../state/query"), async (original) => ({
@@ -133,8 +135,8 @@ vi.mock(import("../ui/toast"), async (original) => {
 import {
   ContextAgentGoalsPage,
   ContextAgentImprovementsPage,
-  ContextAgentKnowledgePage,
   ContextAgentMemoryPage,
+  ContextAgentWikiPage,
   ContextAgentSettingsPanel,
   ContextAgentToolsPage,
 } from "./ContextAgentSettingsPanel";
@@ -753,7 +755,7 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(hidden.getByText("Goals")).not.toBeInTheDocument();
   });
 
-  it("browses the project LLM wiki, challenged provenance, and memory evidence trace", async () => {
+  it("shows the project's one wiki, reviews what waits to join it, and edits its glossary", async () => {
     setup();
     state.projectWiki = ContextAgentProjectWikiResult.cases.Available.make({
       wiki: {
@@ -813,9 +815,25 @@ describe("ContextAgentSettingsPanel", () => {
             fromOverlay: false,
           },
         ],
-        diffSummaryMarkdown: "",
+        glossary: [
+          { term: "주문", codeTerm: "Order", meaning: "Confirmed purchase", forbiddenSynonyms: [] },
+        ],
+        diffSummaryMarkdown: "+ rule refund/r2",
         conflicts: [],
-        overlays: [],
+        overlays: [
+          {
+            goalInstanceId: "done-goal",
+            sessionId: "s2",
+            origin: "goal",
+            sessionTitle: "Partial refunds",
+            status: "promoted",
+            baseRevisionAtOpen: 3,
+            promotedRevision: 4,
+            conflictCount: 0,
+            openedAt: "2026-12-18T00:00:00.000Z",
+            entryCount: 2,
+          },
+        ],
         challengedProvenance: [
           {
             nodeId: "node-orig",
@@ -863,6 +881,116 @@ describe("ContextAgentSettingsPanel", () => {
         markdownFiles: { "knowledge/card-cycle.md": "# Card settlement cycle" },
       },
     });
+    state.projectKnowledgeJobs = ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+      jobs: {
+        projectId: "p1",
+        coverage: {
+          eligibleStatements: 120,
+          trackedStatements: 80,
+          pendingStatements: 10,
+          unqueuedStatements: 30,
+          failedStatements: 1,
+          unembeddedNodes: 4,
+        },
+        tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
+        wikiCompilation: ContextAgentWikiCompileState.cases.Idle.make({}),
+        pendingWikiProposals: [
+          { proposalId: "proposal-1", openedAt: "2026-12-19T00:00:00.000Z", entryCount: 3 },
+        ],
+      },
+    });
+    state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({
+      detail: {
+        nodeId: "node-orig",
+        kind: "user",
+        createdAt: "2026-12-18T00:00:00.000Z",
+        projectId: "p1",
+        sessionId: "s1",
+        text: "Refunds settle within 7 days originally.",
+        offset: 0,
+        endOffset: 40,
+        totalChars: 40,
+        hasMore: false,
+        nextOffset: null,
+        assessment: "recorded_change",
+        hasUnconfirmedChanges: false,
+        provenanceScopeLimited: false,
+        provenance: [],
+        changes: [],
+        trace: {
+          chain: [],
+          challengedBy: [
+            {
+              id: "node-fix",
+              kind: "user",
+              projectId: "p1",
+              createdAt: "2026-12-19T00:00:00.000Z",
+              snippet: "Change refund window to 14 days.",
+              relation: "corrects",
+              target: "node-orig",
+              reason: "Updated window to 14 days",
+            },
+          ],
+          unconfirmed: [],
+        },
+      },
+    });
+
+    await using screen = await render(panel(<ContextAgentWikiPage />));
+    await expect.element(screen.getByText("Card settlement cycle")).toBeVisible();
+    await expect.element(screen.getByText(/Updated window to 14 days/)).toBeVisible();
+    await expect.element(screen.getByText("Partial refunds")).toBeVisible();
+    await expect.element(screen.getByText("Store wiki in SQLite")).not.toBeInTheDocument();
+
+    await userEvent.click(browserPage.getByRole("button", { name: "Inspect evidence & trace" }));
+    await expect
+      .element(screen.getByText("Refunds settle within 7 days originally."))
+      .toBeVisible();
+    await userEvent.click(browserPage.getByRole("button", { name: "Close" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await expect.element(screen.getByText("+ rule refund/r2")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(state.command).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          projectId: "web",
+          command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+            proposalId: "proposal-1",
+          }),
+        }),
+      }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Decisions 1" }));
+    await expect.element(screen.getByText("Store wiki in SQLite")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Questions 1" }));
+    await expect
+      .element(screen.getByText(/Should weekends count toward the refund window/))
+      .toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Glossary 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit “주문”" }));
+    await userEvent.fill(screen.getByLabelText("Words to avoid"), "Purchase, Buy");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(state.command).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          projectId: "web",
+          command: ContextAgentProjectGlossaryCommand.cases.Put.make({
+            term: "주문",
+            codeTerm: "Order",
+            meaning: "Confirmed purchase",
+            forbiddenSynonyms: ["Purchase", "Buy"],
+            replaces: "주문",
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("searches the project's stored memories and runs their job on the Memory page", async () => {
+    setup();
     state.projectMemory = ContextAgentProjectMemoryResult.cases.Available.make({
       memory: {
         projectId: "p1",
@@ -917,60 +1045,8 @@ describe("ContextAgentSettingsPanel", () => {
         pendingWikiProposals: [],
       },
     });
-    state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({
-      detail: {
-        nodeId: "node-orig",
-        kind: "user",
-        createdAt: "2026-12-18T00:00:00.000Z",
-        projectId: "p1",
-        sessionId: "s1",
-        text: "Refunds settle within 7 days originally.",
-        offset: 0,
-        endOffset: 40,
-        totalChars: 40,
-        hasMore: false,
-        nextOffset: null,
-        assessment: "recorded_change",
-        hasUnconfirmedChanges: false,
-        provenanceScopeLimited: false,
-        provenance: [],
-        changes: [],
-        trace: {
-          chain: [],
-          challengedBy: [
-            {
-              id: "node-fix",
-              kind: "user",
-              projectId: "p1",
-              createdAt: "2026-12-19T00:00:00.000Z",
-              snippet: "Change refund window to 14 days.",
-              relation: "corrects",
-              target: "node-orig",
-              reason: "Updated window to 14 days",
-            },
-          ],
-          unconfirmed: [],
-        },
-      },
-    });
-
-    await using screen = await render(panel(<ContextAgentKnowledgePage />));
-    await expect.element(screen.getByText("Card settlement cycle")).toBeVisible();
-    await expect.element(screen.getByText("Store wiki in SQLite")).toBeVisible();
-    await expect.element(screen.getByText(/Updated window to 14 days/)).toBeVisible();
-    await expect
-      .element(screen.getByText(/Should weekends count toward the refund window/))
-      .toBeVisible();
-
-    await userEvent.click(browserPage.getByRole("button", { name: "Inspect evidence & trace" }));
-    await expect
-      .element(screen.getByText("Refunds settle within 7 days originally."))
-      .toBeVisible();
-    await expect.element(screen.getByText("Back to Wiki")).toBeVisible();
-    await userEvent.click(browserPage.getByRole("button", { name: "Close" }));
-
-    await expect.element(screen.getByText("Knowledge batch jobs")).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "refund (42)" })).toBeVisible();
+    await using screen = await render(panel(<ContextAgentMemoryPage />));
+    await expect.element(screen.getByText("Refund policy note")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Load more" })).toBeVisible();
 
     await userEvent.click(browserPage.getByRole("button", { name: "Start tracking" }));
@@ -981,16 +1057,6 @@ describe("ContextAgentSettingsPanel", () => {
           command: ContextAgentProjectKnowledgeJobCommand.cases.StartTracking.make({
             retryFailed: true,
           }),
-        }),
-      }),
-    );
-
-    await userEvent.click(browserPage.getByRole("button", { name: "Compile wiki" }));
-    expect(state.command).toHaveBeenCalledWith(
-      expect.objectContaining({
-        input: expect.objectContaining({
-          projectId: "web",
-          command: ContextAgentProjectKnowledgeJobCommand.cases.StartWiki.make({}),
         }),
       }),
     );

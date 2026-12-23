@@ -25,8 +25,9 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
+import { ContextAgentMemoryBrowser } from "./ContextAgentMemoryBrowser";
 import { ConversationImportSection, MemorySections } from "./ContextAgentMemorySettings";
-import { ContextAgentKnowledgeSettings } from "./ContextAgentKnowledgeSettings";
+import { ContextAgentWikiSettings } from "./ContextAgentWikiSettings";
 import { modelChoiceKey, modelChoiceLabel, modelSourceName } from "./contextAgentModelChoices";
 import {
   type Controls,
@@ -217,18 +218,23 @@ export function ContextAgentMemoryPage() {
         <>
           <MemorySections settings={settings} controls={controls} />
           <ConversationImportSection environmentId={target.environmentId} />
+          <ContextAgentMemoryBrowser
+            environmentId={target.environmentId}
+            instanceId={target.input.instanceId}
+            settings={settings}
+          />
         </>
       )}
     </AppSettingsPage>
   );
 }
 
-/** Project-level LLM wiki, stakeholder questions, background knowledge, ADRs, glossary, and memory base. */
-export function ContextAgentKnowledgePage() {
+/** A project's wiki: its documents, decisions, glossary and questions. */
+export function ContextAgentWikiPage() {
   return (
     <AppSettingsPage>
       {({ target, settings }) => (
-        <ContextAgentKnowledgeSettings
+        <ContextAgentWikiSettings
           environmentId={target.environmentId}
           instanceId={target.input.instanceId}
           settings={settings}

@@ -58,6 +58,7 @@ const RPC_AGGREGATES = {
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: "contextAgent",
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary]: "contextAgent",
   [WS_METHODS.projectsMutate]: "orchestration",
   [WS_METHODS.serverProbe]: "server",
   [WS_METHODS.serverGetConfig]: "server",

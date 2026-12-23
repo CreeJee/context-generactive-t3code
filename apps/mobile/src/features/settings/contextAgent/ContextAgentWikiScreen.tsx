@@ -1,24 +1,25 @@
 import {
   QUESTION_ORIGIN_LABELS,
   QUESTION_RESOLUTION_LABELS,
-  WIKI_OVERLAY_STATUS_LABELS,
   WIKI_PROVENANCE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
+import {
+  glossaryEntries,
+  pendingWikiChanges,
+  questionNeedsAttention,
+  wikiMarkdown,
+} from "@t3tools/client-runtime/context-agent-wiki";
 import {
   type ContextAgentAppSettings,
   type ContextAgentChallengedProvenance,
   type ContextAgentProjectQuestion,
-  type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
-  type ContextAgentWikiAdr,
-  ContextAgentWikiConflict,
   type EnvironmentId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
-import type { MenuAction } from "@react-native-menu/menu";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 
 import { AppActivityIndicator } from "../../../components/ui/AppActivityIndicator";
@@ -26,84 +27,39 @@ import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { Chip } from "../../../components/ui/Chip";
-import { Menu } from "../../../components/ui/Menu";
 import { Notice } from "../../../components/ui/Notice";
-import { SegmentedControl } from "../../../components/ui/SegmentedControl";
 import { cn } from "../../../lib/cn";
 import { copyTextWithHaptic } from "../../../lib/copyTextWithHaptic";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "../components/SettingsSection";
-import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
-import { commandFailureMessage } from "./contextAgentModelChoices";
-import { ContextAgentMobileMemoryBrowser } from "./ContextAgentMobileMemoryBrowser";
+import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
+import { ContextAgentMobileEvidenceSheet } from "./ContextAgentMobileEvidenceSheet";
+import { ContextAgentMobileGlossary } from "./ContextAgentMobileGlossary";
+import {
+  ContextAgentMobileProjectRow,
+  useContextAgentProject,
+} from "./ContextAgentMobileProjectRow";
 import { ContextAgentMobileSettingsShell } from "./ContextAgentMobileSettingsShell";
+import {
+  PendingWikiChanges,
+  WikiCompileRow,
+  WikiHistorySection,
+} from "./ContextAgentMobileWikiChanges";
+import { commandFailureMessage } from "./contextAgentModelChoices";
 
-type Translate = ReturnType<typeof useGT>;
-type ViewMode = "wiki" | "memory";
-type WikiSectionFilter = "all" | "questions" | "domain" | "knowledge" | "adr" | "glossary";
+type WikiTab = "documents" | "decisions" | "glossary" | "questions";
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
 const isUnsupportedWiki = ContextAgentProjectWikiResult.guards.Unsupported;
 
-const conflictKey = (conflict: ContextAgentWikiConflict): string =>
-  ContextAgentWikiConflict.match(conflict, {
-    OverlayOverlap: (c) => `${c.kind}:${c.key}:overlap:${c.otherGoalInstanceId}`,
-    BaseChanged: (c) => `${c.kind}:${c.key}:base:${c.changedRevision}`,
-  });
-
-interface ProjectChoice {
-  readonly id: string;
-  readonly name: string;
-  readonly root: string;
-}
-
-function collectProjects(settings: ContextAgentAppSettings): ReadonlyArray<ProjectChoice> {
-  const seen = new Set<string>();
-  const choices: Array<ProjectChoice> = [];
-  for (const project of settings.goals.projectOrder) {
-    if (seen.has(project.id)) continue;
-    seen.add(project.id);
-    choices.push({ id: project.id, name: project.name, root: project.root });
-  }
-  for (const project of settings.recall.projects) {
-    if (seen.has(project.id)) continue;
-    seen.add(project.id);
-    choices.push({ id: project.id, name: project.name, root: project.root });
-  }
-  return choices;
-}
-
-function assembleWikiMarkdown(wiki: ContextAgentProjectWikiData): string {
-  const entries = Object.entries(wiki.markdownFiles).sort(([a], [b]) => a.localeCompare(b));
-  return entries.map(([path, body]) => `<!-- ${path} -->\n${body.trimEnd()}`).join("\n\n---\n\n");
-}
-
-function isQuestionOpenOrNeedsAction(entry: ContextAgentProjectQuestion): boolean {
-  const answer = entry.question.answer;
-  if (answer === null) return true;
-  return answer.resolution === "reconciling" || answer.resolution === "unapplied_post_merge";
-}
-
-function sectionTabLabel(section: WikiSectionFilter, gt: Translate): string {
-  const labels: Record<WikiSectionFilter, string> = {
-    all: gt`All`,
-    questions: gt`PM & Open Problems`,
-    domain: gt`Domain Rules`,
-    knowledge: gt`Background Knowledge`,
-    adr: gt`ADRs`,
-    glossary: gt`Glossary`,
-  };
-  return labels[section];
-}
-
-export function SettingsContextAgentKnowledgeRouteScreen() {
+export function SettingsContextAgentWikiRouteScreen() {
   const gt = useGT();
   return (
-    <ContextAgentMobileSettingsShell title={gt`Wiki & knowledge`}>
+    <ContextAgentMobileSettingsShell title={gt`Wiki`}>
       {({ target, settings, onNotify, onError }) => (
-        <KnowledgeContent
+        <WikiPage
           environmentId={target.environmentId}
           instanceId={target.input.instanceId}
           settings={settings}
@@ -115,13 +71,7 @@ export function SettingsContextAgentKnowledgeRouteScreen() {
   );
 }
 
-function KnowledgeContent({
-  environmentId,
-  instanceId,
-  settings,
-  onNotify,
-  onError,
-}: {
+function WikiPage(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
   readonly settings: ContextAgentAppSettings;
@@ -129,89 +79,89 @@ function KnowledgeContent({
   readonly onError: (message: string) => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
-  const { projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
-  const selectedGroup = projectGroups.find((group) => group.key === selectedProjectKey);
-  const scopeRoot =
-    selectedGroup?.members.find((member) => member.project.environmentId === environmentId)?.project
-      .workspaceRoot ?? null;
-  const projects = collectProjects(settings);
+  const { projects, project, chooseProject } = useContextAgentProject(
+    props.settings,
+    props.environmentId,
+  );
+  if (project === null) {
+    return (
+      <SettingsSection title={gt`Wiki`}>
+        <Text textRole="footnote" className="p-4 text-foreground-muted">
+          {gt`The context-agent app has no projects yet. Open one there first.`}
+        </Text>
+      </SettingsSection>
+    );
+  }
+  return (
+    <ProjectWiki
+      key={project.id}
+      target={{
+        environmentId: props.environmentId,
+        instanceId: props.instanceId,
+        projectId: project.id,
+      }}
+      projectRow={
+        <ContextAgentMobileProjectRow
+          projects={projects}
+          project={project}
+          onChoose={chooseProject}
+        />
+      }
+      onNotify={props.onNotify}
+      onError={props.onError}
+    />
+  );
+}
 
-  const [chosenProjectId, setChosenProjectId] = useState<string | null>(null);
-  const project =
-    projects.find((candidate) => candidate.id === chosenProjectId) ??
-    (scopeRoot !== null ? projects.find((candidate) => candidate.root === scopeRoot) : undefined) ??
-    projects[0] ??
-    null;
-
-  const [mode, setMode] = useState<ViewMode>("wiki");
-  const [selectedGoalOverlay, setSelectedGoalOverlay] = useState<string>("base");
-  const [section, setSection] = useState<WikiSectionFilter>("all");
+/**
+ * A project's wiki: its documents, decisions, glossary and questions, always as the wiki now
+ * stands. Changes that are not part of it yet wait above; the ones that joined are its history.
+ */
+function ProjectWiki({
+  target,
+  projectRow,
+  onNotify,
+  onError,
+}: {
+  readonly target: ContextAgentProjectTarget;
+  readonly projectRow: ReactNode;
+  readonly onNotify: (message: string) => void;
+  readonly onError: (message: string) => void;
+}) {
+  const gt = useGT();
+  const { environmentId, instanceId, projectId } = target;
+  const [tab, setTab] = useState<WikiTab>("documents");
   const [wikiFilter, setWikiFilter] = useState("");
   const [onlyOpenQuestions, setOnlyOpenQuestions] = useState(true);
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
   const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [cameFromWiki, setCameFromWiki] = useState(false);
+  const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
 
   const wikiQuery = useEnvironmentQuery(
-    project === null
-      ? null
-      : contextAgentSettingsEnvironment.projectWiki({
-          environmentId,
-          input: {
-            instanceId,
-            projectId: project.id,
-            ...(selectedGoalOverlay !== "base" ? { goalInstanceId: selectedGoalOverlay } : {}),
-          },
-        }),
+    contextAgentSettingsEnvironment.projectWiki({
+      environmentId,
+      input: { instanceId, projectId },
+    }),
   );
-
-  if (project === null) {
-    return (
-      <SettingsSection title={gt`Wiki & knowledge`}>
-        <Text textRole="footnote" className="p-4 text-foreground-muted">
-          {gt`No projects are registered in the context-agent app yet. Open a project first to inspect its LLM wiki and knowledge base.`}
-        </Text>
-      </SettingsSection>
-    );
-  }
-
-  const projectActions: MenuAction[] = projects.map((candidate) => ({
-    id: candidate.id,
-    title: candidate.name,
-    state: candidate.id === project.id ? "on" : "off",
-  }));
-
-  const modeOptions: ReadonlyArray<{ readonly value: ViewMode; readonly label: string }> = [
-    { value: "wiki", label: gt`LLM wiki` },
-    { value: "memory", label: gt`Knowledge base` },
-  ];
-
-  const openEvidenceFromWiki = (nodeId: string) => {
-    setSelectedNodeId(nodeId);
-    setCameFromWiki(true);
-    setMode("memory");
-  };
+  const knowledgeJobs = useKnowledgeJobs(target, { onChanged: wikiQuery.refresh, onError });
 
   const jumpToDomainRule = (ruleKey: string) => {
-    setMode("wiki");
-    setSection("domain");
+    setTab("documents");
+    setWikiFilter("");
     setHighlightedRule(ruleKey);
   };
 
   const jumpToQuestion = (questionId: string) => {
-    setMode("wiki");
-    setSection("questions");
+    setTab("questions");
+    setWikiFilter("");
     setOnlyOpenQuestions(false);
     setRoleFilter("all");
     setHighlightedQuestion(questionId);
   };
 
   const jumpToDomainSlug = (slug: string) => {
-    setMode("wiki");
-    setSection("domain");
+    setTab("documents");
     setWikiFilter(slug);
   };
 
@@ -240,9 +190,9 @@ function KnowledgeContent({
   const roles = Array.from(
     new Set((wikiData?.questions ?? []).map((entry) => entry.question.recipientRole)),
   );
-  const openQuestionsCount = (wikiData?.questions ?? []).filter(isQuestionOpenOrNeedsAction).length;
+  const openQuestionsCount = (wikiData?.questions ?? []).filter(questionNeedsAttention).length;
   const filteredQuestions = (wikiData?.questions ?? []).filter((entry) => {
-    if (onlyOpenQuestions && !isQuestionOpenOrNeedsAction(entry)) return false;
+    if (onlyOpenQuestions && !questionNeedsAttention(entry)) return false;
     if (roleFilter !== "all" && entry.question.recipientRole !== roleFilter) return false;
     return matchesFilter(
       entry.question.question,
@@ -272,7 +222,7 @@ function KnowledgeContent({
     ),
   );
 
-  const filteredAdrs: ReadonlyArray<ContextAgentWikiAdr> = (wikiData?.adrs ?? []).filter((adr) =>
+  const filteredAdrs = (wikiData?.adrs ?? []).filter((adr) =>
     matchesFilter(
       adr.adrId,
       adr.title,
@@ -284,180 +234,86 @@ function KnowledgeContent({
     ),
   );
 
-  const filteredGlossary = (wikiData?.glossaryTerms ?? []).filter((entry) =>
-    matchesFilter(entry.domainTerm, entry.codeTerm, entry.meaning, ...entry.forbiddenSynonyms),
+  const glossary = wikiData === null ? [] : glossaryEntries(wikiData);
+  const filteredGlossary = glossary.filter((entry) =>
+    matchesFilter(entry.term, entry.codeTerm ?? "", entry.meaning, ...entry.forbiddenSynonyms),
   );
-
-  const showSection = (target: Exclude<WikiSectionFilter, "all">) =>
-    section === "all" || section === target;
 
   const openQuestionsAffecting = (ruleKey: string) =>
     (wikiData?.questions ?? []).filter(
-      (entry) =>
-        isQuestionOpenOrNeedsAction(entry) && entry.question.affectedRuleIds.includes(ruleKey),
+      (entry) => questionNeedsAttention(entry) && entry.question.affectedRuleIds.includes(ruleKey),
     );
 
-  const fullMarkdown = wikiData === null ? "" : assembleWikiMarkdown(wikiData);
-  const totalRuleCount = (wikiData?.domainPages ?? []).reduce(
-    (sum, page) => sum + page.rules.length,
-    0,
-  );
-  const supersededAdrCount = (wikiData?.adrs ?? []).filter(
-    (adr) => adr.status === "superseded",
-  ).length;
-
-  const overlayActions: MenuAction[] = [
-    { id: "base", title: gt`Base wiki`, state: selectedGoalOverlay === "base" ? "on" : "off" },
-    ...(wikiData?.overlays ?? []).map((overlay): MenuAction => ({
-      id: overlay.goalInstanceId,
-      title: `${
-        overlay.sessionTitle ??
-        (overlay.origin === "wiki_proposal" ? gt`Memory distillation` : overlay.goalInstanceId)
-      } · ${m(WIKI_OVERLAY_STATUS_LABELS[overlay.status])}`,
-      state: selectedGoalOverlay === overlay.goalInstanceId ? "on" : "off",
-    })),
-  ];
+  const fullMarkdown = wikiData === null ? "" : wikiMarkdown(wikiData);
+  const pendingChanges =
+    wikiData === null
+      ? []
+      : pendingWikiChanges(wikiData, knowledgeJobs.jobs?.pendingWikiProposals ?? []);
+  const tabs: ReadonlyArray<{ readonly tab: WikiTab; readonly label: string }> =
+    wikiData === null
+      ? []
+      : [
+          {
+            tab: "documents",
+            label: gt`Documents ${{ count: wikiData.domainPages.length + wikiData.knowledgeArticles.length }}`,
+          },
+          { tab: "decisions", label: gt`Decisions ${{ count: wikiData.adrs.length }}` },
+          { tab: "glossary", label: gt`Glossary ${{ count: glossary.length }}` },
+          { tab: "questions", label: gt`Questions ${{ count: openQuestionsCount }}` },
+        ];
 
   return (
     <>
-      <SettingsSection title={gt`Wiki & knowledge`}>
-        <View className="gap-3 px-4 py-3">
-          <View className="flex-row items-center justify-between gap-2">
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text textRole="body" className="text-foreground">
-                {gt`Project`}
-              </Text>
-              <Text textRole="caption" className="text-foreground-muted" numberOfLines={1}>
-                {project.root}
-              </Text>
-            </View>
-            <Menu
-              title={gt`Project`}
-              actions={projectActions}
-              onPressAction={({ nativeEvent }) => {
-                setChosenProjectId(nativeEvent.event);
-                setSelectedGoalOverlay("base");
-                setSelectedNodeId(null);
-                setCameFromWiki(false);
-              }}
-            >
-              <Chip label={project.name} trailingIcon="chevron.down" />
-            </Menu>
-          </View>
-          <SegmentedControl
-            options={modeOptions}
-            selected={mode}
-            onSelect={(next) => {
-              setMode(next);
-              if (next === "wiki") setCameFromWiki(false);
-            }}
-          />
-        </View>
+      <SettingsSection title={gt`Wiki`}>
+        {projectRow}
+        <WikiCompileRow knowledgeJobs={knowledgeJobs} />
       </SettingsSection>
 
-      {mode === "memory" ? (
-        <ContextAgentMobileMemoryBrowser
-          environmentId={environmentId}
-          instanceId={instanceId}
-          projectId={project.id}
-          selectedNodeId={selectedNodeId}
-          onSelectNode={setSelectedNodeId}
-          onError={onError}
-          onOpenWiki={() => {
-            wikiQuery.refresh();
-            setMode("wiki");
-            setCameFromWiki(false);
-          }}
-          backToWiki={
-            cameFromWiki
-              ? () => {
-                  setMode("wiki");
-                  setCameFromWiki(false);
-                }
-              : undefined
-          }
-        />
-      ) : wikiUnsupported ? (
-        <SettingsSection title={gt`LLM wiki`}>
-          <Text textRole="footnote" className="p-4 text-foreground-muted">
-            {gt`Update and restart the context-agent app to inspect project-level LLM wiki records, stakeholder questions, and background knowledge.`}
-          </Text>
-        </SettingsSection>
+      {wikiUnsupported ? (
+        <Text textRole="footnote" className="px-2 text-foreground-muted">
+          {gt`Update and restart the context-agent app to see the project's wiki.`}
+        </Text>
       ) : wikiQuery.error !== null ? (
         <Notice tone="danger" message={wikiQuery.error} />
       ) : wikiData === null ? (
         <View className="flex-row items-center gap-2 px-2 py-4">
           <AppActivityIndicator size="small" />
           <Text textRole="footnote" className="text-foreground-muted">
-            {gt`Loading LLM wiki…`}
+            {gt`Loading the wiki…`}
           </Text>
         </View>
       ) : (
         <>
-          <SettingsSection title={gt`LLM wiki`}>
+          <PendingWikiChanges
+            target={target}
+            changes={pendingChanges}
+            knowledgeJobs={knowledgeJobs}
+          />
+
+          <SettingsSection title={gt`Contents`}>
             <View className="gap-3 px-4 py-3">
               <View className="flex-row flex-wrap gap-1.5">
-                <Chip size="small" label={`${gt`Base`} r${wikiData.baseRevision}`} />
-                {wikiData.overlayStatus ? (
+                {tabs.map((entry) => (
                   <Chip
-                    size="small"
-                    label={m(WIKI_OVERLAY_STATUS_LABELS[wikiData.overlayStatus])}
+                    key={entry.tab}
+                    selected={tab === entry.tab}
+                    label={entry.label}
+                    onPress={() => setTab(entry.tab)}
                   />
-                ) : null}
-                <Chip
-                  size="small"
-                  selected={openQuestionsCount > 0}
-                  label={`${gt`Open PM questions`}: ${openQuestionsCount}`}
-                />
-                <Chip size="small" label={`${gt`Domain rules`}: ${totalRuleCount}`} />
-                <Chip
-                  size="small"
-                  label={`${gt`Knowledge`}: ${wikiData.knowledgeArticles.length}`}
-                />
-                <Chip
-                  size="small"
-                  label={`${gt`ADRs`}: ${wikiData.adrs.length - supersededAdrCount} / ${wikiData.adrs.length}`}
-                />
-                <Chip size="small" label={`${gt`Glossary`}: ${wikiData.glossaryTerms.length}`} />
-                {wikiData.challengedProvenance.length > 0 ? (
-                  <Chip
-                    size="small"
-                    selected
-                    label={`${gt`Challenged provenance`}: ${wikiData.challengedProvenance.length}`}
-                  />
-                ) : null}
+                ))}
               </View>
-
-              <Menu
-                title={gt`Wiki revision lens`}
-                actions={overlayActions}
-                onPressAction={({ nativeEvent }) => setSelectedGoalOverlay(nativeEvent.event)}
-              >
-                <Chip
-                  label={
-                    selectedGoalOverlay === "base"
-                      ? gt`Base wiki`
-                      : (wikiData.overlays.find(
-                          (entry) => entry.goalInstanceId === selectedGoalOverlay,
-                        )?.sessionTitle ?? selectedGoalOverlay)
-                  }
-                  trailingIcon="chevron.down"
-                />
-              </Menu>
-
               <AppTextInput
-                accessibilityLabel={gt`Filter LLM wiki`}
-                placeholder={gt`Filter rules, knowledge, ADRs, questions, or terms…`}
+                accessibilityLabel={gt`Filter the wiki`}
+                placeholder={gt`Filter this list…`}
                 value={wikiFilter}
                 onChangeText={setWikiFilter}
               />
-
               <View className="flex-row flex-wrap gap-2">
                 {fullMarkdown ? (
                   <Button
                     size="compact"
                     icon="doc.on.doc"
-                    label={gt`Copy wiki markdown`}
+                    label={gt`Copy as Markdown`}
                     onPress={() => {
                       copyTextWithHaptic(fullMarkdown, { target: "wiki markdown" });
                       onNotify(gt`Copied`);
@@ -471,57 +327,10 @@ function KnowledgeContent({
                   onPress={wikiQuery.refresh}
                 />
               </View>
-
-              {wikiData.domainPages.length === 0 &&
-              wikiData.knowledgeArticles.length === 0 &&
-              wikiData.adrs.length === 0 &&
-              wikiData.glossaryTerms.length === 0 ? (
-                <View className="gap-2 rounded-xl border border-dashed border-border-subtle bg-subtle p-3">
-                  <Text textRole="caption" className="text-foreground-muted">
-                    {gt`No LLM Wiki entries yet. You can compile non-superseded project memory clusters into the Wiki from the Knowledge base tab.`}
-                  </Text>
-                  <Button
-                    size="compact"
-                    label={gt`Open batch compiler`}
-                    onPress={() => setMode("memory")}
-                  />
-                </View>
-              ) : null}
-
-              {wikiData.conflicts.length > 0 ? (
-                <View className="gap-1 rounded-xl border border-warning-border bg-card-alt p-3">
-                  <Text textRole="footnote" className="font-t3-medium text-warning-foreground">
-                    {gt`Overlay conflicts detected`} ({wikiData.conflicts.length})
-                  </Text>
-                  {wikiData.conflicts.map((conflict) => (
-                    <Text
-                      key={conflictKey(conflict)}
-                      textRole="caption"
-                      className="text-warning-foreground"
-                    >
-                      {conflict.kind}: {conflict.key}
-                    </Text>
-                  ))}
-                </View>
-              ) : null}
-
-              <View className="flex-row flex-wrap gap-1.5">
-                {(["all", "questions", "domain", "knowledge", "adr", "glossary"] as const).map(
-                  (tab) => (
-                    <Chip
-                      key={tab}
-                      size="small"
-                      selected={section === tab}
-                      label={sectionTabLabel(tab, gt)}
-                      onPress={() => setSection(tab)}
-                    />
-                  ),
-                )}
-              </View>
             </View>
           </SettingsSection>
 
-          {showSection("questions") ? (
+          {tab === "questions" ? (
             <SettingsSection
               title={`${gt`PM & stakeholder questions`} (${filteredQuestions.length})`}
             >
@@ -629,14 +438,12 @@ function KnowledgeContent({
             </SettingsSection>
           ) : null}
 
-          {showSection("domain") ? (
-            <SettingsSection
-              title={`${gt`Domain rules (normative)`} (${filteredDomainPages.length})`}
-            >
+          {tab === "documents" ? (
+            <SettingsSection title={`${gt`Rules`} (${filteredDomainPages.length})`}>
               <View className="gap-3 px-4 py-3">
                 {filteredDomainPages.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
-                    {gt`No domain pages recorded yet. Normative product rules free of code paths live here.`}
+                    {gt`No rules yet. What the product must do is recorded here.`}
                   </Text>
                 ) : (
                   filteredDomainPages.map((page) => (
@@ -651,9 +458,6 @@ function KnowledgeContent({
                         <Text textRole="caption" className="font-mono text-foreground-muted">
                           {page.slug}
                         </Text>
-                        {page.fromOverlay ? (
-                          <Chip size="small" label={gt`Changed in overlay`} />
-                        ) : null}
                       </View>
                       {page.summary ? (
                         <Text textRole="footnote" className="text-foreground-muted">
@@ -694,7 +498,7 @@ function KnowledgeContent({
                                   ? challengedByNode.get(rule.provenance.nodeId)
                                   : undefined
                               }
-                              onInspectEvidence={openEvidenceFromWiki}
+                              onInspectEvidence={setEvidenceNodeId}
                             />
                             {affecting.length > 0 ? (
                               <View className="flex-row flex-wrap items-center gap-1.5">
@@ -721,14 +525,12 @@ function KnowledgeContent({
             </SettingsSection>
           ) : null}
 
-          {showSection("knowledge") ? (
-            <SettingsSection
-              title={`${gt`Background knowledge (non-normative)`} (${filteredKnowledge.length})`}
-            >
+          {tab === "documents" ? (
+            <SettingsSection title={`${gt`Background knowledge`} (${filteredKnowledge.length})`}>
               <View className="gap-3 px-4 py-3">
                 {filteredKnowledge.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
-                    {gt`No background knowledge articles yet. Following split-wiki's boundary, reusable non-normative facts live here while prescriptive rules live in Domain Rules and technical choices in ADRs.`}
+                    {gt`No background knowledge yet. Facts that explain the product but are not rules are recorded here.`}
                   </Text>
                 ) : (
                   filteredKnowledge.map((article) => (
@@ -743,9 +545,6 @@ function KnowledgeContent({
                         <Text textRole="caption" className="font-mono text-foreground-muted">
                           {article.slug}
                         </Text>
-                        {article.fromOverlay ? (
-                          <Chip size="small" label={gt`Changed in overlay`} />
-                        ) : null}
                       </View>
                       <Text textRole="footnote" className="text-foreground-muted">
                         {article.summary}
@@ -791,7 +590,7 @@ function KnowledgeContent({
                             ? challengedByNode.get(article.provenance.nodeId)
                             : undefined
                         }
-                        onInspectEvidence={openEvidenceFromWiki}
+                        onInspectEvidence={setEvidenceNodeId}
                       />
                     </View>
                   ))
@@ -800,17 +599,15 @@ function KnowledgeContent({
             </SettingsSection>
           ) : null}
 
-          {showSection("adr") ? (
-            <SettingsSection
-              title={`${gt`Architecture decisions (ADRs)`} (${filteredAdrs.length})`}
-            >
+          {tab === "decisions" ? (
+            <SettingsSection title={`${gt`Decisions (ADRs)`} (${filteredAdrs.length})`}>
               <View className="gap-3 px-4 py-3">
                 {filteredAdrs.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
                     {gt`No ADRs recorded for this project yet.`}
                   </Text>
                 ) : (
-                  filteredAdrs.map((adr: ContextAgentWikiAdr) => {
+                  filteredAdrs.map((adr) => {
                     const supersedes = supersedesMap.get(adr.adrId) ?? [];
                     return (
                       <View
@@ -838,9 +635,6 @@ function KnowledgeContent({
                           {supersedes.map((oldId) => (
                             <Chip key={oldId} size="small" label={`${gt`Supersedes`} ${oldId}`} />
                           ))}
-                          {adr.fromOverlay ? (
-                            <Chip size="small" label={gt`Changed in overlay`} />
-                          ) : null}
                         </View>
                         <Text selectable textRole="footnote" className="text-foreground-muted">
                           {gt`Problem`}: {adr.problem}
@@ -912,65 +706,31 @@ function KnowledgeContent({
             </SettingsSection>
           ) : null}
 
-          {showSection("glossary") ? (
-            <SettingsSection title={`${gt`Domain glossary`} (${filteredGlossary.length})`}>
-              <View className="gap-3 px-4 py-3">
-                {filteredGlossary.length === 0 ? (
-                  <Text textRole="footnote" className="text-foreground-muted">
-                    {gt`No glossary terms recorded yet.`}
-                  </Text>
-                ) : (
-                  filteredGlossary.map((entry) => (
-                    <View
-                      key={`${entry.domainTerm}-${entry.codeTerm}`}
-                      className="gap-1.5 rounded-xl border border-border-subtle bg-subtle p-3"
-                    >
-                      <View className="flex-row flex-wrap items-center gap-1.5">
-                        <Text textRole="body" className="font-t3-medium text-foreground">
-                          {entry.domainTerm}
-                        </Text>
-                        <Text textRole="caption" className="text-foreground-muted">
-                          ↔
-                        </Text>
-                        <Chip size="small" label={entry.codeTerm} />
-                        {entry.fromOverlay ? (
-                          <Chip size="small" label={gt`Changed in overlay`} />
-                        ) : null}
-                      </View>
-                      <Text selectable textRole="footnote" className="text-foreground">
-                        {entry.meaning}
-                      </Text>
-                      {entry.forbiddenSynonyms.length > 0 ? (
-                        <View className="flex-row flex-wrap items-center gap-1.5">
-                          <Text textRole="caption" className="text-foreground-muted">
-                            {gt`Forbidden synonyms`}:
-                          </Text>
-                          {entry.forbiddenSynonyms.map((word) => (
-                            <Chip key={word} size="small" selected label={word} />
-                          ))}
-                        </View>
-                      ) : null}
-                      {entry.provenance ? (
-                        <ProvenanceBlock
-                          source={entry.provenance.source}
-                          quote={entry.provenance.quote}
-                          nodeId={entry.provenance.nodeId}
-                          challenged={
-                            entry.provenance.nodeId
-                              ? challengedByNode.get(entry.provenance.nodeId)
-                              : undefined
-                          }
-                          onInspectEvidence={openEvidenceFromWiki}
-                        />
-                      ) : null}
-                    </View>
-                  ))
-                )}
+          {tab === "glossary" ? (
+            <SettingsSection title={gt`Glossary`}>
+              <View className="px-4 py-3">
+                <ContextAgentMobileGlossary
+                  target={target}
+                  entries={filteredGlossary}
+                  total={glossary.length}
+                  editable={wikiData.glossary !== null}
+                  onChanged={wikiQuery.refresh}
+                  onError={onError}
+                />
               </View>
             </SettingsSection>
           ) : null}
+
+          <WikiHistorySection wiki={wikiData} />
         </>
       )}
+
+      <ContextAgentMobileEvidenceSheet
+        target={target}
+        nodeId={evidenceNodeId}
+        crossProject={false}
+        onSelectNode={setEvidenceNodeId}
+      />
     </>
   );
 }

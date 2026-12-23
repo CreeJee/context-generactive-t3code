@@ -8,6 +8,7 @@
 import {
   type ContextAgentAnswerProjectQuestionResult,
   type ContextAgentAppSettingsError,
+  type ContextAgentEditProjectGlossaryResult,
   ContextAgentAssumptionRecorder,
   type ContextAgentKnowledgeJobFailure,
   ContextAgentKnowledgeTrackingState,
@@ -19,6 +20,8 @@ import {
   ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommandUnion,
   type ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobsResult,
+  ContextAgentProjectGlossaryCommand,
+  type ContextAgentProjectGlossaryEntry,
   type ContextAgentProjectMemoryData,
   ContextAgentProjectMemoryResult,
   type ContextAgentProjectWikiData,
@@ -138,6 +141,13 @@ const EngineGlossaryItem = Schema.Struct({
   fromOverlay: Schema.Boolean,
 });
 
+const EngineProjectGlossaryEntry = Schema.Struct({
+  term: Schema.String,
+  codeTerm: Schema.NullOr(Schema.String),
+  meaning: Schema.String,
+  forbiddenSynonyms: Schema.Array(Schema.String),
+});
+
 const EngineConflict = JsonTaggedUnion({
   overlay_overlap: {
     kind: ContextAgentWikiEntryKind,
@@ -247,6 +257,7 @@ const EngineProjectWikiView = Schema.Struct({
     adrs: Schema.Array(Schema.Unknown),
     glossaryTerms: Schema.Array(Schema.Unknown),
   }),
+  glossary: Schema.optional(Schema.Array(EngineProjectGlossaryEntry)),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: Schema.String })),
   conflicts: Schema.Array(Schema.Unknown),
   overlays: Schema.Array(Schema.Unknown),
@@ -274,6 +285,23 @@ const mapProvenance = (provenance: typeof EngineProvenance.Type) => ({
   quote: cutNote(provenance.quote),
   ...(provenance.nodeId === undefined ? {} : { nodeId: provenance.nodeId }),
 });
+
+const toGlossaryEntry = (
+  entry: typeof EngineProjectGlossaryEntry.Type,
+): ContextAgentProjectGlossaryEntry => ({
+  term: cutTitle(entry.term),
+  codeTerm: entry.codeTerm === null ? null : cutTitle(entry.codeTerm),
+  meaning: cutNote(entry.meaning),
+  forbiddenSynonyms: entry.forbiddenSynonyms.slice(0, 20).map(cutTitle),
+});
+
+/** The overlays a client is told of; the ones still open come first, so a long history never hides them. */
+const OVERLAY_LIMIT = 50;
+const openOverlaysFirst = (overlays: ReadonlyArray<typeof EngineOverlaySummary.Type>) => {
+  const isOpen = ({ status }: typeof EngineOverlaySummary.Type) =>
+    status === "draft" || status === "approved";
+  return [...overlays.filter(isOpen), ...overlays.filter((overlay) => !isOpen(overlay))];
+};
 
 const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgentProjectWikiData => {
   const markdownEntries = Object.entries(raw.markdownFiles).slice(0, 40);
@@ -368,6 +396,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         })),
       ),
     ),
+    glossary: raw.glossary === undefined ? null : raw.glossary.map(toGlossaryEntry),
     diffSummaryMarkdown: raw.diff === null ? "" : cutMarkdown(raw.diff.summaryMarkdown),
     conflicts: raw.conflicts.flatMap((item) =>
       Option.toArray(
@@ -390,23 +419,21 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         ),
       ),
     ),
-    overlays: raw.overlays.slice(0, 50).flatMap((item) =>
-      Option.toArray(
-        Option.map(decodeOverlay(item), (overlay) => ({
-          goalInstanceId: overlay.goalInstanceId,
-          sessionId: overlay.sessionId,
-          sessionTitle: overlay.sessionTitle === null ? null : cutTitle(overlay.sessionTitle),
-          origin: overlay.origin,
-          status: overlay.status,
-          baseRevisionAtOpen: count(overlay.baseRevisionAtOpen),
-          openedAt: overlay.openedAt,
-          promotedRevision:
-            overlay.promotedRevision === null ? null : count(overlay.promotedRevision),
-          entryCount: count(overlay.entryCount),
-          conflictCount: count(overlay.conflictCount),
-        })),
-      ),
-    ),
+    overlays: openOverlaysFirst(raw.overlays.flatMap((item) => Option.toArray(decodeOverlay(item))))
+      .slice(0, OVERLAY_LIMIT)
+      .map((overlay) => ({
+        goalInstanceId: overlay.goalInstanceId,
+        sessionId: overlay.sessionId,
+        sessionTitle: overlay.sessionTitle === null ? null : cutTitle(overlay.sessionTitle),
+        origin: overlay.origin,
+        status: overlay.status,
+        baseRevisionAtOpen: count(overlay.baseRevisionAtOpen),
+        openedAt: overlay.openedAt,
+        promotedRevision:
+          overlay.promotedRevision === null ? null : count(overlay.promotedRevision),
+        entryCount: count(overlay.entryCount),
+        conflictCount: count(overlay.conflictCount),
+      })),
     challengedProvenance: (raw.challengedProvenance ?? []).slice(0, 100).flatMap((item) =>
       Option.toArray(
         Option.map(decodeChallenged(item), (entry) => ({
@@ -517,6 +544,51 @@ export const readProjectWiki = (
     return ContextAgentProjectWikiResult.cases.Available.make({ wiki: toProjectWikiData(raw) });
   });
 };
+
+const EngineGlossaryCommand = JsonTaggedUnion({
+  put: {
+    ...EngineProjectGlossaryEntry.fields,
+    replaces: Schema.optionalKey(Schema.String),
+  },
+  remove: { term: Schema.String },
+});
+const encodeGlossaryCommand = Schema.encodeEffect(EngineGlossaryCommand);
+
+export const editProjectGlossary = Effect.fn("EngineKnowledge.editProjectGlossary")(function* (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  input: { readonly projectId: string; readonly command: ContextAgentProjectGlossaryCommand },
+): Effect.fn.Return<ContextAgentEditProjectGlossaryResult, ContextAgentAppSettingsError> {
+  const encoded = yield* encodeGlossaryCommand(
+    ContextAgentProjectGlossaryCommand.match(input.command, {
+      Put: ({ term, codeTerm, meaning, forbiddenSynonyms, replaces }) =>
+        EngineGlossaryCommand.cases.put.make({
+          term,
+          codeTerm,
+          meaning,
+          forbiddenSynonyms,
+          ...(replaces === undefined ? {} : { replaces }),
+        }),
+      Remove: ({ term }) => EngineGlossaryCommand.cases.remove.make({ term }),
+    }),
+  ).pipe(Effect.mapError(() => settingsError("refused", "Could not encode the glossary change.")));
+  const request = HttpClientRequest.post(
+    `${normalizeAppUrl(appUrl)}/api/projects/${encodeURIComponent(input.projectId)}/glossary`,
+  );
+  const answer = yield* sendToEngine(
+    httpClient,
+    HttpClientRequest.bodyJsonUnsafe(request, encoded),
+    failures,
+  );
+  if (isRouteMissing(answer.status, answer.body)) {
+    return yield* settingsError(
+      "refused",
+      "Update and restart the context-agent app to change the glossary.",
+    );
+  }
+  const raw = yield* readEngineAnswer(Schema.Array(EngineProjectGlossaryEntry), failures)(answer);
+  return { glossary: raw.map(toGlossaryEntry) };
+});
 
 const EngineMemoryItem = Schema.Struct({
   nodeId: Schema.String,
