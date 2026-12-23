@@ -2882,6 +2882,7 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
+  readonly projectGlossary?: string;
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -3078,6 +3079,7 @@ export function makeClaudeQueryOptions(input: {
               (deviceInstructions
                 ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
                 : "")),
+        ...(input.projectGlossary === undefined ? [] : [input.projectGlossary]),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -16089,6 +16091,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
+            ...(turnInput.runtimePolicy.projectGlossary === undefined
+              ? {}
+              : { projectGlossary: turnInput.runtimePolicy.projectGlossary }),
             attachmentsDir,
             settings: adapterOptions.settings,
             promptSuggestions,

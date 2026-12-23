@@ -496,7 +496,12 @@ function providerThreadLoadKey(input: {
   return JSON.stringify({
     providerThread: providerThreadRuntimeKey(input.providerThread),
     modelSelection: modelSelection ?? null,
-    runtimePolicy: input.runtimePolicy ?? null,
+    // A word saved to the glossary reaches the agent with its next turn or process; the loaded
+    // conversation stays as it is.
+    runtimePolicy:
+      input.runtimePolicy === undefined
+        ? null
+        : { ...input.runtimePolicy, projectGlossary: undefined },
     // Redacted values serialize as a placeholder, so a changed token needs its own digest.
     environment: ProviderAdapter.runtimePolicyEnvironmentKey(input.runtimePolicy),
   });

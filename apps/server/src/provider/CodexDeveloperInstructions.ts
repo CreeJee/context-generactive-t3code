@@ -64,3 +64,36 @@ export function buildCodexAdditionalContext(
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };
 }
+
+const utf8ByteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/** `text` in pieces Codex keeps whole, cut between lines, and inside a line only when it is too long. */
+const codexContextPieces = (text: string): ReadonlyArray<string> => {
+  const pieces: Array<string> = [];
+  let piece = "";
+  const add = (part: string, separator: string) => {
+    const joined = piece === "" ? part : piece + separator + part;
+    if (utf8ByteLength(joined) <= CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES) {
+      piece = joined;
+      return;
+    }
+    if (piece !== "") pieces.push(piece);
+    piece = part;
+  };
+  for (const line of text.split("\n")) {
+    if (utf8ByteLength(line) <= CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES) add(line, "\n");
+    else Array.from(line).forEach((character, index) => add(character, index === 0 ? "\n" : ""));
+  }
+  return piece === "" ? pieces : [...pieces, piece];
+};
+
+/** The project's glossary, which can be longer than one entry holds. */
+export const buildCodexGlossaryContext = (
+  glossary: string,
+): Record<string, V2TurnStartParams__AdditionalContextEntry> =>
+  Object.fromEntries(
+    codexContextPieces(glossary).map((value, index) => [
+      `t3_code_project_glossary_${String(index + 1).padStart(2, "0")}`,
+      { kind: "application" as const, value },
+    ]),
+  );

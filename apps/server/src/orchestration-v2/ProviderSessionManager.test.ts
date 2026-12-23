@@ -2390,6 +2390,15 @@ it.effect.each([
         });
         yield* resumeSecondThread;
         yield* resumeSecondThread;
+        yield* secondRuntime.resumeThread({
+          providerThread: secondProviderThread,
+          threadId: secondThreadId,
+          modelSelection: {
+            ...modelSelection,
+            options: [{ id: "reasoningEffort", value: "medium" }],
+          },
+          runtimePolicy: { ...runtimePolicy, projectGlossary: "- a word saved since" },
+        });
         assert.equal((yield* Ref.get(state)).resumeCount, 1);
         let resumeCount = 1;
         const projectionStore = yield* ProjectionStore.ProjectionStoreV2;

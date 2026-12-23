@@ -79,6 +79,7 @@ import * as ContextAgentAppSettings from "../contextAgent/ContextAgentAppSetting
 import * as ContextAgentConversations from "../contextAgent/ContextAgentConversations.ts";
 import * as ContextAgentBoard from "../contextAgent/ContextAgentBoard.ts";
 import * as ContextAgentGoalWatch from "../contextAgent/ContextAgentGoalWatch.ts";
+import * as ContextAgentProjectGlossary from "../contextAgent/ContextAgentProjectGlossary.ts";
 import * as GoalStopStore from "../contextAgent/GoalStopStore.ts";
 import * as ThreadClosedReactor from "../contextAgent/ThreadClosedReactor.ts";
 
@@ -94,6 +95,7 @@ const layerWorkspaceFoldersProvided = WorkspaceFolders.layer.pipe(
 const layerRuntimePolicyProvided = RuntimePolicy.layerFromProjectStore.pipe(
   Layer.provide(layerWorkspaceFoldersProvided),
   Layer.provide(AgentSourceControlEnvironment.layer),
+  Layer.provide(ContextAgentProjectGlossary.layer),
   Layer.provide(ProjectStore.layer),
 );
 

@@ -7,6 +7,7 @@ import {
   type ModelSelection,
   type OrchestrationV2AppThread,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   type RuntimeMode,
   type ServerProvider,
@@ -21,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as ContextAgentProjectGlossary from "../contextAgent/ContextAgentProjectGlossary.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -82,12 +84,24 @@ const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArra
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
   ({
+    driverKind: ProviderDriverKind.make(instanceId),
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
       } as ServerProvider),
     },
   }) as ProviderInstance;
+
+/** Gives the names of the servers it was handed, so a test sees what the thread has on. */
+const layerGlossaryOfServerNames = Layer.succeed(
+  ContextAgentProjectGlossary.ContextAgentProjectGlossary,
+  ContextAgentProjectGlossary.ContextAgentProjectGlossary.of({
+    promptFor: ({ folder, servers }) =>
+      Effect.succeed(
+        servers.length === 0 ? "" : `${folder}: ${servers.map(({ name }) => name).join()}`,
+      ),
+  }),
+);
 
 const noWorkspace = { folders: [], extraRoots: [] };
 const trackedWorkspace = {
@@ -167,6 +181,7 @@ const layerWithPolicy = (
     Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
+    Layer.provide(layerGlossaryOfServerNames),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -272,6 +287,38 @@ it.effect("leaves a provider instance's own GitHub token in charge of its agents
             [modelSelection.instanceId]: {
               driver: "codex",
               environment: [{ name: "GH_TOKEN", value: "instance-token", sensitive: true }],
+            },
+          },
+        },
+      }),
+    ),
+  ),
+);
+
+it.effect("gives Codex the project's glossary while the thread has the engine's server on", () =>
+  Effect.gen(function* () {
+    const policy = yield* RuntimePolicy.RuntimePolicyV2;
+    const thread = makeThread({ now: yield* DateTime.now, worktreePath: "/worktrees/shop" });
+    const turn = yield* policy.resolve({ thread, modelSelection });
+    assert.equal(turn.projectGlossary, "/worktrees/shop: context-agent");
+    const switchedOff = yield* policy.resolve({
+      thread: { ...thread, toolOverrides: { mcpServers: { "context-agent": false } } },
+      modelSelection,
+    });
+    assert.isUndefined(switchedOff.projectGlossary);
+    const otherAgent = yield* policy.resolve({
+      thread,
+      modelSelection: { instanceId: grokInstanceId, model: "grok" },
+    });
+    assert.isUndefined(otherAgent.projectGlossary);
+  }).pipe(
+    Effect.provide(
+      layerWithPolicy(undefined, {
+        settings: {
+          mcpServers: {
+            "context-agent": {
+              enabled: true,
+              transport: { type: "http", url: "http://127.0.0.1:5173/mcp" },
             },
           },
         },
