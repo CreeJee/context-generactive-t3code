@@ -131,6 +131,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: AuthProvidersManageScope,
   // Starting or stopping project knowledge batch jobs spends model calls and writes Wiki Base.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary]: AuthProvidersManageScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

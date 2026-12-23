@@ -3,6 +3,7 @@
  * default model, then its own settings. The app keeps every setting, account and key; T3 relays
  * reads and commands and stores none of them.
  */
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -34,6 +35,7 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   answerProjectQuestion: "contextAgent.answerProjectQuestion",
   readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
   runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
+  editProjectGlossary: "contextAgent.editProjectGlossary",
 } as const;
 
 export const ContextAgentSubscribeAccountsInput = Schema.Struct({ instanceId: ProviderInstanceId });
@@ -797,6 +799,15 @@ export const ContextAgentProjectAssumption = Schema.Struct({
 });
 export type ContextAgentProjectAssumption = typeof ContextAgentProjectAssumption.Type;
 
+/** One word of a project's glossary; a word with a code name lives in the wiki. */
+export const ContextAgentProjectGlossaryEntry = Schema.Struct({
+  term: Schema.String,
+  codeTerm: Schema.NullOr(Schema.String),
+  meaning: Schema.String,
+  forbiddenSynonyms: Schema.Array(Schema.String),
+});
+export type ContextAgentProjectGlossaryEntry = typeof ContextAgentProjectGlossaryEntry.Type;
+
 export const ContextAgentProjectWikiData = Schema.Struct({
   projectId: Schema.String,
   baseRevision: Schema.Int,
@@ -806,6 +817,10 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
   glossaryTerms: Schema.Array(ContextAgentWikiGlossaryTerm),
+  /** The wiki's words and the saved ones as one list; null from an app that cannot change them. */
+  glossary: Schema.NullOr(Schema.Array(ContextAgentProjectGlossaryEntry)).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
   overlays: Schema.Array(ContextAgentProjectOverlaySummary),
@@ -1055,6 +1070,30 @@ export const ContextAgentRunProjectKnowledgeJobInput = Schema.Struct({
 });
 export type ContextAgentRunProjectKnowledgeJobInput =
   typeof ContextAgentRunProjectKnowledgeJobInput.Type;
+
+/** What the user changes in a project's glossary; `replaces` is the word's name before the change. */
+export const ContextAgentProjectGlossaryCommand = Schema.TaggedUnion({
+  Put: {
+    ...ContextAgentProjectGlossaryEntry.fields,
+    replaces: Schema.optionalKey(Schema.String),
+  },
+  Remove: { term: Schema.String },
+});
+export type ContextAgentProjectGlossaryCommand = typeof ContextAgentProjectGlossaryCommand.Type;
+
+export const ContextAgentEditProjectGlossaryInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  projectId: Schema.String,
+  command: ContextAgentProjectGlossaryCommand,
+});
+export type ContextAgentEditProjectGlossaryInput = typeof ContextAgentEditProjectGlossaryInput.Type;
+
+/** The glossary as it is after the change. */
+export const ContextAgentEditProjectGlossaryResult = Schema.Struct({
+  glossary: Schema.Array(ContextAgentProjectGlossaryEntry),
+});
+export type ContextAgentEditProjectGlossaryResult =
+  typeof ContextAgentEditProjectGlossaryResult.Type;
 
 export const ContextAgentMemoryExcerpt = Schema.Struct({
   id: Schema.String,

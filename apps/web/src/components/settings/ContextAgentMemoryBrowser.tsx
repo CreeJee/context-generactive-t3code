@@ -1,60 +1,41 @@
 import {
-  type ContextAgentKnowledgeJobFailure,
+  type ContextAgentAppSettings,
   ContextAgentKnowledgeTrackingState,
-  type ContextAgentMemoryEvidenceData,
-  ContextAgentMemoryEvidenceResult,
   type ContextAgentMemoryKindFilter,
-  type ContextAgentMemoryNodeKind,
   type ContextAgentMemorySearchItem,
-  type ContextAgentProjectKnowledgeJobCommand,
   type ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommand,
-  ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
-  ContextAgentWikiCompileState,
   type EnvironmentId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
-import {
-  ArrowLeftIcon,
-  BookOpenIcon,
-  CheckIcon,
-  CopyIcon,
-  LibraryIcon,
-  PlayIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  SquareIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { useGT } from "gt-react";
+import { PlayIcon, RefreshCwIcon, SearchIcon, SquareIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../state/query";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
-import { toastCommandFailure } from "./contextAgentSettingsControls";
-import { SettingsSection } from "./settingsLayout";
+import { ContextAgentEvidenceSheet, nodeKindLabel } from "./ContextAgentEvidenceSheet";
+import {
+  type ContextAgentProjectTarget,
+  useKnowledgeJobFailureText,
+  useKnowledgeJobs,
+} from "./contextAgentKnowledgeJobs";
+import { ContextAgentProjectRow, useContextAgentProject } from "./ContextAgentProjectRow";
+import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 type Translate = ReturnType<typeof useGT>;
 
 const isAvailableMemory = ContextAgentProjectMemoryResult.guards.Available;
 const isUnsupportedMemory = ContextAgentProjectMemoryResult.guards.Unsupported;
-const isUnsupportedEvidence = ContextAgentMemoryEvidenceResult.guards.Unsupported;
-const isNotFoundEvidence = ContextAgentMemoryEvidenceResult.guards.NotFound;
-const isAvailableJobs = ContextAgentProjectKnowledgeJobsResult.guards.Available;
-const isUnsupportedJobs = ContextAgentProjectKnowledgeJobsResult.guards.Unsupported;
 const isRunningTracking = ContextAgentKnowledgeTrackingState.guards.Running;
-const isRunningWiki = ContextAgentWikiCompileState.guards.Running;
 
 const KIND_FILTERS: ReadonlyArray<ContextAgentMemoryKindFilter> = [
   "curated",
@@ -79,52 +60,9 @@ function kindFilterLabel(filter: ContextAgentMemoryKindFilter, gt: Translate): s
   return labels[filter];
 }
 
-function nodeKindLabel(kind: ContextAgentMemoryNodeKind, gt: Translate): string {
-  const labels: Record<ContextAgentMemoryNodeKind, string> = {
-    user: gt`User`,
-    assistant: gt`Assistant`,
-    tool_call: gt`Tool call`,
-    tool_result: gt`Tool result`,
-    file_observation: gt`File observation`,
-    topic: gt`Topic`,
-    note: gt`Note`,
-    plan: gt`Plan`,
-  };
-  return labels[kind];
-}
-
-function jobFailureText(failure: ContextAgentKnowledgeJobFailure, gt: Translate): string {
-  const labels: Record<ContextAgentKnowledgeJobFailure, string> = {
-    storage: gt`Could not read or write project memory storage.`,
-    embedding: gt`Embedding or text indexing failed during the job.`,
-    modelUnavailable: gt`No signed-in model is available. Check provider sign-in and try again.`,
-    modelUnreachable: gt`The model stopped answering twice in a row. Check your connection and try again.`,
-    internal: gt`The batch job stopped unexpectedly. Try again.`,
-    other: gt`The batch job could not finish. Try again.`,
-  };
-  return labels[failure];
-}
-
 function progressPercent(done: number, total: number): number {
   if (total <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
-}
-
-function assessmentPresentation(
-  assessment: ContextAgentMemoryEvidenceData["assessment"],
-  gt: Translate,
-): { readonly label: string; readonly variant: "success" | "warning" | "error" | "secondary" } {
-  const map: Record<
-    ContextAgentMemoryEvidenceData["assessment"],
-    { readonly label: string; readonly variant: "success" | "warning" | "error" | "secondary" }
-  > = {
-    no_recorded_change: { label: gt`No recorded change`, variant: "success" },
-    recorded_change: { label: gt`Corrected or retracted`, variant: "error" },
-    context_changed: { label: gt`Ancestor context changed`, variant: "warning" },
-    unresolved: { label: gt`Unconfirmed challenge pending`, variant: "warning" },
-    untraced: { label: gt`No provenance trace`, variant: "secondary" },
-  };
-  return map[assessment];
 }
 
 function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) {
@@ -151,6 +89,7 @@ function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) 
 
 function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectKnowledgeJobsData }) {
   const gt = useGT();
+  const failureText = useKnowledgeJobFailureText();
   return ContextAgentKnowledgeTrackingState.match(jobsData.tracking, {
     Idle: () =>
       jobsData.coverage.unqueuedStatements + jobsData.coverage.pendingStatements > 0
@@ -180,93 +119,44 @@ function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectKn
     ),
     Completed: ({ processed, topicsAdded, correctionsAdded, failedInRun }) =>
       gt`Last run processed ${{ processed: processed.toLocaleString() }} statements (+${{ topics: topicsAdded.toLocaleString() }} topics, +${{ corrections: correctionsAdded.toLocaleString() }} corrections, ${{ failed: failedInRun.toLocaleString() }} failed).`,
-    Failed: ({ failure, processed }) =>
-      `${jobFailureText(failure, gt)} (${processed.toLocaleString()})`,
+    Failed: ({ failure, processed }) => `${failureText(failure)} (${processed.toLocaleString()})`,
     Stopped: ({ processed }) =>
       gt`Stopped after processing ${{ processed: processed.toLocaleString() }} statements.`,
   });
 }
 
-function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileState }) {
-  const gt = useGT();
-  return ContextAgentWikiCompileState.match(state, {
-    Idle: () =>
-      gt`Distills non-superseded notes, plans, corrections, and top topic clusters into Base LLM Wiki entries.`,
-    Running: ({ phase, clustersDone, clustersTotal, entriesPrepared }) => (
-      <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground">
-          <span>
-            {phase === "gathering"
-              ? gt`Gathering non-superseded evidence clusters…`
-              : phase === "saving_proposal"
-                ? gt`Saving ${{ count: entriesPrepared.toLocaleString() }} entries as a proposal…`
-                : gt`Distilling clusters: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }}`}
-          </span>
-          <span className="text-muted-foreground">
-            {gt`${{ count: entriesPrepared.toLocaleString() }} entries prepared`}
-          </span>
-        </div>
-        {phase === "proposing" && clustersTotal > 0 ? (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full bg-primary transition-[width]"
-              style={{ width: `${progressPercent(clustersDone, clustersTotal)}%` }}
-            />
-          </div>
-        ) : null}
-      </div>
-    ),
-    Completed: ({
-      clustersProcessed,
-      added,
-      skippedImpure,
-      skippedWithoutUserStatement,
-      skippedNonReusableKnowledge,
-    }) => {
-      const addedEntries =
-        added.domainPages +
-        added.domainRules +
-        added.knowledgeArticles +
-        added.adrs +
-        added.glossaryTerms;
-      const skippedEntries =
-        skippedImpure + skippedWithoutUserStatement + skippedNonReusableKnowledge;
-      return addedEntries === 0
-        ? gt`Finished scanning ${{ clusters: clustersProcessed.toLocaleString() }} clusters; nothing new to propose (${{ skipped: skippedEntries.toLocaleString() }} skipped).`
-        : gt`Proposed +${{ pages: added.domainPages }} pages, +${{ rules: added.domainRules }} rules, +${{ knowledge: added.knowledgeArticles }} knowledge, +${{ adrs: added.adrs }} ADRs, +${{ glossary: added.glossaryTerms }} glossary from ${{ clusters: clustersProcessed.toLocaleString() }} clusters (${{ skipped: skippedEntries.toLocaleString() }} skipped). They join the wiki once you approve them.`;
-    },
-    Failed: ({ failure }) => jobFailureText(failure, gt),
-    Stopped: () => gt`LLM Wiki compilation was stopped before it proposed anything.`,
-  });
-}
-
-function CopySnippetButton({ text, label }: { readonly text: string; readonly label: string }) {
-  const gt = useGT();
-  const { copyToClipboard, isCopied } = useCopyToClipboard();
-  return (
-    <Button size="xs" variant="outline" onClick={() => copyToClipboard(text, undefined)}>
-      {isCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      {isCopied ? gt`Copied` : label}
-    </Button>
-  );
-}
-
-/**
- * Project Knowledge Base browser: batch provenance tracking, LLM Wiki compilation, curated-first
- * 60k-node browsing, interactive topic drill-down, cursor pagination, and a slide-over Evidence &
- * Provenance Inspector sheet.
- */
+/** The project's stored memories to search and browse, and the job that finds their topics. */
 export function ContextAgentMemoryBrowser(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly projectId: string;
-  readonly selectedNodeId: string | null;
-  readonly onSelectNode: (nodeId: string | null) => void;
-  readonly backToWiki?: (() => void) | undefined;
-  readonly onOpenWiki?: (() => void) | undefined;
+  readonly settings: ContextAgentAppSettings;
 }) {
+  const { projects, project, chooseProject } = useContextAgentProject(
+    props.settings,
+    props.environmentId,
+  );
+  if (project === null) return null;
+  return (
+    <ProjectMemory
+      key={project.id}
+      target={{
+        environmentId: props.environmentId,
+        instanceId: props.instanceId,
+        projectId: project.id,
+      }}
+      projectRow={
+        <ContextAgentProjectRow projects={projects} project={project} onChoose={chooseProject} />
+      }
+    />
+  );
+}
+
+function ProjectMemory(props: {
+  readonly target: ContextAgentProjectTarget;
+  readonly projectRow: ReactNode;
+}) {
+  const { environmentId, instanceId, projectId } = props.target;
   const gt = useGT();
-  const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [draftQuery, setDraftQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
@@ -274,10 +164,9 @@ export function ContextAgentMemoryBrowser(props: {
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
   const [crossProject, setCrossProject] = useState(false);
   const [challengedOnly, setChallengedOnly] = useState(false);
-  const [jobPending, setJobPending] = useState<"tracking" | "wiki" | null>(null);
-  const [offsetByNode, setOffsetByNode] = useState<Readonly<Record<string, number>>>({});
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-  const currentKey = `${props.projectId}|${submittedQuery}|${kindFilter}|${activeTopic ?? ""}|${challengedOnly}|${crossProject}`;
+  const currentKey = `${projectId}|${submittedQuery}|${kindFilter}|${activeTopic ?? ""}|${challengedOnly}|${crossProject}`;
   const [pageState, setPageState] = useState<{
     readonly key: string;
     readonly cursor: number | null;
@@ -286,15 +175,13 @@ export function ContextAgentMemoryBrowser(props: {
 
   const priorItems = pageState.key === currentKey ? pageState.accumulated : [];
   const requestBeforeSeq = pageState.key === currentKey ? pageState.cursor : null;
-  const currentOffset =
-    props.selectedNodeId === null ? 0 : (offsetByNode[props.selectedNodeId] ?? 0);
 
   const memoryQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectMemory({
-      environmentId: props.environmentId,
+      environmentId,
       input: {
-        instanceId: props.instanceId,
-        projectId: props.projectId,
+        instanceId,
+        projectId,
         ...(submittedQuery.length > 0 ? { query: submittedQuery } : {}),
         kind: kindFilter,
         ...(activeTopic !== null ? { topic: activeTopic } : {}),
@@ -306,38 +193,7 @@ export function ContextAgentMemoryBrowser(props: {
     }),
   );
 
-  const jobsQuery = useEnvironmentQuery(
-    contextAgentSettingsEnvironment.projectKnowledgeJobs({
-      environmentId: props.environmentId,
-      input: {
-        instanceId: props.instanceId,
-        projectId: props.projectId,
-      },
-    }),
-  );
-
-  const runJob = useAtomCommand(contextAgentSettingsEnvironment.runProjectKnowledgeJob, {
-    reportFailure: false,
-  });
-
-  const evidenceQuery = useEnvironmentQuery(
-    props.selectedNodeId === null
-      ? null
-      : contextAgentSettingsEnvironment.memoryEvidence({
-          environmentId: props.environmentId,
-          input: {
-            instanceId: props.instanceId,
-            projectId: props.projectId,
-            nodeId: props.selectedNodeId,
-            offset: currentOffset,
-            crossProject,
-          },
-        }),
-  );
-
-  const setNodeOffset = (nodeId: string, nextOffset: number) => {
-    setOffsetByNode((current) => ({ ...current, [nodeId]: Math.max(0, nextOffset) }));
-  };
+  const knowledgeJobs = useKnowledgeJobs(props.target, memoryQuery.refresh);
 
   const memoryData =
     memoryQuery.data !== null && isAvailableMemory(memoryQuery.data)
@@ -345,11 +201,8 @@ export function ContextAgentMemoryBrowser(props: {
       : null;
   const isUnsupported = memoryQuery.data !== null && isUnsupportedMemory(memoryQuery.data);
 
-  const jobsData =
-    jobsQuery.data !== null && isAvailableJobs(jobsQuery.data) ? jobsQuery.data.jobs : null;
-  const jobsUnsupported = jobsQuery.data !== null && isUnsupportedJobs(jobsQuery.data);
-  const trackingRunning = jobsData !== null && isRunningTracking(jobsData.tracking);
-  const wikiRunning = jobsData !== null && isRunningWiki(jobsData.wikiCompilation);
+  const { jobs, pending: jobPending } = knowledgeJobs;
+  const trackingRunning = jobs !== null && isRunningTracking(jobs.tracking);
 
   const visibleItems: Array<ContextAgentMemorySearchItem> = [];
   const seenNodeKeys = new Set<string>();
@@ -360,416 +213,63 @@ export function ContextAgentMemoryBrowser(props: {
     visibleItems.push(item);
   }
 
-  const sendJobCommand = async (
-    kind: "tracking" | "wiki",
-    command: ContextAgentProjectKnowledgeJobCommand,
-    failureTitle: string,
-  ) => {
-    setJobPending(kind);
-    const result = await runJob({
-      environmentId: props.environmentId,
-      input: {
-        instanceId: props.instanceId,
-        projectId: props.projectId,
-        command,
-      },
-    });
-    setJobPending(null);
-    toastCommandFailure(result, failureTitle, m);
-    jobsQuery.refresh();
-    memoryQuery.refresh();
-  };
-
   const toggleTopic = (label: string) => {
     setActiveTopic((current) =>
       current !== null && current.toLowerCase() === label.toLowerCase() ? null : label,
     );
   };
 
-  const inspectorBody: ReactNode = (() => {
-    if (props.selectedNodeId === null) return null;
-    if (evidenceQuery.error !== null) {
-      return (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          {evidenceQuery.error}
-        </div>
-      );
-    }
-    if (evidenceQuery.data === null) {
-      return (
-        <div className="flex items-center gap-2 rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-          <Spinner size="sm" />
-          {gt`Loading original evidence and provenance trace…`}
-        </div>
-      );
-    }
-    if (isUnsupportedEvidence(evidenceQuery.data)) {
-      return (
-        <p className="rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-          {gt`Update and restart the context-agent app to inspect original evidence and traces.`}
-        </p>
-      );
-    }
-    if (isNotFoundEvidence(evidenceQuery.data)) {
-      return (
-        <p className="rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-          {gt`This memory node was not found or is outside the selected project recall scope.`}
-        </p>
-      );
-    }
-    const detail = evidenceQuery.data.detail;
-    const assessment = assessmentPresentation(detail.assessment, gt);
-    return (
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {props.backToWiki ? (
-              <Button size="xs" variant="outline" onClick={props.backToWiki}>
-                <ArrowLeftIcon aria-hidden />
-                {gt`Back to Wiki`}
-              </Button>
-            ) : null}
-            <Badge variant="outline" size="sm">
-              {nodeKindLabel(detail.kind, gt)}
-            </Badge>
-            <Badge variant={assessment.variant} size="sm">
-              {assessment.label}
-            </Badge>
-          </div>
-          <CopySnippetButton text={detail.text} label={gt`Copy text`} />
-        </div>
-
-        <p className="font-mono text-xs text-muted-foreground">{detail.nodeId}</p>
-        <p className="text-xs text-muted-foreground">
-          {gt`Recorded`}: {formatDateTimeTimestamp(detail.createdAt, timestampFormat)} ·{" "}
-          {gt`Characters`}: {detail.offset}–{detail.endOffset} / {detail.totalChars}
-        </p>
-
-        <pre className="max-h-80 overflow-auto rounded-md border border-border/60 bg-muted/30 p-3 font-mono text-xs/relaxed whitespace-pre-wrap text-foreground">
-          {detail.text}
-        </pre>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={detail.offset <= 0 || evidenceQuery.isPending}
-            onClick={() => setNodeOffset(detail.nodeId, Math.max(0, detail.offset - 4_000))}
-          >
-            {gt`Previous page`}
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={!detail.hasMore || detail.nextOffset === null || evidenceQuery.isPending}
-            onClick={() => {
-              if (detail.nextOffset !== null) setNodeOffset(detail.nodeId, detail.nextOffset);
-            }}
-          >
-            {gt`Next page`}
-          </Button>
-          {detail.provenanceScopeLimited ? (
-            <span className="text-xs text-muted-foreground">
-              {gt`Some provenance nodes are outside the current recall scope.`}
-            </span>
-          ) : null}
-        </div>
-
-        {detail.trace.challengedBy.length > 0 ? (
-          <div className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
-              <TriangleAlertIcon className="size-3.5" aria-hidden />
-              {gt`Recorded corrections & retractions`} ({detail.trace.challengedBy.length})
-            </p>
-            {detail.trace.challengedBy.map((entry) => (
-              <div
-                key={`${entry.id}-${entry.target}-${entry.relation}`}
-                className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/80 p-2 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="error" size="sm">
-                      {entry.relation === "retracts" ? gt`Retracts` : gt`Corrects`}
-                    </Badge>
-                    <span className="font-mono text-muted-foreground">{entry.id}</span>
-                  </div>
-                  <Button size="xs" variant="outline" onClick={() => props.onSelectNode(entry.id)}>
-                    {gt`Jump to correcting statement`}
-                  </Button>
-                </div>
-                {entry.reason ? (
-                  <p className="text-muted-foreground">
-                    {gt`Reason`}: {entry.reason}
-                  </p>
-                ) : null}
-                <p className="whitespace-pre-wrap text-foreground/90">{entry.snippet}</p>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {detail.trace.unconfirmed.length > 0 ? (
-          <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3">
-            <p className="text-xs font-medium text-warning-foreground">
-              {gt`Unconfirmed possible changes`} ({detail.trace.unconfirmed.length})
-            </p>
-            {detail.trace.unconfirmed.map((entry) => (
-              <div
-                key={`${entry.id}-${entry.target}-${entry.possibleRelation}`}
-                className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/80 p-2 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="warning" size="sm">
-                      {entry.possibleRelation === "retracts" ? gt`May retract` : gt`May correct`}
-                    </Badge>
-                    <span className="font-mono text-muted-foreground">{entry.id}</span>
-                  </div>
-                  <Button size="xs" variant="outline" onClick={() => props.onSelectNode(entry.id)}>
-                    {gt`Inspect node`}
-                  </Button>
-                </div>
-                <p className="text-muted-foreground">
-                  {gt`Reason`}: {entry.reason}
-                </p>
-                <p className="whitespace-pre-wrap text-foreground/90">{entry.snippet}</p>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {detail.trace.chain.length > 0 ? (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-medium text-muted-foreground">{gt`Causal provenance chain`}</p>
-            <div className="flex flex-col gap-1.5">
-              {detail.trace.chain.map((step, index) => (
-                <button
-                  key={step.id}
-                  type="button"
-                  onClick={() => props.onSelectNode(step.id)}
-                  className="flex flex-col gap-0.5 rounded-md border border-border/60 bg-background/60 p-2 text-left text-xs transition-colors hover:bg-accent/50"
-                >
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary" size="sm">
-                      {index === 0 ? gt`Selected` : `${index}`}
-                    </Badge>
-                    <Badge variant="outline" size="sm">
-                      {nodeKindLabel(step.kind, gt)}
-                    </Badge>
-                    <span className="font-mono text-muted-foreground">{step.id}</span>
-                  </div>
-                  <p className="line-clamp-2 text-foreground/85">{step.snippet}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </div>
-    );
-  })();
-
   return (
     <>
-      <SettingsSection title={gt`Knowledge batch jobs`}>
-        <div className="flex flex-col gap-3">
-          {jobsUnsupported ? (
-            <p className="rounded-lg border border-border/70 p-3 text-xs text-muted-foreground">
-              {gt`Update and restart the context-agent app to run provenance batch tracking and LLM Wiki compilation.`}
-            </p>
-          ) : jobsQuery.error !== null ? (
-            <p className="text-xs text-destructive">{jobsQuery.error}</p>
-          ) : jobsData === null ? (
-            jobsQuery.isPending ? (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Spinner size="sm" />
-                {gt`Loading batch job status…`}
-              </div>
-            ) : null
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="flex flex-col gap-2.5 rounded-lg border border-border/70 bg-background/60 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-foreground">
-                      {gt`Provenance batch tracking`}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {gt`Tracks topics and corrections across large node backlogs.`}
-                    </span>
-                  </div>
-                  {trackingRunning ? (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={jobPending !== null}
-                      onClick={() =>
-                        void sendJobCommand(
-                          "tracking",
-                          ProjectKnowledgeJobCommand.cases.StopTracking.make({}),
-                          gt`Could not stop batch tracking`,
-                        )
-                      }
-                    >
-                      <SquareIcon aria-hidden />
-                      {gt`Stop`}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={jobPending !== null}
-                      onClick={() =>
-                        void sendJobCommand(
-                          "tracking",
-                          ProjectKnowledgeJobCommand.cases.StartTracking.make({
-                            retryFailed: true,
-                          }),
-                          gt`Could not start batch tracking`,
-                        )
-                      }
-                    >
-                      <PlayIcon aria-hidden />
-                      {gt`Start tracking`}
-                    </Button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  <Badge variant="secondary" size="sm">
-                    {gt`Tracked`}: {jobsData.coverage.trackedStatements.toLocaleString()} /{" "}
-                    {jobsData.coverage.eligibleStatements.toLocaleString()}
-                  </Badge>
-                  {jobsData.coverage.unqueuedStatements > 0 ? (
-                    <Badge variant="outline" size="sm">
-                      {gt`Unqueued`}: {jobsData.coverage.unqueuedStatements.toLocaleString()}
-                    </Badge>
-                  ) : null}
-                  {jobsData.coverage.pendingStatements > 0 ? (
-                    <Badge variant="outline" size="sm">
-                      {gt`Pending`}: {jobsData.coverage.pendingStatements.toLocaleString()}
-                    </Badge>
-                  ) : null}
-                  {jobsData.coverage.failedStatements > 0 ? (
-                    <Badge variant="warning" size="sm">
-                      {gt`Failed`}: {jobsData.coverage.failedStatements.toLocaleString()}
-                    </Badge>
-                  ) : null}
-                  {jobsData.coverage.unembeddedNodes > 0 ? (
-                    <Badge variant="outline" size="sm">
-                      {gt`Unembedded`}: {jobsData.coverage.unembeddedNodes.toLocaleString()}
-                    </Badge>
-                  ) : null}
-                </div>
-                <div className="text-xs text-muted-foreground" role="status">
-                  <TrackingStatus jobsData={jobsData} />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2.5 rounded-lg border border-border/70 bg-background/60 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-foreground">
-                      {gt`Compile into LLM Wiki`}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {gt`Extracts pure domain rules, knowledge, ADRs, and glossary terms.`}
-                    </span>
-                  </div>
-                  {wikiRunning ? (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={jobPending !== null}
-                      onClick={() =>
-                        void sendJobCommand(
-                          "wiki",
-                          ProjectKnowledgeJobCommand.cases.StopWiki.make({}),
-                          gt`Could not stop LLM Wiki compilation`,
-                        )
-                      }
-                    >
-                      <SquareIcon aria-hidden />
-                      {gt`Stop`}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={jobPending !== null}
-                      onClick={() =>
-                        void sendJobCommand(
-                          "wiki",
-                          ProjectKnowledgeJobCommand.cases.StartWiki.make({}),
-                          gt`Could not start LLM Wiki compilation`,
-                        )
-                      }
-                    >
-                      <LibraryIcon aria-hidden />
-                      {gt`Compile wiki`}
-                    </Button>
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground" role="status">
-                  <WikiCompileStatus state={jobsData.wikiCompilation} />
-                </div>
-                {jobsData.pendingWikiProposals.map((proposal) => (
-                  <div
-                    key={proposal.proposalId}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 px-2.5 py-2"
-                  >
-                    <span className="text-xs text-foreground">
-                      {gt`Proposed wiki entries waiting for your approval: ${{ count: proposal.entryCount.toLocaleString() }}`}
-                    </span>
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={jobPending !== null || wikiRunning}
-                        onClick={() =>
-                          void sendJobCommand(
-                            "wiki",
-                            ProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
-                              proposalId: proposal.proposalId,
-                            }),
-                            gt`Could not discard the proposed wiki entries`,
-                          )
-                        }
-                      >
-                        {gt({ context: "verb, throws away proposed wiki entries" })`Discard`}
-                      </Button>
-                      <Button
-                        size="xs"
-                        disabled={jobPending !== null || wikiRunning}
-                        onClick={() =>
-                          void sendJobCommand(
-                            "wiki",
-                            ProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
-                              proposalId: proposal.proposalId,
-                            }),
-                            gt`Could not approve the proposed wiki entries`,
-                          )
-                        }
-                      >
-                        {gt({ context: "verb, adds proposed wiki entries to the wiki" })`Approve`}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                {props.onOpenWiki ? (
-                  <div>
-                    <Button size="xs" variant="ghost" onClick={props.onOpenWiki}>
-                      <BookOpenIcon aria-hidden />
-                      {gt`Open LLM Wiki`}
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          )}
-        </div>
+      <SettingsSection title={gt`Project memory`}>
+        {props.projectRow}
+        {knowledgeJobs.error !== null ? (
+          <p className="p-4 text-xs text-destructive">{knowledgeJobs.error}</p>
+        ) : null}
+        {jobs === null ? null : (
+          <SettingsRow
+            title={gt`Find topics and corrections`}
+            description={gt`Reads what you said in this project, so search follows topics and later corrections.`}
+            status={<TrackingStatus jobsData={jobs} />}
+            control={
+              trackingRunning ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={jobPending}
+                  onClick={() =>
+                    void knowledgeJobs.run(
+                      ProjectKnowledgeJobCommand.cases.StopTracking.make({}),
+                      gt`Could not stop batch tracking`,
+                    )
+                  }
+                >
+                  <SquareIcon aria-hidden />
+                  {gt`Stop`}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={jobPending}
+                  onClick={() =>
+                    void knowledgeJobs.run(
+                      ProjectKnowledgeJobCommand.cases.StartTracking.make({ retryFailed: true }),
+                      gt`Could not start batch tracking`,
+                    )
+                  }
+                >
+                  <PlayIcon aria-hidden />
+                  {gt`Start tracking`}
+                </Button>
+              )
+            }
+          />
+        )}
       </SettingsSection>
 
-      <SettingsSection title={gt`Knowledge base & memory search`}>
-        <div className="flex flex-col gap-3">
+      <SettingsSection title={gt`Stored memories`}>
+        <div className="flex flex-col gap-3 p-3 sm:p-4">
           {isUnsupported ? (
             <p className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
               {gt`Update and restart the context-agent app to browse and search the project knowledge base.`}
@@ -836,7 +336,7 @@ export function ContextAgentMemoryBrowser(props: {
               variant="ghost"
               onClick={() => {
                 memoryQuery.refresh();
-                jobsQuery.refresh();
+                knowledgeJobs.refresh();
               }}
             >
               <RefreshCwIcon aria-hidden />
@@ -935,7 +435,7 @@ export function ContextAgentMemoryBrowser(props: {
           ) : (
             <div className="flex flex-col gap-2">
               {visibleItems.map((item) => {
-                const selected = props.selectedNodeId === item.nodeId;
+                const selected = selectedNodeId === item.nodeId;
                 return (
                   <div
                     key={`${item.projectId}-${item.nodeId}`}
@@ -972,7 +472,7 @@ export function ContextAgentMemoryBrowser(props: {
                       <Button
                         size="xs"
                         variant={selected ? "default" : "outline"}
-                        onClick={() => props.onSelectNode(item.nodeId)}
+                        onClick={() => setSelectedNodeId(item.nodeId)}
                       >
                         {gt`Inspect evidence & trace`}
                       </Button>
@@ -1027,22 +527,12 @@ export function ContextAgentMemoryBrowser(props: {
         </div>
       </SettingsSection>
 
-      <Sheet
-        open={props.selectedNodeId !== null}
-        onOpenChange={(open) => {
-          if (!open) props.onSelectNode(null);
-        }}
-      >
-        <SheetPopup side="right">
-          <SheetHeader>
-            <SheetTitle>{gt`Evidence & provenance trace`}</SheetTitle>
-            <SheetDescription>
-              {gt`Inspect verbatim source text, recorded corrections, and the causal provenance chain.`}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-6 pb-6">{inspectorBody}</div>
-        </SheetPopup>
-      </Sheet>
+      <ContextAgentEvidenceSheet
+        target={props.target}
+        nodeId={selectedNodeId}
+        crossProject={crossProject}
+        onSelectNode={setSelectedNodeId}
+      />
     </>
   );
 }

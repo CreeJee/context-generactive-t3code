@@ -4,6 +4,8 @@ import {
   ContextAgentAppSettingsError,
   type ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsUpdate,
+  type ContextAgentEditProjectGlossaryInput,
+  type ContextAgentEditProjectGlossaryResult,
   type ContextAgentImprovementScanInput,
   type ContextAgentImprovements,
   type ContextAgentMemoryEvidenceResult,
@@ -21,6 +23,7 @@ import {
 import {
   answerProjectQuestion,
   ContextAgentApp,
+  editProjectGlossary,
   makeContextAgentAppSettingsFeeds,
   readImprovements,
   readMemoryEvidence,
@@ -84,6 +87,9 @@ export class ContextAgentAppSettings extends Context.Service<
     readonly runProjectKnowledgeJob: (
       input: ContextAgentRunProjectKnowledgeJobInput,
     ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
+    readonly editProjectGlossary: (
+      input: ContextAgentEditProjectGlossaryInput,
+    ) => Effect.Effect<ContextAgentEditProjectGlossaryResult, ContextAgentAppSettingsError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentAppSettings") {}
 
@@ -149,6 +155,8 @@ const make = Effect.gen(function* () {
     projectId,
     query,
     kind,
+    topic,
+    beforeSeq,
     crossProject,
     challengedOnly,
     limit,
@@ -157,6 +165,8 @@ const make = Effect.gen(function* () {
       projectId,
       query,
       kind,
+      topic,
+      beforeSeq,
       crossProject,
       challengedOnly,
       limit,
@@ -212,6 +222,17 @@ const make = Effect.gen(function* () {
     });
   });
 
+  const editGlossary = Effect.fn("ContextAgentAppSettings.editProjectGlossary")(function* ({
+    instanceId,
+    projectId,
+    command,
+  }: ContextAgentEditProjectGlossaryInput) {
+    return yield* editProjectGlossary(httpClient, yield* appUrlOf(instanceId), {
+      projectId,
+      command,
+    });
+  });
+
   return ContextAgentAppSettings.of({
     subscribe,
     command,
@@ -223,6 +244,7 @@ const make = Effect.gen(function* () {
     answerProjectQuestion: answerQuestion,
     readProjectKnowledgeJobs: readKnowledgeJobs,
     runProjectKnowledgeJob: runKnowledgeJob,
+    editProjectGlossary: editGlossary,
   });
 });
 

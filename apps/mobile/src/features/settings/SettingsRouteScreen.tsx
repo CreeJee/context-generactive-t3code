@@ -289,7 +289,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
             rows: [
               serverPage("SettingsContextAgentGoals", "target", gt`Goals`),
               serverPage("SettingsContextAgentMemory", "brain", gt`Memory`),
-              serverPage("SettingsContextAgentKnowledge", "doc.text", gt`Wiki & knowledge`),
+              serverPage("SettingsContextAgentKnowledge", "doc.text", gt`Wiki`),
               serverPage("SettingsContextAgentTools", "hammer", gt`Built-in tools`),
               serverPage("SettingsContextAgentImprovements", "star", gt`Improvements`),
             ],

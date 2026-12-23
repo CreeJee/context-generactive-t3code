@@ -52,6 +52,7 @@ export {
 export { readImprovements, runImprovementScan } from "./server/settings/engineImprovements.ts";
 export {
   answerProjectQuestion,
+  editProjectGlossary,
   readMemoryEvidence,
   readProjectKnowledgeJobs,
   readProjectWiki,

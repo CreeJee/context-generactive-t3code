@@ -5097,6 +5097,8 @@ const layerWsRpc = (
             contextAgentAppSettings.readProjectKnowledgeJobs(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: (input) =>
             contextAgentAppSettings.runProjectKnowledgeJob(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary]: (input) =>
+            contextAgentAppSettings.editProjectGlossary(input),
         });
         const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
         const otherHandlers: Pick<typeof handlers, Exclude<RemainingWsRpc, SplitWsRpc>["_tag"]> =

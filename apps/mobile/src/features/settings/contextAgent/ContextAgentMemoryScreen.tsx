@@ -24,10 +24,10 @@ import { AppText as Text, AppTextInput } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { Progress } from "../../../components/ui/Progress";
 import { SegmentedControl } from "../../../components/ui/SegmentedControl";
-import { SettingsRow } from "../components/SettingsRow";
 import { SettingsSection } from "../components/SettingsSection";
 import { SettingsSwitchRow } from "../components/SettingsSwitchRow";
 import { wholeNumber } from "./contextAgentModelChoices";
+import { ContextAgentMobileMemoryBrowser } from "./ContextAgentMobileMemoryBrowser";
 import {
   type ContextAgentMobileControls,
   ContextAgentMobileSettingsShell,
@@ -65,18 +65,11 @@ export function SettingsContextAgentMemoryRouteScreen() {
     <ContextAgentMobileSettingsShell
       title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
     >
-      {({ settings, controls }) => (
+      {({ target, settings, controls, onError }) => (
         <>
           <SettingsSection
             title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
           >
-            <SettingsRow
-              icon="doc.text"
-              label={gt`Wiki & knowledge`}
-              value={gt`Inspect LLM wiki domain rules, background knowledge, ADRs, PM questions, and memory evidence.`}
-              valuePosition="below"
-              target="SettingsContextAgentKnowledge"
-            />
             <SummaryStartRow
               percent={settings.conversation.summaryStartPercent}
               controls={controls}
@@ -142,6 +135,13 @@ export function SettingsContextAgentMemoryRouteScreen() {
           </SettingsSection>
 
           <ImportsSection imports={settings.imports} controls={controls} />
+
+          <ContextAgentMobileMemoryBrowser
+            environmentId={target.environmentId}
+            instanceId={target.input.instanceId}
+            settings={settings}
+            onError={onError}
+          />
         </>
       )}
     </ContextAgentMobileSettingsShell>

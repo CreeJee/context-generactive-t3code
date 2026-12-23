@@ -563,6 +563,8 @@ import {
   ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsError,
   ContextAgentAppSettingsUpdate,
+  ContextAgentEditProjectGlossaryInput,
+  ContextAgentEditProjectGlossaryResult,
   ContextAgentImprovementScanInput,
   ContextAgentImprovements,
   ContextAgentProjectKnowledgeJobsResult,
@@ -2716,6 +2718,15 @@ const WsContextAgentRunProjectKnowledgeJobRpc = Rpc.make(
   },
 );
 
+const WsContextAgentEditProjectGlossaryRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary,
+  {
+    payload: ContextAgentEditProjectGlossaryInput,
+    success: ContextAgentEditProjectGlossaryResult,
+    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsSubscribeTerminalMetadataRpc = Rpc.make(WS_METHODS.subscribeTerminalMetadata, {
   payload: Schema.Struct({}),
   success: TerminalMetadataStreamEvent,
@@ -3256,4 +3267,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentAnswerProjectQuestionRpc,
   WsContextAgentReadProjectKnowledgeJobsRpc,
   WsContextAgentRunProjectKnowledgeJobRpc,
+  WsContextAgentEditProjectGlossaryRpc,
 ).middleware(RpcScopeAuthorization);
