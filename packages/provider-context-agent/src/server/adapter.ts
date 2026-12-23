@@ -53,6 +53,7 @@ import {
 } from "./acpSupport.ts";
 import { withCommandAnswer } from "./commandAnswers.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import { contextAgentPromptFailure } from "./promptFailure.ts";
 import {
   postContextAgentSessionClosed,
   postContextAgentSessionModel,
@@ -221,6 +222,7 @@ export function makeContextAgentAcpAdapterFlavor(
         ),
       );
     },
+    promptFailure: contextAgentPromptFailure,
     // The engine applies the thread's mode itself; T3 sends it as the ACP session mode.
     lockSessionModeToPolicy: true,
     sessionModeForPolicy: contextAgentModeForPolicy,
