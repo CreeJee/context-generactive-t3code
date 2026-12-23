@@ -6,7 +6,7 @@ import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/Prov
 import {
   contextAgentAcpArgs,
   contextAgentApprovalOptions,
-  contextAgentAutoCompactThreshold,
+  contextAgentCompactionUsage,
   contextAgentForkFromTurn,
   contextAgentModeForPolicy,
   contextAgentReportedGoal,
@@ -89,16 +89,23 @@ describe("context-agent goal reports", () => {
 });
 
 describe("context-agent automatic compaction", () => {
-  const threshold = (_meta?: NonNullable<EffectAcpSchema.SessionNotification["_meta"]>) =>
-    contextAgentAutoCompactThreshold({
+  const usage = (_meta?: NonNullable<EffectAcpSchema.SessionNotification["_meta"]>) =>
+    contextAgentCompactionUsage({
       sessionId: "session-1",
       update: { sessionUpdate: "usage_update", used: 1, size: 2, ...(_meta ? { _meta } : {}) },
     });
 
-  it("reads where the engine compacts, which an older engine does not say", () => {
-    assert.strictEqual(threshold({ "context-agent": { autoCompactThreshold: 167_000 } }), 167_000);
-    assert.isUndefined(threshold({ "context-agent": { autoCompactThreshold: 0 } }));
-    assert.isUndefined(threshold());
+  it("reads where the engine compacts and until when its cache lasts, as far as it says", () => {
+    const told = {
+      autoCompactThreshold: 167_000,
+      promptCacheExpiresAt: "2026-12-23T13:00:00.000Z",
+    };
+    assert.deepEqual(usage({ "context-agent": told }), told);
+    assert.deepEqual(usage({ "context-agent": { autoCompactThreshold: 167_000 } }), {
+      autoCompactThreshold: 167_000,
+    });
+    assert.deepEqual(usage({ "context-agent": { autoCompactThreshold: 0 } }), {});
+    assert.deepEqual(usage(), {});
   });
 });
 

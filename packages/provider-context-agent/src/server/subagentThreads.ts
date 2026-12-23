@@ -23,6 +23,7 @@ import type * as EffectAcpSchema from "effect-acp/schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
 import { cutShort, EngineRead, readSession } from "./board/engineBoard.ts";
+import { withCommandAnswer } from "./commandAnswers.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import { JsonTaggedUnion } from "./engineUnion.ts";
 
@@ -315,7 +316,9 @@ const toolCallState = (
             content: [{ type: "content", content: { type: "text", text: cutShort(view.text) } }],
           }),
     },
-  }).events.flatMap((event) => (event._tag === "ToolCallUpdated" ? [event.toolCall] : []));
+  }).events.flatMap((event) =>
+    event._tag === "ToolCallUpdated" ? [withCommandAnswer(event.toolCall)] : [],
+  );
 };
 
 const entriesOf = (

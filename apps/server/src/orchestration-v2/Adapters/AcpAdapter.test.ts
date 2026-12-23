@@ -2033,9 +2033,13 @@ describe("AcpAdapter", () => {
         ["ticker", "tick"],
         ["text-ticker", "tock"],
       ] as const) {
-        const ticks = items.filter((i) => i.nativeItemRef?.nativeId?.endsWith(id));
+        // The first output is stored with the item; what follows is told live only.
+        const ticks = items
+          .filter((i) => i.nativeItemRef?.nativeId?.endsWith(id))
+          .map((i) => encodeJson(i));
+        const live = acp.eventsOf("command_output.delta").map((e) => e.chunk);
         for (let t = 1; t <= 5; t++)
-          assert.isTrue(ticks.some((i) => encodeJson(i).includes(`${word} ${t}`)));
+          assert.isTrue([...ticks, ...live].some((text) => text.includes(`${word} ${t}`)));
       }
     }).pipe(Effect.provide(layerTest)),
   );
@@ -3050,6 +3054,52 @@ describe("AcpAdapter", () => {
         (yield* acp.harness.session.readThreadSnapshot({
           providerThread: acp.thread.currentProviderThread(),
         })).messages.some((m) => m.text === "late authoritative text"),
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("streams a running command's later output without storing each snapshot", () =>
+    Effect.gen(function* () {
+      const output = (text: string) => ({
+        status: "in_progress",
+        content: [{ type: "content", content: { type: "text", text } }],
+      });
+      const acp = yield* openAcpHarness({
+        runtime: {
+          onPrompt: Effect.fn("liveOutput.onPrompt")(function* (_p, _o, ctrl) {
+            yield* emit(
+              ctrl,
+              u.tc("live-1", "npm test", "execute", "in_progress", {
+                rawInput: { command: "npm test" },
+              }),
+              u.tcu("live-1", output("one\n")),
+              u.tcu("live-1", output("one\ntwo\n")),
+              u.tcu("live-1", output("one\ntwo\n")),
+              u.tcu("live-1", output("one\ntwo\nthree\n")),
+              u.done("live-1", { rawOutput: { output: "one\ntwo\nthree\nfour\n", exitCode: 0 } }),
+            );
+            return END_TURN;
+          }),
+        },
+      });
+      yield* acp.thread.turn("run");
+      const rows = acp.items().filter((item) => item.type === "command_execution");
+      assert.deepEqual(
+        rows.map((row) => [row.status, row.output]),
+        [
+          ["running", undefined],
+          ["running", "one\n"],
+          ["completed", "one\ntwo\nthree\nfour\n"],
+        ],
+      );
+      assert.deepEqual(
+        acp
+          .eventsOf("command_output.delta")
+          .map(({ itemId, chunk, replace }) => [itemId === rows[0]?.id, chunk, replace]),
+        [
+          [true, "one\ntwo\n", true],
+          [true, "one\ntwo\nthree\n", true],
+        ],
       );
     }).pipe(Effect.provide(layerTest)),
   );

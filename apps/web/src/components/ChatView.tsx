@@ -3107,6 +3107,7 @@ export default function ChatView(props: ChatViewProps) {
           usedTokens: activeContextWindow.usedTokens,
           updatedAt: activeContextWindow.updatedAt,
           promptCacheTtlMs: activeThreadLiveTokenUsage?.promptCacheTtlMs,
+          promptCacheExpiresAt: activeContextWindow.promptCacheExpiresAt,
         })
       : null;
   const resumeCompactionAvailable = useDeadlinePassed(resumeCompactionDeadlineMs);

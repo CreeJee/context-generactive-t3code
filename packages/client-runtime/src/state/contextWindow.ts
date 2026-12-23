@@ -11,6 +11,7 @@ import {
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   COMPACTION_SUGGESTION_MIN_TOKENS,
+  compactsIdleThreads,
   isClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
 import * as DateTime from "effect/DateTime";
@@ -240,6 +241,9 @@ export function deriveLatestContextWindowSnapshot(
       compactsAutomatically: providerUsage.compactsAutomatically ?? null,
       cost: providerUsage.cost ?? null,
       autoCompactThreshold: providerUsage.autoCompactThreshold ?? null,
+      ...(providerUsage.promptCacheExpiresAt === undefined
+        ? {}
+        : { promptCacheExpiresAt: providerUsage.promptCacheExpiresAt }),
       updatedAt: DateTime.formatIso(providerUsageUpdatedAt),
     };
   }
@@ -282,14 +286,18 @@ export function resumeCompactionAvailableAtMs(input: {
   readonly usedTokens: number | null | undefined;
   readonly updatedAt: string | null | undefined;
   readonly promptCacheTtlMs?: number | undefined;
+  /** When the cache expires, from an agent that says it. */
+  readonly promptCacheExpiresAt?: string | null | undefined;
 }): number | null {
   if (
-    input.provider !== "claudeAgent" ||
+    !compactsIdleThreads(input.provider) ||
     (input.usedTokens ?? 0) < COMPACTION_SUGGESTION_MIN_TOKENS
   ) {
     return null;
   }
 
+  const expiresAt = Date.parse(input.promptCacheExpiresAt ?? "");
+  if (Number.isFinite(expiresAt)) return expiresAt;
   const updatedAt = Date.parse(input.updatedAt ?? "");
   if (!Number.isFinite(updatedAt)) return null;
   return updatedAt + (input.promptCacheTtlMs ?? CLAUDE_RESUME_COMPACTION_FALLBACK_MS);
@@ -300,6 +308,7 @@ export function shouldOfferResumeCompaction(input: {
   readonly usedTokens: number | null | undefined;
   readonly updatedAt: string | null | undefined;
   readonly promptCacheTtlMs?: number | undefined;
+  readonly promptCacheExpiresAt?: string | null | undefined;
   readonly now: string;
 }): boolean {
   const availableAt = resumeCompactionAvailableAtMs(input);
@@ -390,6 +399,7 @@ export function compactBeforeSendTokens(input: {
       usedTokens: contextWindow.usedTokens,
       updatedAt: contextWindow.updatedAt,
       promptCacheTtlMs: liveUsage?.promptCacheTtlMs,
+      promptCacheExpiresAt: contextWindow.promptCacheExpiresAt,
       now: input.now,
     })
     ? contextWindow.usedTokens

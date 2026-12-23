@@ -586,10 +586,13 @@ export interface AcpAdapterFlavor {
   readonly extractContextUsage?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => ThreadTokenUsageSnapshot | undefined;
-  /** Where the agent compacts the session by itself, when its `usage_update` says so. */
-  readonly readAutoCompactThreshold?: (
+  /**
+   * What the agent's `usage_update` says for compaction: where it compacts the session by itself,
+   * and until when the latest request stays in the provider's prompt cache.
+   */
+  readonly readCompactionUsage?: (
     notification: EffectAcpSchema.SessionNotification,
-  ) => number | undefined;
+  ) => Pick<ThreadTokenUsageSnapshot, "autoCompactThreshold" | "promptCacheExpiresAt">;
   /**
    * Agent updates that belong to no turn (Kiro's own cloud-config fetch). They
    * are dropped before anything reads them, so they neither show in the turn
@@ -1660,6 +1663,19 @@ function textFromUnknown(value: unknown): string | undefined {
   return undefined;
 }
 
+function commandOutputText({ data }: AcpToolCallState): string | undefined {
+  return textFromUnknown(data.rawOutput ?? data.content) || textFromUnknown(data.content);
+}
+
+/** The output of a running command, whose row shows it live; undefined for any other call. */
+function runningCommandOutput(toolCall: AcpToolCallState | undefined): string | undefined {
+  return toolCall?.kind === "execute" &&
+    toolCall.status === "inProgress" &&
+    structuredFileChanges(toolCall).length === 0
+    ? commandOutputText(toolCall) || undefined
+    : undefined;
+}
+
 function commandExitCode(value: unknown): number | undefined {
   const record = unknownRecord(value);
   for (const key of ["exitCode", "exit_code", "code"]) {
@@ -2641,7 +2657,7 @@ function buildAcpStandardToolTurnItem(input: {
     }
     case "execute": {
       const exitCode = acpProjectedCommandExitCode(status, rawOutput);
-      const output = textFromUnknown(rawOutput) || textFromUnknown(toolCall.data.content);
+      const output = commandOutputText(toolCall);
       return {
         ...base,
         type: "command_execution",
@@ -7319,15 +7335,41 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               return;
             }
           }
+          // A running command's row stores its output once. Later output only streams, so a long
+          // command does not store its whole output again with every update.
+          const liveOutput =
+            stoppedStatus === undefined && runningCommandOutput(previous) !== undefined
+              ? runningCommandOutput(toolCall)
+              : undefined;
+          const streamsOutput =
+            liveOutput !== undefined &&
+            extractMcpToolCallIdentity(toolCall, {
+              embeddedTerminalCommands: embeddedTerminalCommands(
+                context.nativeThreadId,
+                toolCall.toolCallId,
+              ),
+            }) === undefined;
+          if (streamsOutput && liveOutput !== runningCommandOutput(previous)) {
+            yield* emitProviderEvent({
+              type: "command_output.delta",
+              driver,
+              threadId: context.input.threadId,
+              itemId: providerTurnItemId(`${context.nativeThreadId}:tool:${toolCall.toolCallId}`),
+              // ACP reports the output so far, not what was added.
+              chunk: liveOutput,
+              replace: true,
+            });
+          }
           if (
             stoppedStatus === undefined &&
-            !shouldPersistToolUpdate(
-              context,
-              toolCall.toolCallId,
-              previous,
-              toolCall,
-              merged.status,
-            )
+            ((streamsOutput && previous?.title === toolCall.title) ||
+              !shouldPersistToolUpdate(
+                context,
+                toolCall.toolCallId,
+                previous,
+                toolCall,
+                merged.status,
+              ))
           ) {
             yield* rearmDeferredFinalize(context);
             return;
@@ -8718,10 +8760,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
-              const autoCompactThreshold = flavor.readAutoCompactThreshold?.(notification);
               const usage: ThreadTokenUsageSnapshot = {
                 ...stateEvent.usage,
-                ...(autoCompactThreshold === undefined ? {} : { autoCompactThreshold }),
+                ...flavor.readCompactionUsage?.(notification),
               };
               yield* Ref.update(contextUsageBySessionId, (current) =>
                 new Map(current).set(notification.sessionId, usage),
