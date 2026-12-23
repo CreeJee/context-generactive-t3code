@@ -25,6 +25,12 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts,
       idleTtlMs: 0,
     }),
+    // The models the app's accounts can run, while a model picker is in use.
+    modelChoices: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:context-agent:model-choices",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices,
+      idleTtlMs: 0,
+    }),
     // One change to the app's accounts, a model test, or a look at an endpoint's models.
     accountCommand: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:account-command",

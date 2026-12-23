@@ -820,6 +820,10 @@
       "types": "./src/state/contextAgentSettings.ts",
       "default": "./src/state/contextAgentSettings.ts"
     },
+    "./context-agent-models": {
+      "types": "./src/contextAgentModels.ts",
+      "default": "./src/contextAgentModels.ts"
+    },
     "./context-agent-wiki": {
       "types": "./src/contextAgentWiki.ts",
       "default": "./src/contextAgentWiki.ts"

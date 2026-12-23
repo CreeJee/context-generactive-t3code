@@ -24,6 +24,7 @@ import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   subscribeAccounts: "contextAgent.subscribeAccounts",
+  subscribeModelChoices: "contextAgent.subscribeModelChoices",
   accountCommand: "contextAgent.accountCommand",
   subscribeAppSettings: "contextAgent.subscribeAppSettings",
   appSettingsCommand: "contextAgent.appSettingsCommand",
@@ -129,10 +130,18 @@ export const ContextAgentAccounts = Schema.Struct({
   endpoints: Schema.Array(ContextAgentEndpoint),
   /** Null until one is chosen. */
   defaultModel: Schema.NullOr(ContextAgentDefaultModel),
-  /** A signed-out subscription offers none. */
-  defaultModelChoices: Schema.Array(ContextAgentDefaultModelChoice),
 });
 export type ContextAgentAccounts = typeof ContextAgentAccounts.Type;
+
+/**
+ * The models a picker offers, read only while one is open. Each subscription and endpoint answers
+ * on its own, so `choices` grows while `reading`.
+ */
+export const ContextAgentModelChoices = Schema.Struct({
+  choices: Schema.Array(ContextAgentDefaultModelChoice),
+  reading: Schema.Boolean,
+});
+export type ContextAgentModelChoices = typeof ContextAgentModelChoices.Type;
 
 /**
  * The accounts as the app last answered them, one update per change. `Unreachable`: the app did

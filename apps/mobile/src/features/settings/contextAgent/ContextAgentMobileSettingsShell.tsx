@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
+import { isModelAvailable, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
@@ -34,10 +35,9 @@ import { SettingsSection } from "../components/SettingsSection";
 import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
 import {
   commandFailureMessage,
-  modelChoiceKey,
-  modelChoiceLabel,
-  modelSourceName,
-  selectionKey,
+  modelLabel,
+  READING_MODELS,
+  selectionSource,
 } from "./contextAgentModelChoices";
 
 const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
@@ -265,7 +265,18 @@ function LoadedAppSettings(props: {
 const UNSET = "unset";
 const SELECTED_ACCOUNT = "selected";
 
+/** The models the pickers offer: read beside the accounts, which never wait for them. */
+export function useContextAgentModelChoices(target: ContextAgentMobileAppValue["target"]) {
+  const query = useEnvironmentQuery(contextAgentSettingsEnvironment.modelChoices(target));
+  return {
+    /** Null until the first answer. */
+    modelChoices: query.data,
+    reading: query.error === null && (query.data?.reading ?? true),
+  };
+}
+
 export function ContextAgentModelPickerRow(props: {
+  readonly target: ContextAgentMobileAppValue["target"];
   readonly title: string;
   readonly description: string;
   readonly unsetLabel: string;
@@ -279,32 +290,27 @@ export function ContextAgentModelPickerRow(props: {
 }) {
   const gt = useGT();
   const { selection } = props;
-  const choices = props.accounts?.defaultModelChoices ?? [];
+  const { modelChoices, reading } = useContextAgentModelChoices(props.target);
+  const choices = modelChoices?.choices ?? [];
   const endpoints = props.accounts?.endpoints ?? [];
+  const source = selection === null ? null : selectionSource(selection);
   const current =
-    selection === null
+    source === null
       ? undefined
-      : choices.find((choice) => modelChoiceKey(choice) === selectionKey(selection));
-  const subscription =
-    current !== undefined && current.provider !== "openai-compatible"
-      ? props.accounts?.subscriptions.find(({ provider }) => provider === current.provider)
-      : undefined;
-  const missingLabel =
-    selection === null || current !== undefined
-      ? null
-      : gt`${{ model: selection.model }} · ${{
-          source: modelSourceName(
-            {
-              provider: selection.provider,
-              endpointId: selection.provider === "openai-compatible" ? selection.account : null,
-            },
-            endpoints,
-          ),
-        }} (not available now)`;
+      : choices.find((choice) => modelChoiceKey(choice) === modelChoiceKey(source));
+  const available =
+    source !== null &&
+    (props.accounts === null || isModelAvailable(props.accounts, modelChoices, source));
+  const subscription = available
+    ? props.accounts?.subscriptions.find(({ provider }) => provider === source.provider)
+    : undefined;
+  const sourceLabel = source === null ? null : modelLabel(source, current, endpoints);
   const label =
-    current !== undefined
-      ? modelChoiceLabel(current, endpoints)
-      : (missingLabel ?? props.unsetLabel);
+    sourceLabel === null
+      ? props.unsetLabel
+      : available
+        ? sourceLabel
+        : gt`${{ model: sourceLabel }} (not available now)`;
 
   const change = (next: ContextAgentModelSelection | null) => {
     void props.controls.run(props.onChange(next), gt`Could not change the model`);
@@ -314,9 +320,12 @@ export function ContextAgentModelPickerRow(props: {
     { id: UNSET, title: props.unsetLabel, state: selection === null ? "on" : "off" },
     ...choices.map((choice): MenuAction => ({
       id: modelChoiceKey(choice),
-      title: modelChoiceLabel(choice, endpoints),
+      title: modelLabel(choice, choice, endpoints),
       state: choice === current ? "on" : "off",
     })),
+    ...(reading
+      ? [{ id: READING_MODELS, title: gt`Reading models…`, attributes: { disabled: true } }]
+      : []),
   ];
 
   const accountActions: MenuAction[] =

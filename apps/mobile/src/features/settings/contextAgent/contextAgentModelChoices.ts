@@ -1,3 +1,4 @@
+import type { ContextAgentModelSource } from "@t3tools/client-runtime/context-agent-models";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type AtomCommandResult,
@@ -15,18 +16,16 @@ import { type M, mSource, msg } from "gt-react-native";
 
 export const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
 
-export const modelChoiceKey = (choice: {
-  readonly provider: ContextAgentAccountProvider;
-  readonly endpointId: string | null;
-  readonly model: string;
-}) => JSON.stringify([choice.provider, choice.endpointId, choice.model]);
+/** The menu row shown while some models are still being read. */
+export const READING_MODELS = "reading";
 
-export const selectionKey = (selection: ContextAgentModelSelection) =>
-  modelChoiceKey({
-    provider: selection.provider,
-    endpointId: selection.provider === "openai-compatible" ? selection.account : null,
-    model: selection.model,
-  });
+export const selectionSource = (
+  selection: ContextAgentModelSelection,
+): ContextAgentModelSource => ({
+  provider: selection.provider,
+  endpointId: selection.provider === "openai-compatible" ? selection.account : null,
+  model: selection.model,
+});
 
 export const modelSourceName = (
   source: { readonly provider: ContextAgentAccountProvider; readonly endpointId: string | null },
@@ -38,10 +37,12 @@ export const modelSourceName = (
       "")
     : SUBSCRIPTION_NAMES[source.provider];
 
-export const modelChoiceLabel = (
-  choice: ContextAgentDefaultModelChoice,
+/** Its listed name and where it runs; its id until a picker has read the lists. */
+export const modelLabel = (
+  source: ContextAgentModelSource,
+  choice: ContextAgentDefaultModelChoice | undefined,
   endpoints: ReadonlyArray<ContextAgentEndpoint>,
-) => `${choice.displayName} · ${modelSourceName(choice, endpoints)}`;
+) => `${choice?.displayName ?? source.model} · ${modelSourceName(source, endpoints)}`;
 
 export const wholeNumber = (text: string): number | null =>
   /^\d+$/.test(text.trim()) ? Number(text.trim()) : null;

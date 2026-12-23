@@ -5075,6 +5075,8 @@ const layerWsRpc = (
             contextAgentGoalWatch.attention,
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts]: (input) =>
             contextAgentAccounts.subscribe(input.instanceId),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices]: (input) =>
+            contextAgentAccounts.subscribeModelChoices(input.instanceId),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand]: (input) =>
             contextAgentAccounts.command(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings]: (input) =>

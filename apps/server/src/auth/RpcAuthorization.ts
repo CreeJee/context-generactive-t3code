@@ -99,6 +99,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.providerAuthLogout]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthSubscribe]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand]: AuthProvidersManageScope,

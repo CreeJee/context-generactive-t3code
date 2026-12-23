@@ -15,6 +15,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { hasConnectedModels, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import * as Data from "effect/Data";
@@ -44,11 +45,12 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import type { SettingsTarget } from "../settings-environment-filter";
 import {
   commandFailureMessage,
-  modelChoiceKey,
-  modelChoiceLabel,
+  modelLabel,
   positiveInteger,
+  READING_MODELS,
   SUBSCRIPTION_NAMES,
 } from "./contextAgentModelChoices";
+import { useContextAgentModelChoices } from "./ContextAgentMobileSettingsShell";
 
 const isUnreachableAccounts = ContextAgentAccountsUpdate.guards.Unreachable;
 const isUnknownInstance = ContextAgentAccountsUpdate.guards.UnknownInstance;
@@ -273,7 +275,7 @@ function AccountsContent({
 
   return (
     <View className="gap-4 px-4">
-      {accounts.defaultModelChoices.length === 0 ? (
+      {!hasConnectedModels(accounts) ? (
         <View className="rounded-xl border border-border-subtle bg-subtle p-3">
           <Text textRole="footnote" className="text-foreground-muted">
             <T>
@@ -285,7 +287,7 @@ function AccountsContent({
         </View>
       ) : null}
 
-      <DefaultModelSection accounts={accounts} controls={controls} />
+      <DefaultModelSection target={target} accounts={accounts} controls={controls} />
 
       {accounts.subscriptions.map((subscription) => {
         const providerName = SUBSCRIPTION_NAMES[subscription.provider];
@@ -487,20 +489,22 @@ function SignInBanner({
 }
 
 function DefaultModelSection({
+  target,
   accounts,
   controls,
 }: {
+  readonly target: Parameters<typeof useContextAgentModelChoices>[0];
   readonly accounts: ContextAgentAccounts;
   readonly controls: AccountControls;
 }) {
   const gt = useGT();
-  const { defaultModel, defaultModelChoices, endpoints } = accounts;
+  const { defaultModel, endpoints } = accounts;
+  const { modelChoices, reading } = useContextAgentModelChoices(target);
+  const choices = modelChoices?.choices ?? [];
   const current =
     defaultModel === null
       ? undefined
-      : defaultModelChoices.find(
-          (choice) => modelChoiceKey(choice) === modelChoiceKey(defaultModel),
-        );
+      : choices.find((choice) => modelChoiceKey(choice) === modelChoiceKey(defaultModel));
   const select = (choice: ContextAgentDefaultModelChoice, reasoningEffort: string) => {
     void controls.run(
       makeSelectDefaultModel({
@@ -512,11 +516,16 @@ function DefaultModelSection({
       gt`Could not change the default model`,
     );
   };
-  const modelActions: MenuAction[] = defaultModelChoices.map((choice) => ({
-    id: modelChoiceKey(choice),
-    title: modelChoiceLabel(choice, endpoints),
-    state: choice === current ? "on" : "off",
-  }));
+  const modelActions: MenuAction[] = [
+    ...choices.map((choice): MenuAction => ({
+      id: modelChoiceKey(choice),
+      title: modelLabel(choice, choice, endpoints),
+      state: choice === current ? "on" : "off",
+    })),
+    ...(reading
+      ? [{ id: READING_MODELS, title: gt`Reading models…`, attributes: { disabled: true } }]
+      : []),
+  ];
   const effortActions: MenuAction[] =
     current !== undefined
       ? current.reasoningEfforts.map((effort) => ({
@@ -541,7 +550,7 @@ function DefaultModelSection({
           title={gt`Default model`}
           actions={modelActions}
           onPressAction={({ nativeEvent }) => {
-            const choice = defaultModelChoices.find(
+            const choice = choices.find(
               (candidate) => modelChoiceKey(candidate) === nativeEvent.event,
             );
             if (choice !== undefined && choice !== current) {
@@ -551,12 +560,10 @@ function DefaultModelSection({
         >
           <Chip
             label={
-              current !== undefined
-                ? modelChoiceLabel(current, endpoints)
-                : (defaultModel?.model ?? gt`Not chosen`)
+              defaultModel === null ? gt`Not chosen` : modelLabel(defaultModel, current, endpoints)
             }
             trailingIcon="chevron.down"
-            disabled={controls.disabled || defaultModelChoices.length === 0}
+            disabled={controls.disabled || !hasConnectedModels(accounts)}
           />
         </Menu>
         {current !== undefined && current.reasoningEfforts.length > 1 ? (

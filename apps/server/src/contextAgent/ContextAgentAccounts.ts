@@ -3,6 +3,7 @@ import {
   type ContextAgentAccountCommandInput,
   ContextAgentAccountCommandResult,
   ContextAgentAccountsUpdate,
+  type ContextAgentModelChoices,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import {
@@ -29,6 +30,10 @@ export class ContextAgentAccounts extends Context.Service<
     readonly subscribe: (
       instanceId: ProviderInstanceId,
     ) => Stream.Stream<ContextAgentAccountsUpdate>;
+    /** The models that app's accounts can run, for a client with a model picker in use. */
+    readonly subscribeModelChoices: (
+      instanceId: ProviderInstanceId,
+    ) => Stream.Stream<ContextAgentModelChoices>;
     /** Carries out a client's account command in the instance's app. */
     readonly command: (
       input: ContextAgentAccountCommandInput,
@@ -117,6 +122,18 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const noModelChoices: ContextAgentModelChoices = { choices: [], reading: false };
+  const subscribeModelChoices = (instanceId: ProviderInstanceId) =>
+    followContextAgentApp(app, instanceId).pipe(
+      Stream.switchMap(
+        FollowedContextAgentApp.$match({
+          UnknownInstance: () => Stream.succeed(noModelChoices),
+          Unreachable: () => Stream.succeed(noModelChoices),
+          Answering: ({ url }) => feeds.subscribeModelChoices(url),
+        }),
+      ),
+    );
+
   const command = Effect.fn("ContextAgentAccounts.command")(function* ({
     instanceId,
     command,
@@ -130,7 +147,7 @@ const make = Effect.gen(function* () {
     return result;
   });
 
-  return ContextAgentAccounts.of({ subscribe, command });
+  return ContextAgentAccounts.of({ subscribe, subscribeModelChoices, command });
 });
 
 export const layer = Layer.effect(ContextAgentAccounts, make);

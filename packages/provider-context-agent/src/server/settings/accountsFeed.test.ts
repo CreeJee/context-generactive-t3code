@@ -136,6 +136,23 @@ describe("context-agent accounts feed", () => {
     }),
   );
 
+  it.effect("reads the models again when an account changes", () =>
+    Effect.gen(function* () {
+      const app = yield* makeApp;
+      const feeds = yield* makeContextAgentAccountsFeeds(app.client, options);
+      const read = yield* Queue.unbounded<number>();
+      yield* feeds.subscribeModelChoices(APP_URL).pipe(
+        Stream.filter(({ reading }) => !reading),
+        Stream.runForEach(({ choices }) => Queue.offer(read, choices.length)),
+        Effect.forkScoped,
+      );
+      assert.strictEqual(yield* Queue.take(read), 25);
+      app.state.label = "Work";
+      yield* feeds.refresh(APP_URL);
+      assert.strictEqual(yield* Queue.take(read), 25);
+    }),
+  );
+
   it.effect("a refresh reads again for the open views and does nothing with none open", () =>
     Effect.gen(function* () {
       const app = yield* makeApp;
