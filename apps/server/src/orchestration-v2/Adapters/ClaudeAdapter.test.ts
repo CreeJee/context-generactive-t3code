@@ -764,6 +764,20 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
   });
 
+  it("puts the project's glossary in the system prompt", () => {
+    const options = ClaudeAdapter.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-glossary",
+      resume: false,
+      cwd: "/workspace",
+      projectGlossary: "[Project glossary]\n- 주문: what a customer asked for",
+    });
+    assert.include(
+      (options.systemPrompt as { readonly append?: string }).append,
+      "\n\n[Project glossary]\n- 주문: what a customer asked for",
+    );
+  });
+
   it("passes workspace folders and every --add-dir and --plugin-dir launch directory to Claude", () => {
     const options = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,

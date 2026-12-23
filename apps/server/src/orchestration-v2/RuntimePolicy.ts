@@ -4,6 +4,7 @@ import {
   ModelSelection,
   OrchestrationV2AppThread,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   RuntimeMode,
   ThreadId,
@@ -14,6 +15,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as ContextAgentProjectGlossary from "../contextAgent/ContextAgentProjectGlossary.ts";
+import { resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -92,6 +95,12 @@ export function providerRuntimeMode(
     : "approval-required";
 }
 
+/** The agents T3 gives the project's glossary; context-agent puts it in its own prompts. */
+const GLOSSARY_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set([
+  ProviderDriverKind.make("claudeAgent"),
+  ProviderDriverKind.make("codex"),
+]);
+
 const refuseAboveCeiling = (
   managedPolicy: ServerSettings.ServerSettingsService["Service"]["managedPolicy"],
   thread: OrchestrationV2AppThread,
@@ -138,12 +147,14 @@ export const layerFromProjectStore: Layer.Layer<
   | ServerSettings.ServerSettingsService
   | WorkspaceFolders.WorkspaceFolders
   | AgentSourceControlEnvironment.AgentSourceControlEnvironment
+  | ContextAgentProjectGlossary.ContextAgentProjectGlossary
 > = Layer.effect(
   RuntimePolicyV2,
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
     const agentEnvironment = yield* AgentSourceControlEnvironment.AgentSourceControlEnvironment;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
+    const glossary = yield* ContextAgentProjectGlossary.ContextAgentProjectGlossary;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -213,9 +224,26 @@ export const layerFromProjectStore: Layer.Layer<
           Effect.orElseSucceed(() => false),
         );
         const environment = instanceSetsToken ? {} : yield* agentEnvironment.forCheckout(cwd);
+        const projectGlossary =
+          instance !== undefined && GLOSSARY_DRIVERS.has(instance.driverKind)
+            ? yield* serverSettings.getSettings.pipe(
+                Effect.flatMap((settings) =>
+                  glossary.promptFor({
+                    folder: cwd,
+                    servers: resolveAgentTools(
+                      settings,
+                      input.thread.projectId,
+                      input.thread.toolOverrides,
+                    ).servers,
+                  }),
+                ),
+                Effect.orElseSucceed(() => ""),
+              )
+            : "";
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
+          ...(projectGlossary === "" ? {} : { projectGlossary }),
           ...(Object.keys(environment).length === 0 ? {} : { environment }),
         });
       }),

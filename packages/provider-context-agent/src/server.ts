@@ -25,6 +25,8 @@ export {
   sendAgentMessage,
   startGoalBoard,
 } from "./server/board/engineBoard.ts";
+export { ENGINE_MCP_SERVER_NAME } from "./server/constants.ts";
+export { readProjectGlossaryPrompt } from "./server/projectGlossary.ts";
 export { postContextAgentSessionClosed } from "./server/status.ts";
 export {
   type ContextAgentConversation,
