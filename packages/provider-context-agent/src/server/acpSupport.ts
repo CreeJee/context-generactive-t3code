@@ -9,6 +9,7 @@ import {
   PositiveInt,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
+  type ThreadTokenUsageSnapshot,
 } from "@t3tools/contracts";
 import type { ContextAgentSettings } from "../settings.ts";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
@@ -78,17 +79,25 @@ export function contextAgentReportedGoal(
   return Option.isSome(reported) ? reported.value["context-agent"].goal : undefined;
 }
 
-const decodeAutoCompactThreshold = Schema.decodeUnknownOption(
-  Schema.Struct({ "context-agent": Schema.Struct({ autoCompactThreshold: PositiveInt }) }),
+const decodeCompactionUsage = Schema.decodeUnknownOption(
+  Schema.Struct({
+    "context-agent": Schema.Struct({
+      autoCompactThreshold: Schema.optional(PositiveInt),
+      promptCacheExpiresAt: Schema.optional(Schema.String),
+    }),
+  }),
 );
 
-/** The input size past which the engine compacts a conversation; its context meter marks it. */
-export function contextAgentAutoCompactThreshold(
+/**
+ * The input size past which the engine compacts a conversation, which its context meter marks, and
+ * when the provider drops the latest request from its cache, which idle compaction goes by.
+ */
+export function contextAgentCompactionUsage(
   notification: EffectAcpSchema.SessionNotification,
-): number | undefined {
-  if (notification.update.sessionUpdate !== "usage_update") return undefined;
-  const reported = decodeAutoCompactThreshold(notification.update._meta);
-  return Option.isSome(reported) ? reported.value["context-agent"].autoCompactThreshold : undefined;
+): Pick<ThreadTokenUsageSnapshot, "autoCompactThreshold" | "promptCacheExpiresAt"> {
+  if (notification.update.sessionUpdate !== "usage_update") return {};
+  const reported = decodeCompactionUsage(notification.update._meta);
+  return Option.isSome(reported) ? reported.value["context-agent"] : {};
 }
 
 const BridgeSteering = Schema.Struct({

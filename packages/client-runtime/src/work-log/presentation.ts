@@ -461,6 +461,8 @@ function workEntryIndicatesToolFailureFromOutput(
   ) {
     return true;
   }
+  // A running command can still succeed after it prints a failure of one of its steps.
+  if (entry.toolLifecycleStatus === "inProgress") return false;
   const item = entry.structuredPayload;
   if (item?.type === "command_execution") {
     // The exit code outranks text in the output or the command itself.
