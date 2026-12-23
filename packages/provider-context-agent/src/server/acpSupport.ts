@@ -151,12 +151,19 @@ export const contextAgentForkFromTurn = {
 /**
  * The bridge's report that a run the engine started by itself, which it relays outside a prompt,
  * began (`running`) or ended (`idle`). Such a run shows as a continuation turn that no prompt
- * answer ends; its `idle` does.
+ * answer ends; its `idle` does, with the error of a run that failed.
  */
 export const CONTEXT_AGENT_WORK_NOTIFICATION = "_context-agent/work";
 export const ContextAgentWork = Schema.Struct({
   sessionId: Schema.String,
   state: Schema.Literals(["running", "idle"]),
+  error: Schema.optionalKey(
+    Schema.Struct({
+      code: Schema.Int,
+      message: Schema.String,
+      data: Schema.optionalKey(Schema.Json),
+    }),
+  ),
 });
 
 /**

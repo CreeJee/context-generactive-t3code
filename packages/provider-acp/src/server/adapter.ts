@@ -354,10 +354,12 @@ export interface AcpAdapterExtensionContext {
   /**
    * For agents that hold `session/prompt` past their foreground work on ACP v1. An idle settles
    * the run only after a `running` report during it, so an earlier prompt's idle cannot.
+   * An idle with an `error` fails the run; one that no turn shows gets a continuation to show it.
    */
   readonly reportForegroundWork: (notice: {
     readonly sessionId: string;
     readonly state: "running" | "idle";
+    readonly error?: EffectAcpSchema.PromptResponse["error"];
   }) => Effect.Effect<void>;
   readonly requestUserInput: (
     input: AcpAdapterUserInputRequest,
@@ -3209,6 +3211,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         let agentBackgroundWork: ReadonlyArray<EffectAcpSchema.BackgroundWork> | null = null;
         // The root's last reportForegroundWork state; undefined until the agent reports one.
         let rootForegroundWork: "running" | "idle" | undefined;
+        // The failure of agent-started work that ended before a turn could show it.
+        let unshownForegroundFailure: OrchestrationV2ProviderFailure | undefined;
         const agentRequests = new Set<object>();
         const nativeChildren = new Map<string, AcpNativeChildSession>();
         const extractSubagentUpdate = (tool: AcpToolCallState) =>
@@ -3313,6 +3317,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           agentWork = null;
           agentBackgroundWork = null;
           rootForegroundWork = undefined;
+          unshownForegroundFailure = undefined;
           agentRequests.clear();
           nativeChildren.clear();
           yield* Ref.set(activeSessionSetup, setup);
@@ -8488,6 +8493,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : makeProviderFailure({ message, code: stopReason, class: "provider_error" });
         };
 
+        const endForegroundWork = Effect.fnUntraced(function* (
+          context: ActiveAcpTurn,
+          failure: OrchestrationV2ProviderFailure | undefined,
+        ) {
+          if (failure === undefined) return yield* finalizeTurn(context, "completed");
+          yield* terminalizeOpenForegroundTools(context, "failed");
+          yield* finalizeTurn(context, "failed", failure);
+        });
+
         const settleIdleWork = Effect.fnUntraced(function* (
           context: ActiveAcpTurn,
         ): Effect.fn.Return<void> {
@@ -10729,19 +10743,27 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     if ((yield* Ref.get(activeSessionId)) === notice.sessionId) {
                       rootForegroundWork = notice.state;
                     }
+                    const failure =
+                      notice.state === "idle" && notice.error != null
+                        ? idleErrorFailure(notice.error)
+                        : undefined;
                     const context = yield* Ref.get(activeTurn);
-                    if (
-                      context === null ||
-                      context.finalized ||
-                      context.interrupted ||
-                      context.nativeThreadId !== notice.sessionId
-                    )
+                    if (context === null || context.finalized) {
+                      if (
+                        failure !== undefined &&
+                        (yield* Ref.get(activeSessionId)) === notice.sessionId
+                      ) {
+                        unshownForegroundFailure = failure;
+                        yield* offerContinuationRun(notice.sessionId);
+                      }
                       return;
+                    }
+                    if (context.interrupted || context.nativeThreadId !== notice.sessionId) return;
                     if (notice.state === "running") {
                       context.workAccepted = true;
                     } else if (context.workAccepted) {
                       yield* Deferred.succeed(context.foregroundIdle, undefined);
-                      yield* finalizeTurn(context, "completed");
+                      yield* endForegroundWork(context, failure);
                     }
                   }),
                 ).pipe(Effect.asVoid),
@@ -13292,6 +13314,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 if (!isContinuationTurn && !isAppOwnedWakeTurn && !preserveBufferedContinuation) {
                   yield* Ref.set(wakeBuffer, []);
                   yield* Ref.set(wakeReports, noWakeReports);
+                  unshownForegroundFailure = undefined;
                 }
                 if (preserveBufferedContinuation) return wasRequested;
                 yield* Ref.update(continuationGeneration, (value) => value + 1);
@@ -13587,10 +13610,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 Effect.map((drained) => drained.length),
               );
               // A root woken after foreground idle ends on its next idle report.
-              if (drainedWakeCount > 0 && rootForegroundWork !== undefined) {
+              if (
+                (drainedWakeCount > 0 || unshownForegroundFailure !== undefined) &&
+                rootForegroundWork !== undefined
+              ) {
                 yield* runtimeCallbackPermit.withPermit(
                   Effect.suspend(() => {
-                    if (rootForegroundWork === "idle") return finalizeTurn(context, "completed");
+                    const failure = unshownForegroundFailure;
+                    unshownForegroundFailure = undefined;
+                    if (rootForegroundWork === "idle") return endForegroundWork(context, failure);
                     context.workAccepted = true;
                     return Effect.void;
                   }),

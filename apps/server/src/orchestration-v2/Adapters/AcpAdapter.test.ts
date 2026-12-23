@@ -5778,6 +5778,93 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("context-agent shows why a run the engine started by itself failed", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("context-agent-test-relayed-failure");
+      const selfInvocation = yield* resolveSelfInvocation();
+      const acp = yield* openAcpHarness({
+        instanceId,
+        threadId: ThreadId.make("thread-context-agent-relayed-failure"),
+        runtimeMode: "auto-accept-edits",
+        continuation: true,
+        flavor: makeContextAgentAcpAdapterFlavor({
+          instanceId,
+          settings: CONTEXT_AGENT_SETTINGS,
+          environment: {},
+          selfInvocation,
+          engineCatalog: () => Effect.succeed(new Map()),
+          httpClient: HttpClient.make((request) =>
+            Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
+          ),
+          findExecutable: Effect.succeed("context-agent"),
+          appUrl: Effect.succeed("http://127.0.0.1:5173"),
+        }),
+        runtime: {
+          configOptions: [
+            selectOpt("mode", "Mode", "mode", "ask", [
+              ["supervised", "Supervised"],
+              ["ask", "Ask"],
+              ["auto", "Auto"],
+              ["full", "Full"],
+            ]),
+          ],
+        },
+      });
+      const reportWork = (work: object) =>
+        acp.controller().emitExtNotification(CONTEXT_AGENT_WORK_NOTIFICATION, {
+          sessionId: SESSION_ID,
+          ...work,
+        });
+      const failed = {
+        state: "idle",
+        error: {
+          code: -32603,
+          message: "Internal error: 답변을 받는 중에 공급자와의 연결이 끊겼습니다.",
+          data: { code: "provider_interrupted", detail: "connection closed: ETIMEDOUT" },
+        },
+      };
+      const expectFailed = (terminal: { readonly status: string; readonly failure?: unknown }) => {
+        assert.equal(terminal.status, "failed");
+        assert.deepEqual(terminal.failure, {
+          class: "transport_error",
+          message: "답변을 받는 중에 공급자와의 연결이 끊겼습니다.\nconnection closed: ETIMEDOUT",
+          code: "provider_interrupted",
+          retryable: true,
+        });
+      };
+      yield* acp.thread.turn("turn 1");
+
+      // The run fails while its turn shows it.
+      yield* reportWork({ state: "running" });
+      yield* acp.controller().emitSessionUpdate(u.msg("Working."));
+      const shown = yield* acp.thread.startTurn("Continuation", acp.continuation);
+      yield* reportWork(failed);
+      expectFailed(yield* shown.awaitTerminal());
+
+      // The run fails before the turn that shows its output starts.
+      yield* reportWork({ state: "running" });
+      yield* acp.controller().emitSessionUpdate(u.msg("Working again."));
+      yield* reportWork(failed);
+      assert.lengthOf(acp.offers, 2);
+      const late = yield* acp.thread.startTurn("Continuation", acp.continuation);
+      expectFailed(yield* late.awaitTerminal());
+
+      // The run fails before it says anything, so only the failure asks for a turn.
+      yield* reportWork({ state: "running" });
+      yield* reportWork(failed);
+      assert.lengthOf(acp.offers, 3);
+      const silent = yield* acp.thread.startTurn("Continuation", acp.continuation);
+      expectFailed(yield* silent.awaitTerminal());
+
+      // A failure that was shown does not fail the next run.
+      yield* reportWork({ state: "running" });
+      yield* acp.controller().emitSessionUpdate(u.msg("Done."));
+      yield* reportWork({ state: "idle" });
+      const next = yield* acp.thread.startTurn("Continuation", acp.continuation);
+      assert.equal((yield* next.awaitTerminal()).status, "completed");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("context-agent shows the agents at work and stops them without a restart", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("context-agent-test-agents");
