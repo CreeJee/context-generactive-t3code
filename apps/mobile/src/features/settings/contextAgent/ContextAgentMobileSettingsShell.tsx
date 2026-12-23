@@ -36,7 +36,8 @@ import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
 import {
   commandFailureMessage,
   modelLabel,
-  READING_MODELS,
+  modelListStateActions,
+  READ_MODELS_AGAIN,
   selectionSource,
 } from "./contextAgentModelChoices";
 
@@ -271,6 +272,9 @@ export function useContextAgentModelChoices(target: ContextAgentMobileAppValue["
   return {
     /** Null until the first answer. */
     modelChoices: query.data,
+    /** The accounts and endpoints whose models could not be read. */
+    failures: query.data?.failures ?? [],
+    retry: query.refresh,
     reading: query.error === null && (query.data?.reading ?? true),
   };
 }
@@ -290,7 +294,7 @@ export function ContextAgentModelPickerRow(props: {
 }) {
   const gt = useGT();
   const { selection } = props;
-  const { modelChoices, reading } = useContextAgentModelChoices(props.target);
+  const { modelChoices, reading, failures, retry } = useContextAgentModelChoices(props.target);
   const choices = modelChoices?.choices ?? [];
   const endpoints = props.accounts?.endpoints ?? [];
   const source = selection === null ? null : selectionSource(selection);
@@ -323,9 +327,7 @@ export function ContextAgentModelPickerRow(props: {
       title: modelLabel(choice, choice, endpoints),
       state: choice === current ? "on" : "off",
     })),
-    ...(reading
-      ? [{ id: READING_MODELS, title: gt`Reading models…`, attributes: { disabled: true } }]
-      : []),
+    ...modelListStateActions({ reading, failures }, endpoints, gt),
   ];
 
   const accountActions: MenuAction[] =
@@ -372,6 +374,7 @@ export function ContextAgentModelPickerRow(props: {
           title={props.title}
           actions={modelActions}
           onPressAction={({ nativeEvent }) => {
+            if (nativeEvent.event === READ_MODELS_AGAIN) return retry();
             if (nativeEvent.event === UNSET) {
               if (selection !== null) change(null);
               return;

@@ -130,16 +130,31 @@ export const ContextAgentAccounts = Schema.Struct({
   endpoints: Schema.Array(ContextAgentEndpoint),
   /** Null until one is chosen. */
   defaultModel: Schema.NullOr(ContextAgentDefaultModel),
+  /** Why the default model could not be read; `defaultModel` is null then. */
+  defaultModelFailure: Schema.optionalKey(Schema.String),
+  /** Always empty: clients before v0.10.0 refuse accounts without it. */
+  defaultModelChoices: Schema.optionalKey(Schema.Array(ContextAgentDefaultModelChoice)),
 });
 export type ContextAgentAccounts = typeof ContextAgentAccounts.Type;
 
+/** A subscription or an endpoint whose models could not be read, and why. */
+export const ContextAgentModelListFailure = Schema.Struct({
+  provider: ContextAgentAccountProvider,
+  endpointId: Schema.NullOr(Schema.String),
+  message: Schema.String,
+});
+export type ContextAgentModelListFailure = typeof ContextAgentModelListFailure.Type;
+
 /**
  * The models a picker offers, read only while one is open. Each subscription and endpoint answers
- * on its own, so `choices` grows while `reading`.
+ * on its own, so `choices` grows while `reading`; one that fails is named in `failures`.
  */
 export const ContextAgentModelChoices = Schema.Struct({
   choices: Schema.Array(ContextAgentDefaultModelChoice),
   reading: Schema.Boolean,
+  failures: Schema.Array(ContextAgentModelListFailure).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
 });
 export type ContextAgentModelChoices = typeof ContextAgentModelChoices.Type;
 
@@ -781,6 +796,11 @@ export const ContextAgentProjectOverlaySummary = Schema.Struct({
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
   origin: ContextAgentWikiOverlayOrigin,
+  /**
+   * The user changed the entry by hand. `origin` is `wiki_proposal` then, since clients before
+   * v0.10.0 refuse a wiki with an origin they do not know.
+   */
+  editedByUser: Schema.optionalKey(Schema.Boolean),
   status: ContextAgentWikiOverlayStatus,
   baseRevisionAtOpen: Schema.Int,
   openedAt: Schema.String,
@@ -1080,13 +1100,21 @@ export const ContextAgentRunProjectKnowledgeJobInput = Schema.Struct({
 export type ContextAgentRunProjectKnowledgeJobInput =
   typeof ContextAgentRunProjectKnowledgeJobInput.Type;
 
-/** What the user changes in a project's glossary; `replaces` is the word's name before the change. */
+/**
+ * What the user changes in a project's glossary. `replaces` is the word's name before the change,
+ * and `asRead` the whole word as the user saw it: the app refuses a change to a word that is
+ * another by now.
+ */
 export const ContextAgentProjectGlossaryCommand = Schema.TaggedUnion({
   Put: {
     ...ContextAgentProjectGlossaryEntry.fields,
     replaces: Schema.optionalKey(Schema.String),
+    asRead: Schema.optionalKey(ContextAgentProjectGlossaryEntry),
   },
-  Remove: { term: Schema.String },
+  Remove: {
+    term: Schema.String,
+    asRead: Schema.optionalKey(ContextAgentProjectGlossaryEntry),
+  },
 });
 export type ContextAgentProjectGlossaryCommand = typeof ContextAgentProjectGlossaryCommand.Type;
 

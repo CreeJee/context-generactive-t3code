@@ -21,6 +21,9 @@ export function useContextAgentModelChoices(target: {
   return {
     /** Null until a picker opened and the first answer came. */
     modelChoices: query.data,
+    /** The accounts and endpoints whose models could not be read. */
+    failures: query.data?.failures ?? [],
+    retry: query.refresh,
     reading: opened && query.error === null && (query.data?.reading ?? true),
     onOpenChange: (open: boolean) => {
       if (open) setOpened(true);

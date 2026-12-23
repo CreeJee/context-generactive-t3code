@@ -47,7 +47,8 @@ import {
   commandFailureMessage,
   modelLabel,
   positiveInteger,
-  READING_MODELS,
+  modelListStateActions,
+  READ_MODELS_AGAIN,
   SUBSCRIPTION_NAMES,
 } from "./contextAgentModelChoices";
 import { useContextAgentModelChoices } from "./ContextAgentMobileSettingsShell";
@@ -498,8 +499,8 @@ function DefaultModelSection({
   readonly controls: AccountControls;
 }) {
   const gt = useGT();
-  const { defaultModel, endpoints } = accounts;
-  const { modelChoices, reading } = useContextAgentModelChoices(target);
+  const { defaultModel, defaultModelFailure, endpoints } = accounts;
+  const { modelChoices, reading, failures, retry } = useContextAgentModelChoices(target);
   const choices = modelChoices?.choices ?? [];
   const current =
     defaultModel === null
@@ -522,9 +523,7 @@ function DefaultModelSection({
       title: modelLabel(choice, choice, endpoints),
       state: choice === current ? "on" : "off",
     })),
-    ...(reading
-      ? [{ id: READING_MODELS, title: gt`Reading models…`, attributes: { disabled: true } }]
-      : []),
+    ...modelListStateActions({ reading, failures }, endpoints, gt),
   ];
   const effortActions: MenuAction[] =
     current !== undefined
@@ -544,12 +543,18 @@ function DefaultModelSection({
         <Text textRole="footnote" className="text-foreground-muted">
           {gt`The model the context-agent app runs when a client names none.`}
         </Text>
+        {defaultModelFailure === undefined ? null : (
+          <Text textRole="caption" accessibilityRole="alert" className="text-danger-foreground">
+            {defaultModelFailure}
+          </Text>
+        )}
       </View>
       <View className="flex-row flex-wrap gap-2">
         <Menu
           title={gt`Default model`}
           actions={modelActions}
           onPressAction={({ nativeEvent }) => {
+            if (nativeEvent.event === READ_MODELS_AGAIN) return retry();
             const choice = choices.find(
               (candidate) => modelChoiceKey(candidate) === nativeEvent.event,
             );
@@ -560,7 +565,11 @@ function DefaultModelSection({
         >
           <Chip
             label={
-              defaultModel === null ? gt`Not chosen` : modelLabel(defaultModel, current, endpoints)
+              defaultModel !== null
+                ? modelLabel(defaultModel, current, endpoints)
+                : defaultModelFailure === undefined
+                  ? gt`Not chosen`
+                  : gt`Could not be read`
             }
             trailingIcon="chevron.down"
             disabled={controls.disabled || !hasConnectedModels(accounts)}

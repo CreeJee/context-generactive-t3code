@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import {
   glossaryEntries,
+  type OpenGlossaryWord,
   pendingWikiChanges,
   questionNeedsAttention,
   wikiMarkdown,
@@ -137,6 +138,8 @@ function ProjectWiki({
   const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
   const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
+  // Kept here, so words being edited outlive a look at another part of the wiki.
+  const [openGlossaryWords, setOpenGlossaryWords] = useState<ReadonlyArray<OpenGlossaryWord>>([]);
 
   const wikiQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -273,17 +276,28 @@ function ProjectWiki({
         <Text textRole="footnote" className="px-2 text-foreground-muted">
           {gt`Update and restart the context-agent app to see the project's wiki.`}
         </Text>
-      ) : wikiQuery.error !== null ? (
-        <Notice tone="danger" message={wikiQuery.error} />
       ) : wikiData === null ? (
-        <View className="flex-row items-center gap-2 px-2 py-4">
-          <AppActivityIndicator size="small" />
-          <Text textRole="footnote" className="text-foreground-muted">
-            {gt`Loading the wiki…`}
-          </Text>
-        </View>
+        wikiQuery.error !== null ? (
+          <View className="gap-2">
+            <Notice tone="danger" message={wikiQuery.error} />
+            <Button size="compact" label={gt`Try again`} onPress={wikiQuery.refresh} />
+          </View>
+        ) : (
+          <View className="flex-row items-center gap-2 px-2 py-4">
+            <AppActivityIndicator size="small" />
+            <Text textRole="footnote" className="text-foreground-muted">
+              {gt`Loading the wiki…`}
+            </Text>
+          </View>
+        )
       ) : (
         <>
+          {wikiQuery.error === null ? null : (
+            <Notice
+              tone="danger"
+              message={`${gt`Could not read the wiki again, so this is how it was before.`} ${wikiQuery.error}`}
+            />
+          )}
           <PendingWikiChanges
             target={target}
             changes={pendingChanges}
@@ -711,9 +725,11 @@ function ProjectWiki({
               <View className="px-4 py-3">
                 <ContextAgentMobileGlossary
                   target={target}
+                  glossary={glossary}
                   entries={filteredGlossary}
-                  total={glossary.length}
                   editable={wikiData.glossary !== null}
+                  openWords={openGlossaryWords}
+                  setOpenWords={setOpenGlossaryWords}
                   onChanged={wikiQuery.refresh}
                   onError={onError}
                 />

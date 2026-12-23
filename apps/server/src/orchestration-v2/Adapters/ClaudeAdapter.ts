@@ -6197,6 +6197,8 @@ interface ClaudeLiveQueryContext {
   nativeThreadId: string;
   readonly settingsCwd: string | null;
   readonly launchArgSettings: ClaudeSdkSettings | undefined;
+  /** False when nothing answered for the project's glossary as the process started. */
+  readonly startedWithGlossary: boolean;
   readonly query: ClaudeAgentSdkQuerySession;
   readonly queryPolicyKey: string;
   readonly queryPolicyKeyWithoutWorkspace: string;
@@ -15879,9 +15881,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 nativeThreadId,
                 (yield* Ref.get(wakeBuffers)).get(nativeThreadId)?.messages ?? [],
               ));
-            // The SDK fixes suggestions at launch. Resume with the new option only when no work would be lost.
+            // The SDK fixes suggestions and the system prompt at launch. Resume with the new option,
+            // or with a glossary that was missing then, only when no work would be lost.
+            const missesGlossary =
+              !existing.startedWithGlossary &&
+              turnInput.runtimePolicy.projectGlossary !== undefined;
             if (
-              existing.options.promptSuggestions !== promptSuggestions &&
+              (existing.options.promptSuggestions !== promptSuggestions || missesGlossary) &&
               !keepsWork &&
               !heldTurnNotificationsByNativeThread.has(nativeThreadId) &&
               !sessionCronsByNativeThread.has(nativeThreadId) &&
@@ -16226,6 +16232,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             nativeThreadId,
             settingsCwd: turnInput.runtimePolicy.cwd,
             launchArgSettings,
+            startedWithGlossary: turnInput.runtimePolicy.projectGlossary !== undefined,
             query: querySession,
             queryPolicyKey: openedQueryPolicyKey,
             queryPolicyKeyWithoutWorkspace,

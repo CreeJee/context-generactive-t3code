@@ -122,7 +122,7 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const noModelChoices: ContextAgentModelChoices = { choices: [], reading: false };
+  const noModelChoices: ContextAgentModelChoices = { choices: [], reading: false, failures: [] };
   const subscribeModelChoices = (instanceId: ProviderInstanceId) =>
     followContextAgentApp(app, instanceId).pipe(
       Stream.switchMap(

@@ -41,6 +41,7 @@ import {
   useAccountSignIn,
 } from "./ContextAgentAccountSignIn";
 import { modelLabel, SUBSCRIPTION_NAMES } from "./contextAgentModelChoices";
+import { ContextAgentModelListFailures } from "./ContextAgentModelListFailures";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useContextAgentModelChoices } from "./useContextAgentModelChoices";
@@ -227,8 +228,9 @@ function DefaultModelRow(props: {
   readonly controls: Controls;
 }) {
   const gt = useGT();
-  const { defaultModel, endpoints } = props.accounts;
-  const { modelChoices, reading, onOpenChange } = useContextAgentModelChoices(props);
+  const { defaultModel, defaultModelFailure, endpoints } = props.accounts;
+  const { modelChoices, reading, failures, retry, onOpenChange } =
+    useContextAgentModelChoices(props);
   const choices = modelChoices?.choices ?? [];
   const current =
     defaultModel === null
@@ -263,7 +265,10 @@ function DefaultModelRow(props: {
             }}
           >
             <SelectTrigger aria-label={gt`Default model`} className="w-full" size="sm">
-              <SelectValue>{label ?? gt`Not chosen`}</SelectValue>
+              <SelectValue>
+                {label ??
+                  (defaultModelFailure === undefined ? gt`Not chosen` : gt`Could not be read`)}
+              </SelectValue>
             </SelectTrigger>
             <SelectPopup>
               {defaultModel !== null && current === undefined ? (
@@ -283,6 +288,16 @@ function DefaultModelRow(props: {
               ) : null}
             </SelectPopup>
           </Select>
+          {defaultModelFailure === undefined ? null : (
+            <p role="alert" className="text-xs text-destructive">
+              {defaultModelFailure}
+            </p>
+          )}
+          <ContextAgentModelListFailures
+            failures={failures}
+            endpoints={endpoints}
+            onRetry={retry}
+          />
           {defaultModel !== null ? (
             <Select
               value={defaultModel.reasoningEffort}

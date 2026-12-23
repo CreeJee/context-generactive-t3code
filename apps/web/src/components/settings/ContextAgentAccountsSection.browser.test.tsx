@@ -172,6 +172,7 @@ const modelChoices: ContextAgentModelChoices = {
     },
   ],
   reading: false,
+  failures: [],
 };
 
 const changed = AsyncResult.success(ContextAgentAccountCommandResult.cases.Changed.make({}));
@@ -515,7 +516,11 @@ describe("ContextAgentAccountsSection", () => {
 
   it("offers the models read so far while a source has not answered", async () => {
     setup();
-    state.modelChoices = { choices: modelChoices.choices.slice(1), reading: true };
+    state.modelChoices = {
+      choices: modelChoices.choices.slice(1),
+      reading: true,
+      failures: [{ provider: "anthropic", endpointId: null, message: "Sign in again." }],
+    };
     await using screen = await render(section());
     await screen.getByRole("combobox", { name: "Default model", exact: true }).click();
     await expect.element(browserPage.getByRole("option", { name: "glm · Lab" })).toBeVisible();
@@ -523,6 +528,10 @@ describe("ContextAgentAccountsSection", () => {
       .element(browserPage.getByRole("option", { name: "Reading models…" }))
       .toBeVisible();
     await userEvent.keyboard("{Escape}");
+    await expect
+      .element(screen.getByText("Could not read the models of Claude. Sign in again."))
+      .toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
   it("says when the app does not answer, and shows nothing without the providers scope", async () => {

@@ -14,6 +14,7 @@ import {
   type ContextAgentWikiOverlayOrigin,
   type ContextAgentWikiProposal,
 } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { msg, type Msg } from "gt-i18n";
 
 export interface ContextAgentProjectChoice {
@@ -100,7 +101,9 @@ const WIKI_CHANGE_ORIGIN_LABELS = {
 export const wikiChangeTitle = (
   change: ContextAgentProjectOverlaySummary,
   m: (label: string | Msg) => string,
-): string => change.sessionTitle ?? m(WIKI_CHANGE_ORIGIN_LABELS[change.origin]);
+): string =>
+  change.sessionTitle ??
+  m(WIKI_CHANGE_ORIGIN_LABELS[change.editedByUser === true ? "user_edit" : change.origin]);
 
 export const wikiConflictKey = (conflict: ContextAgentWikiConflict): string =>
   ContextAgentWikiConflict.match(conflict, {
@@ -121,11 +124,11 @@ export const glossaryEntries = (
   }));
 
 /** How long the app lets a glossary name and a meaning be, and how many words to avoid it keeps. */
-export const GLOSSARY_NAME_LIMIT = 80;
-export const GLOSSARY_MEANING_LIMIT = 400;
-const GLOSSARY_SYNONYM_LIMIT = 10;
+const GLOSSARY_NAME_LIMIT = 80;
+const GLOSSARY_MEANING_LIMIT = 400;
+export const GLOSSARY_SYNONYM_LIMIT = 10;
 
-/** A glossary word as its form holds it; the words to avoid are typed with commas between them. */
+/** A glossary word as its form holds it, with one word to avoid on each line. */
 export interface GlossaryDraft {
   readonly term: string;
   readonly codeTerm: string;
@@ -133,46 +136,99 @@ export interface GlossaryDraft {
   readonly forbiddenSynonyms: string;
 }
 
-export const EMPTY_GLOSSARY_DRAFT: GlossaryDraft = {
-  term: "",
-  codeTerm: "",
-  meaning: "",
-  forbiddenSynonyms: "",
-};
+/** A word open in a form: how it was when the user opened it, and what the form holds now. */
+export interface OpenGlossaryWord {
+  /** Null for a word the glossary does not have yet. */
+  readonly asRead: ContextAgentProjectGlossaryEntry | null;
+  readonly draft: GlossaryDraft;
+}
 
-export const glossaryDraftOf = (entry: ContextAgentProjectGlossaryEntry): GlossaryDraft => ({
-  term: entry.term,
-  codeTerm: entry.codeTerm ?? "",
-  meaning: entry.meaning,
-  forbiddenSynonyms: entry.forbiddenSynonyms.join(", "),
+export const openGlossaryWord = (
+  entry: ContextAgentProjectGlossaryEntry | null,
+): OpenGlossaryWord => ({
+  asRead: entry,
+  draft: {
+    term: entry?.term ?? "",
+    codeTerm: entry?.codeTerm ?? "",
+    meaning: entry?.meaning ?? "",
+    forbiddenSynonyms: entry?.forbiddenSynonyms.join("\n") ?? "",
+  },
 });
+
+const sameOpenWord = (a: OpenGlossaryWord, b: OpenGlossaryWord) =>
+  a.asRead?.term === b.asRead?.term;
+
+/** The open words with `word` as it is now, opened when it was not. */
+export const withOpenGlossaryWord = (
+  openWords: ReadonlyArray<OpenGlossaryWord>,
+  word: OpenGlossaryWord,
+): ReadonlyArray<OpenGlossaryWord> =>
+  openWords.some((open) => sameOpenWord(open, word))
+    ? openWords.map((open) => (sameOpenWord(open, word) ? word : open))
+    : [...openWords, word];
+
+export const withoutOpenGlossaryWord = (
+  openWords: ReadonlyArray<OpenGlossaryWord>,
+  word: OpenGlossaryWord,
+): ReadonlyArray<OpenGlossaryWord> => openWords.filter((open) => !sameOpenWord(open, word));
+
+/** What became of an open word that someone else changed after the user opened it. */
+export interface GlossaryWordConflict {
+  /** The word as it is now; null when the glossary no longer has it. */
+  readonly current: ContextAgentProjectGlossaryEntry | null;
+}
+
+/** Null while nobody else touched the word. */
+export function glossaryWordConflict(
+  { asRead }: OpenGlossaryWord,
+  glossary: ReadonlyArray<ContextAgentProjectGlossaryEntry>,
+): GlossaryWordConflict | null {
+  if (asRead === null) return null;
+  const current = glossary.find(({ term }) => term === asRead.term) ?? null;
+  return Equal.equals(current, asRead) ? null : { current };
+}
+
+/** A whole word on one line, to show beside a form that holds another text of it. */
+export const glossaryWordLine = (entry: ContextAgentProjectGlossaryEntry): string =>
+  [entry.term, entry.codeTerm, entry.meaning, entry.forbiddenSynonyms.join(" / ")]
+    .filter(Boolean)
+    .join(" · ");
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/**
- * The change that saves the form, or null while the app would refuse it: a word needs a name and a
- * meaning, and keeps at most ten words to avoid. `replaces` is the name of the word being edited.
- */
-export function glossaryPutOf(draft: GlossaryDraft, replaces: string | null) {
-  const term = oneLine(draft.term);
-  const codeTerm = oneLine(draft.codeTerm);
-  const meaning = oneLine(draft.meaning);
-  const forbiddenSynonyms = [
-    ...new Set(draft.forbiddenSynonyms.split(",").map(oneLine).filter(Boolean)),
-  ];
-  const fits =
-    term.length > 0 &&
-    meaning.length > 0 &&
-    meaning.length <= GLOSSARY_MEANING_LIMIT &&
-    forbiddenSynonyms.length <= GLOSSARY_SYNONYM_LIMIT &&
-    [term, codeTerm, ...forbiddenSynonyms].every((name) => name.length <= GLOSSARY_NAME_LIMIT);
-  return fits
-    ? ContextAgentProjectGlossaryCommand.cases.Put.make({
-        term,
-        codeTerm: codeTerm.length === 0 ? null : codeTerm,
-        meaning,
-        forbiddenSynonyms,
-        ...(replaces === null ? {} : { replaces }),
-      })
+const glossaryEntryOf = (draft: GlossaryDraft): ContextAgentProjectGlossaryEntry => ({
+  term: oneLine(draft.term),
+  codeTerm: oneLine(draft.codeTerm) || null,
+  meaning: oneLine(draft.meaning),
+  forbiddenSynonyms: [...new Set(draft.forbiddenSynonyms.split("\n").map(oneLine).filter(Boolean))],
+});
+
+/** The limit of the app the form goes over, in words for the user; null when it goes over none. */
+export function glossaryDraftProblem(draft: GlossaryDraft): string | Msg | null {
+  const { term, codeTerm, meaning, forbiddenSynonyms } = glossaryEntryOf(draft);
+  const longSynonym = forbiddenSynonyms.find((name) => name.length > GLOSSARY_NAME_LIMIT);
+  if (term.length > GLOSSARY_NAME_LIMIT)
+    return msg`The word can be at most ${{ limit: GLOSSARY_NAME_LIMIT }} characters long.`;
+  if ((codeTerm ?? "").length > GLOSSARY_NAME_LIMIT)
+    return msg`The code name can be at most ${{ limit: GLOSSARY_NAME_LIMIT }} characters long.`;
+  if (meaning.length > GLOSSARY_MEANING_LIMIT)
+    return msg`The meaning can be at most ${{ limit: GLOSSARY_MEANING_LIMIT }} characters long. It has ${{ length: meaning.length }}.`;
+  if (longSynonym !== undefined)
+    return msg`A word to avoid can be at most ${{ limit: GLOSSARY_NAME_LIMIT }} characters long. “${{ start: longSynonym.slice(0, 20) }}…” is longer.`;
+  return forbiddenSynonyms.length > GLOSSARY_SYNONYM_LIMIT
+    ? msg`Keep at most ${{ limit: GLOSSARY_SYNONYM_LIMIT }} words to avoid. There are ${{ count: forbiddenSynonyms.length }}.`
     : null;
+}
+
+/** The change that saves an open word, or null while it lacks a name or a meaning, or is too long. */
+export function glossaryPutOf({ asRead, draft }: OpenGlossaryWord) {
+  const entry = glossaryEntryOf(draft);
+  return entry.term.length === 0 ||
+    entry.meaning.length === 0 ||
+    glossaryDraftProblem(draft) !== null
+    ? null
+    : ContextAgentProjectGlossaryCommand.cases.Put.make({
+        ...entry,
+        ...(asRead === null ? {} : { replaces: asRead.term, asRead }),
+      });
 }

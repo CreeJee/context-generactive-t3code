@@ -5,11 +5,12 @@
  * @module provider-context-agent/server/settings/engineHttp
  */
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { engineRefusalMessage } from "../engineRefusals.ts";
+import { engineRefusalCode, engineRefusalMessage } from "../engineRefusals.ts";
 import { REQUEST_TIMEOUT } from "../status.ts";
 
 export interface EngineAnswer {
@@ -43,6 +44,13 @@ export const sendToEngine = <E>(
     Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
     Effect.catchCause(() => Effect.fail(failures.unreachable())),
   );
+
+/** Whether the app is too old to have the route, rather than not having what was asked for. */
+export const isRouteMissing = ({ status, body }: EngineAnswer): boolean => {
+  if (status !== 404) return false;
+  const code = Option.getOrUndefined(engineRefusalCode(body));
+  return code !== "project_not_found" && code !== "memory_node_not_found";
+};
 
 /** A 200 answer read with `schema`; any other status is the app's refusal. */
 export const readEngineAnswer =

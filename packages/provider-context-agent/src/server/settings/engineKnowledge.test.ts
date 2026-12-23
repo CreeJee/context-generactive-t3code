@@ -150,6 +150,11 @@ describe("context-agent project wiki & knowledge base", () => {
             "wiki_proposal",
             "a change still open comes before a long history",
           );
+          // Clients before v0.10.0 know no other origin for it.
+          assert.include(
+            result.wiki.overlays.find(({ goalInstanceId }) => goalInstanceId === "user-edit-0"),
+            { origin: "wiki_proposal", editedByUser: true },
+          );
           assert.isNull(result.wiki.glossary, "an engine that cannot edit words gives no list");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
@@ -187,19 +192,19 @@ describe("context-agent project wiki & knowledge base", () => {
       const { Put, Remove } = ContextAgentProjectGlossaryCommand.cases;
       const result = yield* editProjectGlossary(client, APP_URL, {
         projectId: "proj-1",
-        command: Put.make({ ...word, replaces: "구매" }),
+        command: Put.make({ ...word, replaces: "구매", asRead: { ...word, term: "구매" } }),
       });
       yield* editProjectGlossary(client, APP_URL, {
         projectId: "proj-1",
-        command: Remove.make({ term: "구매" }),
+        command: Remove.make({ term: "주문", asRead: word }),
       });
       assert.deepEqual(result.glossary, [word]);
       assert.equal(sent[0]?.path, "/api/projects/proj-1/glossary");
       assert.deepEqual(
         sent.map(({ body }) => JSON.parse(body)),
         [
-          { type: "put", ...word, replaces: "구매" },
-          { type: "remove", term: "구매" },
+          { type: "put", ...word, replaces: "구매", asRead: { ...word, term: "구매" } },
+          { type: "remove", term: "주문", asRead: word },
         ],
       );
     }),

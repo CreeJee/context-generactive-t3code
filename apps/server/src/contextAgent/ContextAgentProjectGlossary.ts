@@ -1,7 +1,7 @@
 import type { ResolvedMcpServer } from "@t3tools/contracts";
 import {
   ENGINE_MCP_SERVER_NAME,
-  readProjectGlossaryPrompt,
+  makeProjectGlossaryReader,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -26,13 +26,11 @@ export class ContextAgentProjectGlossary extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentProjectGlossary") {}
 
 const make = Effect.gen(function* () {
-  const httpClient = yield* HttpClient.HttpClient;
+  const readPrompt = yield* makeProjectGlossaryReader(yield* HttpClient.HttpClient);
   return ContextAgentProjectGlossary.of({
     promptFor: Effect.fn("ContextAgentProjectGlossary.promptFor")(function* ({ folder, servers }) {
       const engine = servers.find(({ name }) => name === ENGINE_MCP_SERVER_NAME);
-      return engine === undefined
-        ? ""
-        : yield* readProjectGlossaryPrompt(httpClient, engine.transport, folder);
+      return engine === undefined ? "" : yield* readPrompt(engine.transport, folder);
     }),
   });
 });
