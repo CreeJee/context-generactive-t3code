@@ -8,6 +8,7 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { compactsIdleThreads } from "@t3tools/shared/claudeCompaction";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -24,7 +25,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 /**
- * Sends `/compact` to an idle Claude thread shortly before its prompt cache expires, or right
+ * Sends `/compact` to an idle Claude or Context Agent thread shortly before its prompt cache expires, or right
  * away when its scheduled task fires again after expiry (Codex's cache never expires). Timers
  * live in memory, so a restart skips compactions still waiting.
  */
@@ -67,12 +68,12 @@ export const make = Effect.gen(function* () {
       while (true) {
         const current = yield* settings.getSettings;
         const thread = yield* projections.getThread(threadId);
-        const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
-          ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
-          : thread.providerInstanceId === "claudeAgent";
+        const driver = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
+          ? current.providerInstances[thread.providerInstanceId]?.driver
+          : thread.providerInstanceId;
         const mode = resolveIdleCompaction(current, thread.providerInstanceId);
         if (
-          !claudeInstance ||
+          !compactsIdleThreads(driver) ||
           mode === "off" ||
           !resolveProjectProviderInstanceEnabled(
             current,

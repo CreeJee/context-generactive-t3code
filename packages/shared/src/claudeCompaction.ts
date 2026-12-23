@@ -38,8 +38,14 @@ export function claudeResumeCompactionAge(questionAnswer: {
   return null;
 }
 
+const IDLE_COMPACTION_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "contextAgent"]);
+
+/** Whether T3 compacts the driver's idle threads, or offers to once they are opened again. */
+export const compactsIdleThreads = (driver: string | null | undefined): boolean =>
+  driver != null && IDLE_COMPACTION_DRIVERS.has(driver);
+
 /**
- * Context size below which T3 does not suggest or run a Claude compaction:
+ * Context size below which T3 does not suggest or run an idle compaction:
  * the stale-thread Compact chip and idle compaction. Matches Claude Code's
  * idleCompaction default of 200K.
  */

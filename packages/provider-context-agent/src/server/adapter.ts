@@ -40,7 +40,7 @@ import {
   CONTEXT_AGENT_EFFORT_CONFIG_ID,
   ContextAgentProviderCapabilitiesV2,
   contextAgentApprovalOptions,
-  contextAgentAutoCompactThreshold,
+  contextAgentCompactionUsage,
   contextAgentForkFromTurn,
   contextAgentModeForPolicy,
   contextAgentReportedGoal,
@@ -51,6 +51,7 @@ import {
   ContextAgentWork,
   makeContextAgentAcpRuntime,
 } from "./acpSupport.ts";
+import { withCommandAnswer } from "./commandAnswers.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
 import {
   postContextAgentSessionClosed,
@@ -231,10 +232,12 @@ export function makeContextAgentAcpAdapterFlavor(
     // The bridge advertises `/compact` and compacts the conversation on it, so T3's own
     // compaction sends that command.
     compactViaAdvertisedCommand: true,
+    // `grep` that finds nothing exits 1 and did not fail.
+    normalizeToolCall: withCommandAnswer,
     // The engine's Goal outlives the prompt that set it; the bridge reports how it stands.
     supportsNativeGoals: Effect.succeed(true),
     readGoal: contextAgentReportedGoal,
-    readAutoCompactThreshold: contextAgentAutoCompactThreshold,
+    readCompactionUsage: contextAgentCompactionUsage,
     // An archived or deleted thread stops the engine's Goal and archives its conversation. The
     // session closes either way; the server's ThreadClosedReactor tries a failed close again.
     onThreadClosed: ({ sessionId }) =>

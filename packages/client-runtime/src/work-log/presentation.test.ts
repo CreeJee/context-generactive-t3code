@@ -130,6 +130,17 @@ describe("workEntryIndicatesToolFailure", () => {
     },
   );
 
+  it("does not judge a running command by what it printed so far", () => {
+    const entry: WorkLogPresentationEntry = {
+      ...base,
+      tone: "tool",
+      itemType: "command_execution",
+      toolLifecycleStatus: "inProgress",
+      structuredPayload: commandItem({ output: "sh: missing-command: command not found" }),
+    };
+    expect(workEntryDisplayIndicatesToolFailure(entry)).toBe(false);
+  });
+
   it.each(["logs/app.log:12: Error: ENOENT: no such file or directory"])(
     "trusts a zero exit code over failure text in the output and command: %s",
     (output) => {

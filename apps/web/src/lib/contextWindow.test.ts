@@ -180,6 +180,23 @@ describe("latestProviderTurnTokenUsage", () => {
   });
 });
 
+describe("shouldOfferResumeCompaction", () => {
+  it.each([
+    ["2026-10-19T12:04:59.000Z", false],
+    ["2026-10-19T12:05:01.000Z", true],
+  ])("waits for the cache expiry a provider reports: %s", (now, offered) => {
+    expect(
+      shouldOfferResumeCompaction({
+        provider: "contextAgent",
+        usedTokens: 513_000,
+        updatedAt: "2026-10-19T12:00:00.000Z",
+        promptCacheExpiresAt: "2026-10-19T12:05:00.000Z",
+        now,
+      }),
+    ).toBe(offered);
+  });
+});
+
 describe("formatContextWindowTokens", () => {
   it("rounds exact half-step token counts up in both units", () => {
     expect(

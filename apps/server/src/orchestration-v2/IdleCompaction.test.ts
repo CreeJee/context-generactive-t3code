@@ -296,6 +296,27 @@ describe("idleCompactionWindow", () => {
       { ...codex.providerThreads[0]!, driver: ProviderDriverKind.make("codex") },
     ];
     expect(idleCompactionWindow(codex, NOW_MS)).toBeNull();
+    // An ACP agent reports its usage on the provider thread, not on its turns.
+    const contextAgent = records();
+    contextAgent.providerTurns = contextAgent.providerTurns.map(
+      ({ tokenUsage: _tokenUsage, ...turn }) => turn,
+    );
+    const agentThread = {
+      ...contextAgent.providerThreads[0]!,
+      driver: ProviderDriverKind.make("contextAgent"),
+    };
+    contextAgent.providerThreads = [agentThread];
+    expect(idleCompactionWindow(contextAgent, NOW_MS)).toBeNull();
+    contextAgent.providerThreads = [
+      {
+        ...agentThread,
+        contextUsage: {
+          usedTokens: 250_000,
+          promptCacheExpiresAt: DateTime.formatIso(at(60 * MINUTE_MS)),
+        },
+      },
+    ];
+    expect(idleCompactionWindow(contextAgent, NOW_MS)?.endMs).toBe(NOW_MS + 60 * MINUTE_MS);
     const switched = records(cache);
     switched.thread = { ...switched.thread, providerInstanceId: ProviderInstanceId.make("codex") };
     expect(idleCompactionWindow(switched, NOW_MS)).toBeNull();
