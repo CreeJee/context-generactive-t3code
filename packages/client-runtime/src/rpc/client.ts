@@ -74,6 +74,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof CONTEXT_AGENT_WS_METHODS.subscribeCardAgent
   | typeof CONTEXT_AGENT_WS_METHODS.subscribeAttention
   | typeof CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts
+  | typeof CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices
   | typeof CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings
   | typeof ORCHESTRATION_V2_WS_METHODS.searchThreadStream
   | typeof WS_METHODS.subscribeAuthAccess

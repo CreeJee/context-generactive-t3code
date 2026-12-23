@@ -4,7 +4,7 @@
  *
  * @module provider-context-agent/server/settings/accountsFeed
  */
-import { ContextAgentAccountsUpdate } from "@t3tools/contracts";
+import { ContextAgentAccountsUpdate, type ContextAgentModelChoices } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -18,7 +18,11 @@ import type * as HttpClient from "effect/http/HttpClient";
 
 import { followEngineModelChanges } from "../engineEvents.ts";
 import { normalizeAppUrl } from "../status.ts";
-import { readContextAgentAccounts } from "./engineAccounts.ts";
+import {
+  type ContextAgentModelSources,
+  readContextAgentAccounts,
+  readContextAgentModelChoices,
+} from "./engineAccounts.ts";
 
 /** Long enough to gather the changes one account change announces. */
 const DEBOUNCE = Duration.millis(150);
@@ -33,6 +37,8 @@ export interface ContextAgentAccountsFeedOptions {
 export interface ContextAgentAccountsFeeds {
   /** The app's accounts now and after every change, while the subscriber stays. */
   readonly subscribe: (appUrl: string) => Stream.Stream<ContextAgentAccountsUpdate>;
+  /** The models the app's accounts can run, read again when an account or endpoint changes. */
+  readonly subscribeModelChoices: (appUrl: string) => Stream.Stream<ContextAgentModelChoices>;
   /** Reads the app's accounts again for the views open on it, as after a command changed them. */
   readonly refresh: (appUrl: string) => Effect.Effect<void>;
 }
@@ -43,6 +49,12 @@ interface FollowedApp {
 }
 
 const updates = ContextAgentAccountsUpdate.cases;
+
+const noModelSources: ContextAgentModelSources = { subscriptions: [], endpoints: [] };
+const modelSources = (update: ContextAgentAccountsUpdate): ContextAgentModelSources =>
+  ContextAgentAccountsUpdate.guards.Available(update)
+    ? { subscriptions: update.accounts.subscriptions, endpoints: update.accounts.endpoints }
+    : noModelSources;
 
 const followApp = Effect.fn("ContextAgentAccountsFeeds.followApp")(function* (
   httpClient: HttpClient.HttpClient,
@@ -84,15 +96,22 @@ export const makeContextAgentAccountsFeeds = Effect.fn("makeContextAgentAccounts
     lookup: (appUrl: string) => followApp(httpClient, appUrl, debounce),
     idleTimeToLive: options.idleTimeToLive ?? IDLE_TIME_TO_LIVE,
   });
-  return {
-    subscribe: (appUrl) =>
-      Stream.unwrap(
-        Effect.map(RcMap.get(apps, normalizeAppUrl(appUrl)), ({ latest }) =>
-          SubscriptionRef.changes(latest).pipe(
-            Stream.filter(Option.isSome),
-            Stream.map((update) => update.value),
-          ),
+  const subscribe = (appUrl: string) =>
+    Stream.unwrap(
+      Effect.map(RcMap.get(apps, normalizeAppUrl(appUrl)), ({ latest }) =>
+        SubscriptionRef.changes(latest).pipe(
+          Stream.filter(Option.isSome),
+          Stream.map((update) => update.value),
         ),
+      ),
+    );
+  return {
+    subscribe,
+    subscribeModelChoices: (appUrl) =>
+      subscribe(appUrl).pipe(
+        Stream.map(modelSources),
+        Stream.changes,
+        Stream.switchMap((sources) => readContextAgentModelChoices(httpClient, appUrl, sources)),
       ),
     refresh: (appUrl) =>
       Effect.scoped(

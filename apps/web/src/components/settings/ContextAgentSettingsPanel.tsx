@@ -11,6 +11,7 @@ import {
   type EnvironmentId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
+import { isModelAvailable, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
 import { AsyncResult } from "effect/reactivity";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
@@ -28,7 +29,7 @@ import { Spinner } from "../ui/spinner";
 import { ContextAgentMemoryBrowser } from "./ContextAgentMemoryBrowser";
 import { ConversationImportSection, MemorySections } from "./ContextAgentMemorySettings";
 import { ContextAgentWikiSettings } from "./ContextAgentWikiSettings";
-import { modelChoiceKey, modelChoiceLabel, modelSourceName } from "./contextAgentModelChoices";
+import { modelLabel } from "./contextAgentModelChoices";
 import {
   type Controls,
   type RunCommand,
@@ -39,6 +40,7 @@ import { ImprovementScanRows } from "./ContextAgentImprovementSettings";
 import { ImageSections, ToolSections } from "./ContextAgentToolSettings";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { useContextAgentModelChoices } from "./useContextAgentModelChoices";
 
 const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
 const isUnreachableApp = ContextAgentAppSettingsUpdate.guards.Unreachable;
@@ -139,7 +141,7 @@ function AppSettings(props: {
   const m = useMessages();
   const target = { environmentId: props.environmentId, input: { instanceId: props.instanceId } };
   const query = useEnvironmentQuery(contextAgentSettingsEnvironment.appSettings(target));
-  // The models the pickers offer are the ones the app's accounts can run.
+  // The pickers name each model's account or endpoint, and read the models only once opened.
   const accountsQuery = useEnvironmentQuery(contextAgentSettingsEnvironment.accounts(target));
   const send = useAtomCommand(contextAgentSettingsEnvironment.appSettingsCommand, {
     reportFailure: false,
@@ -203,8 +205,13 @@ function AppSettingsPage(props: {
 export function ContextAgentGoalsPage() {
   return (
     <AppSettingsPage>
-      {({ settings, accounts, controls }) => (
-        <GoalsSection goals={settings.goals} accounts={accounts} controls={controls} />
+      {({ target, settings, accounts, controls }) => (
+        <GoalsSection
+          target={target}
+          goals={settings.goals}
+          accounts={accounts}
+          controls={controls}
+        />
       )}
     </AppSettingsPage>
   );
@@ -252,10 +259,11 @@ export function ContextAgentToolsPage() {
   const gt = useGT();
   return (
     <AppSettingsPage>
-      {({ settings, accounts, controls }) => (
+      {({ target, settings, accounts, controls }) => (
         <>
           <SettingsSection title={gt`Skills`}>
             <ModelRow
+              target={target}
               searchId="context-agent-skill-router"
               title={gt`Skill picker model`}
               description={gt`When a model searches skills, this model keeps only the results that fit the task. It is called once per search, for every project.`}
@@ -284,6 +292,7 @@ export function ContextAgentImprovementsPage() {
       {({ target, settings, accounts, controls }) => (
         <SettingsSection title={gt`Improvements`}>
           <ModelRow
+            target={target}
             searchId="context-agent-improvement-model"
             title={gt`Improvement scan model`}
             description={gt`The model that reads a project and proposes improvements to it.`}
@@ -303,6 +312,7 @@ export function ContextAgentImprovementsPage() {
 }
 
 function GoalsSection(props: {
+  readonly target: AppSettingsContextValue["target"];
   readonly goals: ContextAgentGoalSettings;
   readonly accounts: ContextAgentAccounts | null;
   readonly controls: Controls;
@@ -335,6 +345,7 @@ function GoalsSection(props: {
       <ProjectOrderRow goals={props.goals} controls={props.controls} />
       {roles.map(({ role, title, description }, index) => (
         <ModelRow
+          target={props.target}
           key={role}
           {...(index === 0 ? { searchId: "context-agent-role-models" as const } : {})}
           title={title}
@@ -487,20 +498,21 @@ function ProjectOrderRow(props: {
 
 const UNSET = "unset";
 const SELECTED_ACCOUNT = "selected";
+const READING_MODELS = "reading";
 
-/** The key of the model a selection names, in the form the pickers list models by. */
-const selectionKey = (selection: ContextAgentModelSelection) =>
-  modelChoiceKey({
-    provider: selection.provider,
-    endpointId: selection.provider === "openai-compatible" ? selection.account : null,
-    model: selection.model,
-  });
+/** The model a selection names, in the form the pickers list models by. */
+const selectionSource = (selection: ContextAgentModelSelection) => ({
+  provider: selection.provider,
+  endpointId: selection.provider === "openai-compatible" ? selection.account : null,
+  model: selection.model,
+});
 
 /**
  * A model the app picks for one job: the model with where it runs, the account of a subscription,
  * and the reasoning effort. Each choice is sent at once.
  */
 function ModelRow(props: {
+  readonly target: AppSettingsContextValue["target"];
   readonly searchId?:
     | "context-agent-role-models"
     | "context-agent-skill-router"
@@ -518,31 +530,28 @@ function ModelRow(props: {
   const gt = useGT();
   const searchable = useSearchableSetting();
   const { selection } = props;
-  const choices = props.accounts?.defaultModelChoices ?? [];
+  const { modelChoices, reading, onOpenChange } = useContextAgentModelChoices({
+    environmentId: props.target.environmentId,
+    instanceId: props.target.input.instanceId,
+  });
+  const choices = modelChoices?.choices ?? [];
   const endpoints = props.accounts?.endpoints ?? [];
-  const current =
-    selection === null
-      ? undefined
-      : choices.find((choice) => modelChoiceKey(choice) === selectionKey(selection));
-  const subscription =
-    current !== undefined && current.provider !== "openai-compatible"
-      ? props.accounts?.subscriptions.find(({ provider }) => provider === current.provider)
-      : undefined;
-  const missingLabel =
-    selection === null || current !== undefined
-      ? null
-      : gt`${{ model: selection.model }} · ${{
-          source: modelSourceName(
-            {
-              provider: selection.provider,
-              endpointId: selection.provider === "openai-compatible" ? selection.account : null,
-            },
-            endpoints,
-          ),
-        }} (not available now)`;
+  const source = selection === null ? null : selectionSource(selection);
+  const selectedKey = source === null ? UNSET : modelChoiceKey(source);
+  const current = choices.find((choice) => modelChoiceKey(choice) === selectedKey);
+  const available =
+    source !== null &&
+    (props.accounts === null || isModelAvailable(props.accounts, modelChoices, source));
+  const subscription = available
+    ? props.accounts?.subscriptions.find(({ provider }) => provider === source.provider)
+    : undefined;
   const change = (next: ContextAgentModelSelection | null) =>
     void props.controls.run(props.onChange(next), gt`Could not change the model`);
-  const label = current !== undefined ? modelChoiceLabel(current, endpoints) : missingLabel;
+  const sourceLabel = source === null ? null : modelLabel(source, current, endpoints);
+  const label =
+    sourceLabel === null || available
+      ? sourceLabel
+      : gt`${{ model: sourceLabel }} (not available now)`;
   return (
     <SettingsRow
       {...(props.searchId === undefined ? {} : searchable(props.searchId))}
@@ -551,8 +560,9 @@ function ModelRow(props: {
       control={
         <div className="flex w-full flex-col gap-2 @min-[32rem]/settings-row:w-64">
           <Select
-            value={selection === null ? UNSET : selectionKey(selection)}
+            value={selectedKey}
             disabled={props.controls.disabled}
+            onOpenChange={onOpenChange}
             onValueChange={(value) => {
               if (value === UNSET) {
                 if (selection !== null) change(null);
@@ -574,16 +584,21 @@ function ModelRow(props: {
             </SelectTrigger>
             <SelectPopup>
               <SelectItem value={UNSET}>{props.unsetLabel}</SelectItem>
-              {selection !== null && missingLabel !== null ? (
-                <SelectItem value={selectionKey(selection)} disabled>
-                  {missingLabel}
+              {selection !== null && current === undefined ? (
+                <SelectItem value={selectedKey} disabled>
+                  {label}
                 </SelectItem>
               ) : null}
               {choices.map((choice) => (
                 <SelectItem key={modelChoiceKey(choice)} value={modelChoiceKey(choice)}>
-                  {modelChoiceLabel(choice, endpoints)}
+                  {modelLabel(choice, choice, endpoints)}
                 </SelectItem>
               ))}
+              {reading ? (
+                <SelectItem value={READING_MODELS} disabled>
+                  {gt`Reading models…`}
+                </SelectItem>
+              ) : null}
             </SelectPopup>
           </Select>
           {selection !== null && subscription !== undefined && subscription.accounts.length > 0 ? (
@@ -616,10 +631,13 @@ function ModelRow(props: {
               </SelectPopup>
             </Select>
           ) : null}
-          {selection !== null && current !== undefined && current.reasoningEfforts.length > 1 ? (
+          {selection !== null &&
+          available &&
+          (current === undefined || current.reasoningEfforts.length > 1) ? (
             <Select
               value={selection.reasoningEffort}
               disabled={props.controls.disabled}
+              onOpenChange={onOpenChange}
               onValueChange={(value) => {
                 if (value !== null && value !== selection.reasoningEffort)
                   change({ ...selection, reasoningEffort: value });
@@ -633,11 +651,16 @@ function ModelRow(props: {
                 <SelectValue>{selection.reasoningEffort}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
-                {current.reasoningEfforts.map((effort) => (
+                {(current?.reasoningEfforts ?? [selection.reasoningEffort]).map((effort) => (
                   <SelectItem key={effort} value={effort}>
                     {effort}
                   </SelectItem>
                 ))}
+                {current === undefined && reading ? (
+                  <SelectItem value={READING_MODELS} disabled>
+                    {gt`Reading models…`}
+                  </SelectItem>
+                ) : null}
               </SelectPopup>
             </Select>
           ) : null}

@@ -4,6 +4,7 @@ import {
   ContextAgentAccountError,
   type ContextAgentAccounts,
   ContextAgentAccountsUpdate,
+  type ContextAgentModelChoices,
   EnvironmentId,
   type ProviderAuthState,
   ProviderDriverKind,
@@ -21,6 +22,8 @@ import { act, render } from "../../../test/render";
 const state = vi.hoisted(() => ({
   scopes: new Set<string>(),
   update: null as ContextAgentAccountsUpdate | null,
+  modelChoices: null as ContextAgentModelChoices | null,
+  readModelChoices: vi.fn(() => "modelChoices"),
   auth: null as ProviderAuthState | null,
   command: vi.fn(),
   authState: vi.fn(() => "auth"),
@@ -50,6 +53,15 @@ vi.mock(import("../../state/server"), async (original) => {
     },
   };
 });
+vi.mock(import("../../state/contextAgentSettings"), async (original) => {
+  const actual = await original();
+  return {
+    contextAgentSettingsEnvironment: {
+      ...actual.contextAgentSettingsEnvironment,
+      modelChoices: state.readModelChoices as never,
+    },
+  };
+});
 vi.mock(import("../../state/query"), async (original) => {
   const { useSyncExternalStore } = await import("react");
   const subscribe = (listener: () => void) => {
@@ -60,7 +72,13 @@ vi.mock(import("../../state/query"), async (original) => {
     ...(await original()),
     useEnvironmentQuery: ((atom: unknown) => {
       const data = useSyncExternalStore(subscribe, () =>
-        atom === null ? null : atom === "auth" ? state.auth : state.update,
+        atom === null
+          ? null
+          : atom === "auth"
+            ? state.auth
+            : atom === "modelChoices"
+              ? state.modelChoices
+              : state.update,
       );
       return {
         data,
@@ -132,7 +150,10 @@ const accounts: ContextAgentAccounts = {
     model: "gpt-5.5",
     reasoningEffort: "medium",
   },
-  defaultModelChoices: [
+};
+
+const modelChoices: ContextAgentModelChoices = {
+  choices: [
     {
       provider: "openai",
       endpointId: null,
@@ -150,6 +171,7 @@ const accounts: ContextAgentAccounts = {
       defaultReasoningEffort: "high",
     },
   ],
+  reading: false,
 };
 
 const changed = AsyncResult.success(ContextAgentAccountCommandResult.cases.Changed.make({}));
@@ -198,6 +220,8 @@ const section = () => (
 function setup() {
   state.scopes = new Set(["providers:manage"]);
   state.update = ContextAgentAccountsUpdate.cases.Available.make({ accounts });
+  state.modelChoices = modelChoices;
+  state.readModelChoices.mockClear();
   state.auth = authState();
   state.command.mockReset().mockResolvedValue(changed);
   for (const command of [state.startAuth, state.completeAuth, state.cancelAuth])
@@ -469,6 +493,9 @@ describe("ContextAgentAccountsSection", () => {
     setup();
     await using screen = await render(section());
     const model = screen.getByRole("combobox", { name: "Default model", exact: true });
+    // Nothing asks for the models until the picker opens.
+    await expect.element(model).toHaveTextContent("gpt-5.5 · ChatGPT");
+    expect(state.readModelChoices).not.toHaveBeenCalled();
     // The model already set sends nothing when chosen again.
     await model.click();
     await browserPage.getByRole("option", { name: "GPT-5.5 · ChatGPT" }).click();
@@ -483,6 +510,18 @@ describe("ContextAgentAccountsSection", () => {
         reasoningEffort: "high",
       }),
     );
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("offers the models read so far while a source has not answered", async () => {
+    setup();
+    state.modelChoices = { choices: modelChoices.choices.slice(1), reading: true };
+    await using screen = await render(section());
+    await screen.getByRole("combobox", { name: "Default model", exact: true }).click();
+    await expect.element(browserPage.getByRole("option", { name: "glm · Lab" })).toBeVisible();
+    await expect
+      .element(browserPage.getByRole("option", { name: "Reading models…" }))
+      .toBeVisible();
     await userEvent.keyboard("{Escape}");
   });
 
@@ -562,7 +601,6 @@ describe("ContextAgentAccountsSection", () => {
         ],
         endpoints: [],
         defaultModel: null,
-        defaultModelChoices: [],
       },
     });
     await using empty = await render(section());

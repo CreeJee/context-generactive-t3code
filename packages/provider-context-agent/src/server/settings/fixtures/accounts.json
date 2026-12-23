@@ -482,5 +482,16 @@
         "reasoningEffort": "default"
       }
     }
+  },
+  "/api/models/selection": {
+    "status": 200,
+    "body": {
+      "selected": {
+        "provider": "openai-compatible",
+        "account": "endpoint-1",
+        "model": "vllm/GLM-5.3-Flash-NVFP4",
+        "reasoningEffort": "default"
+      }
+    }
   }
 }

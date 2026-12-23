@@ -17,6 +17,7 @@ import {
   ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
   ContextAgentProjectGlossaryCommand,
+  type ContextAgentModelChoices,
   ContextAgentProjectKnowledgeJobCommand,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
@@ -66,6 +67,7 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
   contextAgentSettingsEnvironment: {
     appSettings: () => "appSettings",
     accounts: () => "accounts",
+    modelChoices: () => "modelChoices",
     appSettingsCommand: "appSettingsCommand",
     improvements: () => "improvements",
     improvementScan: "improvementScan",
@@ -86,17 +88,19 @@ vi.mock(import("../../state/query"), async (original) => ({
         ? state.appSettings
         : atom === "accounts"
           ? state.accounts
-          : atom === "improvements"
-            ? state.improvements
-            : atom === "projectWiki"
-              ? state.projectWiki
-              : atom === "projectMemory"
-                ? state.projectMemory
-                : atom === "projectKnowledgeJobs"
-                  ? state.projectKnowledgeJobs
-                  : atom === "memoryEvidence"
-                    ? state.memoryEvidence
-                    : null;
+          : atom === "modelChoices"
+            ? modelChoices
+            : atom === "improvements"
+              ? state.improvements
+              : atom === "projectWiki"
+                ? state.projectWiki
+                : atom === "projectMemory"
+                  ? state.projectMemory
+                  : atom === "projectKnowledgeJobs"
+                    ? state.projectKnowledgeJobs
+                    : atom === "memoryEvidence"
+                      ? state.memoryEvidence
+                      : null;
     return {
       data,
       error: null,
@@ -161,11 +165,14 @@ const accounts: ContextAgentAccounts = {
       baseUrl: "http://localhost:8080/v1",
       hasApiKey: true,
       selected: true,
-      models: [],
+      models: [{ id: "glm", contextWindow: 131072, outputBudget: null, toolCalling: true }],
     },
   ],
   defaultModel: null,
-  defaultModelChoices: [
+};
+
+const modelChoices: ContextAgentModelChoices = {
+  choices: [
     {
       provider: "openai",
       endpointId: null,
@@ -183,6 +190,7 @@ const accounts: ContextAgentAccounts = {
       defaultReasoningEffort: "high",
     },
   ],
+  reading: false,
 };
 
 const goals: ContextAgentGoalSettings = {

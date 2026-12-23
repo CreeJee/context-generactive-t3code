@@ -574,6 +574,7 @@ import {
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
   ContextAgentReadImprovementsInput,
+  ContextAgentModelChoices,
   ContextAgentReadMemoryEvidenceInput,
   ContextAgentReadProjectWikiInput,
   ContextAgentSearchProjectMemoryInput,
@@ -2621,6 +2622,16 @@ const WsContextAgentSubscribeAccountsRpc = Rpc.make(
   },
 );
 
+const WsContextAgentSubscribeModelChoicesRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices,
+  {
+    payload: ContextAgentSubscribeAccountsInput,
+    success: ContextAgentModelChoices,
+    error: EnvironmentAuthorizationError,
+    stream: true,
+  },
+);
+
 const WsContextAgentAccountCommandRpc = Rpc.make(CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand, {
   payload: ContextAgentAccountCommandInput,
   success: ContextAgentAccountCommandResult,
@@ -3256,6 +3267,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentReadCardRpc,
   WsContextAgentSubscribeAttentionRpc,
   WsContextAgentSubscribeAccountsRpc,
+  WsContextAgentSubscribeModelChoicesRpc,
   WsContextAgentAccountCommandRpc,
   WsContextAgentSubscribeAppSettingsRpc,
   WsContextAgentAppSettingsCommandRpc,

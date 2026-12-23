@@ -15,6 +15,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { hasConnectedModels, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
 import { Link } from "@tanstack/react-router";
 import * as Data from "effect/Data";
 import { AsyncResult } from "effect/reactivity";
@@ -39,9 +40,10 @@ import {
   type Subscription,
   useAccountSignIn,
 } from "./ContextAgentAccountSignIn";
-import { modelChoiceKey, modelChoiceLabel, SUBSCRIPTION_NAMES } from "./contextAgentModelChoices";
+import { modelLabel, SUBSCRIPTION_NAMES } from "./contextAgentModelChoices";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { useContextAgentModelChoices } from "./useContextAgentModelChoices";
 
 const isUnreachable = ContextAgentAccountsUpdate.guards.Unreachable;
 const isUnknownInstance = ContextAgentAccountsUpdate.guards.UnknownInstance;
@@ -187,7 +189,7 @@ function AccountsBody(props: {
     (signIn.active ? (props.accounts.subscriptions[0]?.provider ?? null) : null);
   return (
     <>
-      {props.accounts.defaultModelChoices.length === 0 ? (
+      {!hasConnectedModels(props.accounts) ? (
         <div className="border-b border-border/60 bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
           <T>
             No models are connected yet. Add a ChatGPT or Claude account to sign in with your
@@ -196,7 +198,12 @@ function AccountsBody(props: {
           </T>
         </div>
       ) : null}
-      <DefaultModelRow accounts={props.accounts} controls={props.controls} />
+      <DefaultModelRow
+        environmentId={props.environmentId}
+        instanceId={props.instanceId}
+        accounts={props.accounts}
+        controls={props.controls}
+      />
       {props.accounts.subscriptions.map((subscription) => (
         <SubscriptionAccounts
           key={subscription.provider}
@@ -211,20 +218,23 @@ function AccountsBody(props: {
   );
 }
 
+const READING_MODELS = "reading";
+
 function DefaultModelRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
   readonly accounts: ContextAgentAccounts;
   readonly controls: Controls;
 }) {
   const gt = useGT();
-  const { defaultModel, defaultModelChoices, endpoints } = props.accounts;
+  const { defaultModel, endpoints } = props.accounts;
+  const { modelChoices, reading, onOpenChange } = useContextAgentModelChoices(props);
+  const choices = modelChoices?.choices ?? [];
   const current =
     defaultModel === null
       ? undefined
-      : defaultModelChoices.find(
-          (choice) => modelChoiceKey(choice) === modelChoiceKey(defaultModel),
-        );
-  const choiceLabel = (choice: ContextAgentDefaultModelChoice) =>
-    modelChoiceLabel(choice, endpoints);
+      : choices.find((choice) => modelChoiceKey(choice) === modelChoiceKey(defaultModel));
+  const label = defaultModel === null ? null : modelLabel(defaultModel, current, endpoints);
   const select = (choice: ContextAgentDefaultModelChoice, reasoningEffort: string) =>
     void props.controls.run(
       ContextAgentAccountCommand.cases.SelectDefaultModel.make({
@@ -242,38 +252,48 @@ function DefaultModelRow(props: {
       control={
         <div className="flex w-full flex-col gap-2 @min-[32rem]/settings-row:w-64">
           <Select
-            value={current === undefined ? "" : modelChoiceKey(current)}
-            disabled={props.controls.disabled || defaultModelChoices.length === 0}
+            value={defaultModel === null ? "" : modelChoiceKey(defaultModel)}
+            disabled={props.controls.disabled || !hasConnectedModels(props.accounts)}
+            onOpenChange={onOpenChange}
             onValueChange={(value) => {
-              const choice = defaultModelChoices.find(
-                (candidate) => modelChoiceKey(candidate) === value,
-              );
+              const choice = choices.find((candidate) => modelChoiceKey(candidate) === value);
               // Choosing the model already set changes nothing, so it sends nothing.
               if (choice !== undefined && choice !== current)
                 select(choice, choice.defaultReasoningEffort);
             }}
           >
             <SelectTrigger aria-label={gt`Default model`} className="w-full" size="sm">
-              <SelectValue>
-                {current !== undefined
-                  ? choiceLabel(current)
-                  : (defaultModel?.model ?? gt`Not chosen`)}
-              </SelectValue>
+              <SelectValue>{label ?? gt`Not chosen`}</SelectValue>
             </SelectTrigger>
             <SelectPopup>
-              {defaultModelChoices.map((choice) => (
+              {defaultModel !== null && current === undefined ? (
+                <SelectItem value={modelChoiceKey(defaultModel)} disabled>
+                  {label}
+                </SelectItem>
+              ) : null}
+              {choices.map((choice) => (
                 <SelectItem key={modelChoiceKey(choice)} value={modelChoiceKey(choice)}>
-                  {choiceLabel(choice)}
+                  {modelLabel(choice, choice, endpoints)}
                 </SelectItem>
               ))}
+              {reading ? (
+                <SelectItem value={READING_MODELS} disabled>
+                  {gt`Reading models…`}
+                </SelectItem>
+              ) : null}
             </SelectPopup>
           </Select>
-          {current !== undefined && current.reasoningEfforts.length > 0 ? (
+          {defaultModel !== null ? (
             <Select
-              value={defaultModel?.reasoningEffort ?? ""}
+              value={defaultModel.reasoningEffort}
               disabled={props.controls.disabled}
+              onOpenChange={onOpenChange}
               onValueChange={(value) => {
-                if (value !== null && value !== defaultModel?.reasoningEffort)
+                if (
+                  current !== undefined &&
+                  value !== null &&
+                  value !== defaultModel.reasoningEffort
+                )
                   select(current, value);
               }}
             >
@@ -282,14 +302,19 @@ function DefaultModelRow(props: {
                 className="w-full"
                 size="sm"
               >
-                <SelectValue>{defaultModel?.reasoningEffort}</SelectValue>
+                <SelectValue>{defaultModel.reasoningEffort}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
-                {current.reasoningEfforts.map((effort) => (
+                {(current?.reasoningEfforts ?? [defaultModel.reasoningEffort]).map((effort) => (
                   <SelectItem key={effort} value={effort}>
                     {effort}
                   </SelectItem>
                 ))}
+                {current === undefined && reading ? (
+                  <SelectItem value={READING_MODELS} disabled>
+                    {gt`Reading models…`}
+                  </SelectItem>
+                ) : null}
               </SelectPopup>
             </Select>
           ) : null}

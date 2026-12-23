@@ -1,6 +1,6 @@
 /**
- * The context-agent app's accounts over its HTTP API: read from `/api/accounts` and `/api/models`
- * into T3's contract, and changed by T3's account commands. Nothing is kept here; every answer is
+ * The context-agent app's accounts over its HTTP API: read from `/api/accounts` into T3's
+ * contract, their models from `/api/models` only when a picker asks, and changed by T3's account commands. Nothing is kept here; every answer is
  * the app's.
  *
  * @module provider-context-agent/server/settings/engineAccounts
@@ -12,11 +12,13 @@ import {
   type ContextAgentAccounts,
   type ContextAgentDefaultModelChoice,
   type ContextAgentEndpointModel,
+  type ContextAgentModelChoices,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
@@ -68,7 +70,7 @@ const CompatibleAccountsView = JsonTaggedStruct("compatible-endpoint", {
   ),
 });
 
-/** A provider's catalog, and the app's one global selection when it is this provider's. */
+/** The models of a subscription or of one endpoint. */
 const ModelCatalogView = Schema.Struct({
   models: Schema.Array(
     Schema.Struct({
@@ -79,6 +81,10 @@ const ModelCatalogView = Schema.Struct({
       supportedReasoningEfforts: Schema.Array(Schema.String),
     }),
   ),
+});
+
+/** The app's one global selection, null before one is made. */
+const SelectedModelView = Schema.Struct({
   selected: Schema.NullOr(
     Schema.Struct({
       provider: AccountProvider,
@@ -136,25 +142,30 @@ const endpointModel = (model: typeof EndpointModelView.Type): ContextAgentEndpoi
   ...(model.userReasoning === undefined ? {} : { userReasoning: model.userReasoning }),
 });
 
+const getFrom =
+  (httpClient: HttpClient.HttpClient, base: string) =>
+  <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S, path: string) =>
+    send(httpClient, HttpClientRequest.get(`${base}${path}`)).pipe(Effect.flatMap(accept(schema)));
+
 /**
- * The app's accounts, its endpoints and its default model. A catalog the app refuses, as a
- * signed-out subscription's or a silent endpoint's, only offers no default model choices.
+ * The app's accounts, its endpoints and its default model, all of which the app keeps itself: no
+ * provider or endpoint is asked, so none can hold them up.
  */
 export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(function* (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
 ) {
   const base = normalizeAppUrl(appUrl);
-  const get = <S extends Schema.Top & { readonly DecodingServices: never }>(
-    schema: S,
-    path: string,
-  ) =>
-    send(httpClient, HttpClientRequest.get(`${base}${path}`)).pipe(Effect.flatMap(accept(schema)));
-  const [openai, anthropic, compatible] = yield* Effect.all(
+  const get = getFrom(httpClient, base);
+  const [openai, anthropic, compatible, selected] = yield* Effect.all(
     [
       get(SubscriptionAccountsView, "/api/accounts?provider=openai"),
       get(SubscriptionAccountsView, "/api/accounts?provider=anthropic"),
       get(CompatibleAccountsView, `/api/accounts?provider=${COMPATIBLE}`),
+      get(SelectedModelView, "/api/models/selection").pipe(
+        Effect.map((view) => view.selected),
+        Effect.orElseSucceed(() => null),
+      ),
     ],
     { concurrency: "unbounded" },
   );
@@ -177,26 +188,6 @@ export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(f
     );
   }
   const endpoints = compatible.accounts.filter((endpoint) => !isLegacyBridgeEndpoint(endpoint));
-
-  const catalog = (query: string, endpointId: string | null) =>
-    get(ModelCatalogView, `/api/models?${query}`).pipe(
-      Effect.map((view) => ({ view, endpointId })),
-      Effect.option,
-    );
-  const catalogs = (yield* Effect.all(
-    [
-      catalog("provider=openai", null),
-      catalog("provider=anthropic", null),
-      ...endpoints
-        .filter((endpoint) => endpoint.models.length > 0 || endpoint.selected)
-        .map((endpoint) =>
-          catalog(`provider=${COMPATIBLE}&account=${encodeURIComponent(endpoint.id)}`, endpoint.id),
-        ),
-    ],
-    { concurrency: "unbounded" },
-  )).flatMap(Option.toArray);
-  // Only the catalog of the selection's own provider answers it; the others answer null.
-  const selected = catalogs.find(({ view }) => view.selected !== null)?.view.selected ?? null;
   return {
     subscriptions: [
       { provider: "openai", accounts: openai.profiles },
@@ -220,18 +211,66 @@ export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(f
             model: selected.model,
             reasoningEffort: selected.reasoningEffort,
           },
-    defaultModelChoices: catalogs.flatMap(({ view, endpointId }) =>
-      view.models.map((model): ContextAgentDefaultModelChoice => ({
-        provider: model.provider,
-        endpointId,
-        model: model.id,
-        displayName: model.displayName,
-        reasoningEfforts: model.supportedReasoningEfforts,
-        defaultReasoningEffort: model.defaultReasoningEffort,
-      })),
-    ),
   } satisfies ContextAgentAccounts;
 });
+
+/** What decides which models the app can run: every account and endpoint, not the default model. */
+export type ContextAgentModelSources = Pick<ContextAgentAccounts, "subscriptions" | "endpoints">;
+
+/**
+ * The models each signed-in subscription and each endpoint offers, adding each answer as it comes.
+ * One the app refuses, or that does not answer, offers none and holds up no other.
+ */
+export const readContextAgentModelChoices = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  { subscriptions, endpoints }: ContextAgentModelSources,
+): Stream.Stream<ContextAgentModelChoices> => {
+  const get = getFrom(httpClient, normalizeAppUrl(appUrl));
+  const sources = [
+    ...subscriptions
+      .filter(({ accounts }) => accounts.length > 0)
+      .map(({ provider }) => ({ endpointId: null, query: `provider=${provider}` })),
+    ...endpoints
+      .filter(({ models }) => models.length > 0)
+      .map(({ id }) => ({
+        endpointId: id,
+        query: `provider=${COMPATIBLE}&account=${encodeURIComponent(id)}`,
+      })),
+  ];
+  const unread: ReadonlyArray<ReadonlyArray<ContextAgentDefaultModelChoice> | null> = sources.map(
+    () => null,
+  );
+  return Stream.fromIterable(sources.entries()).pipe(
+    Stream.mapEffect(
+      ([index, { endpointId, query }]) =>
+        get(ModelCatalogView, `/api/models?${query}`).pipe(
+          Effect.map(({ models }) =>
+            models.map((model): ContextAgentDefaultModelChoice => ({
+              provider: model.provider,
+              endpointId,
+              model: model.id,
+              displayName: model.displayName,
+              reasoningEfforts: model.supportedReasoningEfforts,
+              defaultReasoningEffort: model.defaultReasoningEffort,
+            })),
+          ),
+          Effect.orElseSucceed(() => []),
+          Effect.map((choices) => ({ index, choices })),
+        ),
+      { concurrency: "unbounded", unordered: true },
+    ),
+    Stream.scan(
+      () => unread,
+      (answers, { index, choices }) => answers.with(index, choices),
+    ),
+    // The order stays that of the accounts, whichever answers first.
+    Stream.map((answers) => ({
+      choices: answers.flatMap((choices) => choices ?? []),
+      reading: answers.includes(null),
+    })),
+  );
+};
 
 const results = ContextAgentAccountCommandResult.cases;
 

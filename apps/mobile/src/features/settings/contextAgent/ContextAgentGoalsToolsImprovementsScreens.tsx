@@ -67,11 +67,16 @@ export function SettingsContextAgentGoalsRouteScreen() {
   const gt = useGT();
   return (
     <ContextAgentMobileSettingsShell title={gt`Goals`}>
-      {({ settings, accounts, controls }) => (
+      {({ target, settings, accounts, controls }) => (
         <>
           <SettingsSection title={gt`Goals`}>
             <ConcurrencyRow goals={settings.goals} controls={controls} />
-            <RoleModelRows goals={settings.goals} accounts={accounts} controls={controls} />
+            <RoleModelRows
+              target={target}
+              goals={settings.goals}
+              accounts={accounts}
+              controls={controls}
+            />
           </SettingsSection>
           <ProjectOrderSection goals={settings.goals} controls={controls} />
         </>
@@ -148,11 +153,13 @@ function ConcurrencyRow({
 }
 
 function RoleModelRows({
+  target,
   goals,
   accounts,
   controls,
 }: {
   readonly goals: ContextAgentGoalSettings;
+  readonly target: Parameters<typeof ContextAgentModelPickerRow>[0]["target"];
   readonly accounts: Parameters<typeof ContextAgentModelPickerRow>[0]["accounts"];
   readonly controls: ContextAgentMobileControls;
 }) {
@@ -182,6 +189,7 @@ function RoleModelRows({
     <>
       {roles.map(({ role, title, description }) => (
         <ContextAgentModelPickerRow
+          target={target}
           key={role}
           divider
           title={title}
@@ -284,10 +292,11 @@ export function SettingsContextAgentToolsRouteScreen() {
   const gt = useGT();
   return (
     <ContextAgentMobileSettingsShell title={gt`Built-in tools`}>
-      {({ settings, accounts, controls }) => (
+      {({ target, settings, accounts, controls }) => (
         <>
           <SettingsSection title={gt`Skills`}>
             <ContextAgentModelPickerRow
+              target={target}
               title={gt`Skill picker model`}
               description={gt`When a model searches skills, this model keeps only the results that fit the task. It is called once per search, for every project.`}
               unsetLabel={gt({ context: "skill picker model" })`Off`}
@@ -488,6 +497,7 @@ export function SettingsContextAgentImprovementsRouteScreen() {
         <>
           <SettingsSection title={gt`Improvements`}>
             <ContextAgentModelPickerRow
+              target={target}
               title={gt`Improvement scan model`}
               description={gt`The model that reads a project and proposes improvements to it.`}
               unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}

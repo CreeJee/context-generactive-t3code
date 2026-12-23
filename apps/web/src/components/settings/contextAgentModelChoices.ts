@@ -1,3 +1,4 @@
+import type { ContextAgentModelSource } from "@t3tools/client-runtime/context-agent-models";
 import type {
   ContextAgentAccountProvider,
   ContextAgentDefaultModelChoice,
@@ -6,15 +7,8 @@ import type {
 
 export const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
 
-/** One model of one source: a subscription's model, or a model registered on one endpoint. */
-export const modelChoiceKey = (choice: {
-  readonly provider: ContextAgentAccountProvider;
-  readonly endpointId: string | null;
-  readonly model: string;
-}) => JSON.stringify([choice.provider, choice.endpointId, choice.model]);
-
 /** Where a model runs: the subscription's name, or the endpoint's label. */
-export const modelSourceName = (
+const modelSourceName = (
   source: { readonly provider: ContextAgentAccountProvider; readonly endpointId: string | null },
   endpoints: ReadonlyArray<ContextAgentEndpoint>,
 ) =>
@@ -24,7 +18,9 @@ export const modelSourceName = (
       "")
     : SUBSCRIPTION_NAMES[source.provider];
 
-export const modelChoiceLabel = (
-  choice: ContextAgentDefaultModelChoice,
+/** Its listed name and where it runs; its id until a picker has read the lists. */
+export const modelLabel = (
+  source: ContextAgentModelSource,
+  choice: ContextAgentDefaultModelChoice | undefined,
   endpoints: ReadonlyArray<ContextAgentEndpoint>,
-) => `${choice.displayName} · ${modelSourceName(choice, endpoints)}`;
+) => `${choice?.displayName ?? source.model} · ${modelSourceName(source, endpoints)}`;

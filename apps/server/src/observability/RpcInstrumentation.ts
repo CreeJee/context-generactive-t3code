@@ -47,6 +47,7 @@ const RPC_AGGREGATES = {
   [CONTEXT_AGENT_WS_METHODS.readCard]: "contextAgent",
   [CONTEXT_AGENT_WS_METHODS.subscribeAttention]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts]: "contextAgent",
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand]: "contextAgent",

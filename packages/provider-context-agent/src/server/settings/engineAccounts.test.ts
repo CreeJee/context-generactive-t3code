@@ -1,11 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ContextAgentAccountCommand, ContextAgentAccountCommandResult } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { readContextAgentAccounts, runContextAgentAccountCommand } from "./engineAccounts.ts";
+import {
+  readContextAgentAccounts,
+  readContextAgentModelChoices,
+  runContextAgentAccountCommand,
+} from "./engineAccounts.ts";
 import recorded from "./fixtures/accounts.json" with { type: "json" };
 
 interface Sent {
@@ -54,7 +60,7 @@ const app = (
 describe("context-agent accounts", () => {
   it.effect("reads the app's accounts, endpoints and default model as the app answers them", () =>
     Effect.gen(function* () {
-      const { client } = app();
+      const { client, sent } = app();
       const accounts = yield* readContextAgentAccounts(client, LOOPBACK_APP);
       assert.deepEqual(accounts.subscriptions, [
         {
@@ -98,47 +104,14 @@ describe("context-agent accounts", () => {
           },
         ],
       );
-      // Only the selection's own provider answers it; the subscriptions' catalogs answer null.
       assert.deepEqual(accounts.defaultModel, {
         provider: "openai-compatible",
         endpointId: "endpoint-1",
         model: "vllm/GLM-5.3-Flash-NVFP4",
         reasoningEffort: "default",
       });
-      assert.strictEqual(accounts.defaultModelChoices.length, 5 + 15 + 3 + 2);
-      assert.deepEqual(
-        accounts.defaultModelChoices
-          .filter((choice) => choice.provider === "openai-compatible")
-          .map(({ endpointId, model }) => [endpointId, model]),
-        [
-          ["endpoint-1", "vllm/GLM-5.3-Flash-NVFP4"],
-          ["endpoint-1", "vllm/Inkling-2-Mini-262k"],
-          ["endpoint-1", "vllm/Inkling-2-Mini-1M"],
-          ["endpoint-2", "DR-Tulu2-4B"],
-          ["endpoint-2", "claude-opus-5.5"],
-        ],
-      );
-      assert.isTrue(
-        accounts.defaultModelChoices
-          .filter((choice) => choice.provider !== "openai-compatible")
-          .every((choice) => choice.endpointId === null),
-      );
-    }),
-  );
-
-  it.effect("a signed-out subscription still lists its accounts but offers no default model", () =>
-    Effect.gen(function* () {
-      const { client } = app({
-        routes: {
-          "/api/models?provider=anthropic": { status: 401, body: { error: "login_required" } },
-        },
-      });
-      const accounts = yield* readContextAgentAccounts(client, LOOPBACK_APP);
-      assert.lengthOf(accounts.subscriptions[1]?.accounts ?? [], 1);
-      assert.isFalse(
-        accounts.defaultModelChoices.some((choice) => choice.provider === "anthropic"),
-      );
-      assert.strictEqual(accounts.defaultModelChoices.length, 5 + 3 + 2);
+      // The list needs no model catalog, which a provider or an endpoint could hold up.
+      assert.isFalse(sent.some(({ path }) => path.startsWith("/api/models?")));
     }),
   );
 
@@ -189,9 +162,6 @@ describe("context-agent accounts", () => {
         accounts.endpoints.map((endpoint) => endpoint.id),
         ["endpoint-1", "endpoint-2"],
       );
-      assert.isFalse(
-        accounts.defaultModelChoices.some((choice) => choice.endpointId === "bridge-1"),
-      );
       assert.includeDeepMembers(sent, [
         {
           method: "POST",
@@ -201,42 +171,62 @@ describe("context-agent accounts", () => {
       ]);
     }),
   );
+});
 
-  it.effect("skips /api/models for unselected compatible endpoints without models", () =>
+describe("context-agent model choices", () => {
+  it.effect("adds each source's models as it answers, in the accounts' order", () =>
     Effect.gen(function* () {
-      const { client, sent } = app({
+      const { client } = app();
+      const slowOpenai = yield* Deferred.make<void>();
+      const accounts = yield* readContextAgentAccounts(client, LOOPBACK_APP);
+      const held = HttpClient.make((request) =>
+        request.url.endsWith("/api/models?provider=openai")
+          ? Effect.andThen(Deferred.await(slowOpenai), client.execute(request))
+          : client.execute(request),
+      );
+      const answers = yield* readContextAgentModelChoices(held, LOOPBACK_APP, accounts).pipe(
+        // The three sources beside the silent one, after the empty start.
+        Stream.tap(({ choices }) =>
+          choices.length === 15 + 3 + 2 ? Deferred.succeed(slowOpenai, undefined) : Effect.void,
+        ),
+        Stream.runCollect,
+      );
+      assert.deepEqual(answers[0], { choices: [], reading: true });
+      const beforeOpenai = answers.at(-2);
+      assert.isTrue(beforeOpenai?.reading);
+      assert.isFalse(beforeOpenai?.choices.some(({ provider }) => provider === "openai"));
+      const all = answers.at(-1);
+      assert.isFalse(all?.reading);
+      assert.lengthOf(all?.choices ?? [], 5 + 15 + 3 + 2);
+      assert.strictEqual(all?.choices[0]?.provider, "openai");
+      assert.deepEqual(
+        all?.choices
+          .filter((choice) => choice.provider === "openai-compatible")
+          .map(({ endpointId, model }) => [endpointId, model]),
+        [
+          ["endpoint-1", "vllm/GLM-5.3-Flash-NVFP4"],
+          ["endpoint-1", "vllm/Inkling-2-Mini-262k"],
+          ["endpoint-1", "vllm/Inkling-2-Mini-1M"],
+          ["endpoint-2", "DR-Tulu2-4B"],
+          ["endpoint-2", "claude-opus-5.5"],
+        ],
+      );
+    }),
+  );
+
+  it.effect("a source the app refuses offers none", () =>
+    Effect.gen(function* () {
+      const { client } = app({
         routes: {
-          "/api/accounts?provider=openai-compatible": {
-            status: 200,
-            body: {
-              type: "compatible-endpoint",
-              accounts: [
-                ...(
-                  recorded["/api/accounts?provider=openai-compatible"].body as {
-                    accounts: Array<object>;
-                  }
-                ).accounts,
-                {
-                  id: "empty-unselected",
-                  label: "Empty",
-                  baseUrl: "http://localhost:9999/v1",
-                  models: [],
-                  hasApiKey: true,
-                  selected: false,
-                },
-              ],
-            },
-          },
+          "/api/models?provider=anthropic": { status: 401, body: { error: "login_required" } },
         },
       });
-      yield* readContextAgentAccounts(client, LOOPBACK_APP);
-      assert.isFalse(
-        sent.some(
-          (request) =>
-            request.method === "GET" &&
-            request.path === "/api/models?provider=openai-compatible&account=empty-unselected",
-        ),
+      const accounts = yield* readContextAgentAccounts(client, LOOPBACK_APP);
+      const answers = yield* Stream.runCollect(
+        readContextAgentModelChoices(client, LOOPBACK_APP, accounts),
       );
+      assert.lengthOf(answers.at(-1)?.choices ?? [], 5 + 3 + 2);
+      assert.isFalse(answers.at(-1)?.reading);
     }),
   );
 });
