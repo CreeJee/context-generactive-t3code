@@ -65,11 +65,35 @@ export class ElectronSafeStorage extends Context.Service<
   }
 >()("@t3tools/desktop/electron/ElectronSafeStorage") {}
 
-/** @public */
-export const make = Effect.gen(function* () {
-  const platform = yield* HostProcess.Platform;
+// The async API works off the main thread. On macOS the synchronous one blocks the main process on
+// the keychain prompt that returns after each ad-hoc signed update. Both read the same key and
+// ciphertext. The async API still reports itself available after the user refuses, so availability
+// is a real encryption.
+const makeAsync = () => {
+  const encryptString = Effect.fn("ElectronSafeStorage.encryptString")(function (value: string) {
+    return Effect.tryPromise({
+      try: () => Electron.safeStorage.encryptStringAsync(value),
+      catch: (cause) => new ElectronSafeStorageEncryptError({ cause }),
+    });
+  });
 
   return ElectronSafeStorage.of({
+    isEncryptionAvailable: Effect.isSuccess(encryptString("availability check")),
+    encryptString,
+    decryptString: Effect.fn("ElectronSafeStorage.decryptString")(function (value) {
+      return Effect.tryPromise({
+        try: () => Electron.safeStorage.decryptStringAsync(Buffer.from(value)),
+        catch: (cause) => new ElectronSafeStorageDecryptError({ cause }),
+      }).pipe(Effect.map(({ result }) => result));
+    }),
+    selectedStorageBackend: Effect.succeedNone,
+  });
+};
+
+// Without a keyring, the async API on Linux encrypts with a key published in Chromium's source.
+// The synchronous one reports encryption unavailable instead, so credentials are not saved.
+const makeLinux = () =>
+  ElectronSafeStorage.of({
     isEncryptionAvailable: Effect.try({
       try: () => Electron.safeStorage.isEncryptionAvailable(),
       catch: (cause) => new ElectronSafeStorageAvailabilityError({ cause }),
@@ -87,9 +111,6 @@ export const make = Effect.gen(function* () {
       });
     }),
     selectedStorageBackend: Effect.sync(() => {
-      if (platform !== "linux") {
-        return Option.none();
-      }
       try {
         return Option.fromNullishOr(Electron.safeStorage.getSelectedStorageBackend());
       } catch {
@@ -97,6 +118,10 @@ export const make = Effect.gen(function* () {
       }
     }),
   });
+
+/** @public */
+export const make = Effect.gen(function* () {
+  return (yield* HostProcess.Platform) === "linux" ? makeLinux() : makeAsync();
 });
 
 export const layer = Layer.effect(ElectronSafeStorage, make);
