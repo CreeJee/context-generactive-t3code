@@ -33,6 +33,8 @@ const failureKinds: ReadonlyMap<string, FailureKind> = new Map([
   ["provider_interrupted", { class: "transport_error", retryable: true }],
   ["provider_failed", { class: "provider_error", retryable: true }],
   ["provider_auth_failed", { class: "permission_error", retryable: false }],
+  // The provider's safety policy stopped the answer; the same request tends to be stopped again.
+  ["provider_refused", { class: "provider_error", retryable: false }],
 ]);
 const otherFailure: FailureKind = { class: "provider_error", retryable: null };
 

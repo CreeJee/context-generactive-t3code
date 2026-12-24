@@ -74,6 +74,8 @@ export interface ContextAgentAdapterV2Options {
   /** The engine's catalog, as the status probe last saw it, keyed by T3 slug. */
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
   readonly httpClient: HttpClient.HttpClient;
+  /** Ends once the pinned engine is on disk: after an update it is still being downloaded. */
+  readonly engineInstalled: Effect.Effect<void, ContextAgentAppUnavailableError>;
   /** Finds the engine's executable with the environment the bridge spawns with. */
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
   /** The app's URL: the running app's, or one this server starts. */
@@ -150,14 +152,19 @@ const applyContextAgentModelSelection = Effect.fn("applyContextAgentModelSelecti
 });
 
 /**
- * Finds the engine's executable and the app (starting it when none runs) before the bridge is
- * spawned, and gives the app's URL for the bridge. Without its executable the spawn fails, and
- * without the app the bridge exits; neither says so in words T3 can show.
+ * Waits for the pinned engine's download, then finds the engine's executable and the app (starting
+ * it when none runs) before the bridge is spawned, and gives the app's URL for the bridge. Without
+ * its executable the spawn fails, and without the app the bridge exits; neither says so in words T3
+ * can show.
  */
 export const preflightContextAgentSession = (
-  options: Pick<ContextAgentAdapterV2Options, "findExecutable" | "appUrl" | "settings">,
+  options: Pick<
+    ContextAgentAdapterV2Options,
+    "engineInstalled" | "findExecutable" | "appUrl" | "settings"
+  >,
 ): Effect.Effect<string, EffectAcpErrors.AcpSpawnError> =>
-  options.findExecutable.pipe(
+  options.engineInstalled.pipe(
+    Effect.andThen(options.findExecutable),
     Effect.andThen(options.appUrl),
     Effect.mapError(
       (cause) =>
@@ -355,6 +362,7 @@ export const makeContextAgentAdapterV2Driver = (options: {
   readonly settings: ContextAgentSettings;
   readonly httpClient: HttpClient.HttpClient;
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
+  readonly engineInstalled: Effect.Effect<void, ContextAgentAppUnavailableError>;
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
   readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
   readonly prepareEnvironment?: (
@@ -374,6 +382,7 @@ export const makeContextAgentAdapterV2Driver = (options: {
         selfInvocation,
         httpClient: options.httpClient,
         engineCatalog: options.engineCatalog,
+        engineInstalled: options.engineInstalled,
         findExecutable: options.findExecutable,
         appUrl: options.appUrl,
         ...(options.prepareEnvironment === undefined
