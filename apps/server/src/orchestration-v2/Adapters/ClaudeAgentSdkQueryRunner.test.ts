@@ -985,14 +985,62 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         " 5200 /bin/sh ./unrelated.sh",
         " 5201 /usr/local/bin/node unrelated.js PATH=/usr/bin",
       ].join("\n");
+      // The script leads whether it was started by its path or as `sh dev.sh`.
+      for (const shell of ["/bin/sh", "sh", "/bin/zsh"]) {
+        const selected = yield* selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () =>
+          Effect.succeed(` 5100 ${shell}`),
+        );
+        // The script first, so it cannot start its command again.
+        assert.strictEqual(selected[0]?.pid, 5100);
+        assert.sameMembers(
+          selected.map((row) => row.pid),
+          [5100, 5101, 5102],
+        );
+      }
+    }),
+  );
+
+  // A Gradle or PM2 daemon the person started runs a client's work with the client's environment.
+  it.effect("spares a daemon that ran a marked job, and its other work", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const rows = [
+        processRow(5100, 1, 10),
+        processRow(5101, 5100, 11),
+        processRow(5102, 5100, 12),
+        // PM2 names itself, which overwrites the environment `ps` reads.
+        processRow(5200, 1, 10),
+        processRow(5201, 5200, 11),
+        // A shell from outside macOS shows its environment, so it is known not to carry the marker.
+        processRow(5300, 1, 10),
+        processRow(5301, 5300, 11),
+        // The daemon's own script for the marked job is that job's.
+        processRow(5110, 5100, 13),
+        processRow(5111, 5110, 14),
+      ];
+      const psEnvOutput = [
+        " 5100 /opt/jdk/bin/java GradleDaemon PATH=/usr/bin",
+        ` 5101 /opt/jdk/bin/java GradleWorker PATH=/usr/bin ${marker}`,
+        " 5102 /opt/jdk/bin/java GradleWorker PATH=/usr/bin",
+        " 5200 PM2 v6.0.8: God Daemon",
+        ` 5201 /usr/local/bin/node server.js PATH=/usr/bin ${marker}`,
+        " 5300 bash ./serve.sh PATH=/usr/bin",
+        ` 5301 /usr/local/bin/node server.js PATH=/usr/bin ${marker}`,
+        " 5110 /bin/sh -c node job.js",
+        ` 5111 /usr/local/bin/node job.js PATH=/usr/bin ${marker}`,
+      ].join("\n");
+      const executables = [
+        " 5100 /opt/jdk/bin/java",
+        " 5200 PM2 v6.0.8: God Daemon",
+        " 5300 bash",
+        " 5110 /bin/sh",
+      ].join("\n");
       const selected = yield* selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () =>
-        Effect.succeed(" 5100 /bin/sh"),
+        Effect.succeed(executables),
       );
-      // The script first, so it cannot start its command again.
-      assert.strictEqual(selected[0]?.pid, 5100);
       assert.sameMembers(
         selected.map((row) => row.pid),
-        [5100, 5101, 5102],
+        [5101, 5201, 5301, 5110, 5111],
       );
     }),
   );

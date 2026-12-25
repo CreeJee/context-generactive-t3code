@@ -648,14 +648,18 @@ function killClaudeDescendant(row: ClaudeProcessRow) {
 }
 
 const MACOS_APP_BUNDLE_EXECUTABLE = /^\/(?:.+\/)?[^/]+\.app\/Contents\/MacOS\/.+/i;
+const MACOS_SYSTEM_SHELL = /^-?(?:(?:\/usr)?\/bin\/)?(?:ba|da|k|z)?sh$/;
 
-function parseMarkedMacOsPsPids(psEnvOutput: string, marker: string): ReadonlySet<number> {
-  return new Set(
-    psEnvOutput.split("\n").flatMap((line) => {
-      const [pid, ...words] = line.trim().split(/\s+/);
-      return words.includes(marker) ? [Number(pid)] : [];
-    }),
-  );
+/** Pids whose `ps -E` line carries `marker`, and pids whose line shows no environment at all. */
+function parseMacOsPsEnvironments(psEnvOutput: string, marker: string) {
+  const marked = new Set<number>();
+  const hidden = new Set<number>();
+  for (const line of psEnvOutput.split("\n")) {
+    const [pid, ...words] = line.trim().split(/\s+/);
+    if (words.includes(marker)) marked.add(Number(pid));
+    else if (!words.some((word) => word.startsWith("PATH="))) hidden.add(Number(pid));
+  }
+  return { marked, hidden };
 }
 
 function parsePsExecutablePaths(psCommOutput: string): ReadonlyMap<number, string> {
@@ -667,19 +671,22 @@ function parsePsExecutablePaths(psCommOutput: string): ReadonlyMap<number, strin
   return executables;
 }
 
-function findProcessRootInTable(
+/** The ancestors of `row` that the table lists, nearest first. */
+function processAncestors(
   row: ClaudeProcessRow,
-  byPid: ReadonlyMap<number, ClaudeProcessRow>,
-): ClaudeProcessRow {
+  { byPid }: ClaudeProcessTable,
+): ReadonlyArray<ClaudeProcessRow> {
+  const ancestors: Array<ClaudeProcessRow> = [];
+  const seen = new Set<number>([row.pid]);
   let current = row;
-  const seen = new Set<number>([current.pid]);
   while (current.ppid !== 1) {
     const parent = byPid.get(current.ppid);
     if (parent === undefined || seen.has(parent.pid)) break;
     seen.add(parent.pid);
+    ancestors.push(parent);
     current = parent;
   }
-  return current;
+  return ancestors;
 }
 
 /**
@@ -693,32 +700,45 @@ export function selectMarkedMacOsDescendants(
   marker: string,
   readExecutables: (pids: ReadonlyArray<number>) => Effect.Effect<string>,
 ): Effect.Effect<ReadonlyArray<ClaudeProcessRow>> {
-  const marked = parseMarkedMacOsPsPids(psEnvOutput, marker);
+  const { marked, hidden } = parseMacOsPsEnvironments(psEnvOutput, marker);
   const table = indexClaudeProcessTable(rows);
-  const candidates = rows.flatMap((row) =>
-    marked.has(row.pid) ? [{ row, root: findProcessRootInTable(row, table.byPid) }] : [],
+  const candidates = rows.flatMap((row) => {
+    if (!marked.has(row.pid)) return [];
+    const ancestors = processAncestors(row, table);
+    return [{ row, ancestors, root: ancestors.at(-1) ?? row }];
+  });
+  const unknown = new Set(
+    candidates.flatMap(({ ancestors, root }) => [
+      ...(root.ppid === 1 ? [root.pid] : []),
+      ...ancestors.filter(({ pid }) => hidden.has(pid)).map(({ pid }) => pid),
+    ]),
   );
-  const launchdRoots = new Set(
-    candidates.flatMap(({ root }) => (root.ppid === 1 ? [root.pid] : [])),
-  );
-  if (launchdRoots.size === 0) return Effect.succeed(candidates.map(({ row }) => row));
+  if (unknown.size === 0) return Effect.succeed(candidates.map(({ row }) => row));
   // `comm` is the executable path, never argv, so a CLI job passing a `.app` path is still stopped.
-  return readExecutables([...launchdRoots]).pipe(
+  return readExecutables([...unknown]).pipe(
     Effect.map((psCommOutput) => {
       const executables = parsePsExecutablePaths(psCommOutput);
       const selected = new Set<ClaudeProcessRow>();
-      for (const { row, root } of candidates) {
-        if (root.ppid !== 1) {
-          selected.add(row);
-          continue;
+      // macOS hides the environment of its own shells, so one above a marked process handed the
+      // marker down. It goes first with all it started, or a detached `dev.sh` would start its
+      // command again. A daemon can pass on a client's environment, so nothing else is climbed.
+      const isHiddenShell = ({ pid }: ClaudeProcessRow) =>
+        hidden.has(pid) && MACOS_SYSTEM_SHELL.test(executables.get(pid) ?? "");
+      for (const { row, ancestors, root } of candidates) {
+        if (root.ppid === 1) {
+          const executable = executables.get(root.pid);
+          if (executable === undefined || MACOS_APP_BUNDLE_EXECUTABLE.test(executable)) continue;
         }
-        const executable = executables.get(root.pid);
-        if (executable === undefined || MACOS_APP_BUNDLE_EXECUTABLE.test(executable)) continue;
-        // macOS hides the environment of system binaries such as /bin/sh. Only the CLI hands the
-        // marker down, so an orphan above a marked process is its job too, and goes first: a
-        // detached `dev.sh` would start its command again.
-        selected.add(root);
-        for (const job of claudeDescendants(table, [root.pid])) selected.add(job);
+        let shell: ClaudeProcessRow | undefined;
+        for (const ancestor of ancestors) {
+          if (isHiddenShell(ancestor)) shell = ancestor;
+          else if (!marked.has(ancestor.pid)) break;
+        }
+        if (shell !== undefined) {
+          selected.add(shell);
+          for (const job of claudeDescendants(table, [shell.pid])) selected.add(job);
+        }
+        selected.add(row);
       }
       return [...selected];
     }),
@@ -1880,11 +1900,7 @@ export const makeClaudeQueryRunner = (
       const stop = tracker.leftovers.pipe(
         Effect.flatMap(({ tracked, startedSince }) => {
           for (const row of tracked) killClaudeDescendant(row);
-          // This server can have started in the same second as the CLI, and is never its job.
-          return withMarker(
-            startedSince.filter(({ pid }) => pid !== process.pid),
-            marker,
-          );
+          return withMarker(startedSince, marker);
         }),
         Effect.map((rows) => {
           for (const row of rows) killClaudeDescendant(row);
