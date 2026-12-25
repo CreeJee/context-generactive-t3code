@@ -46,6 +46,14 @@ describe("contextAgentPromptFailure", () => {
       failureOf("provider_auth_failed", "다시 로그인해 주십시오.", "HTTP 403")?.class,
       "permission_error",
     );
+    // Sending the same request again would only be refused again.
+    const refused = failureOf(
+      "provider_refused",
+      "공급자의 안전 정책이 답변을 막았습니다.",
+      "Anthropic stopped the answer: refusal",
+    );
+    assert.equal(refused?.class, "provider_error");
+    assert.isFalse(refused?.retryable);
   });
 
   it("shows a refusal without a run, and a code this T3 does not know", () => {

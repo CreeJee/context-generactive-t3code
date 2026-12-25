@@ -5691,6 +5691,18 @@ describe("AcpAdapter", () => {
       yield* acp.thread.turn("turn 1");
       assert.isFalse(yield* pendingWork);
 
+      // The engine keeps its goal without the bridge, so a goal alone does not hold the bridge.
+      const goal = { objective: "Ship the login page", status: "active" } as const;
+      yield* acp.controller().emitSessionUpdate({
+        sessionUpdate: "session_info_update",
+        _meta: { "context-agent": { goal } },
+      });
+      yield* acp.harness.awaitEventOf(
+        "provider_thread.updated",
+        (e) => e.providerThread.goal?.objective === goal.objective,
+      );
+      assert.isFalse(yield* pendingWork);
+
       // A card agent starts with no turn running, so the thread takes the roster directly.
       yield* acp.controller().emitExtNotification(CONTEXT_AGENT_AGENTS_NOTIFICATION, {
         sessionId: SESSION_ID,

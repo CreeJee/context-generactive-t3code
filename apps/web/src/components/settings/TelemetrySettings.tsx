@@ -3,8 +3,10 @@ import {
   fullTelemetryTargets,
   reviewedRaises,
   initialRaiseSelection,
+  noHostSendsTelemetry,
   OFF_CONFIRMATION,
   planTelemetryChange,
+  TELEMETRY_HOST_VARIABLE,
   TIER_DESCRIPTIONS,
   TIER_LABELS,
   TIERS,
@@ -32,9 +34,6 @@ import { Checkbox } from "../ui/checkbox";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-
-/** The variable that names the ingest service. A host without one reports it as its lock. */
-const TELEMETRY_HOST_VARIABLE = "T3CODE_TELEMETRY_HOST";
 
 /** This browser's level, or null until its settings load. */
 function useLocalTelemetryTier(): TelemetryTier | null {
@@ -212,13 +211,9 @@ export function TelemetrySettings() {
   const lock = useAtomValue(primaryTelemetryLockAtom);
   const note = useHostNote();
   const hosts = useAtomValue(telemetryFleet.hostsAtom);
-  // Events go only to a host with an ingest address. While no host has one nothing is sent, so
-  // the control shows Off whatever this device's saved choice is, and has nothing to change.
-  const nothingSent =
-    lock === null &&
-    hosts.every(
-      (host) => host.status === undefined || host.status.lockDetail === TELEMETRY_HOST_VARIABLE,
-    );
+  // While nothing is sent the control shows Off whatever this device's saved choice is, and has
+  // nothing to change.
+  const nothingSent = lock === null && noHostSendsTelemetry(hosts);
   const tier = nothingSent
     ? "off"
     : (lock?.status.effectiveTier ?? loaded ?? (unreadable ? "off" : null));

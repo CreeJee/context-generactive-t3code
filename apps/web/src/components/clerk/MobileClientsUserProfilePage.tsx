@@ -111,8 +111,8 @@ function EmptyMobileClients() {
         </EmptyTitle>
         <EmptyDescription>
           <T>
-            Install Context Agent on your phone and sign in to T3 Connect to get push notifications
-            and Live Activities.
+            Install Context Agent on your Android phone and sign in to T3 Connect to get push
+            notifications.
           </T>
         </EmptyDescription>
       </EmptyHeader>

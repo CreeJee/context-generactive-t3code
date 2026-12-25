@@ -9,6 +9,7 @@ import {
   createTelemetryFleet,
   fullTelemetryTargets,
   initialRaiseSelection,
+  noHostSendsTelemetry,
   planTelemetryChange,
   planTelemetrySync,
   type TelemetryChoice,
@@ -48,6 +49,24 @@ const locked = host("ci", "off", {
 });
 const names = (hosts: ReadonlyArray<{ readonly host: TelemetryHost }>) =>
   hosts.map(({ host: { label } }) => label);
+
+describe("noHostSendsTelemetry", () => {
+  const withoutIngest = host("studio", "off", {
+    state: "locked",
+    status: { lockedBy: "environment", lockDetail: "T3CODE_TELEMETRY_HOST" },
+  });
+
+  it("holds while every host that reports has no ingest service", () => {
+    expect(noHostSendsTelemetry([withoutIngest, offline])).toBe(true);
+    expect(noHostSendsTelemetry([withoutIngest, host("mini", "full")])).toBe(false);
+    expect(noHostSendsTelemetry([withoutIngest, locked])).toBe(false);
+  });
+
+  it("does not hold before any host reports", () => {
+    expect(noHostSendsTelemetry([])).toBe(false);
+    expect(noHostSendsTelemetry([offline, legacy])).toBe(false);
+  });
+});
 
 describe("planTelemetryChange", () => {
   it("lowers every editable host and leaves the rest with a reason", () => {

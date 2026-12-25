@@ -75,6 +75,20 @@ export interface TelemetryHost {
   readonly status?: ServerTelemetryStatus | undefined;
 }
 
+/** The variable that names the ingest service. A host without one reports it as its lock. */
+export const TELEMETRY_HOST_VARIABLE = "T3CODE_TELEMETRY_HOST";
+
+/**
+ * Whether every host that reports its status has no ingest service to send to. A host that has not
+ * reported says nothing about this, so without any report the answer is no.
+ */
+export function noHostSendsTelemetry(hosts: ReadonlyArray<TelemetryHost>): boolean {
+  const reported = hosts.flatMap(({ status }) => (status === undefined ? [] : [status]));
+  return (
+    reported.length > 0 && reported.every((status) => status.lockDetail === TELEMETRY_HOST_VARIABLE)
+  );
+}
+
 function describeTelemetryHost(input: {
   readonly environmentId: EnvironmentId;
   readonly label: string;

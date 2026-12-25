@@ -465,7 +465,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("resolveRemotePol
         unenforceable,
       );
       assert.deepEqual(yield* resolve(undefined, true, false), unenforceable);
-      // `t3 policy check` on a draft leaves the installed policy's copy alone.
+      // `ca-desktop policy check` on a draft leaves the installed policy's copy alone.
       const draft: ManagedPolicyDocument = { ...strict, limits: { telemetry: true } };
       assert.deepEqual(yield* resolve(yield* sign(admin, draft), false, true, false), draft);
       for (const body of unusable) {
