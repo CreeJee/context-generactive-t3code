@@ -2113,15 +2113,15 @@ it.effect("matches an ASCII query against accented and differently cased branche
   Effect.gen(function* () {
     const cwd = yield* makeTmpDir();
     yield* initRepoWithCommit(cwd);
-    // No shared folder: `Feature/` and `feature/` are one folder on a disk that ignores case.
-    yield* git(cwd, ["branch", "Cafe-menu"]);
-    yield* git(cwd, ["branch", "café"]);
+    // One spelling of the folder: `Feature/` would be the same folder on a disk that ignores case.
+    yield* git(cwd, ["branch", "feature/Cafe-menu"]);
+    yield* git(cwd, ["branch", "feature/café"]);
     yield* git(cwd, ["branch", "other"]);
     const driver = yield* GitVcsDriver.GitVcsDriver;
-    const list = yield* driver.listRefs({ cwd, refresh: true, query: "CAFE" });
+    const list = yield* driver.listRefs({ cwd, refresh: true, query: "FEATURE/CAFE" });
     assert.sameMembers(
       list.refs.map((ref) => ref.name),
-      ["Cafe-menu", "café"],
+      ["feature/Cafe-menu", "feature/café"],
     );
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );

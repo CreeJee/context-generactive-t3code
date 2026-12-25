@@ -1,4 +1,4 @@
-import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+import { buildPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
@@ -32,16 +32,26 @@ describe("buildPairingUrl", () => {
 });
 
 describe("extractPairingUrlFromQrPayload", () => {
-  it.each(["t3code", "t3code-dev", "t3code-preview", "t3nitro", "t3nitro-dev"])(
-    "unwraps %s:// deep links that carry an encoded pairing url",
-    (scheme) => {
-      expect(
-        extractPairingUrlFromQrPayload(
-          `${scheme}://pair?pairingUrl=https%3A%2F%2Fremote.example.com%2Fpair%23token%3Dpairing-token`,
-        ),
-      ).toBe("https://remote.example.com/pair#token=pairing-token");
-    },
-  );
+  it.each([
+    "context-agent",
+    "context-agent-dev",
+    "t3code",
+    "t3code-dev",
+    "t3code-preview",
+    "t3nitro",
+    "t3nitro-dev",
+  ])("unwraps %s:// deep links that carry an encoded pairing url", (scheme) => {
+    expect(
+      extractPairingUrlFromQrPayload(
+        `${scheme}://pair?pairingUrl=https%3A%2F%2Fremote.example.com%2Fpair%23token%3Dpairing-token`,
+      ),
+    ).toBe("https://remote.example.com/pair#token=pairing-token");
+  });
+
+  it("unwraps the app link that `ca-desktop pair` prints", () => {
+    const pairingUrl = "https://remote.example.com/pair#token=pairing-token";
+    expect(extractPairingUrlFromQrPayload(buildPairingAppLink(pairingUrl))).toBe(pairingUrl);
+  });
 });
 
 describe("parsePairingUrl", () => {
