@@ -309,7 +309,11 @@ export const canManageProviderAccount = (
 const CURSOR_DRIVER = ProviderDriverKind.make("cursor");
 const ACP_REGISTRY_DRIVER = ProviderDriverKind.make("acpRegistry");
 const CONTEXT_AGENT_DRIVER = ProviderDriverKind.make("contextAgent");
-const ALWAYS_LISTED_DRIVERS: ReadonlySet<string> = new Set(["codex", "claudeAgent"]);
+const ALWAYS_LISTED_DRIVERS: ReadonlySet<string> = new Set([
+  "codex",
+  "claudeAgent",
+  "contextAgent",
+]);
 
 export interface ProviderInstanceRow {
   readonly instanceId: ProviderInstanceId;

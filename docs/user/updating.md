@@ -45,8 +45,7 @@ Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile)
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile. A provider's own page in **Settings → Providers** can also install a recommended version and copy the update command, and **Update all** at the top of **Providers** updates every provider that is behind on the environments you have selected. It leaves out environments you can only view and installations Context Agent can't update itself, and it is hidden while a project is selected.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
-- When a newer store release has been out for about half a day and your device has not installed it, the thread list shows **Update available**. Dismissing it hides that release; **Settings → About** keeps the link.
+- When a newer release is out, the Android app shows **Update available** in the thread list. It opens the [latest release](https://github.com/CreeJee/context-generactive-t3code/releases/latest); download the APK there and open it, and your settings stay. Dismissing the notice hides that release; **Settings → About** keeps the link.
 
 ## Troubleshooting
 

@@ -1,21 +1,12 @@
 /* oxlint-disable effecttsgo/global-date, effecttsgo/global-fetch, effecttsgo/global-timers -- plain callbacks both mobile clients run outside an Effect runtime */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { SOURCE_RELEASES_URL, SOURCE_REPOSITORY } from "@t3tools/shared/sourceRepository";
 
-// When the mobile clients ask for a rating, and when they offer a newer store release.
+// When the mobile clients ask for a rating, and when they offer a newer release.
 
-export type StorePlatform = "ios" | "android";
-
-const APP_STORE_PAGE = "https://apps.apple.com/app/id6787819824";
-const PLAY_STORE_PAGE = "https://play.google.com/store/apps/details?id=com.t3tools.t3code";
-
-export const storePageUrl = (platform: StorePlatform): string =>
-  platform === "ios" ? APP_STORE_PAGE : PLAY_STORE_PAGE;
-
-export const storeReviewUrl = (platform: StorePlatform): string =>
-  platform === "ios"
-    ? `${APP_STORE_PAGE}?action=write-review`
-    : `${PLAY_STORE_PAGE}&showAllReviews=true`;
+/** Where the Android APK is downloaded: no store carries this app. */
+export const APP_DOWNLOAD_URL = `${SOURCE_RELEASES_URL}/latest`;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -79,6 +70,40 @@ export async function fetchAppStoreUpdate(device: {
   );
   if (!response.ok) throw new Error(`App Store lookup failed with ${response.status}.`);
   return appStoreUpdate(await response.json(), { ...device, now });
+}
+
+/** The released Android app's id; development and preview builds install beside it. */
+const RELEASED_ANDROID_PACKAGE = "com.creejee.contextagent";
+
+const decodeRelease = Schema.decodeUnknownOption(
+  Schema.Struct({
+    tag_name: Schema.String,
+    assets: Schema.Array(Schema.Struct({ name: Schema.String })),
+  }),
+);
+
+/** The version of a GitHub release worth offering to an installed APK, or null. */
+export function apkUpdate(release: unknown, appVersion: string): string | null {
+  const latest = Option.getOrNull(decodeRelease(release));
+  if (latest === null || !latest.assets.some(({ name }) => name.endsWith("-android.apk"))) {
+    return null;
+  }
+  const version = latest.tag_name.replace(/^v/, "");
+  return isNewerVersion(version, appVersion) ? version : null;
+}
+
+/** Looks for a newer APK among the releases, which nothing else tells an installed APK about. */
+export async function fetchApkUpdate(device: {
+  readonly applicationId: string;
+  readonly appVersion: string;
+}): Promise<string | null> {
+  if (device.applicationId !== RELEASED_ANDROID_PACKAGE) return null;
+  const response = await fetch(
+    `https://api.github.com/repos/${SOURCE_REPOSITORY}/releases/latest`,
+    { headers: { Accept: "application/vnd.github+json" } },
+  );
+  if (!response.ok) throw new Error(`Release lookup failed with ${response.status}.`);
+  return apkUpdate(await response.json(), device.appVersion);
 }
 
 /** Wraps `check` so launches and foregrounds can all call it; it runs once an hour, or after a failure. */

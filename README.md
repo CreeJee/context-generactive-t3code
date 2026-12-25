@@ -32,8 +32,6 @@ It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, M
 
 Download Context Agent for macOS, Windows, or Linux from [Releases](https://github.com/CreeJee/context-generactive-t3code/releases). The package managers and app stores that carry T3 Code install the official app, not this fork.
 
-If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
-
 ### Command line
 
 This installs the `ca-desktop` command. Run it at a terminal and the installer also sets Context Agent up as a background service that starts when you sign in, then opens it in your browser once the server answers.

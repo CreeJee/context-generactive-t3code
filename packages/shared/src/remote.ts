@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { appLinkSchemePattern } from "./desktopScheme.ts";
+import { appLinkSchemePattern, DESKTOP_PRODUCTION_SCHEME } from "./desktopScheme.ts";
 import { parseUrl } from "./url.ts";
 
 const PAIRING_TOKEN_PARAM = "token";
@@ -190,11 +190,11 @@ export const readHostedPairingRequest = (url: URL): HostedPairingRequest | null 
   };
 };
 
-/** Wraps a pairing URL in the `t3code://pair` link that desktop opens and mobile scans. */
+/** Wraps a pairing URL in the `context-agent-desktop://pair` link that the desktop app opens. */
 export const buildPairingAppLink = (pairingUrl: string): string =>
-  `t3code://pair?${new URLSearchParams([[PAIRING_APP_LINK_PARAM, pairingUrl]])}`;
+  `${DESKTOP_PRODUCTION_SCHEME}://pair?${new URLSearchParams([[PAIRING_APP_LINK_PARAM, pairingUrl]])}`;
 
-/** Reads the pairing URL from a `t3code://pair` link on any app channel scheme. */
+/** Reads the pairing URL from a `pair` link on the scheme of any app channel, T3 Code's included. */
 export const readPairingAppLink = (value: string): string | null => {
   const url = parseUrl(value);
   if (!url) return null;

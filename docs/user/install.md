@@ -65,9 +65,10 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Mobile app
 
-Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code) (QR codes are also in **Settings → About → Mobile app**). The mobile app connects to a server on another machine via [remote access](./remote-access.md).
+On Android, download `Context-Agent-<version>-android.apk` from the [latest release](https://github.com/CreeJee/context-generactive-t3code/releases/latest) and open it (a QR code is also in **Settings → About → Mobile app**). The app connects to a server on another machine via [remote access](./remote-access.md).
 
-- Store builds work with both Stable and Nightly servers. Optional Android beta APKs are under [Android beta releases](https://github.com/pingdotgg/t3code/releases?q=android-beta-).
+- There is no iPhone app. On an iPhone or iPad, open a [pairing link](./remote-access.md#pair-over-a-lan-or-private-network) in the browser.
+- The App Store and Google Play carry T3 Code's own app, not this fork's.
 - If the mobile app crashes on launch, open **Settings → Diagnostics** on the next launch to copy recent startup crash reports.
 
 ## Providers

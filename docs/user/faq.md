@@ -10,7 +10,7 @@ Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Ki
 
 - **Bring your own subscription**: Use Claude, Codex, and every other agent you already have installed in one place.
 - **Remote-first**: Run `ca-desktop up` on any box and drive it from anywhere.
-- **Native mobile app**: Approve steps, review PRs, and steer threads from iOS and Android.
+- **Android app**: Approve steps, review PRs, and steer threads from your phone. On an iPhone, use the browser.
 - **Open source (MIT)**: Fork the source code under your own branding if you ever want something different.
 
 ## Can I use Context Agent with my Claude Code subscription?
@@ -39,7 +39,7 @@ Your agents run wherever the Context Agent server runs (desktop, server, or VPS)
 
 ## How do I use Context Agent on my phone?
 
-Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Android](https://play.google.com/store/apps/details?id=com.t3tools.t3code) app and connect it to your computer with T3 Connect or a pairing link. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
+On Android, install the APK from the [latest release](https://github.com/CreeJee/context-generactive-t3code/releases/latest) and connect it to your computer with T3 Connect or a pairing link. There is no iPhone app; on an iPhone or iPad, open a pairing link in the browser. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
 
 ## Why does T3 Connect keep disconnecting?
 

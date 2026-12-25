@@ -85,6 +85,11 @@ describe("fallbackTextGenerationModelSelection", () => {
       fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "cursor"),
     ).toEqual({ instanceId: "cursor", model: "composer-2.5" });
   });
+  it("uses the app's own model when only Context Agent is enabled", () => {
+    expect(
+      fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "contextAgent"),
+    ).toEqual({ instanceId: "contextAgent", model: "default" });
+  });
 });
 
 describe("serverSettings helpers", () => {

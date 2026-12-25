@@ -1352,21 +1352,29 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             <ol className="min-w-0 flex-1 space-y-5">
               <PhoneStep step={1}>
                 <p className="text-sm text-foreground">
-                  <T>Scan with your phone to get the app.</T>
+                  <T>Scan with your Android phone to get the app.</T>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  <T>
+                    There is no iPhone app. On an iPhone or iPad, open a{" "}
+                    <Link to="/settings/access" className="underline underline-offset-2">
+                      pairing link
+                    </Link>{" "}
+                    in the browser.
+                  </T>
                 </p>
               </PhoneStep>
               <PhoneStep step={2}>
                 <PhoneConnectLink environmentId={environmentId} />
               </PhoneStep>
             </ol>
-            {/* One code for both stores: the link opens the store that matches the phone. */}
             <div className="shrink-0 rounded-lg bg-white p-1.5">
               <QRCodeSvg
                 value={MOBILE_APP_URL}
                 size={124}
                 level="M"
                 marginSize={2}
-                title={gt`Context Agent app for iPhone and Android`}
+                title={gt`Context Agent app for Android`}
               />
             </div>
           </div>

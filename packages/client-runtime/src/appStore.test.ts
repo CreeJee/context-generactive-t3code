@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { appStoreUpdate, createReviewPrompt, type ReviewPromptHistory } from "./appStore.ts";
+import {
+  apkUpdate,
+  appStoreUpdate,
+  createReviewPrompt,
+  fetchApkUpdate,
+  type ReviewPromptHistory,
+} from "./appStore.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-20T00:00:00Z");
@@ -37,6 +43,41 @@ describe("appStoreUpdate", () => {
     ["an app without a listing", { results: [] }, device, null],
   ])("on %s", (_case, response, on, expected) => {
     expect(appStoreUpdate(response, on)).toBe(expected);
+  });
+});
+
+describe("apkUpdate", () => {
+  const release = {
+    tag_name: "v0.11.0",
+    assets: [
+      { name: "Context-Agent-0.11.0-arm64.dmg" },
+      { name: "Context-Agent-0.11.0-android.apk" },
+    ],
+  };
+
+  it.each([
+    ["an older version", release, "0.10.3", "0.11.0"],
+    ["the same version", release, "0.11.0", null],
+    ["a newer version", release, "0.12.0", null],
+    [
+      "a release without an APK",
+      { ...release, assets: release.assets.slice(0, 1) },
+      "0.10.3",
+      null,
+    ],
+    ["an answer that is no release", { message: "Not Found" }, "0.10.3", null],
+  ])("on %s", (_case, response, appVersion, expected) => {
+    expect(apkUpdate(response, appVersion)).toBe(expected);
+  });
+
+  it("does not look for a build that installs beside the released app", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(release));
+    const offered = (applicationId: string) =>
+      fetchApkUpdate({ applicationId, appVersion: "0.10.3" });
+    expect(await offered("com.creejee.contextagent.dev")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await offered("com.creejee.contextagent")).toBe("0.11.0");
+    fetch.mockRestore();
   });
 });
 
