@@ -983,6 +983,45 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     }),
   );
 
+  it.effect("spares what an app that was already open runs, but not Python or an MCP command", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const python = "/opt/homebrew/Frameworks/Python.framework/Versions/3.14/Resources/Python.app";
+      const psEnvOutput = [
+        // `code .` hands its environment to the terminals and extensions of the open editor.
+        " 5100 /bin/zsh -l",
+        ` 5101 /usr/local/bin/node server.js PATH=/usr/bin ${marker}`,
+        ` 5200 /Applications/Code.app/Contents/MacOS/Helper PATH=/usr/bin ${marker}`,
+        ` 5300 ${python}/Contents/MacOS/Python -m http.server PATH=/usr/bin ${marker}`,
+        ` 5400 /usr/local/bin/node mcp.js PATH=/usr/bin ${marker}`,
+      ].join("\n");
+      const { selected } = yield* selectMarkedMacOsDescendants(
+        [
+          processRow(5100, 700, 10),
+          processRow(5101, 5100, 11),
+          processRow(5200, 700, 10),
+          processRow(5300, 1, 10),
+          processRow(5400, process.pid, 10),
+        ],
+        psEnvOutput,
+        marker,
+        psColumns(
+          psEnvOutput,
+          [
+            " 700 /Applications/Code.app/Contents/MacOS/Code",
+            " 5100 /bin/zsh",
+            ` 5300 ${python}/Contents/MacOS/Python`,
+            ` ${process.pid} /Applications/Context Agent.app/Contents/MacOS/Context Agent`,
+          ].join("\n"),
+        ),
+      );
+      assert.deepStrictEqual(
+        selected.map((row) => row.pid),
+        [5300, 5400],
+      );
+    }),
+  );
+
   it.effect("stops an orphaned script whose environment macOS hides, with all it started", () =>
     Effect.gen(function* () {
       const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
@@ -1084,7 +1123,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     assert.deepStrictEqual(trees([helper, app, processRow(5000, 1, 20)]), [5000]);
   });
 
-  it.effect("stops a hidden script below a marked process, with all it started", () =>
+  it.effect("stops a marked process with all it started, a script macOS hides included", () =>
     Effect.gen(function* () {
       const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
       const psEnvOutput = [

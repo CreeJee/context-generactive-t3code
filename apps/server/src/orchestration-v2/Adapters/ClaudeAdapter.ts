@@ -647,7 +647,9 @@ function killClaudeDescendant(row: ClaudeProcessRow) {
   } catch {}
 }
 
-const MACOS_APP_BUNDLE_EXECUTABLE = /^\/(?:.+\/)?[^/]+\.app\/Contents\/MacOS\/.+/i;
+// A framework's Python runs as `Python.framework/…/Python.app`, which is no app a person opened.
+const MACOS_APP_BUNDLE_EXECUTABLE =
+  /^\/(?!.*\/Python3?\.framework\/)(?:.+\/)?[^/]+\.app\/Contents\/MacOS\/.+/i;
 const MACOS_SYSTEM_SHELL = /^-?(?:(?:\/usr)?\/bin\/)?(?:ba|da|k|z)?sh$/;
 
 /** Parses `ps -o pid=,<column>=`. */
@@ -679,9 +681,9 @@ function processAncestors(
 }
 
 /**
- * Selects macOS processes carrying `marker` in `ps -E` output, except LaunchServices-launched
- * `.app` bundles (`ppid === 1` with an executable under `.app/Contents/MacOS/`) and their
- * descendants in `rows`. A launchd root whose executable is unknown is spared too.
+ * Selects macOS processes carrying `marker` in `ps -E` output, except in a `.app` bundle that
+ * LaunchServices launched (`ppid === 1`) or that already ran before `rows`: `code .` hands its
+ * environment to an open editor. A launchd root whose executable is unknown is spared too.
  */
 export function selectMarkedMacOsDescendants(
   rows: ReadonlyArray<ClaudeProcessRow>,
@@ -702,9 +704,17 @@ export function selectMarkedMacOsDescendants(
     return [{ row, ancestors, root: ancestors.at(-1) ?? row }];
   });
   const orphans = rows.filter((row) => row.ppid === 1);
+  // What tells whether a tree is an app's: its root, or the parent that `rows` leaves out.
+  const appPid = (root: ClaudeProcessRow) => (root.ppid === 1 ? root.pid : root.ppid);
   const unknown = [
-    ...new Set([...orphans, ...candidates.flatMap(({ ancestors }) => ancestors)]),
-  ].map(({ pid }) => pid);
+    ...new Set([
+      ...orphans.map(({ pid }) => pid),
+      ...candidates.flatMap(({ ancestors, root }) => [
+        ...ancestors.map(({ pid }) => pid),
+        appPid(root),
+      ]),
+    ]),
+  ];
   if (unknown.length === 0) {
     return Effect.succeed({ selected: candidates.map(({ row }) => row), undecided: [] });
   }
@@ -723,11 +733,12 @@ export function selectMarkedMacOsDescendants(
       const isHiddenShell = ({ pid }: ClaudeProcessRow) =>
         MACOS_SYSTEM_SHELL.test(executables.get(pid) ?? "") &&
         environments.get(pid) === commands.get(pid);
+      // This server may run in an app itself, and starts a CLI's MCP commands.
+      const isApp = (root: ClaudeProcessRow, executable: string) =>
+        root.ppid !== process.pid && MACOS_APP_BUNDLE_EXECUTABLE.test(executable);
       for (const { row, ancestors, root } of candidates) {
-        if (root.ppid === 1) {
-          const executable = executables.get(root.pid);
-          if (executable === undefined || MACOS_APP_BUNDLE_EXECUTABLE.test(executable)) continue;
-        }
+        const executable = executables.get(appPid(root));
+        if (executable === undefined ? root.ppid === 1 : isApp(root, executable)) continue;
         let top = row;
         for (const ancestor of ancestors) {
           if (!isHiddenShell(ancestor) && !isMarked(ancestor)) break;
@@ -1927,12 +1938,16 @@ export const makeClaudeQueryRunner = (
         startPolling();
       };
       work();
-      // Processes known not to be this CLI's, so a later look reads only what is new or undecided.
+      // Processes stopped or known to be another's: a later look reads only what is new or undecided.
       const settled = new Map<number, ClaudeProcessRow>();
       /** Stops what the CLI left, and tells whether another look may find more. */
       const stopLeftovers = tracker.leftovers.pipe(
         Effect.flatMap(({ tracked, startedSince }) => {
-          for (const row of tracked) killClaudeDescendant(row);
+          const found = tracked.filter((row) => !isSameClaudeProcess(row, settled.get(row.pid)));
+          for (const row of found) {
+            killClaudeDescendant(row);
+            settled.set(row.pid, row);
+          }
           if (startedSince === undefined) return Effect.succeed(true);
           // A detached job (`nohup … &`) can leave the tree before a poll sees it and sit in its
           // dead shell's group, so what started since the CLI is also checked for its marker.
@@ -1946,7 +1961,7 @@ export const makeClaudeQueryRunner = (
               for (const { pid } of claudeDescendants(table, pids)) settled.delete(pid);
               for (const pid of pids) settled.delete(pid);
               // What was stopped may have started one more process after the read.
-              return tracked.length + selected.length + undecided.length > 0;
+              return found.length + selected.length + undecided.length > 0;
             }),
           );
         }),
@@ -1958,8 +1973,8 @@ export const makeClaudeQueryRunner = (
         Effect.repeat({
           while: (more) => more,
           schedule: Schedule.spaced("100 millis"),
-          times: 150,
         }),
+        Effect.timeoutOption("30 seconds"),
       );
       return {
         refresh: tracker.refresh,
