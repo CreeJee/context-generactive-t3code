@@ -7,6 +7,7 @@ import {
 import type {
   AgentSessionImportInput,
   AgentSessionImportResult,
+  AgentSessionScanError,
 } from "@t3tools/contracts/agentSessions";
 import { ContextAgentDriver } from "@t3tools/provider-context-agent/server/driver";
 import * as Context from "effect/Context";
@@ -45,7 +46,7 @@ export class ContextAgentConversationImport extends Context.Service<
   {
     readonly importInto: (
       input: AgentSessionImportInput,
-    ) => Effect.Effect<AgentSessionImportResult>;
+    ) => Effect.Effect<AgentSessionImportResult, AgentSessionScanError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentConversationImport") {}
 
@@ -155,13 +156,7 @@ const make = Effect.gen(function* () {
     let importedCount = 0;
     let skippedCount = 0;
     const historyPending: Array<ThreadId> = [];
-    const threads = yield* scanner.contextAgentThreads(workspaceRoot).pipe(
-      Effect.tapCause((cause) =>
-        Effect.logWarning("Context-agent conversations not read for import", { cause }),
-      ),
-      Effect.orElseSucceed(() => []),
-    );
-    for (const thread of threads) {
+    for (const thread of yield* scanner.contextAgentThreads(workspaceRoot)) {
       const bound = yield* Effect.result(bind(input.projectId, thread));
       if (Result.isFailure(bound)) {
         skippedCount += 1;

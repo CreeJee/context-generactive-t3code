@@ -13157,7 +13157,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (!postSettleContinuationEnabled && !followsAgentWorkState) return false;
           const rootSessionId = yield* Ref.get(activeSessionId);
           // Stop and idle release both read this; a settled goal still waits on this process.
+          // An agent that reports its goal itself keeps the goal without this process.
           if (
+            flavor.readGoal === undefined &&
             !activeForegroundTurn &&
             rootSessionId !== null &&
             (yield* Ref.get(providerThreadByNativeSessionId)).get(rootSessionId)?.goal != null

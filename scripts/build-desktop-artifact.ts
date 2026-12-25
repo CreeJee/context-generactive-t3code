@@ -5,6 +5,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
 import { macOfficeUnpackPatterns } from "./lib/mac-update-assets.ts";
+// plist is CommonJS; Node cannot load its named exports from an ES module.
 import Plist from "plist";
 import {
   createPackageWithOptions,
@@ -66,7 +67,6 @@ import {
 } from "@t3tools/shared/desktopScheme";
 import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
 import { adHocDesignatedRequirement } from "./mac-after-pack.ts";
-// plist is CommonJS; Node cannot load its named exports from an ES module.
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
 const DESKTOP_APP_ID = "com.creejee.context-agent";
@@ -4399,7 +4399,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime })
   ) {
     // Only the file name carries the archive's version.
-    const expectedName = `t3-${appVersion}-linux-${options.arch}.tar.gz`;
+    const expectedName = `${CLI_COMMAND_NAME}-${appVersion}-linux-${options.arch}.tar.gz`;
     if (path.basename(options.wslRuntime) !== expectedName) {
       return yield* new WslRuntimeArchiveNameError({
         archivePath: options.wslRuntime,
@@ -4642,12 +4642,12 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
   ),
   wslRuntime: Flag.String("wsl-runtime").pipe(
     Flag.withDescription(
-      "Path to the Linux CLI release archive (t3-<version>-linux-x64.tar.gz) to embed as the WSL runtime of a Windows build (env: T3CODE_DESKTOP_WSL_RUNTIME).",
+      `Path to the Linux CLI release archive (${CLI_COMMAND_NAME}-<version>-linux-x64.tar.gz) to embed as the WSL runtime of a Windows build (env: T3CODE_DESKTOP_WSL_RUNTIME).`,
     ),
     Flag.optional,
   ),
 }).pipe(
-  Command.withDescription("Build a desktop artifact for T3 Code."),
+  Command.withDescription("Build a desktop artifact for Context Agent."),
   Command.withHandler((input) => Effect.flatMap(resolveBuildOptions(input), buildDesktopArtifact)),
 );
 

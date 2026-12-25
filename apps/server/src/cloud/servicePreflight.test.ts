@@ -110,8 +110,8 @@ it.each([
   [
     "an old launcher whose installed service already starts a safe one",
     {
-      runningLauncherVersion: "0.1.17-nightly.20261217.6347",
-      nextLauncherVersion: "0.1.18-nightly.20261223.6656",
+      runningLauncherVersion: "0.5.2",
+      nextLauncherVersion: "0.6.0",
       restartCommand: "ca-desktop service restart --base-dir /home/me/.t3",
     },
     "Run `ca-desktop service restart --base-dir /home/me/.t3`",
@@ -119,11 +119,11 @@ it.each([
   [
     "an old launcher whose service would start an old launcher again",
     {
-      runningLauncherVersion: "0.1.17-nightly.20261217.6347",
-      nextLauncherVersion: "0.1.17-nightly.20261217.6347",
+      runningLauncherVersion: "0.5.2",
+      nextLauncherVersion: "0.5.2",
       restartCommand: "ca-desktop service restart --base-dir /home/me/.t3",
     },
-    "The running ca-desktop@0.1.17-nightly.20261217.6347 service launcher cannot update safely.",
+    "The running ca-desktop@0.5.2 service launcher cannot update safely.",
   ],
   [
     "an unverified running launcher",

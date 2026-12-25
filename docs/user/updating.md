@@ -61,7 +61,7 @@ Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile)
 
 ### Update refused: old service launcher
 
-An app update replaces the server process, but an older background service launcher keeps running until the service restarts. Launchers from before `0.1.17-nightly.20261217.6373` (or launchers whose version cannot be verified) can damage the database if an update rolls back, so Context Agent refuses the remote update and leaves everything running unchanged.
+An app update replaces the server process, but an older background service launcher keeps running until the service restarts. Launchers from before `0.6.0` (or launchers whose version cannot be verified) can damage the database if an update rolls back, so Context Agent refuses the remote update and leaves everything running unchanged.
 
 #### If the error gives a `ca-desktop service restart` command
 

@@ -33,6 +33,9 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
+/** The variable that names the ingest service. A host without one reports it as its lock. */
+const TELEMETRY_HOST_VARIABLE = "T3CODE_TELEMETRY_HOST";
+
 /** This browser's level, or null until its settings load. */
 function useLocalTelemetryTier(): TelemetryTier | null {
   return useSyncExternalStore(
@@ -50,7 +53,7 @@ function useHostNote() {
       case "locked":
         return host.status?.lockDetail === undefined
           ? gt`Locked`
-          : host.status.lockDetail === "T3CODE_TELEMETRY_HOST"
+          : host.status.lockDetail === TELEMETRY_HOST_VARIABLE
             ? gt`This app sends no usage data`
             : gt`Locked by ${{ source: host.status.lockDetail }}`;
       case "read_only":
@@ -208,8 +211,17 @@ export function TelemetrySettings() {
   // cannot change it.
   const lock = useAtomValue(primaryTelemetryLockAtom);
   const note = useHostNote();
-  const tier = lock?.status.effectiveTier ?? loaded ?? (unreadable ? "off" : null);
   const hosts = useAtomValue(telemetryFleet.hostsAtom);
+  // Events go only to a host with an ingest address. While no host has one nothing is sent, so
+  // the control shows Off whatever this device's saved choice is, and has nothing to change.
+  const nothingSent =
+    lock === null &&
+    hosts.every(
+      (host) => host.status === undefined || host.status.lockDetail === TELEMETRY_HOST_VARIABLE,
+    );
+  const tier = nothingSent
+    ? "off"
+    : (lock?.status.effectiveTier ?? loaded ?? (unreadable ? "off" : null));
   const [confirming, setConfirming] = useState<TelemetryTier | null>(null);
   const [failed, setFailed] = useState<ReadonlyArray<string>>([]);
 
@@ -235,7 +247,7 @@ export function TelemetrySettings() {
   // The menu cannot pick the level it shows, so this applies it again: to a computer that still
   // differs, or to this device after a save that failed.
   const canApplyAgain =
-    lock === null && tier !== null && telemetryFleet.changeStep(tier) !== "none";
+    lock === null && !nothingSent && tier !== null && telemetryFleet.changeStep(tier) !== "none";
 
   return (
     <SettingsRow
@@ -244,9 +256,11 @@ export function TelemetrySettings() {
         <>
           {lock !== null
             ? `${note(lock)}.`
-            : tier === null
-              ? gt`Loading…`
-              : m(TIER_DESCRIPTIONS[tier])}{" "}
+            : nothingSent
+              ? `${gt`This app sends no usage data`}.`
+              : tier === null
+                ? gt`Loading…`
+                : m(TIER_DESCRIPTIONS[tier])}{" "}
           <a
             className="underline underline-offset-2 hover:text-foreground"
             href={`${USER_DOCS_URL}/telemetry.md`}
@@ -261,7 +275,7 @@ export function TelemetrySettings() {
         <div className="w-full sm:w-40">
           <Select
             value={tier}
-            disabled={tier === null || lock !== null}
+            disabled={tier === null || lock !== null || nothingSent}
             onValueChange={(next) => {
               const chosen = TIERS.find((candidate) => candidate === next);
               if (chosen !== undefined) choose(chosen);
