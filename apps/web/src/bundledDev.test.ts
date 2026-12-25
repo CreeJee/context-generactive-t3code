@@ -50,7 +50,17 @@ export const startup = Promise.resolve().then(() => globalThis.onStarted(Shared(
       publicDir: NodeURL.fileURLToPath(new URL("../public", import.meta.url)),
       logLevel: "silent",
       resolve: {
-        alias: { react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))) },
+        alias: {
+          react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))),
+          // bootError.ts names the command and repository, and only it is copied to the temporary app.
+          "~": NodeURL.fileURLToPath(new URL(".", import.meta.url)),
+          ...Object.fromEntries(
+            ["@t3tools/shared/cliCommand", "@t3tools/shared/sourceRepository"].map((id) => [
+              id,
+              NodeURL.fileURLToPath(import.meta.resolve(id)),
+            ]),
+          ),
+        },
       },
       experimental: { bundledDev: true },
       plugins: [
