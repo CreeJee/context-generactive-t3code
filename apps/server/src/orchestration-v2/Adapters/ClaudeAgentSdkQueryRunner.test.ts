@@ -1021,6 +1021,46 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     }),
   );
 
+  it.effect("keeps looking at a sleeping script, and at what a failed read left out", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const script = processRow(5100, 1, 10);
+      const sleep = processRow(5101, 5100, 11);
+      const psEnvOutput = [
+        " 5100 /bin/sh ./dev.sh",
+        " 5101 sleep 1",
+        " 5200 /usr/local/bin/node unrelated.js PATH=/usr/bin",
+        " 5300 PM2 v6.0.8: God Daemon",
+      ].join("\n");
+      const undecided = (comm: string, command?: string) =>
+        selectMarkedMacOsDescendants(
+          [script, sleep, processRow(5200, 1, 10), processRow(5300, 1, 10)],
+          psEnvOutput,
+          marker,
+          (column) =>
+            column === "command" && command !== undefined
+              ? Effect.succeed(command)
+              : psColumns(psEnvOutput, comm)(column),
+        ).pipe(
+          Effect.map((look) => {
+            assert.isEmpty(look.selected);
+            return look.undecided.map((row) => row.pid);
+          }),
+        );
+      const executables = " 5100 /bin/sh\n 5200 /usr/local/bin/node\n 5300 PM2 v6.0.8: God Daemon";
+      assert.deepStrictEqual(yield* undecided(executables), [5100]);
+      assert.deepStrictEqual(yield* undecided(executables, ""), [5100]);
+      assert.deepStrictEqual(yield* undecided("", ""), [5100, 5200, 5300]);
+
+      const tables = [[script, sleep, processRow(5400, 1, 12)], [], [processRow(5100, 1, 20)]];
+      const tracker = makeClaudeDescendantPoll(Effect.sync(() => tables.shift() ?? [])).track(1000);
+      assert.deepStrictEqual(yield* tracker.trees([script]), [script, sleep]);
+      // A failed read says nothing. Another process under the script's pid ends the look.
+      assert.deepStrictEqual(yield* tracker.trees([script]), [script]);
+      assert.isEmpty(yield* tracker.trees([script]));
+    }),
+  );
+
   // A Gradle or PM2 daemon the person started runs a client's work with the client's environment.
   it.effect("spares a daemon that ran a marked job, and its other work", () =>
     Effect.gen(function* () {
