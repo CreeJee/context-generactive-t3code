@@ -2,7 +2,8 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 
-import { type McpServerTransport, ServerSettingsError } from "@t3tools/contracts";
+import type { McpServerTransport } from "@t3tools/contracts/agentTools";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import type {
   ProviderMcpServer,
   ProviderMcpServerResult,

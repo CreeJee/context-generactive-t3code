@@ -4,7 +4,7 @@
  * yet), and those of a project whose folder is gone. T3 changes none of them.
  * @module provider-context-agent/server/conversations
  */
-import type { RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";

@@ -1,4 +1,4 @@
-import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts";
+import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts/environment";
 import {
   DESKTOP_DEVELOPMENT_SCHEME,
   DESKTOP_PRODUCTION_SCHEME,

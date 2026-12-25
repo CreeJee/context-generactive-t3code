@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { Message, sessionBus, type MessageBus, type MessageLike } from "dbus-next";
 import * as Schema from "effect/Schema";
-import type { DesktopCaptureExtensionState } from "@t3tools/contracts";
+import type { DesktopCaptureExtensionState } from "@t3tools/contracts/ipc";
 
 import { GNOME_CAPTURE_FILES, GNOME_CAPTURE_UUID } from "./gnomeCaptureBundle.ts";
 
@@ -200,7 +200,7 @@ export class GnomeCaptureSetup {
       if (info.state?.value === 1)
         return {
           status: "enabled",
-          message: "The T3 Code extension is running. Active-window snapshots are available.",
+          message: "The Context Agent extension is running. Active-window snapshots are available.",
         };
       if (info.state?.value === 3 || info.state?.value === 4)
         return {
@@ -212,7 +212,7 @@ export class GnomeCaptureSetup {
       return {
         status: "disabled",
         message:
-          "Enable the T3 Code extension to allow active-window snapshots. You can disable it here at any time.",
+          "Enable the Context Agent extension to allow active-window snapshots. You can disable it here at any time.",
       };
     } catch (error) {
       return {

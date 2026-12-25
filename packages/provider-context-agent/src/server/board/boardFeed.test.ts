@@ -4,7 +4,7 @@ import {
   ContextAgentDecisionQuestion,
   ContextAgentWikiConflict,
   type ContextAgentGoalBoard,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";

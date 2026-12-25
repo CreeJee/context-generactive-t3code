@@ -4,7 +4,8 @@ import {
   cardAgentTitle,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ContextAgentBoardAgent, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ContextAgentBoardAgent } from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react";
 import { SquareKanbanIcon } from "lucide-react";
 

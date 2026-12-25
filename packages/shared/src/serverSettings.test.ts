@@ -1,14 +1,13 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SecretProviderId,
   SecretProviderKind,
   ServerSettings,
   ServerSettingsPatch,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
@@ -85,6 +84,11 @@ describe("fallbackTextGenerationModelSelection", () => {
     expect(
       fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "cursor"),
     ).toEqual({ instanceId: "cursor", model: "composer-2.5" });
+  });
+  it("uses the app's own model when only Context Agent is enabled", () => {
+    expect(
+      fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "contextAgent"),
+    ).toEqual({ instanceId: "contextAgent", model: "default" });
   });
 });
 

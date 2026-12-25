@@ -8,7 +8,8 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Deferred from "effect/Deferred";
@@ -25,7 +26,7 @@ import { ProviderEventLoggers } from "@t3tools/provider-core/server/ProviderEven
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as PortScanner from "../../preview/PortScanner.ts";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Gateway from "../../mcp/McpGateway.ts";
 import * as McpClientOAuth from "../../mcp/McpClientOAuth.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -39,6 +40,7 @@ import {
   makeClaudeDescendantPoll,
   makeLayerQueryRunner,
   selectMarkedMacOsDescendants,
+  unsettledClaudeProcessTrees,
   spawnClaudeProcessGroup,
 } from "./ClaudeAdapter.ts";
 
@@ -559,6 +561,10 @@ const openFakeCli = (cli: string) =>
     });
   });
 
+// Node rather than `sleep`: macOS hides the environment of system binaries, and with it the CLI's
+// marker. It prints once it runs, so a test knows the marker is there to be found.
+const longRunningJob = `"${process.execPath}" -e "console.log(1); setTimeout(Boolean, 60000)"`;
+
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI process", () => {
   const scopes = HostProcess.Platform.defaultValue() === "linux" ? [false, true] : [false];
   it.effect.each(scopes)("stops detached MCP helpers (scope missing: %s)", (missingScope) =>
@@ -568,9 +574,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const fifo = NodePath.join(dir, "alive");
       NodeChildProcess.execFileSync("mkfifo", [fifo]);
       const alive = NodeFS.createReadStream(fifo);
-      const started = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const started = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const stopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
-      alive.resume();
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           try {
@@ -637,7 +642,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
                       unit: missingScope ? "t3code-missing.scope" : undefined,
                     }),
                 }),
-                ServerSettingsService.layerTest({ mcpGatewayEnabled: true }),
+                ServerSettingsService.layerTest(),
                 config,
               ),
             ),
@@ -648,7 +653,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh -c '${longRunningJob} > alive & echo $! > pid'
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
@@ -740,6 +745,41 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     }),
   );
 
+  it.effect("reports a CLI's SIGKILL to its scope, but not the one that closes the session", () =>
+    Effect.gen(function* () {
+      const open = Effect.fnUntraced(function* (script: string) {
+        const cli = fakeClaudeCli(script);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => NodeFS.rmSync(NodePath.dirname(cli), { recursive: true, force: true })),
+        );
+        const stopped = yield* Deferred.make<boolean | undefined>();
+        const session = yield* openFakeCli(cli).pipe(
+          Effect.provide(
+            realQueryRunner.pipe(
+              Layer.provide(
+                Layer.succeed(AgentScope, {
+                  ...AgentScope.defaultValue(),
+                  wrap: ({ command, args }) =>
+                    Effect.succeed({ command, args, unit: "t3code-claude.scope" }),
+                  stop: (_unit, options) =>
+                    Deferred.succeed(stopped, options?.sigkill).pipe(Effect.asVoid),
+                }),
+              ),
+            ),
+          ),
+        );
+        return { session, stopped: Deferred.await(stopped) };
+      });
+
+      const killed = yield* open("kill -KILL $$");
+      assert.strictEqual(yield* killed.stopped, true);
+
+      const closed = yield* open("trap 'kill -KILL $$' TERM\ncat > /dev/null");
+      yield* closed.session.close;
+      assert.strictEqual(yield* closed.stopped, false);
+    }),
+  );
+
   // The default AgentScope is what macOS gets: no systemd scope to catch a job outside the CLI's group.
   it.effect("stops a job the CLI started in its own process group when the session closes", () =>
     Effect.gen(function* () {
@@ -775,16 +815,17 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
 
   // A Bash call's shell leads its own group and exits at once, so its `nohup … &` job is
   // re-parented, in the dead shell's group, before a poll records it.
-  it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
+  const closeAfterDetachedScriptPrints = (script: string) =>
     Effect.gen(function* () {
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '"$1/dev.sh" > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
           "cat > /dev/null",
         ].join("\n"),
       );
       const dir = NodePath.dirname(cli);
+      NodeFS.writeFileSync(NodePath.join(dir, "dev.sh"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
       NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -795,15 +836,27 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         }),
       );
       const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
-      const leftoverStarted = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const leftoverStarted = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const leftoverStopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
-      alive.resume();
 
       const session = yield* openFakeCli(cli).pipe(Effect.provide(realQueryRunner));
       yield* Effect.promise(() => leftoverStarted);
       yield* session.close;
       yield* Effect.promise(() => leftoverStopped);
-    }),
+    });
+
+  // Stopping only the command would leave both running: the script starts it again.
+  it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
+    closeAfterDetachedScriptPrints(`while :; do ${longRunningJob}; done`),
+  );
+
+  // macOS hides the marker of the script and of `sleep`, so nothing shows whose they are yet.
+  it.live("stops a detached script that slept between two runs when the session closed", () =>
+    closeAfterDetachedScriptPrints(`while :; do echo asleep; sleep 1; ${longRunningJob}; done`),
+  );
+
+  it.live("stops what such a script started in the background before it ended", () =>
+    closeAfterDetachedScriptPrints(`echo asleep; sleep 1; ${longRunningJob} &`),
   );
 
   const processRow = (pid: number, ppid: number, startedSecond: number) => ({
@@ -886,6 +939,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     });
   });
 
+  /** What `ps` prints for each column, given its `-E` output and the executables. */
+  const psColumns = (psEnvOutput: string, comm: string) => (column: "comm" | "command") =>
+    Effect.succeed(
+      column === "comm" ? comm : psEnvOutput.replace(/ (?:PATH=\/usr\/bin|T3CODE_).*$/gm, ""),
+    );
+
   it.effect("spares LaunchServices .app bundles but still stops other marked macOS jobs", () =>
     Effect.gen(function* () {
       const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
@@ -904,22 +963,235 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         " 7000 /usr/local/bin/node unrelated.js PATH=/usr/bin",
       ].join("\n");
       const select = (comm: string) =>
-        selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () => Effect.succeed(comm));
+        selectMarkedMacOsDescendants(rows, psEnvOutput, marker, psColumns(psEnvOutput, comm));
 
-      const selected = yield* select(
-        [" 4728 /Applications/My App.app/Contents/MacOS/My App", " 5100 /usr/local/bin/node"].join(
-          "\n",
-        ),
+      const { selected } = yield* select(
+        [
+          " 4728 /Applications/My App.app/Contents/MacOS/My App",
+          " 5100 /usr/local/bin/node",
+          " 6000 /bin/zsh",
+        ].join("\n"),
       );
       assert.deepStrictEqual(
         selected.map((row) => row.pid),
         [5100, 6001],
       );
-      // An unknown executable spares the launchd root, never a job under a live parent.
+      // A failed read stops nothing yet: the next look tells whether an app is above them.
       const unknown = yield* select("");
+      assert.isEmpty(unknown.selected);
       assert.deepStrictEqual(
-        unknown.map((row) => row.pid),
-        [6001],
+        unknown.undecided.map((row) => row.pid),
+        [4728, 4729, 5100, 6001],
+      );
+    }),
+  );
+
+  it.effect("spares what an app that was already open runs, but not Python or an MCP command", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const python = "/opt/homebrew/Frameworks/Python.framework/Versions/3.14/Resources/Python.app";
+      const psEnvOutput = [
+        // `code .` hands its environment to the terminals and extensions of the open editor.
+        " 5100 /bin/zsh -l",
+        ` 5101 /usr/local/bin/node server.js PATH=/usr/bin ${marker}`,
+        ` 5200 /Applications/Code.app/Contents/MacOS/Helper PATH=/usr/bin ${marker}`,
+        ` 5300 ${python}/Contents/MacOS/Python -m http.server PATH=/usr/bin ${marker}`,
+        ` 5400 /usr/local/bin/node mcp.js PATH=/usr/bin ${marker}`,
+      ].join("\n");
+      const { selected } = yield* selectMarkedMacOsDescendants(
+        [
+          processRow(5100, 700, 10),
+          processRow(5101, 5100, 11),
+          processRow(5200, 700, 10),
+          processRow(5300, 1, 10),
+          processRow(5400, process.pid, 10),
+        ],
+        psEnvOutput,
+        marker,
+        psColumns(
+          psEnvOutput,
+          [
+            " 700 /Applications/Code.app/Contents/MacOS/Code",
+            " 5100 /bin/zsh",
+            ` 5300 ${python}/Contents/MacOS/Python`,
+            ` ${process.pid} /Applications/Context Agent.app/Contents/MacOS/Context Agent`,
+          ].join("\n"),
+        ),
+      );
+      assert.deepStrictEqual(
+        selected.map((row) => row.pid),
+        [5300, 5400],
+      );
+    }),
+  );
+
+  it.effect("stops an orphaned script whose environment macOS hides, with all it started", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const rows = [
+        processRow(5102, 5100, 12),
+        processRow(5101, 5100, 11),
+        processRow(5100, 1, 10),
+        processRow(5200, 1, 10),
+        processRow(5201, 5200, 11),
+      ];
+      // The script leads whether it was started by its path or as `sh dev.sh`, and a `PATH=` of
+      // its own is not an environment that macOS shows.
+      for (const [shell, command] of [
+        ["/bin/sh", "/bin/sh ./dev.sh"],
+        ["sh", "sh dev.sh"],
+        [
+          "/bin/zsh",
+          "/bin/zsh -c PATH=./node_modules/.bin:$PATH; while :; do node server.js; done",
+        ],
+      ]) {
+        const psEnvOutput = [
+          " 5102 /usr/bin/tail -f dev.log",
+          ` 5101 /usr/local/bin/node server.js ${marker}`,
+          ` 5100 ${command}`,
+          " 5200 /bin/sh ./unrelated.sh",
+          " 5201 /usr/local/bin/node unrelated.js PATH=/usr/bin",
+        ].join("\n");
+        const { selected } = yield* selectMarkedMacOsDescendants(
+          rows,
+          psEnvOutput,
+          marker,
+          psColumns(psEnvOutput, ` 5100 ${shell}\n 5200 /bin/sh`),
+        );
+        // The script first, so it cannot start its command again.
+        assert.strictEqual(selected[0]?.pid, 5100);
+        assert.sameMembers(
+          selected.map((row) => row.pid),
+          [5100, 5101, 5102],
+        );
+      }
+    }),
+  );
+
+  it.effect("keeps looking at a sleeping script, and at what a failed read left out", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const script = processRow(5100, 1, 10);
+      const sleep = processRow(5101, 5100, 11);
+      const psEnvOutput = [
+        " 5100 /bin/sh ./dev.sh",
+        " 5101 sleep 1",
+        " 5200 /usr/local/bin/node unrelated.js PATH=/usr/bin",
+        " 5300 PM2 v6.0.8: God Daemon",
+      ].join("\n");
+      const undecided = (comm: string, command?: string) =>
+        selectMarkedMacOsDescendants(
+          [script, sleep, processRow(5200, 1, 10), processRow(5300, 1, 10)],
+          psEnvOutput,
+          marker,
+          (column) =>
+            column === "command" && command !== undefined
+              ? Effect.succeed(command)
+              : psColumns(psEnvOutput, comm)(column),
+        ).pipe(
+          Effect.map((look) => {
+            assert.isEmpty(look.selected);
+            return look.undecided.map((row) => row.pid);
+          }),
+        );
+      const executables = " 5100 /bin/sh\n 5200 /usr/local/bin/node\n 5300 PM2 v6.0.8: God Daemon";
+      assert.deepStrictEqual(yield* undecided(executables), [5100]);
+      assert.deepStrictEqual(yield* undecided(executables, ""), [5100, 5200, 5300]);
+      // The script ran its command in its own place after `ps -E` read it.
+      const replaced = " 5100 node server.js\n 5200 /usr/local/bin/node unrelated.js";
+      assert.deepStrictEqual(
+        yield* undecided(" 5100 node\n 5200 /usr/local/bin/node", `${replaced}\n 5300 PM2`),
+        [5100],
+      );
+
+      const tracker = makeClaudeDescendantPoll(Effect.succeed([])).track(1000);
+      assert.isUndefined((yield* tracker.leftovers).startedSince);
+    }),
+  );
+
+  it("looks again only at trees with a process it has not settled", () => {
+    const app = processRow(4000, 1, 10);
+    const helper = processRow(4001, 4000, 11);
+    const daemon = processRow(5000, 1, 10);
+    const settled = new Map([app, helper, daemon].map((row) => [row.pid, row]));
+    const trees = (rows: ReadonlyArray<typeof app>) =>
+      unsettledClaudeProcessTrees(rows, settled).map((row) => row.pid);
+    assert.isEmpty(trees([helper, app, daemon]));
+    // A new helper comes with its app, which tells that it is spared.
+    assert.sameMembers(
+      trees([helper, processRow(4002, 4000, 12), app, daemon]),
+      [4000, 4001, 4002],
+    );
+    // Another process took the daemon's pid.
+    assert.deepStrictEqual(trees([helper, app, processRow(5000, 1, 20)]), [5000]);
+  });
+
+  it.effect("stops a marked process with all it started, a script macOS hides included", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const psEnvOutput = [
+        ` 5100 npm run dev PATH=/usr/bin ${marker}`,
+        " 5101 sh -c while :; do node server.js; sleep 1; done",
+        " 5102 sleep 1",
+      ].join("\n");
+      const { selected, undecided } = yield* selectMarkedMacOsDescendants(
+        [processRow(5102, 5101, 12), processRow(5101, 5100, 11), processRow(5100, 1, 10)],
+        psEnvOutput,
+        marker,
+        psColumns(psEnvOutput, " 5100 npm run dev"),
+      );
+      assert.deepStrictEqual(
+        selected.map((row) => row.pid),
+        [5100, 5101, 5102],
+      );
+      assert.isEmpty(undecided);
+    }),
+  );
+
+  // A Gradle or PM2 daemon the person started runs a client's work with the client's environment.
+  it.effect("spares a daemon that ran a marked job, and its other work", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const rows = [
+        processRow(5100, 1, 10),
+        processRow(5101, 5100, 11),
+        processRow(5102, 5100, 12),
+        // PM2 names itself, which overwrites the environment `ps` reads.
+        processRow(5200, 1, 10),
+        processRow(5201, 5200, 11),
+        // A shell from outside macOS shows its environment, so it is known not to carry the marker.
+        processRow(5300, 1, 10),
+        processRow(5301, 5300, 11),
+        // The daemon's own script for the marked job is that job's.
+        processRow(5110, 5100, 13),
+        processRow(5111, 5110, 14),
+      ];
+      const psEnvOutput = [
+        " 5100 /opt/jdk/bin/java GradleDaemon PATH=/usr/bin",
+        ` 5101 /opt/jdk/bin/java GradleWorker PATH=/usr/bin ${marker}`,
+        " 5102 /opt/jdk/bin/java GradleWorker PATH=/usr/bin",
+        " 5200 PM2 v6.0.8: God Daemon",
+        ` 5201 /usr/local/bin/node server.js PATH=/usr/bin ${marker}`,
+        " 5300 bash ./serve.sh PATH=/usr/bin",
+        ` 5301 /usr/local/bin/node server.js PATH=/usr/bin ${marker}`,
+        " 5110 /bin/sh -c node job.js",
+        ` 5111 /usr/local/bin/node job.js PATH=/usr/bin ${marker}`,
+      ].join("\n");
+      const executables = [
+        " 5100 /opt/jdk/bin/java",
+        " 5200 PM2 v6.0.8: God Daemon",
+        " 5300 bash",
+        " 5110 /bin/sh",
+      ].join("\n");
+      const { selected } = yield* selectMarkedMacOsDescendants(
+        rows,
+        psEnvOutput,
+        marker,
+        psColumns(psEnvOutput, executables),
+      );
+      assert.sameMembers(
+        selected.map((row) => row.pid),
+        [5101, 5201, 5301, 5110, 5111],
       );
     }),
   );
@@ -927,9 +1199,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
   const rootRefusal =
     "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons";
 
-  const startupFailureMessage = (stderr: string) =>
+  const startupFailureMessage = (stderr: string, result?: object) =>
     Effect.gen(function* () {
-      const cli = fakeClaudeCli(`printf '%s\\n' '${stderr}' >&2\nexit 1`);
+      const output = result === undefined ? "" : `${JSON.stringify(result)}\n`;
+      const cli = fakeClaudeCli(`printf '%s\\n' '${stderr}' >&2\nprintf '%s' '${output}'\nexit 1`);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => NodeFS.rmSync(NodePath.dirname(cli), { recursive: true, force: true })),
       );
@@ -956,6 +1229,19 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       assert.notInclude(unknown, "sk-private-123");
       // The exit status carries no private text and tells the user the CLI itself died.
       assert.include(unknown, "Claude Code process exited with code 1");
+
+      const reported = yield* startupFailureMessage("token=sk-private-123", {
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        // What Claude Code 2.1.326 writes.
+        errors: [
+          'Invalid proxy URL in HTTPS_PROXY: "user:pa ss-private-123@proxy" cannot be parsed',
+        ],
+        startup_failure_reason: "proxy_invalid",
+      });
+      assert.include(reported, "HTTPS_PROXY is not a valid proxy URL");
+      assert.notInclude(reported, "private-123");
 
       const missingConversation = yield* startupFailureMessage(
         "No conversation found with session ID: sk-private-123",

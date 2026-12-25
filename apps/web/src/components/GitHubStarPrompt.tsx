@@ -1,4 +1,5 @@
-import { AuthSettingsWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   asksAfterPrompts,
   GITHUB_STAR_PROMPT_DISMISSED_KEY,
@@ -14,7 +15,8 @@ import {
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { type M, getMessages, msg } from "gt-react";
 import { StarIcon } from "lucide-react";
@@ -171,7 +173,7 @@ function showStarPrompt(environmentId: EnvironmentId, m: M) {
       toastManager.update(id, {
         type: "success",
         title: m(msg("Thanks for the star!")),
-        description: m(msg("It really helps T3 Code grow.")),
+        description: m(msg("It really helps Context Agent grow.")),
         timeout: 5_000,
         actionProps: undefined,
         data: {},
@@ -187,7 +189,7 @@ function showStarPrompt(environmentId: EnvironmentId, m: M) {
     });
   };
   const id = toastManager.add({
-    title: m(msg("Enjoying T3 Code?")),
+    title: m(msg("Enjoying Context Agent?")),
     description: m(msg("Give us a star on GitHub to let us know!")),
     timeout: 0,
     onClose: () => {

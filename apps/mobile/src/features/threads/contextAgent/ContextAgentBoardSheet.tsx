@@ -15,20 +15,20 @@ import {
   OUTCOME_STATE_LABELS,
   preReleaseReviewQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextAgentBoardAgent,
-  type ContextAgentBoardCard,
-  type ContextAgentBoardOutcome,
-  type ContextAgentCardStatus,
-  type ContextAgentDecision,
-  type ContextAgentGoalBoard,
-  type ContextAgentGoalQuestions,
-  type ContextAgentGoalWiki,
-  type ContextAgentOutcomeState,
-  type ContextAgentPreReleaseBriefing,
-  type ContextAgentToolApproval,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type {
+  ContextAgentBoardAgent,
+  ContextAgentBoardCard,
+  ContextAgentBoardOutcome,
+  ContextAgentCardStatus,
+  ContextAgentDecision,
+  ContextAgentGoalBoard,
+  ContextAgentGoalQuestions,
+  ContextAgentGoalWiki,
+  ContextAgentOutcomeState,
+  ContextAgentPreReleaseBriefing,
+  ContextAgentToolApproval,
+} from "@t3tools/contracts/contextAgentBoard";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages } from "gt-react-native";

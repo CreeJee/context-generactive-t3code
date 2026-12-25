@@ -15,10 +15,10 @@ import {
   type ContextAgentChallengedProvenance,
   type ContextAgentProjectQuestion,
   ContextAgentProjectWikiResult,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";

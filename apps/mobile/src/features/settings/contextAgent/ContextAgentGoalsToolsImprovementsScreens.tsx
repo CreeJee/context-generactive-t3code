@@ -13,9 +13,9 @@ import {
   ContextAgentImprovementScanState,
   type ContextAgentImprovementSource,
   ContextAgentKagiSettings,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { part, plural, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";

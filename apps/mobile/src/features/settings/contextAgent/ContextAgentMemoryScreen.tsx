@@ -14,7 +14,7 @@ import {
   type ContextAgentUnplacedReason,
   ContextAgentWebGpuCheck,
   type ContextAgentWebGpuFailure,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { part, plural, T, useGT } from "gt-react-native";
 import { useState } from "react";

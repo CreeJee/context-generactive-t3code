@@ -9,14 +9,11 @@ import {
   selectEnvironmentSpeechModel,
   unloadEnvironmentSpeechModel,
 } from "@t3tools/client-runtime/voice-input";
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type EnvironmentSpeechModel,
-  type SpeechBenchmarkTier,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentSpeechModel, SpeechBenchmarkTier } from "@t3tools/contracts/speech";
 import { chooseSetupSpeechModel, speechModelDownloadPercent } from "@t3tools/shared/speech";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect, useState } from "react";
 import { Platform, Text as NativeText, View } from "react-native";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -341,7 +338,7 @@ export function LocalModelChoice(props: {
             ? gt`Local model · ${{ size: formatBytes(active.size) }}`
             : voice.canManage
               ? gt`No model installed · Choose one to download`
-              : gt`No model installed · Add one using ${{ product: "T3 Code" }} on ${{ environment: props.label }}`
+              : gt`No model installed · Add one using ${{ product: "Context Agent" }} on ${{ environment: props.label }}`
       }
       selected={props.selected}
       onPress={() => {
@@ -452,7 +449,7 @@ export function EnvironmentVoiceStatus(props: {
     return (
       <VoiceStatusRow
         label={gt`Local model`}
-        description={gt`No model installed · Add one using ${{ product: "T3 Code" }} on ${{ environment: props.label }}`}
+        description={gt`No model installed · Add one using ${{ product: "Context Agent" }} on ${{ environment: props.label }}`}
       />
     );
   return (

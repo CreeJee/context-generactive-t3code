@@ -1,13 +1,14 @@
+import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   isRuntimeModeAbove,
-  type AgentSessionImportInput,
-  type AgentSessionImportResult,
-  type ProjectId,
   type RuntimeMode,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import type {
+  AgentSessionImportInput,
+  AgentSessionImportResult,
+  AgentSessionScanError,
+} from "@t3tools/contracts/agentSessions";
 import { ContextAgentDriver } from "@t3tools/provider-context-agent/server/driver";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -45,7 +46,7 @@ export class ContextAgentConversationImport extends Context.Service<
   {
     readonly importInto: (
       input: AgentSessionImportInput,
-    ) => Effect.Effect<AgentSessionImportResult>;
+    ) => Effect.Effect<AgentSessionImportResult, AgentSessionScanError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentConversationImport") {}
 

@@ -23,15 +23,15 @@ See [Install Context Agent](./install.md#command-line) for installation (`curl -
 | `ca-desktop service`          | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
 | `ca-desktop update [version]` | Update `ca-desktop` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                            |
 | `ca-desktop install`          | Install this version as the `ca-desktop` command. To install the background service, run `ca-desktop service install`.                              |
-| `ca-desktop uninstall`        | Remove the launcher, background service, and downloaded versions (keeps `~/.t3/userdata` and `service.env`).                                        |
+| `ca-desktop uninstall`        | Remove the launcher, background service, and downloaded versions (keeps `~/.context-agent-desktop/userdata` and `service.env`).                     |
 
 ## Threads, projects, and workflows
 
-| Command               | Description                                                                                                                                                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ca-desktop thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-t3-thread). |
-| `ca-desktop project`  | Manage projects on the host (e.g. `ca-desktop project add <path> --track <folder>`).                                                                                                                                       |
-| `ca-desktop workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                     |
+| Command               | Description                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ca-desktop thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `settle`, `unsettle`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-t3-thread). |
+| `ca-desktop project`  | Manage projects on the host (e.g. `ca-desktop project add <path> --track <folder>`).                                                                                                                                                             |
+| `ca-desktop workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                           |
 
 ## Environments, auth, themes, and policy
 
@@ -40,7 +40,7 @@ See [Install Context Agent](./install.md#command-line) for installation (`curl -
 | `ca-desktop environment` | Name this environment on every device (`ca-desktop environment name "Big Box"`, `--reset`), or link peer environments (`link <addr> --pairing-code <code> --access <mode>`, `--from <file>`). |
 | `ca-desktop auth`        | Manage pairing codes, sessions, and T3 Connect device approvals (`pairing create`, `session list/revoke/issue`, `connect-device list/approve/revoke`).                                        |
 | `ca-desktop theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                                                           |
-| `ca-desktop policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                                                     |
+| `ca-desktop policy`      | Validate, inspect, sign, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`, `sign`).                                       |
 
 ## Diagnostics and maintenance
 

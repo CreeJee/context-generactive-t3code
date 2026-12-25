@@ -2,6 +2,8 @@ import {
   DESKTOP_UPDATE_RESTART_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
+} from "@t3tools/contracts/desktopBootstrap";
+import {
   DesktopUpdateChannelSchema,
   DesktopUpdateDisabledReasonSchema,
   type DesktopRuntimeInfo,
@@ -10,7 +12,7 @@ import {
   type DesktopUpdateCheckResult,
   type DesktopUpdateDisabledReason,
   type DesktopUpdateState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { errorTag } from "@t3tools/shared/observability";
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -32,10 +34,12 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as DesktopAlwaysOn from "../backend/DesktopAlwaysOn.ts";
 import * as DesktopBackendManager from "../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopNetworkCost from "../app/DesktopNetworkCost.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
@@ -52,6 +56,7 @@ import {
 } from "./releaseNotes.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { SOURCE_REPOSITORY } from "@t3tools/shared/sourceRepository";
 import {
   createInitialDesktopUpdateState,
   reduceDesktopUpdateStateOnCheckFailure,
@@ -438,6 +443,8 @@ export const make = Effect.gen(function* () {
   const desktopState = yield* DesktopState.DesktopState;
   const electronUpdater = yield* ElectronUpdater.ElectronUpdater;
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+  const alwaysOn = yield* DesktopAlwaysOn.DesktopAlwaysOn;
+  const networkCost = yield* DesktopNetworkCost.DesktopNetworkCost;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -519,7 +526,7 @@ export const make = Effect.gen(function* () {
 
   const officialFeed = Option.exists(
     appUpdateYmlConfig,
-    (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
+    (feed) => feed.provider === "github" && `${feed.owner}/${feed.repo}` === SOURCE_REPOSITORY,
   );
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
@@ -1242,22 +1249,27 @@ export const make = Effect.gen(function* () {
       (expectedVersion === undefined || retainedVersion === expectedVersion);
     // A cache cleaner can delete the archive; Squirrel.Mac would then fail every install attempt.
     if (retainsExpectedDownload && (yield* downloadedFileMissing)) {
-      const cleared = yield* stateMutex.withPermits(1)(
-        Effect.gen(function* () {
-          if (Option.isSome(yield* Ref.get(activeUpdateActionRef))) {
-            return false;
-          }
-          const current = yield* Ref.get(updateStateRef);
-          if (current.downloadedVersion !== retainedVersion) {
-            return false;
-          }
-          const nextState = reduceDesktopUpdateStateOnDownloadLost(current);
-          yield* Ref.set(updateStateRef, nextState);
-          yield* PubSub.publish(stateChanges, nextState);
-          return true;
-        }),
+      const admission = yield* Effect.scoped(
+        admitAfterCheck(
+          Effect.gen(function* () {
+            const current = yield* Ref.get(updateStateRef);
+            if (current.downloadedVersion !== retainedVersion) {
+              return "refused" as const;
+            }
+            const activeAction = yield* Ref.get(activeUpdateActionRef);
+            if (Option.isSome(activeAction)) {
+              return activeAction.value === "check"
+                ? ("wait-for-check" as const)
+                : ("refused" as const);
+            }
+            const nextState = reduceDesktopUpdateStateOnDownloadLost(current);
+            yield* Ref.set(updateStateRef, nextState);
+            yield* PubSub.publish(stateChanges, nextState);
+            return "admitted" as const;
+          }),
+        ),
       );
-      if (!cleared) {
+      if (admission === "refused") {
         return {
           accepted: false,
           completed: false,
@@ -1300,9 +1312,21 @@ export const make = Effect.gen(function* () {
         return;
     }
     const state = yield* Ref.get(updateStateRef);
-    if (state.status === "available" && state.availableVersion !== previousInstallTarget) {
-      yield* downloadAvailableUpdate("background");
+    if (state.status !== "available" || state.availableVersion === previousInstallTarget) return;
+    // The offer stays on screen, so the user can still download it by hand.
+    if (!(yield* alwaysOn.isAlwaysOn())) {
+      yield* logUpdaterInfo("skipping background download on a machine that is not always on", {
+        version: state.availableVersion,
+      });
+      return;
     }
+    if (yield* networkCost.isMetered()) {
+      yield* logUpdaterInfo("skipping background download on a metered network", {
+        version: state.availableVersion,
+      });
+      return;
+    }
+    yield* downloadAvailableUpdate("background");
   });
 
   const forkPoller = (

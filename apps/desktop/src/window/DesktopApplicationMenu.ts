@@ -3,12 +3,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
 import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
-import type { DesktopUpdateChannel, DesktopUpdateDisabledReason } from "@t3tools/contracts";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
-
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
@@ -23,6 +21,7 @@ import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import { pickCustomFrontend } from "./DesktopFrontendPicker.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
+import type { DesktopUpdateDisabledReason } from "@t3tools/contracts/ipc";
 
 export class DesktopApplicationMenuActionError extends Schema.TaggedError<DesktopApplicationMenuActionError>()(
   "DesktopApplicationMenuActionError",
@@ -39,6 +38,8 @@ export class DesktopApplicationMenuActionError extends Schema.TaggedError<Deskto
 export class DesktopApplicationMenu extends Context.Service<
   DesktopApplicationMenu,
   {
+    /** For dialogs shown before the menu exists. */
+    readonly applySavedLanguage: Effect.Effect<void>;
     readonly configure: Effect.Effect<void>;
   }
 >()("@t3tools/desktop/window/DesktopApplicationMenu") {}
@@ -94,9 +95,11 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       title: m(msg("Update ready")),
       message:
         version === null
-          ? m(msg("A new version of T3 Code is ready to install."))
-          : m(msg`T3 Code ${{ version }} is ready to install.`),
-      detail: m(msg("T3 Code will restart to install it. Any running tasks will be interrupted.")),
+          ? m(msg("A new version of Context Agent is ready to install."))
+          : m(msg`Context Agent ${{ version }} is ready to install.`),
+      detail: m(
+        msg("Context Agent will restart to install it. Any running tasks will be interrupted."),
+      ),
       buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
       defaultId: 0,
       cancelId: 1,
@@ -515,6 +518,7 @@ export const make = Effect.gen(function* () {
   yield* frontend.onChange(() => runFork(configure));
   let rebuildsOnLocaleChange = false;
   return DesktopApplicationMenu.of({
+    applySavedLanguage,
     configure: applySavedLanguage.pipe(
       Effect.andThen(configure),
       Effect.tap(() =>

@@ -8,7 +8,7 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use Context Agent in another a
 
 - Cloud assistants (like ChatGPT or Claude) require **T3 Connect** enabled on the environment.
 - To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
-- On a headless host, run `t3 mcp url` to print the running server's MCP endpoint. Use `t3 mcp url --json` to also see whether the URL uses T3 Connect.
+- On a headless host, run `ca-desktop mcp url` to print the running server's MCP endpoint. Use `ca-desktop mcp url --json` to also see whether the URL uses T3 Connect.
 - To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of the machine you are on, use **MCP URL** in **Settings → Sharing & access**: it is the T3 Connect address when the tunnel is on, otherwise a `localhost` or `https://` address. For a saved remote environment, open its menu in **Settings → Environments → Copy MCP URL**. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
 
 ### CLI clients and ChatGPT
@@ -49,12 +49,17 @@ On the server machine itself, drive threads directly without OAuth:
 ```sh
 id=$(ca-desktop thread start . "Find why the tests are slow")
 ca-desktop thread send "$id" "Now fix it" --wait
+ca-desktop thread send "$id" "Start over: review the diff" --fresh
 ca-desktop thread show "$id"
 ca-desktop thread configure "$id" --provider codex --model gpt-5.5
+ca-desktop thread settle "$id"
 ca-desktop thread list
 ```
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
 - `ca-desktop thread configure` prints a thread's provider and model. With `--provider` and `--model` (and `--option`), it saves them right away, as the `t3_thread_configure` tool does. A running turn keeps its model, and the next turn uses the new one. A running turn blocks a provider change.
-- `ca-desktop thread list` shows a thread that asked a question as `needs input`. `ca-desktop thread send` answers that question instead of queuing a new turn.
+- To start a fresh provider session in the same thread, pass `--fresh` to `ca-desktop thread send`. The composer's `/clear` does not work here: `ca-desktop thread send` passes it to the provider as ordinary message text.
+- `ca-desktop thread list` shows a thread that asked a question as `needs input`. `ca-desktop thread send` answers that question instead of queuing a new turn. With `--fresh` it exits with an error until the question is answered.
+- `ca-desktop thread settle` moves a finished thread out of the active list, as Settle does in the app. A new message brings it back, or run `ca-desktop thread unsettle`.
+- `ca-desktop thread show --json` gives each message `createdBy` (`user`, `agent`, or `system`), `creationSource`, and `senderThreadId`. `creationSource` records how the message reached the thread (`web`, `mobile`, `mcp`, `provider`, or `server`). For messages sent from the composer, the web and desktop apps use `web` and the mobile app uses `mobile`. The Nitro mobile trial uses `mobile` for new chats and `web` for follow-ups. `mcp` covers sends from another thread, an outside agent, or a `ca-desktop thread` command. A person's answer to an agent's question can have `creationSource` set to `server`. A `null` `createdBy` or `creationSource` means that detail is unknown. A `null` `senderThreadId` means no thread on this machine is recorded as the sender. A sender on a linked machine is not shown.

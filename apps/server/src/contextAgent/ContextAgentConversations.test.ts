@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -1,16 +1,11 @@
 import { makeThreadShellFixture } from "../../test-fixtures";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  AuthOrchestrationOperateScope,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type ThreadTitleRegenerationOutcome,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ThreadTitleRegenerationOutcome } from "@t3tools/contracts/threadTitle";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -885,7 +880,7 @@ describe("the Goal stop notice", () => {
     async (handler) => {
       const thread = goalThread("contextAgent", "paused");
       const kept = useThreadListActions()[handler](thread);
-      expect(state.dialogs).toHaveLength(1);
+      await vi.waitFor(() => expect(state.dialogs).toHaveLength(1));
       expect(state.dialogs[0]?.message).toMatch(/^This also stops its Goal\./);
       expect(state.requests).toEqual([]);
       state.dialogs[0]?.onCancel?.();
@@ -893,7 +888,7 @@ describe("the Goal stop notice", () => {
       expect(state.requests).toEqual([]);
 
       const done = useThreadListActions()[handler](thread);
-      expect(state.dialogs).toHaveLength(2);
+      await vi.waitFor(() => expect(state.dialogs).toHaveLength(2));
       state.dialogs[1]?.onConfirm();
       expect(await done).toBe(true);
       expect(state.requests).toEqual([

@@ -1,5 +1,4 @@
-import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
-import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
+import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -13,12 +12,10 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Random from "effect/Random";
 import * as Schedule from "effect/Schedule";
-import { CliError } from "effect/cli";
-import { HttpClient } from "effect/http";
+import * as CliError from "effect/cli/CliError";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
-
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
-
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
@@ -60,6 +57,7 @@ import {
   systemdUnitDirectoryOf,
   type ServiceState,
 } from "./serviceProtocol.ts";
+import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
 
 export {
   serviceUnitBaseDirOf as bootServiceBaseDirOf,

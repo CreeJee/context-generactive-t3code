@@ -7,10 +7,11 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type {
   ContextAgentAttention,
   ContextAgentAttentionReason,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { AnyRouter } from "@tanstack/react-router";
-import { AsyncResult, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type M, mSource, msg } from "gt-react";
 import {
   CircleAlertIcon,

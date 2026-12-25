@@ -1,4 +1,5 @@
-import type { ContextAgentBoardAgentStatus, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ContextAgentBoardAgentStatus } from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { msg, type Msg } from "gt-react-native";
 
 import { contextAgentBoardEnvironment } from "../../../state/contextAgentBoard";

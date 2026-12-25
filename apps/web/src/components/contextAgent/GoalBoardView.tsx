@@ -15,18 +15,17 @@ import {
   preReleaseReviewQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextAgentBoardAgent,
-  type ContextAgentBoardCard,
-  type ContextAgentBoardOutcome,
-  type ContextAgentCardStatus,
-  type ContextAgentDecision,
-  type ContextAgentGoalBoard,
-  type ContextAgentOutcomeState,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type {
+  ContextAgentBoardAgent,
+  ContextAgentBoardCard,
+  ContextAgentBoardOutcome,
+  ContextAgentCardStatus,
+  ContextAgentDecision,
+  ContextAgentGoalBoard,
+  ContextAgentOutcomeState,
+} from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import {
   BanIcon,

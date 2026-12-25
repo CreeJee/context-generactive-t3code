@@ -4,10 +4,9 @@ import {
   ContextAgentCommand,
   ContextAgentCommandResult,
   ContextAgentDecisionQuestion,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/contextAgentBoard";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";

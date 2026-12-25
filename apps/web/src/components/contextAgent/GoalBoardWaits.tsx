@@ -20,7 +20,7 @@ import {
   type ContextAgentGoalWiki,
   type ContextAgentPreReleaseBriefing,
   type ContextAgentToolApproval,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import { useGT, useMessages } from "gt-react";
 import { ShieldQuestionIcon } from "lucide-react";
 

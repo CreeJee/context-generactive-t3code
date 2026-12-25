@@ -4,8 +4,8 @@ import {
   ContextAgentAccountCommandResult,
   ContextAgentAccountsUpdate,
   type ContextAgentModelChoices,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   ContextAgentApp,
   makeContextAgentAccountsFeeds,

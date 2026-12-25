@@ -1,10 +1,10 @@
-import type { DesktopAppBranding } from "@t3tools/contracts";
-import { SOURCE_RELEASES_URL, SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
+import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
 import {
   formatAppDisplayName,
   resolveHostedAppChannelLabel,
   resolveWebAppStageLabel,
 } from "./branding.logic";
+import { SOURCE_RELEASES_URL, SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {
@@ -34,5 +34,5 @@ export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
 export { SOURCE_REPOSITORY, SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
 export const USER_DOCS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/user`;
 export const DESKTOP_DOWNLOAD_URL = SOURCE_RELEASES_URL;
-// Redirects to the App Store or Google Play to match the phone that opens it.
-export const MOBILE_APP_URL = "https://t3.codes/mobile";
+// The Android APK is a file of the latest release. No store carries this app, and there is no iPhone app.
+export const MOBILE_APP_URL = `${SOURCE_RELEASES_URL}/latest`;

@@ -6,9 +6,9 @@ import {
   type ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommand,
   ContextAgentProjectMemoryResult,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";

@@ -1,5 +1,5 @@
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import {
-  AuthProvidersManageScope,
   ContextAgentAccountCommand,
   ContextAgentAccountCommandResult,
   type ContextAgentAccountProvider,
@@ -11,15 +11,15 @@ import {
   type ContextAgentEndpointModel,
   type ContextAgentEndpointModelInput,
   type ContextAgentSubscription,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { hasConnectedModels, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import * as Data from "effect/Data";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -42,6 +42,7 @@ import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
 import { useEnvironmentScope } from "../../../state/session";
 import { useAtomCommand } from "../../../state/use-atom-command";
+import { SettingsSection } from "../components/SettingsSection";
 import type { SettingsTarget } from "../settings-environment-filter";
 import {
   commandFailureMessage,
@@ -97,11 +98,9 @@ const isModelPanel = EndpointPanel.$is("Model");
 export function ContextAgentMobileAccountsSection({
   environment,
   provider,
-  divider,
 }: {
   readonly environment: SettingsTarget;
   readonly provider: ServerProvider;
-  readonly divider: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -148,7 +147,7 @@ export function ContextAgentMobileAccountsSection({
   const name = provider.displayName ?? "context-agent";
 
   return (
-    <View className={divider ? "border-t border-border-subtle" : undefined}>
+    <SettingsSection>
       <View className="flex-row items-center gap-3 px-4 py-3">
         <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={22} />
         <View className="min-w-0 flex-1 gap-0.5">
@@ -221,7 +220,7 @@ export function ContextAgentMobileAccountsSection({
           />
         </View>
       )}
-    </View>
+    </SettingsSection>
   );
 }
 

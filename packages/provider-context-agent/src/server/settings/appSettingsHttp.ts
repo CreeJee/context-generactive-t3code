@@ -4,7 +4,7 @@
  *
  * @module provider-context-agent/server/settings/appSettingsHttp
  */
-import { ContextAgentAppSettingsError } from "@t3tools/contracts";
+import { ContextAgentAppSettingsError } from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Schema from "effect/Schema";

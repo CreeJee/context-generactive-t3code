@@ -1,7 +1,7 @@
 import * as NodeURL from "node:url";
 import { defineConfig, normalizePath } from "vite-plus";
 import "vite-plus/test/config";
-
+import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit.ts";
 import { cliTestFiles } from "../../scripts/lib/cli-test-files.ts";
 
 const reactTests = [
@@ -81,11 +81,30 @@ export default defineConfig(async () => {
   const namesUnitTest = namedTestFiles?.some((file) => !isReactTest(file));
 
   return {
+    run: {
+      tasks: {
+        test: {
+          command: "vp test run --project unit --project react",
+          cache: {
+            // Vitest reads and rewrites these caches while running otherwise unchanged tests.
+            input: [
+              { auto: true },
+              "!**/node_modules/.vite/**",
+              "!**/node_modules/.vitest-cache/**",
+            ],
+            output: [],
+            env: ["T3_MOBILE_TEST_PLATFORM"],
+            untrackedEnv: ["GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY"],
+          },
+        },
+      },
+    },
     resolve: {
       // gt-react-native loads react-native; its testing entry does not, and renders English with no provider.
       alias: [{ find: /^gt-react-native$/, replacement: "gt-react-native/testing" }],
     },
     test: {
+      ...testWorkerLimit(),
       hookTimeout: 60_000,
       testTimeout: 60_000,
       projects: [

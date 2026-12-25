@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
@@ -97,13 +97,13 @@ export function LocalPreviewScreen(props?: { readonly inspector?: LocalPreviewIn
       : failed
         ? {
             title: outdated
-              ? m(msg`Update T3 Code on ${{ environment: environmentLabel }}`)
+              ? m(msg`Update Context Agent on ${{ environment: environmentLabel }}`)
               : disconnected
                 ? m(msg`Not connected to ${{ environment: environmentLabel }}`)
                 : m(msg`Can't reach ${{ host: hostOf(current) }}`),
             detail: outdated
               ? m(
-                  msg`${{ environment: environmentLabel }} runs a version of T3 Code that can't open its localhost pages on this device. Update it there, then try again.`,
+                  msg`${{ environment: environmentLabel }} runs a version of Context Agent that can't open its localhost pages on this device. Update it there, then try again.`,
                 )
               : disconnected
                 ? m(

@@ -15,7 +15,7 @@ import {
   ContextAgentGoalRole,
   type ContextAgentGoalSettings,
   type ContextAgentModelSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";

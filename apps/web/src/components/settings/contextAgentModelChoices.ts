@@ -3,7 +3,7 @@ import type {
   ContextAgentAccountProvider,
   ContextAgentDefaultModelChoice,
   ContextAgentEndpoint,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 
 export const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
 

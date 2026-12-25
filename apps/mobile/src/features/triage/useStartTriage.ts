@@ -1,15 +1,13 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
-import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
 import { useMessages, useGT } from "gt-react-native";
-
 import * as Dialog from "../../components/ui/Dialog";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -20,6 +18,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { usePrepareTriage } from "./usePrepareTriage";
+import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
 
 const CLI_COMMAND = `${CLI_COMMAND_NAME} triage`;
 
@@ -71,7 +70,7 @@ export function useStartTriage() {
     const scratch = await openScratch({ environmentId, input: {} });
     if (scratch._tag === "Failure") {
       if (!isAtomCommandInterrupted(scratch)) {
-        pipe(
+        Function.pipe(
           squashAtomCommandFailure(scratch),
           (failure) =>
             errorMessage(failure, gt`This machine cannot start threads without a project.`),
@@ -83,7 +82,7 @@ export function useStartTriage() {
     const prepared = await prepare(environmentId, threadId);
     if (prepared._tag === "Failure") {
       if (!isAtomCommandInterrupted(prepared)) {
-        pipe(
+        Function.pipe(
           squashAtomCommandFailure(prepared),
           (failure) => errorMessage(failure, gt`The server could not prepare it.`),
           fail,

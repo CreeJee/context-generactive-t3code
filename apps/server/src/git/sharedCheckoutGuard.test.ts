@@ -1,15 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  EventId,
-  MessageId,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  VcsUnsupportedOperationError,
-  type ProjectTrackedFolder,
-} from "@t3tools/contracts";
+import { EventId, MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectTrackedFolder } from "@t3tools/contracts/project";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { VcsUnsupportedOperationError } from "@t3tools/contracts/vcs";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -588,7 +582,10 @@ describe("assertCheckoutIdle", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-shared-guard-sub-" });
+      // Git answers with resolved paths, and macOS temp directories sit behind a symlink.
+      const root = yield* fs
+        .makeTempDirectoryScoped({ prefix: "t3-shared-guard-sub-" })
+        .pipe(Effect.flatMap(fs.realPath));
       const repo = path.join(root, "repo");
       const repoSub = path.join(repo, "apps", "web");
       const nestedRepo = path.join(repo, "child");

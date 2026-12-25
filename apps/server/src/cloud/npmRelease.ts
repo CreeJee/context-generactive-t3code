@@ -2,15 +2,7 @@ import {
   ServerNpmReleaseError,
   ServerNpmReleaseInput,
   type ServerNpmRelease,
-} from "@t3tools/contracts";
-import {
-  CLI_RELEASE_MANIFEST_FILE,
-  CliReleaseManifest,
-  type CliReleaseChannel,
-  cliReleaseByVersionUrl,
-  cliReleaseIndexPageUrl,
-  newestCliReleaseVersion,
-} from "@t3tools/shared/cliRelease";
+} from "@t3tools/contracts/server";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -19,7 +11,16 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import {
+  CLI_RELEASE_MANIFEST_FILE,
+  CliReleaseManifest,
+  type CliReleaseChannel,
+  cliReleaseByVersionUrl,
+  cliReleaseIndexPageUrl,
+  newestCliReleaseVersion,
+} from "@t3tools/shared/cliRelease";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 // Upstream T3 Code reads its npm `t3` package here. This fork publishes no npm package, so the
 // service reads the fork's GitHub releases, where installs and `ca-desktop update` download from.

@@ -16,7 +16,7 @@
 
 Context Agent runs the coding agents on your machine and gives them one fast interface.
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, Context Agent can control it.
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, Context Agent can control it.
 
 ## What you get
 
@@ -31,8 +31,6 @@ It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, M
 ### Desktop app
 
 Download Context Agent for macOS, Windows, or Linux from [Releases](https://github.com/CreeJee/context-generactive-t3code/releases). The package managers and app stores that carry T3 Code install the official app, not this fork.
-
-If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
 
 ### Command line
 

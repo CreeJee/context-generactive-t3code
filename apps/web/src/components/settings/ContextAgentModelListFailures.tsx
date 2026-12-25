@@ -1,4 +1,7 @@
-import type { ContextAgentEndpoint, ContextAgentModelListFailure } from "@t3tools/contracts";
+import type {
+  ContextAgentEndpoint,
+  ContextAgentModelListFailure,
+} from "@t3tools/contracts/contextAgentSettings";
 import { useGT } from "gt-react";
 
 import { Button } from "../ui/button";

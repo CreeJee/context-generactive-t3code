@@ -387,7 +387,7 @@ jobs:
             release-assets/*.dmg
             release-assets/*.zip
             release-assets/*.blockmap
-            release-assets/*.yml
+            release-assets/*-mac.yml
             release-assets/*.tar.gz
             release-assets/*.apk
             release-assets/SHA256SUMS

@@ -1,12 +1,13 @@
-import {
-  CommandId,
-  type ContextAgentAttention,
-  type ContextAgentAttentionReason,
-  type ContextAgentBoardSnapshot,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ContextAgentAttention,
+  ContextAgentAttentionReason,
+  ContextAgentBoardSnapshot,
+} from "@t3tools/contracts/contextAgentBoard";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";

@@ -9,7 +9,7 @@ import {
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
   ContextAgentWikiCompileState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react";
 import { LibraryIcon, SquareIcon } from "lucide-react";
 import { useState } from "react";

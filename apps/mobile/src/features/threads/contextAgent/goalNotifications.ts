@@ -3,8 +3,9 @@ import {
   GOAL_ATTENTION_TITLES,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { ContextAgentAttention, EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ContextAgentAttention } from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Notifications from "expo-notifications";
 import { getMessages } from "gt-react-native";
 import { Platform } from "react-native";

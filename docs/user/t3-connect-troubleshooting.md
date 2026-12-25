@@ -30,6 +30,14 @@ The tunnel is up, but Context Agent didn't respond on `127.0.0.1` (crashed, star
 
 Restart Context Agent on the host (`ca-desktop service restart` for a background service) and run `ca-desktop connect status`.
 
+## Context Agent on the host returned an error
+
+The host answered but couldn't complete the request. A full disk on the host is one cause.
+
+1. Check that the host has free disk space.
+2. Restart Context Agent on the host (`ca-desktop service restart` for a background service).
+3. If it keeps failing, copy the diagnostics from **Details** and look for the trace ID in Context Agent's log on the host.
+
 ## The T3 Connect address does not resolve or answer
 
 The host's T3 Connect address failed DNS, TLS, connection, or timed out.
@@ -82,4 +90,4 @@ Open an issue on [GitHub](https://github.com/CreeJee/context-generactive-t3code/
 - **Copy diagnostics** from the environment's **Details**
 - Output of `ca-desktop connect status` on the host
 - Trace ID (if shown)
-- `~/.t3/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)
+- `~/.context-agent-desktop/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)

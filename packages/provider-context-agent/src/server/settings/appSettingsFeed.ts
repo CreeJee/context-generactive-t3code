@@ -9,7 +9,7 @@ import {
   type ContextAgentAppSettings,
   type ContextAgentAppSettingsError,
   ContextAgentAppSettingsUpdate,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";

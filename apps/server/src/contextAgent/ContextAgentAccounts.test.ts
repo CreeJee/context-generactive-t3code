@@ -3,8 +3,8 @@ import {
   ContextAgentAccountCommand,
   ContextAgentAccountCommandResult,
   ContextAgentAccountsUpdate,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";

@@ -234,7 +234,10 @@ it.layer(NodeServices.layer)("ca-desktop install", (it) => {
       assert.isUndefined(viaJunctionCased.shadowedBy);
       const shadowedWin = yield* windowsOnPath(`${otherWinBin};${binJunction}`);
       assert.isFalse(shadowedWin.onPath);
-      assert.equal(shadowedWin.shadowedBy, path.join(otherWinBin, "ca-desktop.exe"));
+      // PATHEXT names the file `.EXE`, which a disk that ignores case finds.
+      const sameFile = (actual: string | undefined, expected: string) =>
+        assert.equal(actual?.toLowerCase(), expected.toLowerCase());
+      sameFile(shadowedWin.shadowedBy, path.join(otherWinBin, "ca-desktop.exe"));
       // A higher-precedence ca-desktop.exe in binDir (direct or junctioned) still shadows ca-desktop.cmd.
       const directBinDir = path.join(root, "bin");
       const sameDirExe = path.join(directBinDir, "ca-desktop.exe");
@@ -242,7 +245,7 @@ it.layer(NodeServices.layer)("ca-desktop install", (it) => {
       for (const candidateDir of [binJunction, directBinDir]) {
         const shadowedSameDir = yield* windowsOnPath(`${candidateDir};${otherWinBin}`);
         assert.isFalse(shadowedSameDir.onPath);
-        assert.equal(shadowedSameDir.shadowedBy, path.join(candidateDir, "ca-desktop.exe"));
+        sameFile(shadowedSameDir.shadowedBy, path.join(candidateDir, "ca-desktop.exe"));
         const cmdFirst = yield* provide(
           installCli().pipe(Effect.provideService(HostProcess.Platform, "win32")),
           { PATH: `${candidateDir};${otherWinBin}`, PATHEXT: ".CMD;.EXE" },

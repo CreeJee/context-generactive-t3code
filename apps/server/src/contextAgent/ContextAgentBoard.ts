@@ -8,10 +8,10 @@ import {
   type ContextAgentReadCardInput,
   ContextAgentReadError,
   type ContextAgentSubscribeCardAgentInput,
-  type OrchestrationV2ProviderThread,
-  type ProviderInstanceId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   answerDecision,
   answerStakeholderQuestion,

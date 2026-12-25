@@ -5,8 +5,8 @@ import {
   ContextAgentKnowledgeTrackingState,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentWikiCompileState,
-} from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/contextAgentSettings";
+import type * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {

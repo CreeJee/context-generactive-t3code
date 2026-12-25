@@ -4,7 +4,10 @@
  *
  * @module provider-context-agent/server/settings/accountsFeed
  */
-import { ContextAgentAccountsUpdate, type ContextAgentModelChoices } from "@t3tools/contracts";
+import {
+  ContextAgentAccountsUpdate,
+  type ContextAgentModelChoices,
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";

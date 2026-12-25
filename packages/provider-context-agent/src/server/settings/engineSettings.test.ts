@@ -7,7 +7,7 @@ import {
   ContextAgentKagiSettings,
   ContextAgentModelDownload,
   ContextAgentWebGpuCheck,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Exit from "effect/Exit";

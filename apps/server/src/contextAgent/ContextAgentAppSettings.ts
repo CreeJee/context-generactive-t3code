@@ -18,8 +18,8 @@ import {
   type ContextAgentReadProjectWikiInput,
   type ContextAgentRunProjectKnowledgeJobInput,
   type ContextAgentSearchProjectMemoryInput,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   answerProjectQuestion,
   ContextAgentApp,

@@ -6,19 +6,18 @@ import {
   transcriptToolStateLabel,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
   type ContextAgentBoardAgent,
   type ContextAgentCardAgentUpdate,
   ContextAgentCommand,
   ContextAgentCommandError,
   ContextAgentCommandResult,
   type ContextAgentTranscriptMessage,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";

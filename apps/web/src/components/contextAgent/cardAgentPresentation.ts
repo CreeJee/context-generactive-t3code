@@ -1,4 +1,4 @@
-import type { ContextAgentBoardAgentRole } from "@t3tools/contracts";
+import type { ContextAgentBoardAgentRole } from "@t3tools/contracts/contextAgentBoard";
 import {
   BotIcon,
   ListChecksIcon,

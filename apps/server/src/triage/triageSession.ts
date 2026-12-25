@@ -1,14 +1,11 @@
 import * as NodeOS from "node:os";
-
-import { TRIAGE_PROMPT_FILE_NAME } from "@t3tools/contracts";
-import type { ContextAgentReportEvidence } from "@t3tools/provider-context-agent/server";
+import { TRIAGE_PROMPT_FILE_NAME } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-
 import * as BootService from "../cloud/bootService.ts";
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import type * as ServerConfig from "../config.ts";
@@ -16,12 +13,13 @@ import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntim
 import {
   buildTriageContext,
   buildTriageSeedPrompt,
-  type TriageContextAgentReport,
   type TriageEntry,
-  type TriageReportDelivery,
   type TriageSourceClone,
+  type TriageContextAgentReport,
+  type TriageReportDelivery,
   type TriageTargetThread,
 } from "./triagePrompt.ts";
+import type { ContextAgentReportEvidence } from "@t3tools/provider-context-agent/server";
 
 export const describeServerProcess = Effect.fn("triage.describeServerProcess")(function* (
   serverRuntimeStatePath: string,

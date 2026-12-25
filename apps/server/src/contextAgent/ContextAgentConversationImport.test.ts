@@ -1,6 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
-import { ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { AgentSessionScanError } from "@t3tools/contracts/agentSessions";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -135,5 +137,40 @@ describe("ContextAgentConversationImport", () => {
           ThreadId.make("thread-2"),
         ]);
       }),
+  );
+
+  it.effect("fails when the conversations cannot be read, instead of importing none", () =>
+    Effect.gen(function* () {
+      const unreadable = new AgentSessionScanError({
+        operation: "read-settings",
+        cause: new Error("settings unreadable"),
+      });
+      const layer = ContextAgentConversationImport.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(AgentSessionScanner.AgentSessionScanner)({
+              contextAgentThreads: () => Effect.fail(unreadable),
+            }),
+            Layer.mock(AgentSessionImporter.AgentSessionImporter)({}),
+            Layer.mock(ProjectService.ProjectService)({
+              getById: () => Effect.succeedSome({ workspaceRoot: "/work/app" } as never),
+            }),
+            Layer.mock(AcpRegistrySessions.AcpRegistrySessions)({}),
+            Layer.mock(ThreadManagementService.ThreadManagementService)({}),
+            Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+            Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({}),
+            Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+            ServerSettings.layerTest(),
+            NodeCrypto.layer,
+          ),
+        ),
+      );
+      const error = yield* Effect.gen(function* () {
+        const service = yield* ContextAgentConversationImport.ContextAgentConversationImport;
+        return yield* service.importInto({ projectId });
+      }).pipe(Effect.provide(layer), Effect.flip);
+
+      expect(error).toBe(unreadable);
+    }),
   );
 });

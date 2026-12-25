@@ -8,80 +8,78 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import { Command } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const APPS = ["apps/web", "apps/mobile", "apps/desktop"] as const;
 
-const checkApp = Effect.fn("i18nCheck.checkApp")(function* (root: string, app: string) {
+export const checkCatalogs = Effect.fn("i18nCheck")(function* (apps: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const cwd = path.join(root, app);
-  if (!(yield* fs.exists(path.join(cwd, "node_modules/gt/bin/main.js")))) {
-    return {
-      app,
-      exitCode: 1,
-      missingCli: true,
-      output: "GT CLI is missing. Install this app's dependencies before checking catalogs.",
-    };
-  }
-  // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          process.execPath,
-          ["node_modules/gt/bin/main.js", "generate", "--check"],
-          {
-            cwd,
-          },
-        ),
-      );
-      const [stdout, stderr, exitCode] = yield* Effect.all(
-        [
-          Stream.mkString(Stream.decodeText(handle.stdout)),
-          Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode.pipe(Effect.map(Number)),
-        ],
-        { concurrency: 3 },
-      );
-      return { app, exitCode, missingCli: false, output: `${stdout}${stderr}` };
-    }),
-  );
-});
-
-export const i18nCheck = Effect.fn("i18nCheck")(function* () {
-  const path = yield* Path.Path;
   const root = yield* path.fromFileUrl(new URL("..", import.meta.url));
-  const results = yield* Effect.forEach(APPS, (app) => checkApp(root, app), {
-    concurrency: APPS.length,
-  });
-  const failed = results.filter((result) => result.exitCode !== 0);
-  if (failed.length > 0) {
-    for (const result of failed) {
+  let failed = false;
+  let drifted = false;
+
+  const check = Effect.fnUntraced(function* (app: string) {
+    const cwd = path.join(root, app);
+    if (!(yield* fs.exists(path.join(cwd, "node_modules/gt/bin/main.js")))) {
+      failed = true;
       yield* Console.error(
-        result.missingCli
-          ? `${result.app}: ${result.output}`
-          : `${result.app}: catalog check failed\n${result.output}`,
+        `${app}: GT CLI is missing. Install this app's dependencies before checking catalogs.`,
       );
+      return;
     }
-    if (failed.some((result) => !result.missingCli)) {
+    // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
+    const gt = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const handle = yield* spawner.spawn(
+          ChildProcess.make("node", ["node_modules/gt/bin/main.js", "generate", "--check"], {
+            cwd,
+          }),
+        );
+        const [output, exitCode] = yield* Effect.all(
+          [Stream.mkString(Stream.decodeText(handle.all)), handle.exitCode],
+          { concurrency: 2 },
+        );
+        return { output, exitCode };
+      }),
+    ).pipe(Effect.result);
+    if (gt._tag === "Failure") {
+      failed = true;
+      yield* Console.error(`${app}: GT check did not complete: ${gt.failure.message}`);
+    } else if (gt.success.exitCode !== 0) {
+      failed = true;
+      drifted = true;
+      yield* Console.error(`${app}: catalog check failed\n${gt.success.output}`);
+    }
+  });
+  yield* Effect.forEach(new Set(apps), check, { concurrency: "unbounded", discard: true });
+
+  if (failed) {
+    if (drifted) {
       yield* Console.error(
         "\nIf catalogs drifted, run `vp run i18n:generate` in the app and translate any new keys.",
       );
     }
-    yield* Effect.sync(() => {
-      process.exitCode = 1;
-    });
-    return;
+    yield* Effect.sync(() => (process.exitCode = 1));
+  } else {
+    yield* Console.log(`i18n catalogs match the source in ${apps.join(", ")}.`);
   }
-  yield* Console.log(`i18n catalogs match the source in ${APPS.join(", ")}.`);
 });
 
-const command = Command.make("i18n-check", {}, () => i18nCheck()).pipe(
-  Command.withDescription("Verify GT catalogs match the source in web, mobile, and desktop."),
-);
+const command = Command.make(
+  "i18n-check",
+  {
+    apps: Argument.Literals("app", APPS).pipe(
+      Argument.withDescription("Apps to check. Defaults to all of them."),
+      Argument.variadic(),
+    ),
+  },
+  ({ apps }) => checkCatalogs(apps.length > 0 ? apps : APPS),
+).pipe(Command.withDescription("Check that committed GT catalogs match the source."));
 
 if (import.meta.main) {
   Command.run(command, { version: "0.0.0" }).pipe(

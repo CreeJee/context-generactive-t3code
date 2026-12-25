@@ -4,13 +4,12 @@
  * transport a provider wrote last. An entry that no longer matches it is the user's, and so is a
  * missing one: the host never writes over the first or brings back the second.
  */
-import {
-  type McpServerName,
-  type McpServerTransport,
-  type McpServerVariable,
-  ServerSettingsError,
-  type ServerSettingsOperation,
-} from "@t3tools/contracts";
+import type {
+  McpServerName,
+  McpServerTransport,
+  McpServerVariable,
+} from "@t3tools/contracts/agentTools";
+import { ServerSettingsError, type ServerSettingsOperation } from "@t3tools/contracts/settings";
 import type {
   ProviderMcpServer,
   ProviderMcpServerResult,

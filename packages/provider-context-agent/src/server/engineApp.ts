@@ -3,7 +3,7 @@
  * user's, a development server's), or one this server starts and stops when it stops itself.
  * @module provider-context-agent/server/engineApp
  */
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Clock from "effect/Clock";
