@@ -184,6 +184,21 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           }),
         )
       : Option.none();
+    // An update can still be downloading the pinned engine when a session or the app starts.
+    const engineInstalled = Option.match(engineInstall, {
+      onNone: () => Effect.void,
+      onSome: (install) =>
+        install.awaitInstalled.pipe(
+          Effect.asVoid,
+          Effect.mapError(
+            (error) =>
+              new ContextAgentAppUnavailableError({
+                detail: `Context Agent could not install the context-agent engine ${install.engine.release.version}. ${error.detail}`,
+                cause: error,
+              }),
+          ),
+        ),
+    });
     const launch: ContextAgentLaunch = {
       command: contextAgentCommand(effectiveConfig),
       environment: launchEnvironment,
@@ -193,20 +208,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       ...(Option.isSome(prepareSecretEnvironment)
         ? { prepareEnvironment: prepareSecretEnvironment.value(launchEnvironment) }
         : {}),
-      ...(Option.isSome(engineInstall)
-        ? {
-            beforeStart: engineInstall.value.awaitInstalled.pipe(
-              Effect.asVoid,
-              Effect.mapError(
-                (error) =>
-                  new ContextAgentAppUnavailableError({
-                    detail: `Context Agent could not install the context-agent engine ${engineInstall.value.engine.release.version}. ${error.detail}`,
-                    cause: error,
-                  }),
-              ),
-            ),
-          }
-        : {}),
+      beforeStart: engineInstalled,
     };
     // The server's own pages (the board, the app's settings) find the app by this instance.
     yield* app.register(instanceId, launch);
@@ -348,6 +350,8 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           settings: effectiveConfig,
           httpClient,
           engineCatalog: () => Ref.get(engineCatalog),
+          // Only an enabled provider downloads its engine; waiting for one that is off never ends.
+          engineInstalled: enabled ? engineInstalled : Effect.void,
           findExecutable,
           appUrl,
           ...(Option.isSome(prepareSecretEnvironment)

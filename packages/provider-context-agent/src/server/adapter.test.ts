@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -25,6 +27,7 @@ describe("context-agent compaction", () => {
         selfInvocation: { command: "t3", entrypoint: undefined },
         engineCatalog: () => Effect.succeed(new Map()),
         httpClient: HttpClient.make(() => Effect.die("this test asks the app nothing")),
+        engineInstalled: Effect.void,
         findExecutable: Effect.succeed("/usr/local/bin/context-agent"),
         appUrl: Effect.die("this test needs no app"),
       });
@@ -47,6 +50,7 @@ describe("context-agent session preflight", () => {
       const error = yield* Effect.flip(
         preflightContextAgentSession({
           settings,
+          engineInstalled: Effect.void,
           findExecutable: missing,
           appUrl: Effect.as(Ref.set(looked, true), "http://127.0.0.1:5173"),
         }),
@@ -62,6 +66,7 @@ describe("context-agent session preflight", () => {
       const error = yield* Effect.flip(
         preflightContextAgentSession({
           settings,
+          engineInstalled: Effect.void,
           findExecutable: found,
           appUrl: Effect.fail(
             new ContextAgentAppUnavailableError({ detail: "The app stopped before it answered." }),
@@ -79,10 +84,27 @@ describe("context-agent session preflight", () => {
     Effect.gen(function* () {
       const url = yield* preflightContextAgentSession({
         settings,
+        engineInstalled: Effect.void,
         findExecutable: found,
         appUrl: Effect.succeed("http://127.0.0.1:62644"),
       });
       assert.strictEqual(url, "http://127.0.0.1:62644");
+    }),
+  );
+
+  it.effect("looks for the executable only once the pinned engine is installed", () =>
+    Effect.gen(function* () {
+      const installed = yield* Deferred.make<void>();
+      const session = yield* preflightContextAgentSession({
+        settings,
+        engineInstalled: Deferred.await(installed),
+        findExecutable: Effect.flatMap(Deferred.isDone(installed), (done) =>
+          done ? found : missing,
+        ),
+        appUrl: Effect.succeed("http://127.0.0.1:62644"),
+      }).pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.succeed(installed, undefined);
+      assert.strictEqual(yield* Fiber.join(session), "http://127.0.0.1:62644");
     }),
   );
 });
