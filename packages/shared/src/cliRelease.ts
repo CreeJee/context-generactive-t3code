@@ -105,10 +105,9 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
+/** GitHub's latest release leaves prereleases out, so Nightly opens the whole list. */
 export function desktopDownloadPage(channel: "latest" | "nightly"): string {
-  return channel === "nightly"
-    ? "https://t3.codes/download?channel=nightly"
-    : "https://t3.codes/download";
+  return channel === "nightly" ? SOURCE_RELEASES_URL : `${SOURCE_RELEASES_URL}/latest`;
 }
 
 /**

@@ -6,16 +6,16 @@ Run Context Agent as a background user service on Linux, macOS, or Windows so yo
 
 Install the `ca-desktop` CLI first ([Command line](./install.md#command-line)). Running the installer at a terminal sets the service up for you: it runs `ca-desktop service install`, waits for the server, and opens it in the browser, and the service starts at login from then on. The commands below manage it afterwards on the host machine:
 
-| Task                                    | Command                                                           |
-| --------------------------------------- | ----------------------------------------------------------------- |
-| Set up access from other devices        | `ca-desktop up`                                                   |
-| Check how other devices reach it        | `ca-desktop status`                                               |
-| Install and start (or repair)           | `ca-desktop service install`                                      |
-| Check status and log path               | `ca-desktop service status`                                       |
-| Update to a newer release               | `ca-desktop update`                                               |
-| Restart                                 | `ca-desktop service restart`                                      |
-| Stop and remove from startup            | `ca-desktop service uninstall`                                    |
-| Remove service, launcher, and downloads | `ca-desktop uninstall` (keeps `~/.t3/userdata` and `service.env`) |
+| Task                                    | Command                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
+| Set up access from other devices        | `ca-desktop up`                                                                      |
+| Check how other devices reach it        | `ca-desktop status`                                                                  |
+| Install and start (or repair)           | `ca-desktop service install`                                                         |
+| Check status and log path               | `ca-desktop service status`                                                          |
+| Update to a newer release               | `ca-desktop update`                                                                  |
+| Restart                                 | `ca-desktop service restart`                                                         |
+| Stop and remove from startup            | `ca-desktop service uninstall`                                                       |
+| Remove service, launcher, and downloads | `ca-desktop uninstall` (keeps `~/.context-agent-desktop/userdata` and `service.env`) |
 
 - Pairing codes are never written to logs; run `ca-desktop pair` or `ca-desktop up` on the host to connect a device.
 - `ca-desktop update` asks before restarting (pass `--yes` in scripts). Pin a version with `ca-desktop update 0.0.42`, switch tracks with `--channel nightly`, or downgrade with `--allow-downgrade`.
@@ -34,7 +34,7 @@ To pair devices over your LAN or tailnet without T3 Connect, run `ca-desktop up 
 
 ## Configure the service environment
 
-Add `KEY=VALUE` entries to `service.env` in your T3 home directory (`~/.t3/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
+Add `KEY=VALUE` entries to `service.env` in your T3 home directory (`~/.context-agent-desktop/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
 
 ```dotenv
 T3CODE_PORT=3773
@@ -42,7 +42,7 @@ T3CODE_HOST=127.0.0.1
 ```
 
 - `PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
-- Run `ca-desktop service restart` after editing (and `chmod 600 ~/.t3/service.env` if it holds secrets).
+- Run `ca-desktop service restart` after editing (and `chmod 600 ~/.context-agent-desktop/service.env` if it holds secrets).
 
 ## Platform support
 

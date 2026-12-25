@@ -23,7 +23,7 @@ See [Install Context Agent](./install.md#command-line) for installation (`curl -
 | `ca-desktop service`          | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |
 | `ca-desktop update [version]` | Update `ca-desktop` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                            |
 | `ca-desktop install`          | Install this version as the `ca-desktop` command. To install the background service, run `ca-desktop service install`.                              |
-| `ca-desktop uninstall`        | Remove the launcher, background service, and downloaded versions (keeps `~/.t3/userdata` and `service.env`).                                        |
+| `ca-desktop uninstall`        | Remove the launcher, background service, and downloaded versions (keeps `~/.context-agent-desktop/userdata` and `service.env`).                     |
 
 ## Threads, projects, and workflows
 
