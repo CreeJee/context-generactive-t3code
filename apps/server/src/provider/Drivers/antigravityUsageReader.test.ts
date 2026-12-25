@@ -676,7 +676,8 @@ describe("readAntigravityUsage", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const dir = yield* tempDir;
+      // The usage scan passes resolved folders, and macOS temp directories sit behind a symlink.
+      const dir = yield* tempDir.pipe(Effect.flatMap(fs.realPath));
       const file = path.join(dir, "deleted-session.db");
       const stamp = protoNumber(1, 1780000000);
       const usage = [...protoNumber(2, 100), ...protoNumber(3, 40), ...protoText(11, "response-1")];

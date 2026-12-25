@@ -582,7 +582,10 @@ describe("assertCheckoutIdle", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-shared-guard-sub-" });
+      // Git answers with resolved paths, and macOS temp directories sit behind a symlink.
+      const root = yield* fs
+        .makeTempDirectoryScoped({ prefix: "t3-shared-guard-sub-" })
+        .pipe(Effect.flatMap(fs.realPath));
       const repo = path.join(root, "repo");
       const repoSub = path.join(repo, "apps", "web");
       const nestedRepo = path.join(repo, "child");
