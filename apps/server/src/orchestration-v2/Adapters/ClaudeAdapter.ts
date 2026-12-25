@@ -650,25 +650,14 @@ function killClaudeDescendant(row: ClaudeProcessRow) {
 const MACOS_APP_BUNDLE_EXECUTABLE = /^\/(?:.+\/)?[^/]+\.app\/Contents\/MacOS\/.+/i;
 const MACOS_SYSTEM_SHELL = /^-?(?:(?:\/usr)?\/bin\/)?(?:ba|da|k|z)?sh$/;
 
-/** Pids whose `ps -E` line carries `marker`, and pids whose line shows no environment at all. */
-function parseMacOsPsEnvironments(psEnvOutput: string, marker: string) {
-  const marked = new Set<number>();
-  const hidden = new Set<number>();
-  for (const line of psEnvOutput.split("\n")) {
-    const [pid, ...words] = line.trim().split(/\s+/);
-    if (words.includes(marker)) marked.add(Number(pid));
-    else if (!words.some((word) => word.startsWith("PATH="))) hidden.add(Number(pid));
-  }
-  return { marked, hidden };
-}
-
-function parsePsExecutablePaths(psCommOutput: string): ReadonlyMap<number, string> {
-  const executables = new Map<number, string>();
-  for (const line of psCommOutput.split("\n")) {
+/** Parses `ps -o pid=,<column>=`. */
+function parsePsColumn(psOutput: string): ReadonlyMap<number, string> {
+  const values = new Map<number, string>();
+  for (const line of psOutput.split("\n")) {
     const match = /^\s*(\d+)\s+(.+)$/.exec(line.trimEnd());
-    if (match) executables.set(Number(match[1]), match[2]!);
+    if (match) values.set(Number(match[1]), match[2]!);
   }
-  return executables;
+  return values;
 }
 
 /** The ancestors of `row` that the table lists, nearest first. */
@@ -698,32 +687,42 @@ export function selectMarkedMacOsDescendants(
   rows: ReadonlyArray<ClaudeProcessRow>,
   psEnvOutput: string,
   marker: string,
-  readExecutables: (pids: ReadonlyArray<number>) => Effect.Effect<string>,
-): Effect.Effect<ReadonlyArray<ClaudeProcessRow>> {
-  const { marked, hidden } = parseMacOsPsEnvironments(psEnvOutput, marker);
+  readColumn: (column: "comm" | "command", pids: ReadonlyArray<number>) => Effect.Effect<string>,
+): Effect.Effect<{
+  readonly selected: ReadonlyArray<ClaudeProcessRow>;
+  readonly undecided: boolean;
+}> {
+  const environments = parsePsColumn(psEnvOutput);
+  const isMarked = ({ pid }: ClaudeProcessRow) =>
+    environments.get(pid)?.split(/\s+/).includes(marker) ?? false;
   const table = indexClaudeProcessTable(rows);
   const candidates = rows.flatMap((row) => {
-    if (!marked.has(row.pid)) return [];
+    if (!isMarked(row)) return [];
     const ancestors = processAncestors(row, table);
     return [{ row, ancestors, root: ancestors.at(-1) ?? row }];
   });
-  const unknown = new Set(
-    candidates.flatMap(({ ancestors, root }) => [
-      ...(root.ppid === 1 ? [root.pid] : []),
-      ...ancestors.filter(({ pid }) => hidden.has(pid)).map(({ pid }) => pid),
-    ]),
-  );
-  if (unknown.size === 0) return Effect.succeed(candidates.map(({ row }) => row));
-  // `comm` is the executable path, never argv, so a CLI job passing a `.app` path is still stopped.
-  return readExecutables([...unknown]).pipe(
-    Effect.map((psCommOutput) => {
-      const executables = parsePsExecutablePaths(psCommOutput);
+  const orphans = rows.filter((row) => row.ppid === 1);
+  const unknown = [
+    ...new Set([...orphans, ...candidates.flatMap(({ ancestors }) => ancestors)]),
+  ].map(({ pid }) => pid);
+  if (unknown.length === 0) {
+    return Effect.succeed({ selected: candidates.map(({ row }) => row), undecided: false });
+  }
+  return Effect.all([readColumn("comm", unknown), readColumn("command", unknown)], {
+    concurrency: 2,
+  }).pipe(
+    Effect.map(([psCommOutput, psCommandOutput]) => {
+      // `comm` never holds arguments, so a CLI job passing a `.app` path is still stopped.
+      const executables = parsePsColumn(psCommOutput);
+      const commands = parsePsColumn(psCommandOutput);
       const selected = new Set<ClaudeProcessRow>();
-      // macOS hides the environment of its own shells, so one above a marked process handed the
-      // marker down. It goes first with all it started, or a detached `dev.sh` would start its
-      // command again. A daemon can pass on a client's environment, so nothing else is climbed.
+      // macOS hides the environment of its own shells: `ps -E` adds nothing to their command. One
+      // above a marked process handed the marker down. It goes first with all it started, or a
+      // detached `dev.sh` would start its command again. A daemon can pass on a client's
+      // environment, so nothing else is climbed.
       const isHiddenShell = ({ pid }: ClaudeProcessRow) =>
-        hidden.has(pid) && MACOS_SYSTEM_SHELL.test(executables.get(pid) ?? "");
+        MACOS_SYSTEM_SHELL.test(executables.get(pid) ?? "") &&
+        environments.get(pid) === commands.get(pid);
       for (const { row, ancestors, root } of candidates) {
         if (root.ppid === 1) {
           const executable = executables.get(root.pid);
@@ -732,7 +731,7 @@ export function selectMarkedMacOsDescendants(
         let shell: ClaudeProcessRow | undefined;
         for (const ancestor of ancestors) {
           if (isHiddenShell(ancestor)) shell = ancestor;
-          else if (!marked.has(ancestor.pid)) break;
+          else if (!isMarked(ancestor)) break;
         }
         if (shell !== undefined) {
           selected.add(shell);
@@ -740,7 +739,11 @@ export function selectMarkedMacOsDescendants(
         }
         selected.add(row);
       }
-      return [...selected];
+      return {
+        selected: [...selected],
+        // A script between two runs of its command has no marked process to tell whose it is.
+        undecided: orphans.some((row) => !selected.has(row) && isHiddenShell(row)),
+      };
     }),
   );
 }
@@ -1849,7 +1852,7 @@ export const makeClaudeQueryRunner = (
     };
     /** Which rows still carry `marker` (`NAME=value`) in their launch environment. */
     const withMarker = (rows: ReadonlyArray<ClaudeProcessRow>, marker: string) => {
-      if (rows.length === 0) return Effect.succeed([]);
+      if (rows.length === 0) return Effect.succeed({ selected: [], undecided: false });
       if (platform === "linux") {
         return Effect.forEach(
           rows,
@@ -1859,7 +1862,7 @@ export const makeClaudeQueryRunner = (
               Effect.orElseSucceed(() => []),
             ),
           { concurrency: 16 },
-        ).pipe(Effect.map((marked) => marked.flat()));
+        ).pipe(Effect.map((marked) => ({ selected: marked.flat(), undecided: false })));
       }
       // macOS `ps -E` appends each process's launch environment to its argv with spaces.
       return processRunner
@@ -1871,21 +1874,23 @@ export const makeClaudeQueryRunner = (
         })
         .pipe(
           Effect.flatMap((result) =>
-            selectMarkedMacOsDescendants(rows, result.stdout, marker, (pids) =>
+            selectMarkedMacOsDescendants(rows, result.stdout, marker, (column, pids) =>
               processRunner
                 .run({
                   command: "ps",
-                  args: ["-ww", "-o", "pid=,comm=", "-p", pids.join(",")],
+                  args: ["-ww", "-o", `pid=,${column}=`, "-p", pids.join(",")],
+                  // Read as `ps -E` reads it, so equal lines mean it added no environment.
+                  maxOutputBytes: 8 * 1024 * 1024,
                   timeout: "5 seconds",
                 })
                 // `ps -p` exits 1 when any pid has exited but still lists the rest.
                 .pipe(
-                  Effect.map((comm) => comm.stdout),
+                  Effect.map((read) => read.stdout),
                   Effect.orElseSucceed(() => ""),
                 ),
             ),
           ),
-          Effect.orElseSucceed(() => []),
+          Effect.orElseSucceed(() => ({ selected: [], undecided: false })),
         );
     };
     const trackDescendants = (cliPid: number, marker: string) => {
@@ -1902,8 +1907,16 @@ export const makeClaudeQueryRunner = (
           for (const row of tracked) killClaudeDescendant(row);
           return withMarker(startedSince, marker);
         }),
-        Effect.map((rows) => {
-          for (const row of rows) killClaudeDescendant(row);
+        Effect.map(({ selected, undecided }) => {
+          for (const row of selected) killClaudeDescendant(row);
+          return undecided;
+        }),
+        // Seen again, a script that slept through the first look may be running its command. Nothing
+        // waits for this, so it looks long enough to catch a command that fails at once.
+        Effect.repeat({
+          while: (undecided) => undecided,
+          schedule: Schedule.spaced("100 millis"),
+          times: 150,
         }),
       );
       return {

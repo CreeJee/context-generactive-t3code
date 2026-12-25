@@ -813,9 +813,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
   );
 
   // A Bash call's shell leads its own group and exits at once, so its `nohup … &` job is
-  // re-parented, in the dead shell's group, before a poll records it. The job is a script that
-  // starts its command again, so stopping only the command would leave both running.
-  it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
+  // re-parented, in the dead shell's group, before a poll records it.
+  const closeAfterDetachedScriptPrints = (script: string) =>
     Effect.gen(function* () {
       const cli = fakeClaudeCli(
         [
@@ -825,11 +824,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         ].join("\n"),
       );
       const dir = NodePath.dirname(cli);
-      NodeFS.writeFileSync(
-        NodePath.join(dir, "dev.sh"),
-        `#!/bin/sh\nwhile :; do ${longRunningJob}; done\n`,
-        { mode: 0o755 },
-      );
+      NodeFS.writeFileSync(NodePath.join(dir, "dev.sh"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
       NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -847,7 +842,16 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       yield* Effect.promise(() => leftoverStarted);
       yield* session.close;
       yield* Effect.promise(() => leftoverStopped);
-    }),
+    });
+
+  // Stopping only the command would leave both running: the script starts it again.
+  it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
+    closeAfterDetachedScriptPrints(`while :; do ${longRunningJob}; done`),
+  );
+
+  // macOS hides the marker of the script and of `sleep`, so nothing shows whose they are yet.
+  it.live("stops a detached script that slept between two runs when the session closed", () =>
+    closeAfterDetachedScriptPrints(`while :; do echo asleep; sleep 1; ${longRunningJob}; done`),
   );
 
   const processRow = (pid: number, ppid: number, startedSecond: number) => ({
@@ -930,6 +934,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     });
   });
 
+  /** What `ps` prints for each column, given its `-E` output and the executables. */
+  const psColumns = (psEnvOutput: string, comm: string) => (column: "comm" | "command") =>
+    Effect.succeed(
+      column === "comm" ? comm : psEnvOutput.replace(/ (?:PATH=\/usr\/bin|T3CODE_).*$/gm, ""),
+    );
+
   it.effect("spares LaunchServices .app bundles but still stops other marked macOS jobs", () =>
     Effect.gen(function* () {
       const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
@@ -948,9 +958,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         " 7000 /usr/local/bin/node unrelated.js PATH=/usr/bin",
       ].join("\n");
       const select = (comm: string) =>
-        selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () => Effect.succeed(comm));
+        selectMarkedMacOsDescendants(rows, psEnvOutput, marker, psColumns(psEnvOutput, comm));
 
-      const selected = yield* select(
+      const { selected } = yield* select(
         [" 4728 /Applications/My App.app/Contents/MacOS/My App", " 5100 /usr/local/bin/node"].join(
           "\n",
         ),
@@ -960,7 +970,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         [5100, 6001],
       );
       // An unknown executable spares the launchd root, never a job under a live parent.
-      const unknown = yield* select("");
+      const { selected: unknown } = yield* select("");
       assert.deepStrictEqual(
         unknown.map((row) => row.pid),
         [6001],
@@ -978,17 +988,28 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         processRow(5200, 1, 10),
         processRow(5201, 5200, 11),
       ];
-      const psEnvOutput = [
-        " 5102 /usr/bin/tail -f dev.log",
-        ` 5101 /usr/local/bin/node server.js ${marker}`,
-        " 5100 /bin/sh ./dev.sh",
-        " 5200 /bin/sh ./unrelated.sh",
-        " 5201 /usr/local/bin/node unrelated.js PATH=/usr/bin",
-      ].join("\n");
-      // The script leads whether it was started by its path or as `sh dev.sh`.
-      for (const shell of ["/bin/sh", "sh", "/bin/zsh"]) {
-        const selected = yield* selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () =>
-          Effect.succeed(` 5100 ${shell}`),
+      // The script leads whether it was started by its path or as `sh dev.sh`, and a `PATH=` of
+      // its own is not an environment that macOS shows.
+      for (const [shell, command] of [
+        ["/bin/sh", "/bin/sh ./dev.sh"],
+        ["sh", "sh dev.sh"],
+        [
+          "/bin/zsh",
+          "/bin/zsh -c PATH=./node_modules/.bin:$PATH; while :; do node server.js; done",
+        ],
+      ]) {
+        const psEnvOutput = [
+          " 5102 /usr/bin/tail -f dev.log",
+          ` 5101 /usr/local/bin/node server.js ${marker}`,
+          ` 5100 ${command}`,
+          " 5200 /bin/sh ./unrelated.sh",
+          " 5201 /usr/local/bin/node unrelated.js PATH=/usr/bin",
+        ].join("\n");
+        const { selected } = yield* selectMarkedMacOsDescendants(
+          rows,
+          psEnvOutput,
+          marker,
+          psColumns(psEnvOutput, ` 5100 ${shell}\n 5200 /bin/sh`),
         );
         // The script first, so it cannot start its command again.
         assert.strictEqual(selected[0]?.pid, 5100);
@@ -1035,8 +1056,11 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         " 5300 bash",
         " 5110 /bin/sh",
       ].join("\n");
-      const selected = yield* selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () =>
-        Effect.succeed(executables),
+      const { selected } = yield* selectMarkedMacOsDescendants(
+        rows,
+        psEnvOutput,
+        marker,
+        psColumns(psEnvOutput, executables),
       );
       assert.sameMembers(
         selected.map((row) => row.pid),
