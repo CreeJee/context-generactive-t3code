@@ -1283,6 +1283,54 @@ describe("rendered Markdown relative images", () => {
 });
 
 describe("source file highlight quoting", () => {
+  it("keeps what the keys selected when highlighting renders the lines again", async () => {
+    using _settings = setup();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const contents = ["const alpha = 1;", "const beta = 2;", "const gamma = 3;"].join("\n");
+    state.file = {
+      relativePath: "src/sample.ts",
+      contents,
+      byteLength: contents.length,
+      truncated: false,
+    };
+    await using screen = await render(
+      <div style={{ height: 500, width: 800, display: "flex", flexDirection: "column" }}>
+        {filePreview("src/sample.ts")}
+      </div>,
+    );
+    const root = await vi.waitFor(() => {
+      const shadowRoot = screen.container.querySelector("diffs-container")?.shadowRoot;
+      expect(shadowRoot?.querySelector('[data-content][contenteditable="true"]')).toBeTruthy();
+      return shadowRoot!;
+    });
+    await userEvent.click(root.querySelector<HTMLElement>('[data-line="1"]')!);
+    await vi.waitFor(() => expect(root.querySelector("[data-caret]")).not.toBeNull());
+    const caretLeft = () => root.querySelector("[data-caret]")!.getBoundingClientRect().left;
+    const clickedLeft = caretLeft();
+    using _timers = fakeTimers();
+    // The editor finishes the key, then the browser reports its selection again, still where the
+    // editor last put it.
+    const renderLinesAgain = () =>
+      act(() => {
+        vi.advanceTimersByTime(100);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+
+    // The second line is shorter. The caret returns to its column on the third.
+    await userEvent.keyboard("{ArrowDown}");
+    await renderLinesAgain();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(caretLeft()).toBe(clickedLeft);
+
+    await userEvent.keyboard("{ArrowUp}{Shift>}{ArrowDown}{/Shift}");
+    await renderLinesAgain();
+    expect(root.querySelector("[data-selection-range]")).not.toBeNull();
+  });
+
   it("quotes a multi-line highlighted selection into the composer and opens comment form from the floating toolbar", async () => {
     using _settings = setup();
     const style = document.createElement("style");
