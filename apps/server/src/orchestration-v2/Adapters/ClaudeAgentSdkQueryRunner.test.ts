@@ -40,6 +40,7 @@ import {
   makeClaudeDescendantPoll,
   makeLayerQueryRunner,
   selectMarkedMacOsDescendants,
+  unsettledClaudeProcessTrees,
   spawnClaudeProcessGroup,
 } from "./ClaudeAdapter.ts";
 
@@ -854,6 +855,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     closeAfterDetachedScriptPrints(`while :; do echo asleep; sleep 1; ${longRunningJob}; done`),
   );
 
+  it.live("stops what such a script started in the background before it ended", () =>
+    closeAfterDetachedScriptPrints(`echo asleep; sleep 1; ${longRunningJob} &`),
+  );
+
   const processRow = (pid: number, ppid: number, startedSecond: number) => ({
     pid,
     ppid,
@@ -1049,15 +1054,55 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         );
       const executables = " 5100 /bin/sh\n 5200 /usr/local/bin/node\n 5300 PM2 v6.0.8: God Daemon";
       assert.deepStrictEqual(yield* undecided(executables), [5100]);
-      assert.deepStrictEqual(yield* undecided(executables, ""), [5100]);
-      assert.deepStrictEqual(yield* undecided("", ""), [5100, 5200, 5300]);
+      assert.deepStrictEqual(yield* undecided(executables, ""), [5100, 5200, 5300]);
+      // The script ran its command in its own place after `ps -E` read it.
+      const replaced = " 5100 node server.js\n 5200 /usr/local/bin/node unrelated.js";
+      assert.deepStrictEqual(
+        yield* undecided(" 5100 node\n 5200 /usr/local/bin/node", `${replaced}\n 5300 PM2`),
+        [5100],
+      );
 
-      const tables = [[script, sleep, processRow(5400, 1, 12)], [], [processRow(5100, 1, 20)]];
-      const tracker = makeClaudeDescendantPoll(Effect.sync(() => tables.shift() ?? [])).track(1000);
-      assert.deepStrictEqual(yield* tracker.trees([script]), [script, sleep]);
-      // A failed read says nothing. Another process under the script's pid ends the look.
-      assert.deepStrictEqual(yield* tracker.trees([script]), [script]);
-      assert.isEmpty(yield* tracker.trees([script]));
+      const tracker = makeClaudeDescendantPoll(Effect.succeed([])).track(1000);
+      assert.isUndefined((yield* tracker.leftovers).startedSince);
+    }),
+  );
+
+  it("looks again only at trees with a process it has not settled", () => {
+    const app = processRow(4000, 1, 10);
+    const helper = processRow(4001, 4000, 11);
+    const daemon = processRow(5000, 1, 10);
+    const settled = new Map([app, helper, daemon].map((row) => [row.pid, row]));
+    const trees = (rows: ReadonlyArray<typeof app>) =>
+      unsettledClaudeProcessTrees(rows, settled).map((row) => row.pid);
+    assert.isEmpty(trees([helper, app, daemon]));
+    // A new helper comes with its app, which tells that it is spared.
+    assert.sameMembers(
+      trees([helper, processRow(4002, 4000, 12), app, daemon]),
+      [4000, 4001, 4002],
+    );
+    // Another process took the daemon's pid.
+    assert.deepStrictEqual(trees([helper, app, processRow(5000, 1, 20)]), [5000]);
+  });
+
+  it.effect("stops a hidden script below a marked process, with all it started", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const psEnvOutput = [
+        ` 5100 npm run dev PATH=/usr/bin ${marker}`,
+        " 5101 sh -c while :; do node server.js; sleep 1; done",
+        " 5102 sleep 1",
+      ].join("\n");
+      const { selected, undecided } = yield* selectMarkedMacOsDescendants(
+        [processRow(5102, 5101, 12), processRow(5101, 5100, 11), processRow(5100, 1, 10)],
+        psEnvOutput,
+        marker,
+        psColumns(psEnvOutput, " 5100 npm run dev"),
+      );
+      assert.deepStrictEqual(
+        selected.map((row) => row.pid),
+        [5100, 5101, 5102],
+      );
+      assert.isEmpty(undecided);
     }),
   );
 

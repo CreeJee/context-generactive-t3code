@@ -717,8 +717,8 @@ export function selectMarkedMacOsDescendants(
       const commands = parsePsColumn(psCommandOutput);
       const selected = new Set<ClaudeProcessRow>();
       // macOS hides the environment of its own shells: `ps -E` adds nothing to their command. One
-      // above a marked process handed the marker down. It goes first with all it started, or a
-      // detached `dev.sh` would start its command again. A daemon can pass on a client's
+      // above a marked process handed the marker down. The topmost goes first with all it started,
+      // or a detached `dev.sh` would start its command again. A daemon can pass on a client's
       // environment, so nothing else is climbed.
       const isHiddenShell = ({ pid }: ClaudeProcessRow) =>
         MACOS_SYSTEM_SHELL.test(executables.get(pid) ?? "") &&
@@ -728,30 +728,25 @@ export function selectMarkedMacOsDescendants(
           const executable = executables.get(root.pid);
           if (executable === undefined || MACOS_APP_BUNDLE_EXECUTABLE.test(executable)) continue;
         }
-        let shell: ClaudeProcessRow | undefined;
+        let top = row;
         for (const ancestor of ancestors) {
-          if (isHiddenShell(ancestor)) shell = ancestor;
-          else if (!isMarked(ancestor)) break;
+          if (!isHiddenShell(ancestor) && !isMarked(ancestor)) break;
+          top = ancestor;
         }
-        if (shell !== undefined) {
-          selected.add(shell);
-          for (const job of claudeDescendants(table, [shell.pid])) selected.add(job);
-        }
-        selected.add(row);
+        selected.add(top);
+        for (const job of claudeDescendants(table, [top.pid])) selected.add(job);
       }
       return {
         selected: [...selected],
         // A script between two runs of its command has no marked process to tell whose it is. One
-        // that a read left out may be such a script too.
+        // that a read left out, or that ran another program between the reads, is unknown too.
         undecided: orphans.filter((row) => {
+          if (selected.has(row)) return false;
           const [environment, command] = [environments.get(row.pid), commands.get(row.pid)];
-          const showsEnvironment =
-            environment !== undefined && command !== undefined && environment !== command;
-          return (
-            !selected.has(row) &&
-            MACOS_SYSTEM_SHELL.test(executables.get(row.pid) ?? "sh") &&
-            !showsEnvironment
-          );
+          if (environment === undefined || command === undefined) return true;
+          return environment === command
+            ? MACOS_SYSTEM_SHELL.test(executables.get(row.pid) ?? "sh")
+            : !environment.startsWith(`${command} `);
         }),
       };
     }),
@@ -790,6 +785,26 @@ const isSameClaudeProcess = (row: ClaudeProcessRow, current: ClaudeProcessRow | 
   (current.startTimeMicros === undefined ||
     row.startTimeMicros === undefined ||
     current.startTimeMicros === row.startTimeMicros);
+
+/**
+ * The process trees among `rows` with a process that is not `settled`. Whole trees, as what runs
+ * above and beside a process tells whose it is.
+ */
+export function unsettledClaudeProcessTrees(
+  rows: ReadonlyArray<ClaudeProcessRow>,
+  settled: ReadonlyMap<number, ClaudeProcessRow>,
+): ReadonlyArray<ClaudeProcessRow> {
+  const table = indexClaudeProcessTable(rows);
+  const roots = new Set(
+    rows.flatMap((row) =>
+      isSameClaudeProcess(row, settled.get(row.pid))
+        ? []
+        : [processAncestors(row, table).at(-1) ?? row],
+    ),
+  );
+  const pids = [...roots].map(({ pid }) => pid);
+  return [...roots, ...claudeDescendants(table, pids)];
+}
 
 /** What one CLI started, validated by pid and start time on every successful read. */
 function makeClaudeDescendantTracker(cliPid: number) {
@@ -894,27 +909,18 @@ export function makeClaudeDescendantPoll(
           live.delete(tracker);
           return exited ? Effect.void : refresh;
         }),
-        /** Those of `roots` that still run, with all they started. `roots` after a failed read. */
-        trees: (roots: ReadonlyArray<ClaudeProcessRow>) =>
-          read((table) => {
-            if (table.byPid.size === 0) return roots;
-            const running = roots.filter((row) =>
-              isSameClaudeProcess(row, table.byPid.get(row.pid)),
-            );
-            const pids = running.map(({ pid }) => pid);
-            return [...running, ...claudeDescendants(table, pids)];
-          }),
+        retire,
         /**
          * Reads the table after the CLI exited: what it left that is still the same process, and
          * what else started since the CLI did, which a job that left its tree may be among.
+         * `startedSince` is undefined when the read failed.
          */
-        retire,
         leftovers: Effect.sync(retire).pipe(
           Effect.andThen(
             read((rows) => {
               tracker.record(rows, false);
               return rows.byPid.size === 0
-                ? { tracked: [], startedSince: [] }
+                ? { tracked: [], startedSince: undefined }
                 : {
                     tracked: [...tracker.tracked.values()],
                     startedSince: tracker.startedSince(rows),
@@ -1921,36 +1927,38 @@ export const makeClaudeQueryRunner = (
         startPolling();
       };
       work();
-      // A detached job (`nohup … &`) can leave the tree before a poll sees it and sit in its dead
-      // shell's group, so what started since the CLI is also checked for the CLI's marker.
-      const stopMarked = (rows: ReadonlyArray<ClaudeProcessRow>) =>
-        withMarker(rows, marker).pipe(
-          Effect.map(({ selected, undecided }) => {
-            for (const row of selected) killClaudeDescendant(row);
-            return undecided;
-          }),
-        );
-      const stop = tracker.leftovers.pipe(
+      // Processes known not to be this CLI's, so a later look reads only what is new or undecided.
+      const settled = new Map<number, ClaudeProcessRow>();
+      /** Stops what the CLI left, and tells whether another look may find more. */
+      const stopLeftovers = tracker.leftovers.pipe(
         Effect.flatMap(({ tracked, startedSince }) => {
           for (const row of tracked) killClaudeDescendant(row);
-          return stopMarked(startedSince);
-        }),
-        Effect.flatMap((undecided) => {
-          if (undecided.length === 0) return Effect.void;
-          // Seen again, a script that slept through the first look may be running its command.
-          // Nothing waits for this, so it looks long enough to catch a command that fails at once.
-          let scripts = undecided;
-          return Effect.suspend(() => tracker.trees(scripts)).pipe(
-            Effect.flatMap(stopMarked),
-            Effect.repeat({
-              while: (still) => {
-                scripts = still;
-                return still.length > 0;
-              },
-              schedule: Schedule.spaced("100 millis"),
-              times: 150,
+          if (startedSince === undefined) return Effect.succeed(true);
+          // A detached job (`nohup … &`) can leave the tree before a poll sees it and sit in its
+          // dead shell's group, so what started since the CLI is also checked for its marker.
+          const rows = unsettledClaudeProcessTrees(startedSince, settled);
+          return withMarker(rows, marker).pipe(
+            Effect.map(({ selected, undecided }) => {
+              for (const row of selected) killClaudeDescendant(row);
+              for (const row of rows) settled.set(row.pid, row);
+              const table = indexClaudeProcessTable(rows);
+              const pids = undecided.map(({ pid }) => pid);
+              for (const { pid } of claudeDescendants(table, pids)) settled.delete(pid);
+              for (const pid of pids) settled.delete(pid);
+              // What was stopped may have started one more process after the read.
+              return tracked.length + selected.length + undecided.length > 0;
             }),
           );
+        }),
+      );
+      // Seen again, a script that slept through the first look may be running its command, or have
+      // left it behind. Nothing waits for this, so it looks long enough to catch a command that
+      // fails at once.
+      const stop = stopLeftovers.pipe(
+        Effect.repeat({
+          while: (more) => more,
+          schedule: Schedule.spaced("100 millis"),
+          times: 150,
         }),
       );
       return {
