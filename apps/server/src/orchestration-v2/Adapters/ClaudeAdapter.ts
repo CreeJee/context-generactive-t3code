@@ -694,9 +694,9 @@ export function selectMarkedMacOsDescendants(
   readExecutables: (pids: ReadonlyArray<number>) => Effect.Effect<string>,
 ): Effect.Effect<ReadonlyArray<ClaudeProcessRow>> {
   const marked = parseMarkedMacOsPsPids(psEnvOutput, marker);
-  const byPid = new Map(rows.map((row) => [row.pid, row] as const));
+  const table = indexClaudeProcessTable(rows);
   const candidates = rows.flatMap((row) =>
-    marked.has(row.pid) ? [{ row, root: findProcessRootInTable(row, byPid) }] : [],
+    marked.has(row.pid) ? [{ row, root: findProcessRootInTable(row, table.byPid) }] : [],
   );
   const launchdRoots = new Set(
     candidates.flatMap(({ root }) => (root.ppid === 1 ? [root.pid] : [])),
@@ -706,13 +706,21 @@ export function selectMarkedMacOsDescendants(
   return readExecutables([...launchdRoots]).pipe(
     Effect.map((psCommOutput) => {
       const executables = parsePsExecutablePaths(psCommOutput);
-      return candidates.flatMap(({ row, root }) => {
-        if (root.ppid !== 1) return [row];
+      const selected = new Set<ClaudeProcessRow>();
+      for (const { row, root } of candidates) {
+        if (root.ppid !== 1) {
+          selected.add(row);
+          continue;
+        }
         const executable = executables.get(root.pid);
-        return executable === undefined || MACOS_APP_BUNDLE_EXECUTABLE.test(executable)
-          ? []
-          : [row];
-      });
+        if (executable === undefined || MACOS_APP_BUNDLE_EXECUTABLE.test(executable)) continue;
+        // macOS hides the environment of system binaries such as /bin/sh. Only the CLI hands the
+        // marker down, so an orphan above a marked process is its job too, and goes first: a
+        // detached `dev.sh` would start its command again.
+        selected.add(root);
+        for (const job of claudeDescendants(table, [root.pid])) selected.add(job);
+      }
+      return [...selected];
     }),
   );
 }
@@ -1872,7 +1880,11 @@ export const makeClaudeQueryRunner = (
       const stop = tracker.leftovers.pipe(
         Effect.flatMap(({ tracked, startedSince }) => {
           for (const row of tracked) killClaudeDescendant(row);
-          return withMarker(startedSince, marker);
+          // This server can have started in the same second as the CLI, and is never its job.
+          return withMarker(
+            startedSince.filter(({ pid }) => pid !== process.pid),
+            marker,
+          );
         }),
         Effect.map((rows) => {
           for (const row of rows) killClaudeDescendant(row);

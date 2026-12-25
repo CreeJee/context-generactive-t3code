@@ -560,6 +560,10 @@ const openFakeCli = (cli: string) =>
     });
   });
 
+// Node rather than `sleep`: macOS hides the environment of system binaries, and with it the CLI's
+// marker. It prints once it runs, so a test knows the marker is there to be found.
+const longRunningJob = `"${process.execPath}" -e "console.log(1); setTimeout(Boolean, 60000)"`;
+
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI process", () => {
   const scopes = HostProcess.Platform.defaultValue() === "linux" ? [false, true] : [false];
   it.effect.each(scopes)("stops detached MCP helpers (scope missing: %s)", (missingScope) =>
@@ -569,9 +573,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const fifo = NodePath.join(dir, "alive");
       NodeChildProcess.execFileSync("mkfifo", [fifo]);
       const alive = NodeFS.createReadStream(fifo);
-      const started = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const started = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const stopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
-      alive.resume();
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           try {
@@ -649,7 +652,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh -c '${longRunningJob} > alive & echo $! > pid'
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
@@ -810,17 +813,23 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
   );
 
   // A Bash call's shell leads its own group and exits at once, so its `nohup … &` job is
-  // re-parented, in the dead shell's group, before a poll records it.
+  // re-parented, in the dead shell's group, before a poll records it. The job is a script that
+  // starts its command again, so stopping only the command would leave both running.
   it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
     Effect.gen(function* () {
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '"$1/dev.sh" > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
           "cat > /dev/null",
         ].join("\n"),
       );
       const dir = NodePath.dirname(cli);
+      NodeFS.writeFileSync(
+        NodePath.join(dir, "dev.sh"),
+        `#!/bin/sh\nwhile :; do ${longRunningJob}; done\n`,
+        { mode: 0o755 },
+      );
       NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -831,9 +840,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         }),
       );
       const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
-      const leftoverStarted = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+      const leftoverStarted = new Promise<void>((resolve) => alive.once("data", () => resolve()));
       const leftoverStopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
-      alive.resume();
 
       const session = yield* openFakeCli(cli).pipe(Effect.provide(realQueryRunner));
       yield* Effect.promise(() => leftoverStarted);
@@ -956,6 +964,35 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       assert.deepStrictEqual(
         unknown.map((row) => row.pid),
         [6001],
+      );
+    }),
+  );
+
+  it.effect("stops an orphaned script whose environment macOS hides, with all it started", () =>
+    Effect.gen(function* () {
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const rows = [
+        processRow(5102, 5100, 12),
+        processRow(5101, 5100, 11),
+        processRow(5100, 1, 10),
+        processRow(5200, 1, 10),
+        processRow(5201, 5200, 11),
+      ];
+      const psEnvOutput = [
+        " 5102 /usr/bin/tail -f dev.log",
+        ` 5101 /usr/local/bin/node server.js ${marker}`,
+        " 5100 /bin/sh ./dev.sh",
+        " 5200 /bin/sh ./unrelated.sh",
+        " 5201 /usr/local/bin/node unrelated.js PATH=/usr/bin",
+      ].join("\n");
+      const selected = yield* selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () =>
+        Effect.succeed(" 5100 /bin/sh"),
+      );
+      // The script first, so it cannot start its command again.
+      assert.strictEqual(selected[0]?.pid, 5100);
+      assert.sameMembers(
+        selected.map((row) => row.pid),
+        [5100, 5101, 5102],
       );
     }),
   );
