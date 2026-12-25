@@ -683,7 +683,7 @@ function processAncestors(
 /**
  * Selects macOS processes carrying `marker` in `ps -E` output, except in a `.app` bundle that
  * LaunchServices launched (`ppid === 1`) or that already ran before `rows`: `code .` hands its
- * environment to an open editor. A launchd root whose executable is unknown is spared too.
+ * environment to an open editor. One whose app or script is unknown is `undecided`.
  */
 export function selectMarkedMacOsDescendants(
   rows: ReadonlyArray<ClaudeProcessRow>,
@@ -726,6 +726,7 @@ export function selectMarkedMacOsDescendants(
       const executables = parsePsColumn(psCommOutput);
       const commands = parsePsColumn(psCommandOutput);
       const selected = new Set<ClaudeProcessRow>();
+      const undecided = new Set<ClaudeProcessRow>();
       // macOS hides the environment of its own shells: `ps -E` adds nothing to their command. One
       // above a marked process handed the marker down. The topmost goes first with all it started,
       // or a detached `dev.sh` would start its command again. A daemon can pass on a client's
@@ -738,7 +739,9 @@ export function selectMarkedMacOsDescendants(
         root.ppid !== process.pid && MACOS_APP_BUNDLE_EXECUTABLE.test(executable);
       for (const { row, ancestors, root } of candidates) {
         const executable = executables.get(appPid(root));
-        if (executable === undefined ? root.ppid === 1 : isApp(root, executable)) continue;
+        // The read failed, or the parent ended and left the tree to launchd.
+        if (executable === undefined) undecided.add(row);
+        if (executable === undefined || isApp(root, executable)) continue;
         let top = row;
         for (const ancestor of ancestors) {
           if (!isHiddenShell(ancestor) && !isMarked(ancestor)) break;
@@ -747,19 +750,22 @@ export function selectMarkedMacOsDescendants(
         selected.add(top);
         for (const job of claudeDescendants(table, [top.pid])) selected.add(job);
       }
-      return {
-        selected: [...selected],
-        // A script between two runs of its command has no marked process to tell whose it is. One
-        // that a read left out, or that ran another program between the reads, is unknown too.
-        undecided: orphans.filter((row) => {
-          if (selected.has(row)) return false;
-          const [environment, command] = [environments.get(row.pid), commands.get(row.pid)];
-          if (environment === undefined || command === undefined) return true;
-          return environment === command
+      // A script between two runs of its command has no marked process to tell whose it is. One
+      // that a read left out, or that ran another program between the reads, is unknown too.
+      for (const row of orphans) {
+        if (selected.has(row)) continue;
+        const [environment, command] = [environments.get(row.pid), commands.get(row.pid)];
+        if (
+          environment === undefined ||
+          command === undefined ||
+          (environment === command
             ? MACOS_SYSTEM_SHELL.test(executables.get(row.pid) ?? "sh")
-            : !environment.startsWith(`${command} `);
-        }),
-      };
+            : !environment.startsWith(`${command} `))
+        ) {
+          undecided.add(row);
+        }
+      }
+      return { selected: [...selected], undecided: [...undecided] };
     }),
   );
 }
@@ -1969,13 +1975,11 @@ export const makeClaudeQueryRunner = (
       // Seen again, a script that slept through the first look may be running its command, or have
       // left it behind. Nothing waits for this, so it looks long enough to catch a command that
       // fails at once.
-      const stop = stopLeftovers.pipe(
-        Effect.repeat({
-          while: (more) => more,
-          schedule: Schedule.spaced("100 millis"),
-        }),
+      const lookAgain = stopLeftovers.pipe(
+        Effect.repeat({ while: (more) => more, schedule: Schedule.spaced("100 millis") }),
         Effect.timeoutOption("30 seconds"),
       );
+      const stop = stopLeftovers.pipe(Effect.flatMap((more) => (more ? lookAgain : Effect.void)));
       return {
         refresh: tracker.refresh,
         work,

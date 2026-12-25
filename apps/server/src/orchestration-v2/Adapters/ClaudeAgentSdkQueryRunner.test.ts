@@ -966,19 +966,22 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         selectMarkedMacOsDescendants(rows, psEnvOutput, marker, psColumns(psEnvOutput, comm));
 
       const { selected } = yield* select(
-        [" 4728 /Applications/My App.app/Contents/MacOS/My App", " 5100 /usr/local/bin/node"].join(
-          "\n",
-        ),
+        [
+          " 4728 /Applications/My App.app/Contents/MacOS/My App",
+          " 5100 /usr/local/bin/node",
+          " 6000 /bin/zsh",
+        ].join("\n"),
       );
       assert.deepStrictEqual(
         selected.map((row) => row.pid),
         [5100, 6001],
       );
-      // An unknown executable spares the launchd root, never a job under a live parent.
-      const { selected: unknown } = yield* select("");
+      // A failed read stops nothing yet: the next look tells whether an app is above them.
+      const unknown = yield* select("");
+      assert.isEmpty(unknown.selected);
       assert.deepStrictEqual(
-        unknown.map((row) => row.pid),
-        [6001],
+        unknown.undecided.map((row) => row.pid),
+        [4728, 4729, 5100, 6001],
       );
     }),
   );
