@@ -1,4 +1,4 @@
-import type { ContextAgentAccounts } from "@t3tools/contracts";
+import type { ContextAgentAccounts } from "@t3tools/contracts/contextAgentSettings";
 import { assert, it } from "vite-plus/test";
 
 import { isModelAvailable } from "./contextAgentModels.ts";

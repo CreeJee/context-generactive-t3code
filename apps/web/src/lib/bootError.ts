@@ -1,6 +1,5 @@
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
-
 import { SOURCE_REPOSITORY_URL } from "~/branding";
 
 const TRIAGE_COMMAND = `${CLI_COMMAND_NAME} triage`;

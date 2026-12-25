@@ -9,7 +9,6 @@ import {
   type ContextAgentAnswerProjectQuestionResult,
   type ContextAgentAppSettingsError,
   type ContextAgentEditProjectGlossaryResult,
-  ContextAgentAssumptionRecorder,
   type ContextAgentKnowledgeJobFailure,
   ContextAgentKnowledgeTrackingState,
   type ContextAgentMemoryEvidenceData,
@@ -25,15 +24,18 @@ import {
   ContextAgentProjectMemoryResult,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
+  ContextAgentWikiCompileState,
+} from "@t3tools/contracts/contextAgentSettings";
+import {
+  ContextAgentAssumptionRecorder,
   ContextAgentQuestionOrigin,
   ContextAgentQuestionResolution,
   ContextAgentWikiConflict,
-  ContextAgentWikiCompileState,
   ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

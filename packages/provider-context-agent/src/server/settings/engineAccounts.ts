@@ -13,7 +13,7 @@ import {
   type ContextAgentDefaultModelChoice,
   type ContextAgentEndpointModel,
   type ContextAgentModelChoices,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";

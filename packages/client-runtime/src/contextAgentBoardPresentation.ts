@@ -30,10 +30,10 @@ import {
   type ContextAgentWikiEntryKind,
   type ContextAgentWikiOverlayStatus,
   type ContextAgentWikiProvenanceSource,
-  type EnvironmentId,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import { groupBy } from "effect/Array";
+} from "@t3tools/contracts/contextAgentBoard";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
 import { mSource, msg, type M, type Msg } from "gt-i18n";
@@ -72,7 +72,7 @@ const boardCardGroupKey = (card: ContextAgentBoardCard): BoardCardGroupKey =>
 export function groupBoardCards(
   cards: ReadonlyArray<ContextAgentBoardCard>,
 ): ReadonlyArray<BoardCardGroup> {
-  const groups = groupBy(cards, boardCardGroupKey);
+  const groups = Arr.groupBy(cards, boardCardGroupKey);
   return GROUP_ORDER.flatMap((key) => {
     const grouped = groups[key];
     return grouped === undefined ? [] : [{ key, cards: grouped }];
@@ -521,7 +521,7 @@ export function cardAgentsByState(agents: ReadonlyArray<ContextAgentBoardAgent>)
   readonly running: ReadonlyArray<ContextAgentBoardAgent>;
   readonly finished: ReadonlyArray<ContextAgentBoardAgent>;
 } {
-  const { running = [], finished = [] } = groupBy([...agents].sort(byRoleThenNewest), (agent) =>
+  const { running = [], finished = [] } = Arr.groupBy([...agents].sort(byRoleThenNewest), (agent) =>
     agent.status === "running" ? "running" : "finished",
   );
   return { running, finished };

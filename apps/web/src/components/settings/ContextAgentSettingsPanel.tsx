@@ -1,5 +1,5 @@
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import {
-  AuthProvidersManageScope,
   type ContextAgentAccounts,
   ContextAgentAccountsUpdate,
   type ContextAgentAppSettings,
@@ -8,11 +8,11 @@ import {
   type ContextAgentGoalRole,
   type ContextAgentGoalSettings,
   type ContextAgentModelSelection,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isModelAvailable, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext, useState } from "react";

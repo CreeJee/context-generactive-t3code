@@ -2,12 +2,10 @@ import { assert, it } from "@effect/vitest";
 import {
   ContextAgentCommand,
   ContextAgentCommandResult,
-  type OrchestrationV2ProviderThread,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

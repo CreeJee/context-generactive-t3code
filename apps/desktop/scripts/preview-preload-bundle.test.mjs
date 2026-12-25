@@ -6,7 +6,9 @@ import { JSDOM } from "jsdom";
 import { build } from "vite-plus/pack";
 import { assert, it } from "vite-plus/test";
 
-import desktopConfig from "../vite.config.ts";
+import loadDesktopConfig from "../vite.config.ts";
+
+const desktopConfig = await loadDesktopConfig();
 
 it("gives the page's world a function that runs without the preload's scope", async () => {
   const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-preview-preload-"));

@@ -1,7 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { CLI_RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
-import type { ManagedUpdatesPolicy } from "@t3tools/contracts";
+import type { ManagedUpdatesPolicy } from "@t3tools/contracts/managedPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Duration from "effect/Duration";
@@ -13,7 +12,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as BootService from "../cloud/bootService.ts";
@@ -33,6 +33,7 @@ import {
   resolveNewestVersion,
   runUpdate,
 } from "./update.ts";
+import { CLI_RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
 
 // lsof listing one process, so prune sees a process list in which no runtime is running.
 const unrelatedLsof = ProcessRunner.ProcessRunner.of({
@@ -252,13 +253,14 @@ it.layer(NodeServices.layer)("ca-desktop update under a managed policy", (it) =>
 
 it.layer(NodeServices.layer)("ca-desktop update launcher", (it) => {
   it.effect.each([
-    { home: "the physical T3 home", symlinked: false },
-    { home: "a symlink to the T3 home", symlinked: true },
-  ])("updates the version a legacy symlink runs using $home", ({ symlinked }) =>
+    { via: "the physical T3 home", symlinked: false },
+    { via: "a symlink to the T3 home", symlinked: true },
+    { via: "an alias to the launcher", symlinked: false, throughAlias: true },
+  ])("updates the version a legacy symlink runs using $via", ({ symlinked, throughAlias }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" }));
       const home = path.join(root, "home");
       const alias = path.join(root, "home-link");
       const baseDir = symlinked ? alias : home;
@@ -273,17 +275,20 @@ it.layer(NodeServices.layer)("ca-desktop update launcher", (it) => {
       }
       yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
       yield* fs.symlink(oldExe, launcher);
+      const command = throughAlias ? path.join(root, "ca-desktop") : launcher;
+      if (throughAlias) yield* fs.symlink("bin/ca-desktop", command);
       const script = path.join(root, "bin/ca-desktop-script");
       yield* fs.writeFileString(script, posixLauncherScript(oldExe), { mode: 0o755 });
       yield* fs.writeFileString(path.join(home, "runtime/launchers"), `${script}\n`);
 
       const repointed = yield* repointLauncher({
-        launchedAs: launcher,
+        launchedAs: command,
         baseDir,
         targetEntryPath: newExe,
       });
 
       assert.deepStrictEqual(Option.getOrUndefined(repointed), launcher);
+      if (throughAlias) assert.equal(yield* fs.readLink(command), "bin/ca-desktop");
       for (const file of [launcher, script]) {
         assert.equal(yield* fs.readFileString(file), posixLauncherScript(newExe));
       }

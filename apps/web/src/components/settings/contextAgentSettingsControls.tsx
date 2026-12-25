@@ -4,8 +4,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts/contextAgentSettings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type M, mSource, msg } from "gt-react";
 
 import { toastManager } from "../ui/toast";

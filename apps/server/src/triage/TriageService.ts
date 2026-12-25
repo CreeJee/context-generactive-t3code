@@ -1,10 +1,27 @@
+import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
 import {
-  type AuthClientPresentationMetadata,
   ServerPrepareTriageError,
   type ServerPrepareTriageInput,
   type ServerPrepareTriageResult,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Semaphore from "effect/Semaphore";
+import packageJson from "../../package.json" with { type: "json" };
+import * as ServerConfig from "../config.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import {
+  buildTriageAppPrompt,
+  type TriageSourceClone,
+  type TriageReportDelivery,
+  type TriageTargetThread,
+} from "./triagePrompt.ts";
+import { triageSourceCacheDir, writeTriageSession } from "./triageSession.ts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ContextAgentApp,
   type ContextAgentReportEvidence,
@@ -15,29 +32,11 @@ import {
   latestRootProviderFailure,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
-import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
-
-import packageJson from "../../package.json" with { type: "json" };
-import * as ServerConfig from "../config.ts";
 import { contextAgentAppUrlOf } from "../contextAgent/ContextAgentAccounts.ts";
 import { contextAgentConversation } from "../contextAgent/ContextAgentBoard.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import {
-  buildTriageAppPrompt,
-  type TriageReportDelivery,
-  type TriageSourceClone,
-  type TriageTargetThread,
-} from "./triagePrompt.ts";
-import { triageSourceCacheDir, writeTriageSession } from "./triageSession.ts";
 
 // No tty: a credential prompt would hang until the timeout, so git must fail
 // instead. An empty GIT_ASKPASS also skips core.askPass and SSH_ASKPASS helpers.

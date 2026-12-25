@@ -2,7 +2,7 @@ import {
   type ContextAgentMemoryEvidenceData,
   ContextAgentMemoryEvidenceResult,
   type ContextAgentMemoryNodeKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";

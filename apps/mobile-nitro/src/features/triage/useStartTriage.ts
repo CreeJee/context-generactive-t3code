@@ -4,10 +4,10 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { AuthClientPresentationMetadata, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
-
 import { m as mNow } from "../../i18n/messages.ts";
 import { openNewChatWithDraft } from "../../navigation/rootNavigation.ts";
 import { t3Platform } from "../../platform/native.ts";

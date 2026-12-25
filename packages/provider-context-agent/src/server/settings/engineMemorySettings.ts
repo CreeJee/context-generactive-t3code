@@ -20,7 +20,7 @@ import {
   type ContextAgentUnplacedReason,
   ContextAgentWebGpuCheck,
   type ContextAgentWebGpuFailure,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";

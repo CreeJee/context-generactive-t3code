@@ -9,9 +9,9 @@ import {
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
   type ContextAgentImprovementSource,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ChevronRightIcon } from "lucide-react";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";

@@ -11,8 +11,8 @@ import type {
   ContextAgentEndpoint,
   ContextAgentModelListFailure,
   ContextAgentModelSelection,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/contextAgentSettings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { MenuAction } from "@react-native-menu/menu";
 import { type M, mSource, msg, type useGT } from "gt-react-native";
 

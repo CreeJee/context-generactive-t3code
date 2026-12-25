@@ -1,5 +1,5 @@
-import { CONTEXT_AGENT_WS_METHODS } from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+import { CONTEXT_AGENT_WS_METHODS } from "@t3tools/contracts/contextAgentBoard";
+import type * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {

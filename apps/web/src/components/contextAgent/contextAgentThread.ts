@@ -1,7 +1,7 @@
 import { boardWaitingCount } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { useRightPanelStore } from "../../rightPanelStore";
 import { contextAgentBoardEnvironment } from "../../state/contextAgentBoard";

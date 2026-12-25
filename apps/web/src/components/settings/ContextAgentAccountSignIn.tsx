@@ -1,16 +1,14 @@
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ContextAgentSubscription,
-  EnvironmentId,
-  ProviderAuthState,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ContextAgentSubscription } from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderAuthState } from "@t3tools/contracts/providerSetup";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 
-import { isWebUrl } from "../../browser/webUrl";
+import { isWebUrl } from "@t3tools/shared/url";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";

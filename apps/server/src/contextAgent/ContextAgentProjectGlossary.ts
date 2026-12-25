@@ -1,4 +1,4 @@
-import type { ResolvedMcpServer } from "@t3tools/contracts";
+import type { ResolvedMcpServer } from "@t3tools/contracts/agentTools";
 import {
   ENGINE_MCP_SERVER_NAME,
   makeProjectGlossaryReader,

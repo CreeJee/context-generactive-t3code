@@ -10,10 +10,12 @@ import {
   type ContextAgentProjectOverlaySummary,
   type ContextAgentProjectQuestion,
   type ContextAgentProjectWikiData,
+  type ContextAgentWikiProposal,
+} from "@t3tools/contracts/contextAgentSettings";
+import {
   ContextAgentWikiConflict,
   type ContextAgentWikiOverlayOrigin,
-  type ContextAgentWikiProposal,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import * as Equal from "effect/Equal";
 import { msg, type Msg } from "gt-i18n";
 

@@ -2,7 +2,7 @@ import type {
   ContextAgentAccountProvider,
   ContextAgentAccounts,
   ContextAgentModelChoices,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 
 /** A model and where it runs: a subscription, or the endpoint it is registered on. */
 export interface ContextAgentModelSource {

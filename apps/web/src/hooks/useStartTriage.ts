@@ -5,20 +5,19 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
-import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
-
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { currentClientMetadata } from "~/connection/platform";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
-import { environmentServerConfigsAtom, serverEnvironment } from "~/state/server";
+import { serverEnvironment, environmentServerConfigsAtom } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { writeTextToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useScratchProject } from "./useScratchProject";
+import { CLI_COMMAND_NAME } from "@t3tools/shared/cliCommand";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 export const TRIAGE_CLI_COMMAND = `${CLI_COMMAND_NAME} triage`;
 

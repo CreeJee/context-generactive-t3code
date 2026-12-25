@@ -1,13 +1,12 @@
 import "vite-plus/test/config";
 import * as NodeOS from "node:os";
-
-import type { DesktopBridge } from "@t3tools/contracts";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
-
-import { cliTestFiles } from "../../scripts/lib/cli-test-files.ts";
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit.ts";
+import { cliTestFiles } from "../../scripts/lib/cli-test-files.ts";
 
 const repoEnv = loadRepoEnv();
 const domTests = ["src/preview/PickPreload.test.ts"];
@@ -114,6 +113,19 @@ export default defineConfig(async () => {
           dependsOn: ["ca-desktop#build"],
           cache: false,
         },
+        test: {
+          command: "vp test run --passWithNoTests",
+          cache: {
+            // Vitest reads and rewrites these caches while running otherwise unchanged tests.
+            input: [
+              { auto: true },
+              "!**/node_modules/.vite/**",
+              "!**/node_modules/.vitest-cache/**",
+            ],
+            output: [],
+            untrackedEnv: ["GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY"],
+          },
+        },
       },
     },
     pack: [
@@ -155,6 +167,7 @@ export default defineConfig(async () => {
         outExtensions: () => ({ js: ".cjs" }),
         define: publicConfigDefine,
         entry: [
+          "src/app/DesktopWaylandOutputWorker.ts",
           "src/backend/DesktopBackendRecoveryWorker.ts",
           "src/electron/WindowsForegroundFocusWorker.ts",
           "src/snapShot/GlobalShiftShortcutWorker.ts",
@@ -225,6 +238,7 @@ export default defineConfig(async () => {
       },
     ],
     test: {
+      ...testWorkerLimit(),
       // The Windows lane runs workspace suites concurrently; filesystem-heavy
       // desktop integration tests can exceed Vitest's 5 second default there.
       testTimeout: 15_000,

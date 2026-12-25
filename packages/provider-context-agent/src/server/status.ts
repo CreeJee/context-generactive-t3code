@@ -3,12 +3,11 @@
  * `GET /api/accounts/quota?provider=…`).
  * The probe also keeps which T3 model slug is which engine selection, for the adapter.
  */
+import type { ServerProviderAuth, ServerProviderModel } from "@t3tools/contracts/server";
 import type {
-  ServerProviderAuth,
-  ServerProviderModel,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import type { ContextAgentSettings } from "../settings.ts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveCommandPath } from "@t3tools/shared/shell";

@@ -1,9 +1,8 @@
+import type { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  CommandId,
   OrchestrationV2StoredEvent,
   OrchestrationV2ThreadShell,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   ContextAgentApp,
   postContextAgentSessionClosed,

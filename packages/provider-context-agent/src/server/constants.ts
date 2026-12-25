@@ -5,13 +5,11 @@
  *
  * @module provider-context-agent/server/constants
  */
-import {
-  type McpServerName,
-  type ProviderOptionDescriptor,
-  ProviderDriverKind,
-  type RuntimeMode,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type { McpServerName } from "@t3tools/contracts/agentTools";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
 import type { ContextAgentSettings } from "../settings.ts";
 

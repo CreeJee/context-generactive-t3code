@@ -9,7 +9,7 @@ import {
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
   ContextAgentWikiCompileState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

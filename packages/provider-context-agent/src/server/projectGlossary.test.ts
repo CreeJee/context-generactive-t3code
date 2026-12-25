@@ -1,4 +1,4 @@
-import type { McpServerTransport } from "@t3tools/contracts";
+import type { McpServerTransport } from "@t3tools/contracts/agentTools";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

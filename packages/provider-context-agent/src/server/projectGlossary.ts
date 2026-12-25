@@ -4,7 +4,7 @@
  *
  * @module provider-context-agent/server/projectGlossary
  */
-import type { McpServerTransport } from "@t3tools/contracts";
+import type { McpServerTransport } from "@t3tools/contracts/agentTools";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

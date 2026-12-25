@@ -3,7 +3,7 @@
  * runs nowhere (null), or the instance is not registered.
  * @module provider-context-agent/server/engineAppTesting
  */
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

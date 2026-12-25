@@ -1,10 +1,10 @@
-import type { DesktopAppBranding } from "@t3tools/contracts";
-import { SOURCE_RELEASES_URL, SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
+import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
 import {
   formatAppDisplayName,
   resolveHostedAppChannelLabel,
   resolveWebAppStageLabel,
 } from "./branding.logic";
+import { SOURCE_RELEASES_URL, SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {

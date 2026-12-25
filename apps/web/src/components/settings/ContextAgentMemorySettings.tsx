@@ -16,8 +16,8 @@ import {
   type ContextAgentUnplacedReason,
   ContextAgentWebGpuCheck,
   type ContextAgentWebGpuFailure,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT } from "gt-react";
 import { useState } from "react";

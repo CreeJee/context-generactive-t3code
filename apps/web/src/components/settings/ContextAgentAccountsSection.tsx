@@ -1,5 +1,5 @@
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import {
-  AuthProvidersManageScope,
   ContextAgentAccountCommand,
   ContextAgentAccountCommandResult,
   type ContextAgentAccountProvider,
@@ -11,14 +11,14 @@ import {
   type ContextAgentEndpointModel,
   type ContextAgentEndpointModelInput,
   type ContextAgentSubscription,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { hasConnectedModels, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
 import { Link } from "@tanstack/react-router";
 import * as Data from "effect/Data";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type M, mSource, msg, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 

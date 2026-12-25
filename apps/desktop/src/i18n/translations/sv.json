@@ -1,31 +1,17 @@
 {
   "eb7a98801da6a8d7": "Den här T3-hemkatalogen är inte tillgänglig",
   "a296e790f9a214aa": ["Byt till ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Vid bytet stängs ",
-    ["runningApp"],
-    ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."
-  ],
+  "0ce4afa127b42905": ["Vid bytet stängs ", ["runningApp"], ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."],
   "ca6445ddae9080f7": ["Byt till ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Det går inte att byta till ", ["requestedApp"]],
   "e596d72661bcd5cc": "Kontrollera att appen fortfarande är installerad och att du har behörighet att öppna den.",
-  "bc6141a0927f0417": [
-    "Efter det här meddelandet stängs ",
-    ["runningApp"],
-    ". Öppna ",
-    ["requestedApp"],
-    " själv för att fortsätta."
-  ],
+  "bc6141a0927f0417": ["Efter det här meddelandet stängs ", ["runningApp"], ". Öppna ", ["requestedApp"], " själv för att fortsätta."],
   "64e0499bb84f2dbc": "Ange rotadressen till en aktiv T3 Code-utvecklingsserver på den här enheten, i ditt lokala nätverk eller i ditt tailnet.",
   "be9c862bf6362cf6": "Ange hela sökvägen till en byggmapp med index.html.",
   "2fcf62b16083c240": "Det gick inte att spara valet av gränssnitt",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Söker efter en nyare version…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " är tillgänglig. Den kan innehålla en korrigering."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " är tillgänglig. Den kan innehålla en korrigering."],
   "72dea87608e4858d": ["Uppdatera till ", ["version"]],
   "6c20f0e321c37953": ["Laddar ner ", ["version"], "."],
   "c94fd55a1205c79a": ["Laddar ner ", ["version"], " (", ["percent"], " %)."],
@@ -35,6 +21,7 @@
   "2a1bb6d6e945a5e9": "Kopiera detaljer",
   "36376190a4b2e0fa": "Avsluta",
   "8ac85f6f6b935f15": "Servern skrev ingen utdata.",
+  "7ac6c5e098aabe51": "Tidsgränsen för wslpath överskreds i väntan på svar från WSL.",
   "4b99117c06a10209": ["Version ", ["version"], ". Loggar: ", ["logDir"]],
   "4f12f349194f1c68": "WSL-backend är fortfarande inte tillgänglig",
   "1d2cdba7f33a334f": "WSL-backend kunde inte starta",
@@ -91,17 +78,7 @@
   "2a756fa33474e953": "Starta om",
   "ff98238d55935e08": "Sökningen efter uppdateringar misslyckades",
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",
-  "e370358afa225f8f": [
-    "Den här ",
-    ["build"],
-    "-versionen kan inte uppdatera sig själv från spåret ",
-    ["saved"],
-    ". Byt tillbaka uppdateringsspåret till ",
-    ["build"],
-    ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ",
-    ["saved"],
-    " igen."
-  ],
+  "e370358afa225f8f": ["Den här ", ["build"], "-versionen kan inte uppdatera sig själv från spåret ", ["saved"], ". Byt tillbaka uppdateringsspåret till ", ["build"], ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ", ["saved"], " igen."],
   "1f5f812f6dfbddce": "Ett okänt fel inträffade. Försök igen senare.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "f50c240922fc42a6": "Automatiska uppdateringar är inte tillgängliga just nu.",
@@ -172,12 +149,7 @@
   "9836bb67559ddebc": "Öppna nedladdningssidan",
   "794537853c3a4e94": "Context Agent kunde inte starta",
   "c908016b3567d9c8": "Din organisations hanterade policy hindrade Context Agent från att starta. Skicka informationen nedan till din IT-administratör.",
-  "652207346cd7c37e": [
-    "Version ",
-    ["version"],
-    ". Context Agent försöker igen i bakgrunden. Loggar: ",
-    ["logDir"]
-  ],
+  "652207346cd7c37e": ["Version ", ["version"], ". Context Agent försöker igen i bakgrunden. Loggar: ", ["logDir"]],
   "785b2a4bfb241718": "Context Agent kunde inte starta",
   "eb2ce7d5b0fa3cb5": "Context Agent använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
   "ba001602af10aafc": "Faller tillbaka på Windows-backend så att Context Agent kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
@@ -187,26 +159,8 @@
     ["flag"],
     "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "a3da0f28dd88177c": [
-    "Context Agents bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
-  "20f5bfbfc24c06cd": [
-    "Context Agents bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
+  "a3da0f28dd88177c": ["Context Agents bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
+  "20f5bfbfc24c06cd": ["Context Agents bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
   "804d0933984ea29b": [
     "En annan Context Agent-server (till exempel `ca-desktop serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
@@ -223,6 +177,9 @@
     ["port"],
     "). Om en Context Agent-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna Context Agent igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
+  "98f22d2462790e6b": "Stänga av den lokala miljön?",
+  "544fbdb272cdc2f8": "Bakgrundstjänsten körs redan, så Context Agent kan inte starta sin egen server. Tjänsten fortsätter köras och du kan ansluta till den under Inställningar → Miljöer.",
+  "ef38662af2745542": "Stäng av och öppna",
   "9f24255afb8cff89": "↑ Dra Context Agent till listan ovan",
   "e16e85cd797122a2": "Dra Context Agent till Systeminställningar eller klicka för att visa i Finder",
   "e5f185ba56ee5eae": "macOS har blockerat Context Agent från att använda din kamera och mikrofon",

@@ -2,7 +2,8 @@ import {
   type ContextAgentProjectChoice,
   contextAgentProjects,
 } from "@t3tools/client-runtime/context-agent-wiki";
-import type { ContextAgentAppSettings, EnvironmentId } from "@t3tools/contracts";
+import type { ContextAgentAppSettings } from "@t3tools/contracts/contextAgentSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { useState } from "react";
 

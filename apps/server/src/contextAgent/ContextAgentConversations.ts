@@ -1,8 +1,5 @@
-import {
-  ProviderInstanceId,
-  resolveProviderInstanceEnabled,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { resolveProviderInstanceEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 import {
   ContextAgentApp,
   type ContextAgentConversation,

@@ -11,20 +11,16 @@ import { flushSync } from "react-dom";
 import {
   CircleAlertIcon,
   ArchiveIcon,
-  BookOpenIcon,
   FlaskConicalIcon,
   BotIcon,
   PlugIcon,
-  BrainCircuitIcon,
   createLucideIcon,
   CalendarClockIcon,
   FileDiffIcon,
   FolderTreeIcon,
   GitBranchIcon,
   GlobeIcon,
-  HammerIcon,
   InfoIcon,
-  LightbulbIcon,
   MessageSquareTextIcon,
   MessagesSquareIcon,
   PanelsTopLeftIcon,
@@ -37,15 +33,18 @@ import {
   Settings2Icon,
   ShieldCheckIcon,
   SmartphoneIcon,
-  TargetIcon,
   WrenchIcon,
   XIcon,
+  BookOpenIcon,
+  BrainCircuitIcon,
+  HammerIcon,
+  LightbulbIcon,
+  TargetIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, part, plural } from "gt-react";
-
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
@@ -74,9 +73,8 @@ import {
 } from "./settingsSearch";
 import {
   useAvailableSettingsSearchItems,
-  useHasMcpGatewayEnvironment,
-  useHasContextAgentEnvironment,
   useHasSecretProvidersEnvironment,
+  useHasContextAgentEnvironment,
 } from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -173,7 +171,6 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const searchableItems = useAvailableSettingsSearchItems();
   const navGroups = settingsNavGroups(
     useHasSecretProvidersEnvironment(),
-    useHasMcpGatewayEnvironment(),
     useHasContextAgentEnvironment(),
   );
   const results = searchSettings(query, searchableItems, m);

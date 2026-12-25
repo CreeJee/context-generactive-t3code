@@ -3,7 +3,7 @@ import {
   type ContextAgentClaudeImageConsent,
   type ContextAgentImageSettings,
   ContextAgentKagiSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 

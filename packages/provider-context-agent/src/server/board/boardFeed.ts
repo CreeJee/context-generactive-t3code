@@ -12,7 +12,7 @@ import type {
   ContextAgentDecision,
   ContextAgentGoalBoard,
   ContextAgentToolApproval,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

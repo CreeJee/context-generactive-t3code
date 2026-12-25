@@ -1,13 +1,13 @@
+import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   isRuntimeModeAbove,
-  type AgentSessionImportInput,
-  type AgentSessionImportResult,
-  type ProjectId,
   type RuntimeMode,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import type {
+  AgentSessionImportInput,
+  AgentSessionImportResult,
+} from "@t3tools/contracts/agentSessions";
 import { ContextAgentDriver } from "@t3tools/provider-context-agent/server/driver";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -155,7 +155,13 @@ const make = Effect.gen(function* () {
     let importedCount = 0;
     let skippedCount = 0;
     const historyPending: Array<ThreadId> = [];
-    for (const thread of yield* scanner.contextAgentThreads(workspaceRoot)) {
+    const threads = yield* scanner.contextAgentThreads(workspaceRoot).pipe(
+      Effect.tapCause((cause) =>
+        Effect.logWarning("Context-agent conversations not read for import", { cause }),
+      ),
+      Effect.orElseSucceed(() => []),
+    );
+    for (const thread of threads) {
       const bound = yield* Effect.result(bind(input.projectId, thread));
       if (Result.isFailure(bound)) {
         skippedCount += 1;

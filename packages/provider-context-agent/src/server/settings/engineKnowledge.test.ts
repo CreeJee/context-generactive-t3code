@@ -8,7 +8,7 @@ import {
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
   ContextAgentWikiCompileState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";

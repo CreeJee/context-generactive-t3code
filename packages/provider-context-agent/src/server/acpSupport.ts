@@ -4,15 +4,14 @@
  *
  * @module provider-context-agent/server/acpSupport
  */
-import {
-  OrchestrationV2ProviderGoal,
-  PositiveInt,
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
-  type ThreadTokenUsageSnapshot,
-} from "@t3tools/contracts";
+import { OrchestrationV2ProviderGoal } from "@t3tools/contracts/orchestrationV2";
+import { PositiveInt } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderApprovalDecision,
+  ProviderApprovalOption,
+} from "@t3tools/contracts/providerPolicy";
+import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
 import type { ContextAgentSettings } from "../settings.ts";
-import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -220,7 +219,7 @@ export const makeContextAgentAcpRuntime = Effect.fn("makeContextAgentAcpRuntime"
 ): Effect.fn.Return<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
   EffectAcpErrors.AcpError,
-  ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
+  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > {
   const { contextAgentSettings, appUrl, environment, ...runtimeOptions } = input;
   const context = yield* Layer.build(

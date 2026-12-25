@@ -14,8 +14,8 @@ import {
 import {
   ContextAgentProjectGlossaryCommand,
   type ContextAgentProjectGlossaryEntry,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/contextAgentSettings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { View } from "react-native";

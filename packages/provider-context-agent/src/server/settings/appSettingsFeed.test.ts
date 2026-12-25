@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ContextAgentAppSettingsUpdate } from "@t3tools/contracts";
+import { ContextAgentAppSettingsUpdate } from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";

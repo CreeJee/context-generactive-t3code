@@ -3,7 +3,10 @@
  * (`GET …/subagents/:subagent/runs/:run/events`), as the chat follows a run of its own: the text and
  * tool calls of the step in progress show before the step is saved.
  */
-import type { ContextAgentTranscriptMessage, ContextAgentTranscriptTool } from "@t3tools/contracts";
+import type {
+  ContextAgentTranscriptMessage,
+  ContextAgentTranscriptTool,
+} from "@t3tools/contracts/contextAgentBoard";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Filter from "effect/Filter";

@@ -41,7 +41,7 @@ import {
   ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";

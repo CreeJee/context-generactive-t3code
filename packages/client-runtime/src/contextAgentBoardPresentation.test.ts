@@ -3,9 +3,8 @@ import {
   type ContextAgentBoardCard,
   ContextAgentDecisionQuestion,
   type ContextAgentGoalBoard,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { mSource as m } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 

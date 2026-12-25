@@ -1,4 +1,4 @@
-import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts";
+import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts/agentFeedback";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -175,6 +175,8 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "ca-desktop thread send",
   "ca-desktop thread show",
   "ca-desktop thread configure",
+  "ca-desktop thread settle",
+  "ca-desktop thread unsettle",
   "ca-desktop usage",
   "ca-desktop usage limits",
   "ca-desktop usage tokens",
@@ -218,6 +220,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "ca-desktop policy check",
   "ca-desktop policy templates",
   "ca-desktop policy settings",
+  "ca-desktop policy sign",
   "ca-desktop triage",
   "ca-desktop connect",
   "ca-desktop connect link",

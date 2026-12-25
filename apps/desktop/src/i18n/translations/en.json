@@ -1,20 +1,11 @@
 {
   "eb7a98801da6a8d7": "This T3 home is unavailable",
   "a296e790f9a214aa": ["Switch to ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Switching will close ",
-    ["runningApp"],
-    ". Commands in local terminals will stop, and running agents may be interrupted."
-  ],
+  "0ce4afa127b42905": ["Switching will close ", ["runningApp"], ". Commands in local terminals will stop, and running agents may be interrupted."],
   "ca6445ddae9080f7": ["Switch to ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Can't switch to ", ["requestedApp"]],
   "e596d72661bcd5cc": "Check that the app is still installed and you have permission to open it.",
-  "bc6141a0927f0417": [
-    ["runningApp"],
-    " will close after this message. Open ",
-    ["requestedApp"],
-    " yourself to continue."
-  ],
+  "bc6141a0927f0417": [["runningApp"], " will close after this message. Open ", ["requestedApp"], " yourself to continue."],
   "64e0499bb84f2dbc": "Enter the root URL of a running T3 Code development server on this device, your LAN or your tailnet.",
   "be9c862bf6362cf6": "Enter the full path to a build folder containing index.html.",
   "2fcf62b16083c240": "Could not save the frontend preference",
@@ -30,6 +21,7 @@
   "2a1bb6d6e945a5e9": "Copy details",
   "36376190a4b2e0fa": "Quit",
   "8ac85f6f6b935f15": "The server wrote no output.",
+  "7ac6c5e098aabe51": "wslpath timed out waiting for WSL to respond.",
   "4b99117c06a10209": ["Version ", ["version"], ". Logs: ", ["logDir"]],
   "4f12f349194f1c68": "WSL backend is still unavailable",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
@@ -86,17 +78,7 @@
   "2a756fa33474e953": "Restart",
   "ff98238d55935e08": "Update check failed",
   "fd5639b545281ae6": "Could not check for updates.",
-  "e370358afa225f8f": [
-    "This ",
-    ["build"],
-    " build can't update from the ",
-    ["saved"],
-    " track on its own. Switch the update track back to ",
-    ["build"],
-    ", or use Review beside Update track to retry the switch to ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Switch the update track back to ", ["build"], ", or use Review beside Update track to retry the switch to ", ["saved"], "."],
   "1f5f812f6dfbddce": "An unknown error occurred. Please try again later.",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",
@@ -167,12 +149,7 @@
   "9836bb67559ddebc": "Open downloads",
   "794537853c3a4e94": "Context Agent failed to start",
   "c908016b3567d9c8": "Your organization's managed policy stopped Context Agent from starting. Send the details below to your IT administrator.",
-  "652207346cd7c37e": [
-    "Version ",
-    ["version"],
-    ". Context Agent tries again in the background. Logs: ",
-    ["logDir"]
-  ],
+  "652207346cd7c37e": ["Version ", ["version"], ". Context Agent tries again in the background. Logs: ", ["logDir"]],
   "785b2a4bfb241718": "Context Agent could not start",
   "eb2ce7d5b0fa3cb5": "Context Agent will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "ba001602af10aafc": "Falling back to the Windows backend so Context Agent can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
@@ -182,26 +159,8 @@
     ["flag"],
     "` to each command. Then reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "a3da0f28dd88177c": [
-    "The Context Agent background service is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "20f5bfbfc24c06cd": [
-    "The Context Agent background service is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
+  "a3da0f28dd88177c": ["The Context Agent background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "20f5bfbfc24c06cd": ["The Context Agent background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."],
   "804d0933984ea29b": [
     "Another Context Agent server (for example `ca-desktop serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
@@ -218,6 +177,9 @@
     ["port"],
     "). If a Context Agent app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Context Agent. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
+  "98f22d2462790e6b": "Turn off local environment?",
+  "544fbdb272cdc2f8": "The background service is already running, so Context Agent can't start its own server. The service keeps running, and you can connect to it in Settings → Environments.",
+  "ef38662af2745542": "Turn off and open",
   "9f24255afb8cff89": "↑ Drag Context Agent into the list above",
   "e16e85cd797122a2": "Drag Context Agent to System Settings, or click to reveal in Finder",
   "e5f185ba56ee5eae": "macOS blocked Context Agent from using your camera and microphone",
@@ -225,11 +187,7 @@
   "2b0a5167efdf5b80": "macOS blocked Context Agent from using your camera",
   "1d52ecf399a4689f": "Context Agent could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.",
   "0535b069610b7762": "Allow Context Agent in System Settings › Privacy & Security, then restart Context Agent.",
-  "1c9b2c6cc22301ee": [
-    "Context Agent ",
-    ["version"],
-    " is currently the newest version available."
-  ],
+  "1c9b2c6cc22301ee": ["Context Agent ", ["version"], " is currently the newest version available."],
   "2f992fa3282174f1": ["Context Agent ", ["version"], " is available."],
   "0b0b2b9cf975fbf8": "A new version of Context Agent is available.",
   "5448415c8ab51a79": ["You're running Context Agent ", ["version"], "."],

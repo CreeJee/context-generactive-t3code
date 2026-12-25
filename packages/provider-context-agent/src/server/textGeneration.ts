@@ -4,7 +4,8 @@
  *
  * @module provider-context-agent/server/textGeneration
  */
-import { type ChatAttachment, TextGenerationError } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";

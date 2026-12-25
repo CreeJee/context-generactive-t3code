@@ -3,7 +3,7 @@ import {
   ContextAgentCommand,
   ContextAgentDecisionQuestion,
   ContextAgentReadError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextAgentBoard";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";
