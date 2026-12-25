@@ -5475,6 +5475,7 @@ describe("AcpAdapter", () => {
         httpClient: HttpClient.make((request) =>
           Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
         ),
+        engineInstalled: Effect.void,
         findExecutable: Effect.succeed("context-agent"),
         appUrl: Effect.succeed("http://127.0.0.1:5173"),
       });
@@ -5573,6 +5574,7 @@ describe("AcpAdapter", () => {
           httpClient: HttpClient.make((request) =>
             Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
           ),
+          engineInstalled: Effect.void,
           findExecutable: Effect.succeed("context-agent"),
           appUrl: Effect.succeed("http://127.0.0.1:5173"),
         }),
@@ -5655,6 +5657,7 @@ describe("AcpAdapter", () => {
         httpClient: HttpClient.make((request) =>
           Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
         ),
+        engineInstalled: Effect.void,
         findExecutable: Effect.succeed("context-agent"),
         appUrl: Effect.succeed("http://127.0.0.1:5173"),
       });
