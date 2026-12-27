@@ -85,7 +85,7 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       staleTimeMs: 10_000,
       idleTtlMs: 30_000,
     }),
-    // Records a stakeholder answer against a Goal session from the project Wiki & knowledge view.
+    // Records an answer to a domain question against a Goal session from the project Wiki view.
     answerProjectQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:answer-project-question",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion,
@@ -108,10 +108,10 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       label: "environment-data:context-agent:run-project-knowledge-job",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob,
     }),
-    // Adds, changes or removes one word of a project's glossary.
-    editProjectGlossary: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:context-agent:edit-project-glossary",
-      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary,
+    // Adds, changes or removes one term of a project's vocabulary.
+    editProjectVocabulary: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:context-agent:edit-project-vocabulary",
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary,
     }),
   };
 }

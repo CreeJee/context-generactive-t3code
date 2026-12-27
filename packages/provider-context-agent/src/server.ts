@@ -14,7 +14,7 @@ export {
 } from "./server/board/boardFeed.ts";
 export {
   answerDecision,
-  answerStakeholderQuestion,
+  answerDomainQuestion,
   answerToolApproval,
   changeKanban,
   changeWikiOverlay,
@@ -26,7 +26,7 @@ export {
   startGoalBoard,
 } from "./server/board/engineBoard.ts";
 export { ENGINE_MCP_SERVER_NAME } from "./server/constants.ts";
-export { makeProjectGlossaryReader } from "./server/projectGlossary.ts";
+export { makeProjectVocabularyReader } from "./server/projectVocabulary.ts";
 export { postContextAgentSessionClosed } from "./server/status.ts";
 export {
   type ContextAgentConversation,
@@ -52,7 +52,7 @@ export {
 export { readImprovements, runImprovementScan } from "./server/settings/engineImprovements.ts";
 export {
   answerProjectQuestion,
-  editProjectGlossary,
+  editProjectVocabulary,
   readMemoryEvidence,
   readProjectKnowledgeJobs,
   readProjectWiki,

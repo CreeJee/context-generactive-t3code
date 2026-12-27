@@ -157,7 +157,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
     );
 
   /** How a login the app no longer waits on ended, as a failure when it did not add the account. */
-  const settledLogin = (provider: Subscription, view: SubscriptionAccounts) => {
+  const finishLogin = (provider: Subscription, view: SubscriptionAccounts) => {
     const name = SUBSCRIPTION_NAMES[provider];
     const stopped = () =>
       Effect.fail(failure("start", `The ${name} sign-in was stopped in the context-agent app.`));
@@ -185,7 +185,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
     // The app names each account; the user can rename it there later.
     const label = `${name} ${(yield* accounts(provider)).profiles.length + 1}`;
     const started = yield* accountCommand("start", { provider, intent: "add", label });
-    if (!isPendingLogin(started.login)) return yield* settledLogin(provider, started);
+    if (!isPendingLogin(started.login)) return yield* finishLogin(provider, started);
     const url = started.login.authorizationUrl;
     const waited = Effect.gen(function* () {
       yield* context.setInteraction(
@@ -214,7 +214,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
         post("cancel", "/api/accounts", { provider, intent: "cancel" }).pipe(Effect.ignore),
       ),
     );
-    yield* settledLogin(provider, yield* waited);
+    yield* finishLogin(provider, yield* waited);
     yield* context.verifying;
   });
 

@@ -23,7 +23,7 @@ export interface ContextAgentProjectTarget {
 
 const isAvailableJobs = ContextAgentProjectKnowledgeJobsResult.guards.Available;
 
-/** The project's memory jobs, and the commands that run them or settle what they proposed. */
+/** The project's memory jobs, and the commands that run them or review what they proposed. */
 export function useKnowledgeJobs(target: ContextAgentProjectTarget, onChanged: () => void) {
   const m = useMessages();
   const { environmentId, instanceId, projectId } = target;

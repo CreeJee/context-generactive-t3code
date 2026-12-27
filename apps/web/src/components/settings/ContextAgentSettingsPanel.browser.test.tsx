@@ -16,7 +16,7 @@ import {
   ContextAgentKnowledgeTrackingState,
   ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
-  ContextAgentProjectGlossaryCommand,
+  ContextAgentProjectVocabularyCommand,
   type ContextAgentModelChoices,
   ContextAgentProjectKnowledgeJobCommand,
   ContextAgentProjectKnowledgeJobsResult,
@@ -77,7 +77,7 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
     memoryEvidence: () => "memoryEvidence",
     answerProjectQuestion: "answerProjectQuestion",
     runProjectKnowledgeJob: "runProjectKnowledgeJob",
-    editProjectGlossary: "editProjectGlossary",
+    editProjectVocabulary: "editProjectVocabulary",
   } as never,
 }));
 vi.mock(import("../../state/query"), async (original) => ({
@@ -764,7 +764,7 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(hidden.getByText("Goals")).not.toBeInTheDocument();
   });
 
-  it("shows the project's one wiki, reviews what waits to join it, and edits its glossary", async () => {
+  it("shows the project's one wiki, reviews what waits to join it, and edits its vocabulary", async () => {
     setup();
     state.projectWiki = ContextAgentProjectWikiResult.cases.Available.make({
       wiki: {
@@ -815,7 +815,7 @@ describe("ContextAgentSettingsPanel", () => {
             fromOverlay: false,
           },
         ],
-        glossaryTerms: [
+        vocabularyTerms: [
           {
             domainTerm: "주문",
             codeTerm: "Order",
@@ -824,7 +824,7 @@ describe("ContextAgentSettingsPanel", () => {
             fromOverlay: false,
           },
         ],
-        glossary: [
+        vocabulary: [
           { term: "주문", codeTerm: "Order", meaning: "Confirmed purchase", forbiddenSynonyms: [] },
         ],
         diffSummaryMarkdown: "+ rule refund/r2",
@@ -978,21 +978,23 @@ describe("ContextAgentSettingsPanel", () => {
       .element(screen.getByText(/Should weekends count toward the refund window/))
       .toBeVisible();
 
-    await userEvent.click(screen.getByRole("button", { name: "Glossary 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Vocabulary 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Edit “주문”" }));
-    await userEvent.fill(screen.getByLabelText("Words to avoid"), "Purchase\nBuy");
-    // What was typed is still there after a look at another part and a filter that hides the word.
+    await userEvent.fill(screen.getByLabelText("Expressions to avoid"), "Purchase\nBuy");
+    // What was typed is still there after a look at another part and a filter that hides the term.
     await userEvent.click(screen.getByRole("button", { name: "Questions 1" }));
-    await userEvent.click(screen.getByRole("button", { name: "Glossary 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Vocabulary 1" }));
     await userEvent.fill(screen.getByLabelText("Filter the wiki"), "no such word");
-    await expect.element(screen.getByLabelText("Words to avoid")).toHaveValue("Purchase\nBuy");
+    await expect
+      .element(screen.getByLabelText("Expressions to avoid"))
+      .toHaveValue("Purchase\nBuy");
     await userEvent.fill(screen.getByLabelText("Filter the wiki"), "");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(state.command).toHaveBeenLastCalledWith(
       expect.objectContaining({
         input: expect.objectContaining({
           projectId: "web",
-          command: ContextAgentProjectGlossaryCommand.cases.Put.make({
+          command: ContextAgentProjectVocabularyCommand.cases.Put.make({
             term: "주문",
             codeTerm: "Order",
             meaning: "Confirmed purchase",

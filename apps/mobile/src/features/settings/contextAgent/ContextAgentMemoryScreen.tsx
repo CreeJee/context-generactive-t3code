@@ -167,7 +167,7 @@ function SummaryStartRow({
           {gt`Summary start`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
-          {gt`Turns go to the model as written until its context is this full, in percent. 0 summarizes from the start; 50 is the most.`}
+          {gt`Messages go to the model as written until its context is this full, in percent. 0 summarizes from the start; 50 is the most.`}
         </Text>
       </View>
       <View className="flex-row items-center gap-2">

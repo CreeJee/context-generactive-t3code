@@ -1,19 +1,19 @@
 import {
-  GLOSSARY_SYNONYM_LIMIT,
-  type GlossaryDraft,
-  glossaryDraftProblem,
-  glossaryPutOf,
-  glossaryWordConflict,
-  type GlossaryWordConflict,
-  glossaryWordLine,
-  type OpenGlossaryWord,
-  openGlossaryWord,
-  withOpenGlossaryWord,
-  withoutOpenGlossaryWord,
+  openVocabularyTerm,
+  type OpenVocabularyTerm,
+  VOCABULARY_SYNONYM_LIMIT,
+  type VocabularyDraft,
+  vocabularyDraftProblem,
+  vocabularyPutOf,
+  vocabularyTermConflict,
+  type VocabularyTermConflict,
+  vocabularyTermLine,
+  withOpenVocabularyTerm,
+  withoutOpenVocabularyTerm,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
-  ContextAgentProjectGlossaryCommand,
-  type ContextAgentProjectGlossaryEntry,
+  ContextAgentProjectVocabularyCommand,
+  type ContextAgentProjectVocabularyEntry,
 } from "@t3tools/contracts/contextAgentSettings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
@@ -30,39 +30,39 @@ import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
 import { commandFailureMessage } from "./contextAgentModelChoices";
 
 /**
- * The project's words, which every agent in the project reads. The user's changes are saved at
- * once; `editable` is false for an app that cannot take them. The caller keeps the open words, so
- * what the user typed outlives this list.
+ * The project's vocabulary, which every agent in the project reads. The user's changes are saved
+ * at once; `editable` is false for an app that cannot take them. The caller keeps the open terms,
+ * so what the user typed outlives this list.
  */
-export function ContextAgentMobileGlossary(props: {
+export function ContextAgentMobileVocabulary(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly glossary: ReadonlyArray<ContextAgentProjectGlossaryEntry>;
-  /** The words of the glossary that the filter leaves. */
-  readonly entries: ReadonlyArray<ContextAgentProjectGlossaryEntry>;
+  readonly vocabulary: ReadonlyArray<ContextAgentProjectVocabularyEntry>;
+  /** The terms of the vocabulary that the filter leaves. */
+  readonly entries: ReadonlyArray<ContextAgentProjectVocabularyEntry>;
   readonly editable: boolean;
-  readonly openWords: ReadonlyArray<OpenGlossaryWord>;
-  readonly setOpenWords: Dispatch<SetStateAction<ReadonlyArray<OpenGlossaryWord>>>;
-  /** Reads the glossary again. */
+  readonly openTerms: ReadonlyArray<OpenVocabularyTerm>;
+  readonly setOpenTerms: Dispatch<SetStateAction<ReadonlyArray<OpenVocabularyTerm>>>;
+  /** Reads the vocabulary again. */
   readonly onChanged: () => void;
   readonly onError: (message: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { environmentId, instanceId, projectId } = props.target;
-  const { openWords, setOpenWords } = props;
+  const { openTerms, setOpenTerms } = props;
   const [saving, setSaving] = useState(false);
-  const edit = useAtomCommand(contextAgentSettingsEnvironment.editProjectGlossary, {
+  const edit = useAtomCommand(contextAgentSettingsEnvironment.editProjectVocabulary, {
     reportFailure: false,
   });
 
-  const change = (word: OpenGlossaryWord) =>
-    setOpenWords((current) => withOpenGlossaryWord(current, word));
-  const close = (word: OpenGlossaryWord) =>
-    setOpenWords((current) => withoutOpenGlossaryWord(current, word));
+  const change = (entry: OpenVocabularyTerm) =>
+    setOpenTerms((current) => withOpenVocabularyTerm(current, entry));
+  const close = (entry: OpenVocabularyTerm) =>
+    setOpenTerms((current) => withoutOpenVocabularyTerm(current, entry));
 
   const send = async (
-    word: OpenGlossaryWord,
-    command: ContextAgentProjectGlossaryCommand,
+    entry: OpenVocabularyTerm,
+    command: ContextAgentProjectVocabularyCommand,
     failureTitle: string,
   ) => {
     setSaving(true);
@@ -70,44 +70,44 @@ export function ContextAgentMobileGlossary(props: {
     setSaving(false);
     const failure = commandFailureMessage(result, failureTitle, m);
     if (failure !== null) props.onError(`${failureTitle}: ${failure}`);
-    if (AsyncResult.isSuccess(result)) close(word);
-    // A refused change is read again too: the word may be another by now.
+    if (AsyncResult.isSuccess(result)) close(entry);
+    // A refused change is read again too: the term may be another by now.
     props.onChanged();
   };
 
-  const remove = (word: OpenGlossaryWord, asRead: ContextAgentProjectGlossaryEntry) => {
+  const remove = (entry: OpenVocabularyTerm, asRead: ContextAgentProjectVocabularyEntry) => {
     const { term } = asRead;
     Dialog.confirm({
-      title: gt`Remove “${{ term }}” from the glossary?`,
+      title: gt`Remove “${{ term }}” from the vocabulary?`,
       confirmText: gt`Remove`,
       destructive: true,
       onConfirm: () =>
         void send(
-          word,
-          ContextAgentProjectGlossaryCommand.cases.Remove.make({ term, asRead }),
-          gt`Could not remove the word`,
+          entry,
+          ContextAgentProjectVocabularyCommand.cases.Remove.make({ term, asRead }),
+          gt`Could not remove the term`,
         ),
     });
   };
 
-  const form = (word: OpenGlossaryWord) => {
-    const { asRead } = word;
+  const form = (entry: OpenVocabularyTerm) => {
+    const { asRead } = entry;
     return (
-      <GlossaryForm
+      <VocabularyForm
         key={asRead?.term ?? ""}
-        word={word}
-        conflict={glossaryWordConflict(word, props.glossary)}
+        entry={entry}
+        conflict={vocabularyTermConflict(entry, props.vocabulary)}
         saving={saving}
         onChange={change}
-        onSave={(command) => void send(word, command, gt`Could not save the word`)}
-        onCancel={() => close(word)}
-        {...(asRead === null ? {} : { onRemove: () => remove(word, asRead) })}
+        onSave={(command) => void send(entry, command, gt`Could not save the term`)}
+        onCancel={() => close(entry)}
+        {...(asRead === null ? {} : { onRemove: () => remove(entry, asRead) })}
       />
     );
   };
-  const openWordOf = (term: string) => openWords.find(({ asRead }) => asRead?.term === term);
-  // A new word, and one the list does not show: the filter hides it, or it is gone.
-  const openAboveList = openWords.filter(
+  const openTermOf = (term: string) => openTerms.find(({ asRead }) => asRead?.term === term);
+  // A new term, and one the list does not show: the filter hides it, or it is gone.
+  const openAboveList = openTerms.filter(
     ({ asRead }) => !props.entries.some(({ term }) => term === asRead?.term),
   );
 
@@ -115,17 +115,17 @@ export function ContextAgentMobileGlossary(props: {
     <View className="gap-3">
       <Text textRole="footnote" className="text-foreground-muted">
         {props.editable
-          ? gt`Every agent in this project uses these words. Your changes are saved at once.`
-          : gt`Update and restart the context-agent app to change the glossary.`}
+          ? gt`Words and phrases every agent in this project uses. Your changes are saved at once.`
+          : gt`Update and restart the context-agent app to change the vocabulary.`}
       </Text>
 
       {props.editable ? (
         <Button
           size="compact"
           icon="plus"
-          label={gt`Add word`}
-          disabled={saving || openWords.some(({ asRead }) => asRead === null)}
-          onPress={() => change(openGlossaryWord(null))}
+          label={gt`Add term`}
+          disabled={saving || openTerms.some(({ asRead }) => asRead === null)}
+          onPress={() => change(openVocabularyTerm(null))}
         />
       ) : null}
 
@@ -133,13 +133,13 @@ export function ContextAgentMobileGlossary(props: {
 
       {props.entries.length === 0 ? (
         <Text textRole="footnote" className="text-foreground-muted">
-          {props.glossary.length === 0 ? gt`No words yet.` : gt`No word matches the filter.`}
+          {props.vocabulary.length === 0 ? gt`No terms yet.` : gt`No term matches the filter.`}
         </Text>
       ) : (
         props.entries.map((entry) => {
-          const openWord = openWordOf(entry.term);
-          return openWord !== undefined ? (
-            form(openWord)
+          const openTerm = openTermOf(entry.term);
+          return openTerm !== undefined ? (
+            form(openTerm)
           ) : (
             <View
               key={entry.term}
@@ -160,7 +160,7 @@ export function ContextAgentMobileGlossary(props: {
               </Text>
               {entry.forbiddenSynonyms.length > 0 ? (
                 <Text textRole="caption" className="text-foreground-muted">
-                  {gt`Words to avoid`}: {entry.forbiddenSynonyms.join(", ")}
+                  {gt`Expressions to avoid`}: {entry.forbiddenSynonyms.join(", ")}
                 </Text>
               ) : null}
               {props.editable ? (
@@ -170,7 +170,7 @@ export function ContextAgentMobileGlossary(props: {
                   label={gt`Edit`}
                   accessibilityLabel={gt`Edit “${{ term: entry.term }}”`}
                   disabled={saving}
-                  onPress={() => change(openGlossaryWord(entry))}
+                  onPress={() => change(openVocabularyTerm(entry))}
                 />
               ) : null}
             </View>
@@ -181,22 +181,22 @@ export function ContextAgentMobileGlossary(props: {
   );
 }
 
-function GlossaryForm(props: {
-  readonly word: OpenGlossaryWord;
-  readonly conflict: GlossaryWordConflict | null;
+function VocabularyForm(props: {
+  readonly entry: OpenVocabularyTerm;
+  readonly conflict: VocabularyTermConflict | null;
   readonly saving: boolean;
-  readonly onChange: (word: OpenGlossaryWord) => void;
-  readonly onSave: (command: ContextAgentProjectGlossaryCommand) => void;
+  readonly onChange: (entry: OpenVocabularyTerm) => void;
+  readonly onSave: (command: ContextAgentProjectVocabularyCommand) => void;
   readonly onCancel: () => void;
   readonly onRemove?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { word, conflict } = props;
-  const problem = glossaryDraftProblem(word.draft);
-  const command = conflict === null ? glossaryPutOf(word) : null;
+  const { entry, conflict } = props;
+  const problem = vocabularyDraftProblem(entry.draft);
+  const command = conflict === null ? vocabularyPutOf(entry) : null;
   const field = (
-    key: keyof GlossaryDraft,
+    key: keyof VocabularyDraft,
     label: string,
     options?: { readonly placeholder?: string; readonly multiline?: boolean },
   ) => (
@@ -206,25 +206,27 @@ function GlossaryForm(props: {
       </Text>
       <AppTextInput
         accessibilityLabel={label}
-        value={word.draft[key]}
+        value={entry.draft[key]}
         placeholder={options?.placeholder}
         multiline={options?.multiline}
-        onChangeText={(text) => props.onChange({ ...word, draft: { ...word.draft, [key]: text } })}
+        onChangeText={(text) =>
+          props.onChange({ ...entry, draft: { ...entry.draft, [key]: text } })
+        }
       />
     </View>
   );
   return (
     <View className="gap-2.5 rounded-xl border border-border-subtle bg-subtle p-3">
       {conflict === null ? null : (
-        <GlossaryConflictNotice word={word} conflict={conflict} onChange={props.onChange} />
+        <VocabularyConflictNotice entry={entry} conflict={conflict} onChange={props.onChange} />
       )}
-      {field("term", gt({ context: "a term of the project's glossary" })`Word`)}
+      {field("term", gt({ context: "a word or phrase in the project's vocabulary" })`Term`)}
       {field("codeTerm", gt`Code name`, {
         placeholder: gt`Leave empty when the code has none`,
       })}
       {field("meaning", gt`Meaning`)}
-      {field("forbiddenSynonyms", gt`Words to avoid`, {
-        placeholder: gt`One on each line, up to ${{ limit: GLOSSARY_SYNONYM_LIMIT }}`,
+      {field("forbiddenSynonyms", gt`Expressions to avoid`, {
+        placeholder: gt`One on each line, up to ${{ limit: VOCABULARY_SYNONYM_LIMIT }}`,
         multiline: true,
       })}
       {problem === null ? null : (
@@ -263,35 +265,35 @@ function GlossaryForm(props: {
   );
 }
 
-/** What became of the word since the form opened, and which text goes on: the user picks. */
-function GlossaryConflictNotice(props: {
-  readonly word: OpenGlossaryWord;
-  readonly conflict: GlossaryWordConflict;
-  readonly onChange: (word: OpenGlossaryWord) => void;
+/** What became of the term since the form opened, and which text goes on: the user picks. */
+function VocabularyConflictNotice(props: {
+  readonly entry: OpenVocabularyTerm;
+  readonly conflict: VocabularyTermConflict;
+  readonly onChange: (entry: OpenVocabularyTerm) => void;
 }) {
   const gt = useGT();
   const { current } = props.conflict;
   return current === null ? (
     <Notice
       tone="danger"
-      message={gt`This word is no longer in the glossary. It was renamed or removed after you opened it.`}
+      message={gt`This term is no longer in the vocabulary. It was renamed or removed after you opened it.`}
     />
   ) : (
     <View className="gap-2">
       <Notice
         tone="danger"
-        message={`${gt`This word has changed since you opened it. It is now:`} ${glossaryWordLine(current)}`}
+        message={`${gt`This term has changed since you opened it. It is now:`} ${vocabularyTermLine(current)}`}
       />
       <View className="flex-row flex-wrap gap-2">
         <Button
           size="compact"
           label={gt`Keep what I typed`}
-          onPress={() => props.onChange({ ...props.word, asRead: current })}
+          onPress={() => props.onChange({ ...props.entry, asRead: current })}
         />
         <Button
           size="compact"
           label={gt`Use the new text`}
-          onPress={() => props.onChange(openGlossaryWord(current))}
+          onPress={() => props.onChange(openVocabularyTerm(current))}
         />
       </View>
     </View>

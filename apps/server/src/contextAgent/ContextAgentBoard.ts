@@ -14,7 +14,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   answerDecision,
-  answerStakeholderQuestion,
+  answerDomainQuestion,
   answerToolApproval,
   changeKanban,
   changeWikiOverlay,
@@ -227,6 +227,16 @@ const make = Effect.gen(function* () {
           ),
           results.LoopRestarted.make({}),
         ),
+      RecheckChecks: () =>
+        Effect.as(
+          changeKanban(
+            httpClient,
+            appUrl,
+            sessionId,
+            EngineKanbanCommand.cases.RecheckOutcomes.make({}),
+          ),
+          results.ChecksRechecked.make({}),
+        ),
       HoldCard: ({ cardId }) =>
         Effect.as(
           changeKanban(
@@ -259,9 +269,9 @@ const make = Effect.gen(function* () {
           changeWikiOverlay(httpClient, appUrl, sessionId, "ReopenOverlay"),
           (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
         ),
-      AnswerStakeholderQuestion: (input) =>
-        Effect.map(answerStakeholderQuestion(httpClient, appUrl, sessionId, input), (resolution) =>
-          results.StakeholderQuestionAnswered.make({ resolution }),
+      AnswerDomainQuestion: (input) =>
+        Effect.map(answerDomainQuestion(httpClient, appUrl, sessionId, input), (resolution) =>
+          results.DomainQuestionAnswered.make({ resolution }),
         ),
     });
   });

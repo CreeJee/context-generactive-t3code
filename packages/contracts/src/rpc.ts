@@ -567,8 +567,8 @@ import {
   ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsError,
   ContextAgentAppSettingsUpdate,
-  ContextAgentEditProjectGlossaryInput,
-  ContextAgentEditProjectGlossaryResult,
+  ContextAgentEditProjectVocabularyInput,
+  ContextAgentEditProjectVocabularyResult,
   ContextAgentImprovementScanInput,
   ContextAgentImprovements,
   ContextAgentProjectKnowledgeJobsResult,
@@ -2748,11 +2748,11 @@ const WsContextAgentRunProjectKnowledgeJobRpc = Rpc.make(
   },
 );
 
-const WsContextAgentEditProjectGlossaryRpc = Rpc.make(
-  CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectGlossary,
+const WsContextAgentEditProjectVocabularyRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary,
   {
-    payload: ContextAgentEditProjectGlossaryInput,
-    success: ContextAgentEditProjectGlossaryResult,
+    payload: ContextAgentEditProjectVocabularyInput,
+    success: ContextAgentEditProjectVocabularyResult,
     error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
   },
 );
@@ -3300,5 +3300,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentAnswerProjectQuestionRpc,
   WsContextAgentReadProjectKnowledgeJobsRpc,
   WsContextAgentRunProjectKnowledgeJobRpc,
-  WsContextAgentEditProjectGlossaryRpc,
+  WsContextAgentEditProjectVocabularyRpc,
 ).middleware(RpcScopeAuthorization);

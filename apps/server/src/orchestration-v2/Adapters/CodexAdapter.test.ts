@@ -344,9 +344,9 @@ describe("CodexAdapter runtime policy", () => {
     }),
   );
 
-  it.effect("sends a glossary longer than one Codex context entry whole", () =>
+  it.effect("sends a vocabulary longer than one Codex context entry whole", () =>
     Effect.gen(function* () {
-      const projectGlossary = [
+      const projectVocabulary = [
         "[Project glossary]",
         ...Array.from({ length: 30 }, (_, index) => `- 낱말 ${index}: ${"뜻".repeat(120)}`),
         `- 긴 낱말: ${"뜻".repeat(2_000)}`,
@@ -359,7 +359,7 @@ describe("CodexAdapter runtime policy", () => {
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: null,
-          projectGlossary,
+          projectVocabulary,
         },
         modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
         hasT3Mcp: false,
@@ -369,7 +369,7 @@ describe("CodexAdapter runtime policy", () => {
         .map(([, entry]) => entry.value);
       assert.isAbove(pieces.length, 1);
       for (const piece of pieces) assert.isAtMost(Buffer.byteLength(piece), 4_000);
-      assert.equal(pieces.join("").replaceAll("\n", ""), projectGlossary.replaceAll("\n", ""));
+      assert.equal(pieces.join("").replaceAll("\n", ""), projectVocabulary.replaceAll("\n", ""));
     }),
   );
 

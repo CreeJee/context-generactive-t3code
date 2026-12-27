@@ -4,10 +4,10 @@ import {
   WIKI_PROVENANCE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import {
-  glossaryEntries,
-  type OpenGlossaryWord,
+  type OpenVocabularyTerm,
   pendingWikiChanges,
   questionNeedsAttention,
+  vocabularyEntries,
   wikiMarkdown,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
@@ -35,14 +35,14 @@ import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { ContextAgentEvidenceSheet } from "./ContextAgentEvidenceSheet";
-import { ContextAgentGlossary } from "./ContextAgentGlossary";
+import { ContextAgentVocabulary } from "./ContextAgentVocabulary";
 import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
 import { ContextAgentProjectRow, useContextAgentProject } from "./ContextAgentProjectRow";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { PendingWikiChanges, WikiCompileRow, WikiHistorySection } from "./ContextAgentWikiChanges";
 import { SettingsSection } from "./settingsLayout";
 
-type WikiTab = "documents" | "decisions" | "glossary" | "questions";
+type WikiTab = "documents" | "decisions" | "vocabulary" | "questions";
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
 const isUnsupportedWiki = ContextAgentProjectWikiResult.guards.Unsupported;
@@ -247,7 +247,7 @@ function ProjectQuestionCard(props: {
 
       {question.answer?.note ? (
         <p className="text-xs text-foreground/90">
-          {gt`Stakeholder note`}: {question.answer.note}
+          {gt`Answer note`}: {question.answer.note}
         </p>
       ) : null}
 
@@ -298,7 +298,7 @@ function ProjectQuestionCard(props: {
             size="sm"
             rows={2}
             value={note}
-            placeholder={gt`Optional note from the stakeholder…`}
+            placeholder={gt`Optional note for this answer…`}
             onChange={(event) => setNote(event.target.value)}
           />
           <div className="flex items-center justify-end gap-2">
@@ -314,7 +314,7 @@ function ProjectQuestionCard(props: {
 }
 
 /**
- * A project's wiki: its documents, decisions, glossary and questions, always as the wiki now
+ * A project's wiki: its documents, decisions, vocabulary and domain questions, always as the wiki now
  * stands. Changes that are not part of it yet wait above; the ones that joined are its history.
  */
 export function ContextAgentWikiSettings(props: {
@@ -364,8 +364,10 @@ function ProjectWiki(props: {
   const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
   const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
-  // Kept here, so words being edited outlive a look at another part of the wiki.
-  const [openGlossaryWords, setOpenGlossaryWords] = useState<ReadonlyArray<OpenGlossaryWord>>([]);
+  // Kept here, so terms being edited outlive a look at another part of the wiki.
+  const [openVocabularyTerms, setOpenVocabularyTerms] = useState<ReadonlyArray<OpenVocabularyTerm>>(
+    [],
+  );
 
   const wikiQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -463,8 +465,8 @@ function ProjectWiki(props: {
     ),
   );
 
-  const glossary = wikiData === null ? [] : glossaryEntries(wikiData);
-  const filteredGlossary = glossary.filter((entry) =>
+  const vocabulary = wikiData === null ? [] : vocabularyEntries(wikiData);
+  const filteredVocabulary = vocabulary.filter((entry) =>
     matchesFilter(entry.term, entry.codeTerm ?? "", entry.meaning, ...entry.forbiddenSynonyms),
   );
 
@@ -487,7 +489,7 @@ function ProjectWiki(props: {
             label: gt`Documents ${{ count: wikiData.domainPages.length + wikiData.knowledgeArticles.length }}`,
           },
           { tab: "decisions", label: gt`Decisions ${{ count: wikiData.adrs.length }}` },
-          { tab: "glossary", label: gt`Glossary ${{ count: glossary.length }}` },
+          { tab: "vocabulary", label: gt`Vocabulary ${{ count: vocabulary.length }}` },
           { tab: "questions", label: gt`Questions ${{ count: openQuestionsCount }}` },
         ];
 
@@ -570,7 +572,7 @@ function ProjectWiki(props: {
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-medium text-foreground">
-                      {gt`PM & stakeholder questions`} ({filteredQuestions.length})
+                      {gt`Domain questions`} ({filteredQuestions.length})
                     </h3>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
@@ -617,7 +619,7 @@ function ProjectWiki(props: {
 
                   {filteredQuestions.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border/70 p-3 text-xs text-muted-foreground">
-                      {gt`No stakeholder questions match the current filter.`}
+                      {gt`No domain questions match the current filter.`}
                     </p>
                   ) : (
                     filteredQuestions.map((entry) => (
@@ -922,14 +924,14 @@ function ProjectWiki(props: {
                 </div>
               ) : null}
 
-              {tab === "glossary" ? (
-                <ContextAgentGlossary
+              {tab === "vocabulary" ? (
+                <ContextAgentVocabulary
                   target={props.target}
-                  glossary={glossary}
-                  entries={filteredGlossary}
-                  editable={wikiData.glossary !== null}
-                  openWords={openGlossaryWords}
-                  setOpenWords={setOpenGlossaryWords}
+                  vocabulary={vocabulary}
+                  entries={filteredVocabulary}
+                  editable={wikiData.vocabulary !== null}
+                  openTerms={openVocabularyTerms}
+                  setOpenTerms={setOpenVocabularyTerms}
                   onChanged={wikiQuery.refresh}
                 />
               ) : null}

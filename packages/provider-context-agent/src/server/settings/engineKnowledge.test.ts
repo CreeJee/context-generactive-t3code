@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ContextAgentKnowledgeTrackingState,
   ContextAgentMemoryEvidenceResult,
-  ContextAgentProjectGlossaryCommand,
+  ContextAgentProjectVocabularyCommand,
   ContextAgentProjectKnowledgeJobCommand,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryResult,
@@ -16,7 +16,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
   answerProjectQuestion,
-  editProjectGlossary,
+  editProjectVocabulary,
   readMemoryEvidence,
   readProjectKnowledgeJobs,
   readProjectWiki,
@@ -93,7 +93,7 @@ describe("context-agent project wiki & knowledge base", () => {
               },
             ],
             adrs: [],
-            glossaryTerms: [],
+            vocabularyTerms: [],
           },
           diff: null,
           conflicts: [],
@@ -155,7 +155,7 @@ describe("context-agent project wiki & knowledge base", () => {
             result.wiki.overlays.find(({ goalInstanceId }) => goalInstanceId === "user-edit-0"),
             { origin: "wiki_proposal", editedByUser: true },
           );
-          assert.isNull(result.wiki.glossary, "an engine that cannot edit words gives no list");
+          assert.isNull(result.wiki.vocabulary, "an engine that cannot edit terms gives no list");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
       }),
@@ -185,32 +185,32 @@ describe("context-agent project wiki & knowledge base", () => {
     }),
   );
 
-  it.effect("posts a glossary change and gives back every word", () =>
+  it.effect("posts a vocabulary change and gives back every term", () =>
     Effect.gen(function* () {
-      const word = { term: "주문", codeTerm: null, meaning: "확정된 구매", forbiddenSynonyms: [] };
-      const { client, sent } = mockApp(200, [word]);
-      const { Put, Remove } = ContextAgentProjectGlossaryCommand.cases;
-      const result = yield* editProjectGlossary(client, APP_URL, {
+      const term = { term: "주문", codeTerm: null, meaning: "확정된 구매", forbiddenSynonyms: [] };
+      const { client, sent } = mockApp(200, [term]);
+      const { Put, Remove } = ContextAgentProjectVocabularyCommand.cases;
+      const result = yield* editProjectVocabulary(client, APP_URL, {
         projectId: "proj-1",
-        command: Put.make({ ...word, replaces: "구매", asRead: { ...word, term: "구매" } }),
+        command: Put.make({ ...term, replaces: "구매", asRead: { ...term, term: "구매" } }),
       });
-      yield* editProjectGlossary(client, APP_URL, {
+      yield* editProjectVocabulary(client, APP_URL, {
         projectId: "proj-1",
-        command: Remove.make({ term: "주문", asRead: word }),
+        command: Remove.make({ term: "주문", asRead: term }),
       });
-      assert.deepEqual(result.glossary, [word]);
-      assert.equal(sent[0]?.path, "/api/projects/proj-1/glossary");
+      assert.deepEqual(result.vocabulary, [term]);
+      assert.equal(sent[0]?.path, "/api/projects/proj-1/vocabulary");
       assert.deepEqual(
         sent.map(({ body }) => JSON.parse(body)),
         [
-          { type: "put", ...word, replaces: "구매", asRead: { ...word, term: "구매" } },
-          { type: "remove", term: "주문", asRead: word },
+          { type: "put", ...term, replaces: "구매", asRead: { ...term, term: "구매" } },
+          { type: "remove", term: "주문", asRead: term },
         ],
       );
     }),
   );
 
-  it.effect("posts stakeholder question answers and decodes suggested follow-up Goal", () =>
+  it.effect("posts domain question answers and decodes suggested follow-up Goal", () =>
     Effect.gen(function* () {
       const { client, sent } = mockApp(200, {
         choiceId: "later",
@@ -334,7 +334,7 @@ describe("context-agent project wiki & knowledge base", () => {
             domainRules: 2,
             knowledgeArticles: 1,
             adrs: 0,
-            glossaryTerms: 3,
+            vocabularyTerms: 3,
           },
           skippedImpure: 1,
           skippedWithoutUserStatement: 2,

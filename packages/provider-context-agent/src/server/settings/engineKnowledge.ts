@@ -1,5 +1,5 @@
 /**
- * Project-level LLM Wiki, Stakeholder Questions, and Knowledge Base (memory graph + evidence +
+ * Project-level LLM Wiki, Domain Questions, and Knowledge Base (memory graph + evidence +
  * provenance trace) over the context-agent app's HTTP API, decoded with wire-size caps and
  * graceful `Unsupported` fallback when talking to an older daemon without these routes.
  *
@@ -8,7 +8,7 @@
 import {
   type ContextAgentAnswerProjectQuestionResult,
   type ContextAgentAppSettingsError,
-  type ContextAgentEditProjectGlossaryResult,
+  type ContextAgentEditProjectVocabularyResult,
   type ContextAgentKnowledgeJobFailure,
   ContextAgentKnowledgeTrackingState,
   type ContextAgentMemoryEvidenceData,
@@ -19,7 +19,7 @@ import {
   ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommandUnion,
   type ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobsResult,
-  ContextAgentProjectGlossaryCommand,
+  ContextAgentProjectVocabularyCommand,
   type ContextAgentProjectMemoryData,
   ContextAgentProjectMemoryResult,
   type ContextAgentProjectWikiData,
@@ -31,7 +31,7 @@ import {
   ContextAgentQuestionOrigin,
   ContextAgentQuestionResolution,
   ContextAgentWikiConflict,
-  ContextAgentWikiEntryKind,
+  type ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
@@ -130,7 +130,7 @@ const EngineAdrItem = Schema.Struct({
   fromOverlay: Schema.Boolean,
 });
 
-const EngineGlossaryItem = Schema.Struct({
+const EngineVocabularyItem = Schema.Struct({
   value: Schema.Struct({
     domainTerm: Schema.String,
     codeTerm: Schema.String,
@@ -141,21 +141,34 @@ const EngineGlossaryItem = Schema.Struct({
   fromOverlay: Schema.Boolean,
 });
 
-const EngineProjectGlossaryEntry = Schema.Struct({
+const EngineProjectVocabularyEntry = Schema.Struct({
   term: Schema.String,
   codeTerm: Schema.NullOr(Schema.String),
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
 });
 
+// Accept legacy 0.11.4 "glossary_term" alongside "vocabulary_term".
+const EngineWikiEntryKind = Schema.Literals([
+  "domain_page",
+  "domain_rule",
+  "knowledge_article",
+  "adr",
+  "vocabulary_term",
+  "glossary_term",
+]);
+
+const mapWikiEntryKind = (kind: typeof EngineWikiEntryKind.Type): ContextAgentWikiEntryKind =>
+  kind === "glossary_term" ? "vocabulary_term" : kind;
+
 const EngineConflict = JsonTaggedUnion({
   overlay_overlap: {
-    kind: ContextAgentWikiEntryKind,
+    kind: EngineWikiEntryKind,
     key: Schema.String,
     otherGoalInstanceId: Schema.String,
   },
   base_changed: {
-    kind: ContextAgentWikiEntryKind,
+    kind: EngineWikiEntryKind,
     key: Schema.String,
     baseRevisionAtOpen: Schema.Finite,
     changedRevision: Schema.Finite,
@@ -255,9 +268,11 @@ const EngineProjectWikiView = Schema.Struct({
     domainPages: Schema.Array(Schema.Unknown),
     knowledgeArticles: Schema.Array(Schema.Unknown),
     adrs: Schema.Array(Schema.Unknown),
-    glossaryTerms: Schema.Array(Schema.Unknown),
+    vocabularyTerms: Schema.optional(Schema.Array(Schema.Unknown)),
+    glossaryTerms: Schema.optional(Schema.Array(Schema.Unknown)),
   }),
-  glossary: Schema.optional(Schema.Array(EngineProjectGlossaryEntry)),
+  vocabulary: Schema.optional(Schema.Array(EngineProjectVocabularyEntry)),
+  glossary: Schema.optional(Schema.Array(EngineProjectVocabularyEntry)),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: Schema.String })),
   conflicts: Schema.Array(Schema.Unknown),
   overlays: Schema.Array(Schema.Unknown),
@@ -272,7 +287,7 @@ const EngineProjectWikiView = Schema.Struct({
 const decodeDomainPage = Schema.decodeUnknownOption(EngineDomainPageItem);
 const decodeKnowledge = Schema.decodeUnknownOption(EngineKnowledgeItem);
 const decodeAdr = Schema.decodeUnknownOption(EngineAdrItem);
-const decodeGlossary = Schema.decodeUnknownOption(EngineGlossaryItem);
+const decodeVocabularyItem = Schema.decodeUnknownOption(EngineVocabularyItem);
 const decodeConflict = Schema.decodeUnknownOption(EngineConflict);
 const decodeOverlay = Schema.decodeUnknownOption(EngineOverlaySummary);
 const decodeChallenged = Schema.decodeUnknownOption(EngineChallengedProvenance);
@@ -373,9 +388,9 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         }),
       ),
     ),
-    glossaryTerms: raw.view.glossaryTerms.flatMap((item) =>
+    vocabularyTerms: (raw.view.vocabularyTerms ?? raw.view.glossaryTerms ?? []).flatMap((item) =>
       Option.toArray(
-        Option.map(decodeGlossary(item), ({ value, fromOverlay }) => ({
+        Option.map(decodeVocabularyItem(item), ({ value, fromOverlay }) => ({
           domainTerm: cutTitle(value.domainTerm),
           codeTerm: cutTitle(value.codeTerm),
           meaning: cutNote(value.meaning),
@@ -387,8 +402,8 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         })),
       ),
     ),
-    // Whole words: a change names the word as it was read, and saving writes all of it back.
-    glossary: raw.glossary ?? null,
+    // Whole terms: a change names the term as it was read, and saving writes all of it back.
+    vocabulary: raw.vocabulary ?? raw.glossary ?? null,
     diffSummaryMarkdown: raw.diff === null ? "" : cutMarkdown(raw.diff.summaryMarkdown),
     conflicts: raw.conflicts.flatMap((item) =>
       Option.toArray(
@@ -396,13 +411,13 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
           EngineConflict.match(conflict, {
             overlay_overlap: ({ kind, key, otherGoalInstanceId }) =>
               ContextAgentWikiConflict.cases.OverlayOverlap.make({
-                kind,
+                kind: mapWikiEntryKind(kind),
                 key: cutTitle(key),
                 otherGoalInstanceId,
               }),
             base_changed: ({ kind, key, baseRevisionAtOpen, changedRevision }) =>
               ContextAgentWikiConflict.cases.BaseChanged.make({
-                kind,
+                kind: mapWikiEntryKind(kind),
                 key: cutTitle(key),
                 baseRevisionAtOpen: count(baseRevisionAtOpen),
                 changedRevision: count(changedRevision),
@@ -539,43 +554,50 @@ export const readProjectWiki = (
   });
 };
 
-const EngineGlossaryCommand = JsonTaggedUnion({
+const EngineVocabularyCommand = JsonTaggedUnion({
   put: {
-    ...EngineProjectGlossaryEntry.fields,
+    ...EngineProjectVocabularyEntry.fields,
     replaces: Schema.optionalKey(Schema.String),
-    asRead: Schema.optionalKey(EngineProjectGlossaryEntry),
+    asRead: Schema.optionalKey(EngineProjectVocabularyEntry),
   },
-  remove: { term: Schema.String, asRead: Schema.optionalKey(EngineProjectGlossaryEntry) },
+  remove: { term: Schema.String, asRead: Schema.optionalKey(EngineProjectVocabularyEntry) },
 });
-const encodeGlossaryCommand = Schema.encodeEffect(EngineGlossaryCommand);
+const encodeVocabularyCommand = Schema.encodeEffect(EngineVocabularyCommand);
 
-export const editProjectGlossary = Effect.fn("EngineKnowledge.editProjectGlossary")(function* (
+export const editProjectVocabulary = Effect.fn("EngineKnowledge.editProjectVocabulary")(function* (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
-  input: { readonly projectId: string; readonly command: ContextAgentProjectGlossaryCommand },
-): Effect.fn.Return<ContextAgentEditProjectGlossaryResult, ContextAgentAppSettingsError> {
-  const encoded = yield* encodeGlossaryCommand(
-    ContextAgentProjectGlossaryCommand.match(input.command, {
-      Put: ({ _tag: _, ...word }) => EngineGlossaryCommand.cases.put.make(word),
-      Remove: ({ _tag: _, ...word }) => EngineGlossaryCommand.cases.remove.make(word),
+  input: { readonly projectId: string; readonly command: ContextAgentProjectVocabularyCommand },
+): Effect.fn.Return<ContextAgentEditProjectVocabularyResult, ContextAgentAppSettingsError> {
+  const encoded = yield* encodeVocabularyCommand(
+    ContextAgentProjectVocabularyCommand.match(input.command, {
+      Put: ({ _tag: _, ...word }) => EngineVocabularyCommand.cases.put.make(word),
+      Remove: ({ _tag: _, ...word }) => EngineVocabularyCommand.cases.remove.make(word),
     }),
-  ).pipe(Effect.mapError(() => settingsError("refused", "Could not encode the glossary change.")));
-  const request = HttpClientRequest.post(
-    `${normalizeAppUrl(appUrl)}/api/projects/${encodeURIComponent(input.projectId)}/glossary`,
+  ).pipe(
+    Effect.mapError(() => settingsError("refused", "Could not encode the vocabulary change.")),
   );
-  const answer = yield* sendToEngine(
-    httpClient,
-    HttpClientRequest.bodyJsonUnsafe(request, encoded),
-    failures,
-  );
+  const postVocabulary = (segment: "vocabulary" | "glossary") =>
+    sendToEngine(
+      httpClient,
+      HttpClientRequest.bodyJsonUnsafe(
+        HttpClientRequest.post(
+          `${normalizeAppUrl(appUrl)}/api/projects/${encodeURIComponent(input.projectId)}/${segment}`,
+        ),
+        encoded,
+      ),
+      failures,
+    );
+  const firstAnswer = yield* postVocabulary("vocabulary");
+  const answer = isRouteMissing(firstAnswer) ? yield* postVocabulary("glossary") : firstAnswer;
   if (isRouteMissing(answer)) {
     return yield* settingsError(
       "refused",
-      "Update and restart the context-agent app to change the glossary.",
+      "Update and restart the context-agent app to change the vocabulary.",
     );
   }
-  const raw = yield* readEngineAnswer(Schema.Array(EngineProjectGlossaryEntry), failures)(answer);
-  return { glossary: raw };
+  const raw = yield* readEngineAnswer(Schema.Array(EngineProjectVocabularyEntry), failures)(answer);
+  return { vocabulary: raw };
 });
 
 const EngineMemoryItem = Schema.Struct({
@@ -995,7 +1017,8 @@ const EngineWikiCompileState = JsonTaggedUnion({
       domainRules: Schema.Finite,
       knowledgeArticles: Schema.Finite,
       adrs: Schema.Finite,
-      glossaryTerms: Schema.Finite,
+      vocabularyTerms: Schema.optional(Schema.Finite),
+      glossaryTerms: Schema.optional(Schema.Finite),
     }),
     skippedImpure: Schema.Finite,
     skippedWithoutUserStatement: Schema.Finite,
@@ -1106,7 +1129,7 @@ const toKnowledgeJobsData = (
           domainRules: count(state.added.domainRules),
           knowledgeArticles: count(state.added.knowledgeArticles),
           adrs: count(state.added.adrs),
-          glossaryTerms: count(state.added.glossaryTerms),
+          vocabularyTerms: count(state.added.vocabularyTerms ?? state.added.glossaryTerms ?? 0),
         },
         skippedImpure: count(state.skippedImpure),
         skippedWithoutUserStatement: count(state.skippedWithoutUserStatement),

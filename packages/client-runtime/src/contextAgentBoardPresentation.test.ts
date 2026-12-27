@@ -21,6 +21,7 @@ import {
   groupBoardCards,
   isAllHeldWaiting,
   isStagedPlanWaiting,
+  unjudgedCheckCount,
 } from "./contextAgentBoardPresentation.ts";
 
 const card = (
@@ -46,7 +47,7 @@ it("groups cards that wait for a person first and done ones last, each in Plan o
     card("c2", "in_progress"),
     card("c3", "backlog", { review: null }),
     card("c4", "backlog"),
-    card("c5", "human_decision"),
+    card("c5", "developer_decision"),
     card("c6", "verify"),
     card("c7", "blocked"),
     card("c8", "ready"),
@@ -54,7 +55,7 @@ it("groups cards that wait for a person first and done ones last, each in Plan o
     card("c10", "backlog"),
   ]);
   expect(groups.map((group) => [group.key, group.cards.map(({ id }) => id)])).toEqual([
-    ["human_decision", ["c5"]],
+    ["developer_decision", ["c5"]],
     ["approval", ["c3"]],
     ["blocked", ["c7"]],
     ["in_progress", ["c2"]],
@@ -141,7 +142,7 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
         targetBranch: null,
         merge: null,
         outcomes: [],
-        cards: [card("c1", "backlog", { review: null }), card("c2", "human_decision")],
+        cards: [card("c1", "backlog", { review: null }), card("c2", "developer_decision")],
       },
       decisions: [
         {
@@ -190,7 +191,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
     hasSpec: true,
     domainPages: [],
     adrs: [],
-    glossaryTerms: [],
+    vocabularyTerms: [],
     diffSummaryMarkdown: "",
     conflicts: [],
   };
@@ -238,7 +239,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
         pullRequestAvailable: false,
         domainChanges: 1,
         adrChanges: 0,
-        glossaryChanges: 0,
+        vocabularyChanges: 0,
         unansweredDefaults: 0,
         assumptions: 0,
       }),
@@ -295,6 +296,9 @@ it("identifies staged plans, all-held pauses, and card hold eligibility", () => 
   expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
   expect(isAllHeldWaiting({ ...stagedBoard, running: true, allHeld: true })).toBe(true);
   expect(isAllHeldWaiting(stagedBoard)).toBe(false);
+  expect(unjudgedCheckCount({ ...stagedBoard, running: true, unjudgedChecks: 2 })).toBe(2);
+  expect(unjudgedCheckCount({ ...stagedBoard, running: false, unjudgedChecks: 2 })).toBe(0);
+  expect(unjudgedCheckCount(null)).toBe(0);
 
   expect(canToggleCardHold(stagedBoard, stagedBoard.cards[0]!)).toBe(true);
   expect(canToggleCardHold(stagedBoard, stagedBoard.cards[1]!)).toBe(true);

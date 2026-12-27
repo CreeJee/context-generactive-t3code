@@ -237,7 +237,7 @@ export function ContextAgentMemoryPage() {
   );
 }
 
-/** A project's wiki: its documents, decisions, glossary and questions. */
+/** A project's wiki: its documents, decisions, vocabulary and domain questions. */
 export function ContextAgentWikiPage() {
   return (
     <AppSettingsPage>

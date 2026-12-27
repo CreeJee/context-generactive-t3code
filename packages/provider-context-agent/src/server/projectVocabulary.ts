@@ -1,8 +1,8 @@
 /**
- * A project's glossary as the engine writes it into its own conversations' prompts, read for
+ * A project's vocabulary as the engine writes it into its own conversations' prompts, read for
  * another agent that works in the project's folder.
  *
- * @module provider-context-agent/server/projectGlossary
+ * @module provider-context-agent/server/projectVocabulary
  */
 import type { McpServerTransport } from "@t3tools/contracts/agentTools";
 import * as Clock from "effect/Clock";
@@ -15,13 +15,18 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { engineMcpUrl } from "./engineMcpServer.ts";
-import { type EngineFailures, readEngineAnswer, sendToEngine } from "./settings/engineHttp.ts";
+import {
+  type EngineFailures,
+  isRouteMissing,
+  readEngineAnswer,
+  sendToEngine,
+} from "./settings/engineHttp.ts";
 
-const ProjectGlossaryAnswer = Schema.Struct({ prompt: Schema.String });
+const ProjectVocabularyAnswer = Schema.Struct({ prompt: Schema.String });
 
-/** A turn waits for the glossary, so an app that is slow to answer is passed over. */
-const GLOSSARY_TIMEOUT = "2 seconds";
-/** How long turns start without asking an app that was too slow, so each does not wait again. */
+/** A run waits for the vocabulary, so an app that is slow to answer is passed over. */
+const VOCABULARY_TIMEOUT = "2 seconds";
+/** How long runs start without asking an app that was too slow, so each does not wait again. */
 const SLOW_APP_PAUSE = Duration.seconds(30);
 
 /** The app's base URL when `transport` is its MCP endpoint on this machine (`engineMcpUrl`). */
@@ -37,15 +42,15 @@ const failures: EngineFailures<string> = {
 };
 
 /**
- * Reads the glossary text for an agent in `folder`, from the engine whose MCP server the agent has.
+ * Reads the vocabulary text for an agent in `folder`, from the engine whose MCP server the agent has.
  * Empty when the engine has none for the folder, does not answer, or is too old to be asked. An
  * engine that was too slow to answer is not asked again for a while.
  */
-export const makeProjectGlossaryReader = Effect.fnUntraced(function* (
+export const makeProjectVocabularyReader = Effect.fnUntraced(function* (
   httpClient: HttpClient.HttpClient,
 ) {
   const slowApp = yield* Ref.make({ appUrl: "", askAgainAt: 0 });
-  return Effect.fn("ContextAgent.readProjectGlossaryPrompt")(function* (
+  return Effect.fn("ContextAgent.readProjectVocabularyPrompt")(function* (
     transport: McpServerTransport,
     folder: string,
   ) {
@@ -54,14 +59,23 @@ export const makeProjectGlossaryReader = Effect.fnUntraced(function* (
     const slow = yield* Ref.get(slowApp);
     if (slow.appUrl === appUrl.value && (yield* Clock.currentTimeMillis) < slow.askAgainAt)
       return "";
-    const request = HttpClientRequest.get(`${appUrl.value}/api/projects/glossary`).pipe(
-      HttpClientRequest.setUrlParam("folder", folder),
-    );
-    return yield* sendToEngine(httpClient, request, failures).pipe(
-      Effect.flatMap(readEngineAnswer(ProjectGlossaryAnswer, failures)),
+    const getVocabulary = (path: string) =>
+      sendToEngine(
+        httpClient,
+        HttpClientRequest.get(`${appUrl.value}${path}`).pipe(
+          HttpClientRequest.setUrlParam("folder", folder),
+        ),
+        failures,
+      );
+    return yield* getVocabulary("/api/projects/vocabulary").pipe(
+      Effect.filterOrElse(
+        (answer) => !isRouteMissing(answer),
+        () => getVocabulary("/api/projects/glossary"),
+      ),
+      Effect.flatMap(readEngineAnswer(ProjectVocabularyAnswer, failures)),
       Effect.map(({ prompt }) => prompt),
       Effect.timeoutOrElse({
-        duration: GLOSSARY_TIMEOUT,
+        duration: VOCABULARY_TIMEOUT,
         orElse: () =>
           Clock.currentTimeMillis.pipe(
             Effect.flatMap((now) =>
@@ -74,7 +88,7 @@ export const makeProjectGlossaryReader = Effect.fnUntraced(function* (
           ),
       }),
       Effect.catch((reason) =>
-        Effect.logDebug("A turn starts without the project's glossary", { reason }).pipe(
+        Effect.logDebug("A run starts without the project's vocabulary", { reason }).pipe(
           Effect.as(""),
         ),
       ),

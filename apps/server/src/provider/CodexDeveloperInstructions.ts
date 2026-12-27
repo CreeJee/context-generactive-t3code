@@ -87,13 +87,13 @@ const codexContextPieces = (text: string): ReadonlyArray<string> => {
   return piece === "" ? pieces : [...pieces, piece];
 };
 
-/** The project's glossary, which can be longer than one entry holds. */
-export const buildCodexGlossaryContext = (
-  glossary: string,
+/** The project's vocabulary, which can be longer than one entry holds. */
+export const buildCodexVocabularyContext = (
+  vocabulary: string,
 ): Record<string, V2AdditionalContextEntry> =>
   Object.fromEntries(
-    codexContextPieces(glossary).map((value, index) => [
-      `t3_code_project_glossary_${String(index + 1).padStart(2, "0")}`,
+    codexContextPieces(vocabulary).map((value, index) => [
+      `t3_code_project_vocabulary_${String(index + 1).padStart(2, "0")}`,
       { kind: "application" as const, value },
     ]),
   );

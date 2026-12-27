@@ -4,10 +4,10 @@ import {
   WIKI_PROVENANCE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import {
-  glossaryEntries,
-  type OpenGlossaryWord,
+  type OpenVocabularyTerm,
   pendingWikiChanges,
   questionNeedsAttention,
+  vocabularyEntries,
   wikiMarkdown,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
@@ -37,7 +37,7 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "../components/SettingsSection";
 import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
 import { ContextAgentMobileEvidenceSheet } from "./ContextAgentMobileEvidenceSheet";
-import { ContextAgentMobileGlossary } from "./ContextAgentMobileGlossary";
+import { ContextAgentMobileVocabulary } from "./ContextAgentMobileVocabulary";
 import {
   ContextAgentMobileProjectRow,
   useContextAgentProject,
@@ -50,7 +50,7 @@ import {
 } from "./ContextAgentMobileWikiChanges";
 import { commandFailureMessage } from "./contextAgentModelChoices";
 
-type WikiTab = "documents" | "decisions" | "glossary" | "questions";
+type WikiTab = "documents" | "decisions" | "vocabulary" | "questions";
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
 const isUnsupportedWiki = ContextAgentProjectWikiResult.guards.Unsupported;
@@ -115,7 +115,7 @@ function WikiPage(props: {
 }
 
 /**
- * A project's wiki: its documents, decisions, glossary and questions, always as the wiki now
+ * A project's wiki: its documents, decisions, vocabulary and domain questions, always as the wiki now
  * stands. Changes that are not part of it yet wait above; the ones that joined are its history.
  */
 function ProjectWiki({
@@ -138,8 +138,10 @@ function ProjectWiki({
   const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
   const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
-  // Kept here, so words being edited outlive a look at another part of the wiki.
-  const [openGlossaryWords, setOpenGlossaryWords] = useState<ReadonlyArray<OpenGlossaryWord>>([]);
+  // Kept here, so terms being edited outlive a look at another part of the wiki.
+  const [openVocabularyTerms, setOpenVocabularyTerms] = useState<ReadonlyArray<OpenVocabularyTerm>>(
+    [],
+  );
 
   const wikiQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -237,8 +239,8 @@ function ProjectWiki({
     ),
   );
 
-  const glossary = wikiData === null ? [] : glossaryEntries(wikiData);
-  const filteredGlossary = glossary.filter((entry) =>
+  const vocabulary = wikiData === null ? [] : vocabularyEntries(wikiData);
+  const filteredVocabulary = vocabulary.filter((entry) =>
     matchesFilter(entry.term, entry.codeTerm ?? "", entry.meaning, ...entry.forbiddenSynonyms),
   );
 
@@ -261,7 +263,7 @@ function ProjectWiki({
             label: gt`Documents ${{ count: wikiData.domainPages.length + wikiData.knowledgeArticles.length }}`,
           },
           { tab: "decisions", label: gt`Decisions ${{ count: wikiData.adrs.length }}` },
-          { tab: "glossary", label: gt`Glossary ${{ count: glossary.length }}` },
+          { tab: "vocabulary", label: gt`Vocabulary ${{ count: vocabulary.length }}` },
           { tab: "questions", label: gt`Questions ${{ count: openQuestionsCount }}` },
         ];
 
@@ -345,9 +347,7 @@ function ProjectWiki({
           </SettingsSection>
 
           {tab === "questions" ? (
-            <SettingsSection
-              title={`${gt`PM & stakeholder questions`} (${filteredQuestions.length})`}
-            >
+            <SettingsSection title={`${gt`Domain questions`} (${filteredQuestions.length})`}>
               <View className="gap-3 px-4 py-3">
                 <View className="flex-row flex-wrap gap-1.5">
                   <Chip
@@ -403,7 +403,7 @@ function ProjectWiki({
 
                 {filteredQuestions.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
-                    {gt`No stakeholder questions match the current filter.`}
+                    {gt`No domain questions match the current filter.`}
                   </Text>
                 ) : (
                   filteredQuestions.map((entry) => (
@@ -720,16 +720,16 @@ function ProjectWiki({
             </SettingsSection>
           ) : null}
 
-          {tab === "glossary" ? (
-            <SettingsSection title={gt`Glossary`}>
+          {tab === "vocabulary" ? (
+            <SettingsSection title={gt`Vocabulary`}>
               <View className="px-4 py-3">
-                <ContextAgentMobileGlossary
+                <ContextAgentMobileVocabulary
                   target={target}
-                  glossary={glossary}
-                  entries={filteredGlossary}
-                  editable={wikiData.glossary !== null}
-                  openWords={openGlossaryWords}
-                  setOpenWords={setOpenGlossaryWords}
+                  vocabulary={vocabulary}
+                  entries={filteredVocabulary}
+                  editable={wikiData.vocabulary !== null}
+                  openTerms={openVocabularyTerms}
+                  setOpenTerms={setOpenVocabularyTerms}
                   onChanged={wikiQuery.refresh}
                   onError={onError}
                 />
@@ -924,7 +924,7 @@ function ProjectQuestionCard({
       ) : null}
       {question.answer?.note ? (
         <Text textRole="caption" className="text-foreground">
-          {gt`Stakeholder note`}: {question.answer.note}
+          {gt`Answer note`}: {question.answer.note}
         </Text>
       ) : null}
 
@@ -984,8 +984,8 @@ function ProjectQuestionCard({
             ))}
           </View>
           <AppTextInput
-            accessibilityLabel={gt`Optional note from the stakeholder…`}
-            placeholder={gt`Optional note from the stakeholder…`}
+            accessibilityLabel={gt`Optional note for this answer…`}
+            placeholder={gt`Optional note for this answer…`}
             multiline
             value={note}
             onChangeText={setNote}

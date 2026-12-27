@@ -1,11 +1,11 @@
 import { assert, describe, it } from "vite-plus/test";
 
 import {
-  glossaryDraftProblem,
-  glossaryPutOf,
-  glossaryWordConflict,
-  openGlossaryWord,
-  withOpenGlossaryWord,
+  openVocabularyTerm,
+  vocabularyDraftProblem,
+  vocabularyPutOf,
+  vocabularyTermConflict,
+  withOpenVocabularyTerm,
 } from "./contextAgentWiki.ts";
 
 const order = {
@@ -15,20 +15,20 @@ const order = {
   forbiddenSynonyms: ["purchase, or buy"],
 };
 
-describe("a glossary word open in a form", () => {
-  it("saves back what was read, with a comma inside a word to avoid", () => {
-    const { _tag, ...saved } = glossaryPutOf(openGlossaryWord(order)) ?? {};
+describe("a vocabulary term open in a form", () => {
+  it("saves back what was read, with a comma inside an expression to avoid", () => {
+    const { _tag, ...saved } = vocabularyPutOf(openVocabularyTerm(order)) ?? {};
     assert.equal(_tag, "Put");
     assert.deepEqual(saved, { ...order, replaces: "주문", asRead: order });
   });
 
-  it("does not save a word without a name or a meaning", () => {
-    assert.isNull(glossaryPutOf(openGlossaryWord(null)));
+  it("does not save a term without a name or a meaning", () => {
+    assert.isNull(vocabularyPutOf(openVocabularyTerm(null)));
   });
 
   it("names the limit it goes over", () => {
-    const { draft } = openGlossaryWord(order);
-    assert.isNull(glossaryDraftProblem(draft));
+    const { draft } = openVocabularyTerm(order);
+    assert.isNull(vocabularyDraftProblem(draft));
     for (const over of [
       { term: "가".repeat(81) },
       { codeTerm: "a".repeat(81) },
@@ -36,26 +36,26 @@ describe("a glossary word open in a form", () => {
       { forbiddenSynonyms: "a".repeat(81) },
       { forbiddenSynonyms: Array.from({ length: 11 }, (_, index) => index).join("\n") },
     ]) {
-      const word = { asRead: order, draft: { ...draft, ...over } };
-      assert.isNotNull(glossaryDraftProblem(word.draft));
-      assert.isNull(glossaryPutOf(word));
+      const term = { asRead: order, draft: { ...draft, ...over } };
+      assert.isNotNull(vocabularyDraftProblem(term.draft));
+      assert.isNull(vocabularyPutOf(term));
     }
   });
 
-  it("sees that the word changed or went away after it was opened", () => {
-    const word = openGlossaryWord(order);
+  it("sees that the term changed or went away after it was opened", () => {
+    const term = openVocabularyTerm(order);
     const changed = { ...order, meaning: "Any purchase" };
-    assert.isNull(glossaryWordConflict(word, [{ ...order }]));
-    assert.deepEqual(glossaryWordConflict(word, [changed]), { current: changed });
-    assert.deepEqual(glossaryWordConflict(word, []), { current: null });
+    assert.isNull(vocabularyTermConflict(term, [{ ...order }]));
+    assert.deepEqual(vocabularyTermConflict(term, [changed]), { current: changed });
+    assert.deepEqual(vocabularyTermConflict(term, []), { current: null });
   });
 
-  it("keeps the other open words when one opens or changes", () => {
-    const added = openGlossaryWord(null);
+  it("keeps the other open terms when one opens or changes", () => {
+    const added = openVocabularyTerm(null);
     const typed = { ...added, draft: { ...added.draft, term: "환불" } };
-    const openWords = withOpenGlossaryWord([typed], openGlossaryWord(order));
-    assert.lengthOf(openWords, 2);
-    assert.equal(openWords[0], typed);
-    assert.lengthOf(withOpenGlossaryWord(openWords, openGlossaryWord(order)), 2);
+    const openTerms = withOpenVocabularyTerm([typed], openVocabularyTerm(order));
+    assert.lengthOf(openTerms, 2);
+    assert.equal(openTerms[0], typed);
+    assert.lengthOf(withOpenVocabularyTerm(openTerms, openVocabularyTerm(order)), 2);
   });
 });

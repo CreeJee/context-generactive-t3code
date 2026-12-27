@@ -80,7 +80,7 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
     <Text textRole="footnote" className="text-foreground-muted">
       {ContextAgentWikiCompileState.match(state, {
         Idle: () =>
-          gt`Reads notes, plans and corrections, and proposes rules, decisions and words. Nothing joins the wiki until you approve it.`,
+          gt`Reads notes, plans and corrections, and proposes rules, decisions and vocabulary. Nothing joins the wiki until you approve it.`,
         Running: ({ clustersDone, clustersTotal, entriesPrepared }) =>
           gt`Reading memory: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }} topics, ${{ count: entriesPrepared.toLocaleString() }} entries so far`,
         Completed: ({ added, clustersProcessed }) => {
@@ -89,7 +89,7 @@ function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileS
             added.domainRules +
             added.knowledgeArticles +
             added.adrs +
-            added.glossaryTerms;
+            added.vocabularyTerms;
           return proposed === 0
             ? gt`Read ${{ total: clustersProcessed.toLocaleString() }} topics and found nothing new.`
             : gt`Read ${{ total: clustersProcessed.toLocaleString() }} topics and proposed ${{ count: proposed.toLocaleString() }} entries.`;

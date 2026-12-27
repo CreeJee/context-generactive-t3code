@@ -711,13 +711,13 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
   });
 
-  it("puts the project's glossary in the system prompt", () => {
+  it("puts the project's vocabulary in the system prompt", () => {
     const options = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
       nativeThreadId: "native-glossary",
       resume: false,
       cwd: "/workspace",
-      projectGlossary: "[Project glossary]\n- 주문: what a customer asked for",
+      projectVocabulary: "[Project glossary]\n- 주문: what a customer asked for",
     });
     assert.include(
       (options.systemPrompt as { readonly append?: string }).append,
@@ -7242,15 +7242,15 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  it.effect("reopens an idle Claude process that started without the project's glossary", () =>
+  it.effect("reopens an idle Claude process that started without the project's vocabulary", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();
-      const projectGlossary = "[Project glossary]\n- 주문: what a customer asked for";
+      const projectVocabulary = "[Project glossary]\n- 주문: what a customer asked for";
       yield* h.startTurn("Review this change.");
       yield* h.finishTurn();
       const without = h.claude.latestOptions();
 
-      yield* h.startTurn("Run the tests.", { runtimePolicy: { projectGlossary } });
+      yield* h.startTurn("Run the tests.", { runtimePolicy: { projectVocabulary } });
       const reopened = h.claude.latestOptions();
       assert.notStrictEqual(reopened, without);
       assert.equal(reopened?.resume, NATIVE_SESSION);

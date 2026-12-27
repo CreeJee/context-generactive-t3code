@@ -111,7 +111,7 @@ function SummaryStartRow(props: { readonly percent: number; readonly controls: C
   return (
     <SettingsRow
       {...searchable("context-agent-summary-start")}
-      description={gt`Turns go to the model as written until its context is this full, in percent. After that, earlier turns go as a summary, and the full text stays in memory for the model to read again. 0 summarizes from the start; 50 is the most. Applies from the next answer.`}
+      description={gt`Messages go to the model as written until its context is this full, in percent. After that, earlier messages go as a summary, and the full text stays in memory for the model to read again. 0 summarizes from the start; 50 is the most. Applies from the next answer.`}
       control={
         <form
           className="flex items-center gap-1"

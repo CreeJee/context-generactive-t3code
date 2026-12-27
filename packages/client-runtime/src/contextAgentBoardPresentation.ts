@@ -49,7 +49,7 @@ export type BoardCardGroupKey = ContextAgentCardStatus | "approval";
 
 /** Those that wait for a person first, then the work going on, then what waits, then done. */
 const GROUP_ORDER: ReadonlyArray<BoardCardGroupKey> = [
-  "human_decision",
+  "developer_decision",
   "approval",
   "blocked",
   "in_progress",
@@ -80,7 +80,7 @@ export function groupBoardCards(
 }
 
 export const BOARD_CARD_GROUP_LABELS = {
-  human_decision: msg({ context: "group of context-agent board cards" })`Needs a decision`,
+  developer_decision: msg({ context: "group of context-agent board cards" })`Needs a decision`,
   approval: msg({ context: "group of context-agent board cards" })`Waiting for approval`,
   blocked: msg({ context: "group of context-agent board cards" })`Blocked`,
   in_progress: msg({ context: "group of context-agent board cards" })`In progress`,
@@ -187,13 +187,13 @@ export const WIKI_ENTRY_KIND_LABELS = {
   domain_rule: msg({ context: "kind of wiki entry in conflict" })`Domain rule`,
   knowledge_article: msg({ context: "kind of wiki entry in conflict" })`Background knowledge`,
   adr: msg({ context: "kind of wiki entry in conflict" })`ADR`,
-  glossary_term: msg({ context: "kind of wiki entry in conflict" })`Glossary term`,
+  vocabulary_term: msg({ context: "kind of wiki entry in conflict" })`Vocabulary term`,
 } satisfies Record<ContextAgentWikiEntryKind, string | Msg>;
 
 export const QUESTION_ORIGIN_LABELS = {
-  new_spec: msg({ context: "origin of a stakeholder question" })`New spec`,
+  new_spec: msg({ context: "origin of a domain question" })`New spec`,
   legacy_behavior_confirmation: msg({
-    context: "origin of a stakeholder question",
+    context: "origin of a domain question",
   })`Existing behavior`,
 } satisfies Record<ContextAgentQuestionOrigin, string | Msg>;
 
@@ -228,6 +228,11 @@ export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefi
 /** Whether the board is running with every remaining card on hold. */
 export function isAllHeldWaiting(board: ContextAgentGoalBoard | null | undefined): boolean {
   return board?.running === true && board.allHeld === true;
+}
+
+/** How many checks ended without a verdict on a running board and wait for a recheck. */
+export function unjudgedCheckCount(board: ContextAgentGoalBoard | null | undefined): number {
+  return board?.running === true ? Math.max(0, board.unjudgedChecks ?? 0) : 0;
 }
 
 /** Whether a person can put this card on hold or release its hold from the board. */

@@ -231,8 +231,8 @@ interface FailedStart {
   readonly error: ContextAgentAppUnavailableError;
 }
 
-/** Runs `step` every poll until it settles, for at most the start timeout. */
-const settle = <A, E, R>(step: Effect.Effect<Option.Option<A>, E, R>) =>
+/** Polls `step` until it returns Some, for at most the start timeout. */
+const pollUntilReady = <A, E, R>(step: Effect.Effect<Option.Option<A>, E, R>) =>
   step.pipe(
     Effect.repeat({ schedule: Schedule.spaced(START_POLL), until: Option.isSome }),
     Effect.timeoutOption(START_TIMEOUT),
@@ -281,7 +281,7 @@ const make = Effect.gen(function* () {
    * writes its lock before it listens, so an owner that is starting is waited for.
    */
   const runningApp = Effect.fn("ContextAgentApp.runningApp")(function* (storageRoot: string) {
-    const found = yield* settle(
+    const found = yield* pollUntilReady(
       Effect.gen(function* () {
         const owner = yield* ownerUrl(storageRoot);
         if (Option.isNone(owner)) return Option.some(Option.none<string>());
@@ -346,7 +346,7 @@ const make = Effect.gen(function* () {
       Effect.forkIn(appsScope),
     );
 
-    const outcome = yield* settle(
+    const outcome = yield* pollUntilReady(
       Effect.gen(function* () {
         // Checked first: an app that started meanwhile takes the folder, and this one hands over.
         const owner = yield* ownerUrl(launch.storageRoot);

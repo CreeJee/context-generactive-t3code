@@ -804,17 +804,17 @@ const isSameClaudeProcess = (row: ClaudeProcessRow, current: ClaudeProcessRow | 
     current.startTimeMicros === row.startTimeMicros);
 
 /**
- * The process trees among `rows` with a process that is not `settled`. Whole trees, as what runs
+ * The process trees among `rows` with a process that is not `decided`. Whole trees, as what runs
  * above and beside a process tells whose it is.
  */
-export function unsettledClaudeProcessTrees(
+export function undecidedClaudeProcessTrees(
   rows: ReadonlyArray<ClaudeProcessRow>,
-  settled: ReadonlyMap<number, ClaudeProcessRow>,
+  decided: ReadonlyMap<number, ClaudeProcessRow>,
 ): ReadonlyArray<ClaudeProcessRow> {
   const table = indexClaudeProcessTable(rows);
   const roots = new Set(
     rows.flatMap((row) =>
-      isSameClaudeProcess(row, settled.get(row.pid))
+      isSameClaudeProcess(row, decided.get(row.pid))
         ? []
         : [processAncestors(row, table).at(-1) ?? row],
     ),
@@ -1945,27 +1945,27 @@ export const makeClaudeQueryRunner = (
       };
       work();
       // Processes stopped or known to be another's: a later look reads only what is new or undecided.
-      const settled = new Map<number, ClaudeProcessRow>();
+      const decided = new Map<number, ClaudeProcessRow>();
       /** Stops what the CLI left, and tells whether another look may find more. */
       const stopLeftovers = tracker.leftovers.pipe(
         Effect.flatMap(({ tracked, startedSince }) => {
-          const found = tracked.filter((row) => !isSameClaudeProcess(row, settled.get(row.pid)));
+          const found = tracked.filter((row) => !isSameClaudeProcess(row, decided.get(row.pid)));
           for (const row of found) {
             killClaudeDescendant(row);
-            settled.set(row.pid, row);
+            decided.set(row.pid, row);
           }
           if (startedSince === undefined) return Effect.succeed(true);
           // A detached job (`nohup … &`) can leave the tree before a poll sees it and sit in its
           // dead shell's group, so what started since the CLI is also checked for its marker.
-          const rows = unsettledClaudeProcessTrees(startedSince, settled);
+          const rows = undecidedClaudeProcessTrees(startedSince, decided);
           return withMarker(rows, marker).pipe(
             Effect.map(({ selected, undecided }) => {
               for (const row of selected) killClaudeDescendant(row);
-              for (const row of rows) settled.set(row.pid, row);
+              for (const row of rows) decided.set(row.pid, row);
               const table = indexClaudeProcessTable(rows);
               const pids = undecided.map(({ pid }) => pid);
-              for (const { pid } of claudeDescendants(table, pids)) settled.delete(pid);
-              for (const pid of pids) settled.delete(pid);
+              for (const { pid } of claudeDescendants(table, pids)) decided.delete(pid);
+              for (const pid of pids) decided.delete(pid);
               // What was stopped may have started one more process after the read.
               return found.length + selected.length + undecided.length > 0;
             }),
@@ -3110,7 +3110,7 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
-  readonly projectGlossary?: string;
+  readonly projectVocabulary?: string;
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -3308,7 +3308,7 @@ export function makeClaudeQueryOptions(input: {
               (deviceInstructions
                 ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
                 : "")),
-        ...(input.projectGlossary === undefined ? [] : [input.projectGlossary]),
+        ...(input.projectVocabulary === undefined ? [] : [input.projectVocabulary]),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -6566,8 +6566,8 @@ interface ClaudeLiveQueryContext {
   nativeThreadId: string;
   readonly settingsCwd: string | null;
   readonly launchArgSettings: ClaudeSdkSettings | undefined;
-  /** False when nothing answered for the project's glossary as the process started. */
-  readonly startedWithGlossary: boolean;
+  /** False when nothing answered for the project's vocabulary as the process started. */
+  readonly startedWithVocabulary: boolean;
   readonly query: ClaudeAgentSdkQuerySession;
   readonly queryPolicyKey: string;
   /** Leaves out what may change without ending background work: folders and renewed tokens. */
@@ -16700,15 +16700,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 (yield* Ref.get(wakeBuffers)).get(nativeThreadId)?.messages ?? [],
               ));
             // The SDK fixes suggestions and the system prompt at launch. Resume with the new option,
-            // or with a glossary that was missing then, only when no work would be lost, and keep a
+            // or with a vocabulary that was missing then, only when no work would be lost, and keep a
             // warm query enabled across automated wakes while the setting is on.
-            const missesGlossary =
-              !existing.startedWithGlossary &&
-              turnInput.runtimePolicy.projectGlossary !== undefined;
+            const missesVocabulary =
+              !existing.startedWithVocabulary &&
+              turnInput.runtimePolicy.projectVocabulary !== undefined;
             if (
               ((existing.options.promptSuggestions !== promptSuggestions &&
                 (promptSuggestions || !promptSuggestionsSetting)) ||
-                missesGlossary) &&
+                missesVocabulary) &&
               !keepsWork &&
               !heldTurnNotificationsByNativeThread.has(nativeThreadId) &&
               !sessionCronsByNativeThread.has(nativeThreadId) &&
@@ -16928,9 +16928,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
-            ...(turnInput.runtimePolicy.projectGlossary === undefined
+            ...(turnInput.runtimePolicy.projectVocabulary === undefined
               ? {}
-              : { projectGlossary: turnInput.runtimePolicy.projectGlossary }),
+              : { projectVocabulary: turnInput.runtimePolicy.projectVocabulary }),
             attachmentsDir,
             settings: adapterOptions.settings,
             promptSuggestions,
@@ -17067,7 +17067,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             nativeThreadId,
             settingsCwd: turnInput.runtimePolicy.cwd,
             launchArgSettings,
-            startedWithGlossary: turnInput.runtimePolicy.projectGlossary !== undefined,
+            startedWithVocabulary: turnInput.runtimePolicy.projectVocabulary !== undefined,
             query: querySession,
             queryPolicyKey: openedQueryPolicyKey,
             backgroundWorkPolicyKey,

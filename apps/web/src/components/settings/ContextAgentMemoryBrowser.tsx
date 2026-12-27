@@ -421,7 +421,7 @@ function ProjectMemory(props: {
                 {memoryData?.mode === "search"
                   ? gt`No matching memory nodes were found for this query.`
                   : kindFilter === "curated" && activeTopic === null
-                    ? gt`No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw turns.`
+                    ? gt`No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw messages.`
                     : gt`No stored memory nodes match the current filters yet.`}
               </p>
               {memoryData?.mode === "browse" && kindFilter === "curated" && activeTopic === null ? (

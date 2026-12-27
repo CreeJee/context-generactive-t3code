@@ -121,7 +121,7 @@ const snapshot: ContextAgentBoardSnapshot = {
     merge: null,
     outcomes: [],
     cards: [
-      card("c1", "human_decision"),
+      card("c1", "developer_decision"),
       card("c2", "backlog", { review: { decision: "ask", reason: "It touches CI." } }),
     ],
   },
@@ -248,7 +248,7 @@ it("shows a read-only client what waits, without the answers", () => {
   }
 });
 
-it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoint 2 briefing", async () => {
+it("renders Checkpoint 1, domain questions, SpecCheckRejected and Checkpoint 2 briefing", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",
@@ -293,7 +293,7 @@ it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoin
           pullRequestAvailable: false,
           domainChanges: 1,
           adrChanges: 0,
-          glossaryChanges: 0,
+          vocabularyChanges: 0,
           unansweredDefaults: 1,
           assumptions: 1,
         }),
@@ -324,7 +324,7 @@ it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoin
         },
       ],
       adrs: [],
-      glossaryTerms: [],
+      vocabularyTerms: [],
       diffSummaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
       conflicts: [],
     },
@@ -399,7 +399,7 @@ it("renders Checkpoint 1, stakeholder questions, SpecCheckRejected and Checkpoin
         environmentId,
         input: {
           threadId,
-          command: ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+          command: ContextAgentCommand.cases.AnswerDomainQuestion.make({
             questionId: "q1",
             choiceId: "yes",
           }),
@@ -489,13 +489,25 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       stageOnly: false,
       planStatus: "executing",
       allHeld: true,
+      unjudgedChecks: 2,
     },
   };
+  board.sent = [];
   const heldSheet = renderSheet();
   try {
     expect(heldSheet.container.textContent).toContain(
       "All remaining cards are on hold: release a card to continue.",
     );
+    expect(heldSheet.container.textContent).toContain(
+      "2 checks ended without a verdict and wait to run again.",
+    );
+    await heldSheet.press("Check again");
+    expect(board.sent).toEqual([
+      {
+        environmentId,
+        input: { threadId, command: ContextAgentCommand.cases.RecheckChecks.make({}) },
+      },
+    ]);
   } finally {
     heldSheet.unmount();
   }

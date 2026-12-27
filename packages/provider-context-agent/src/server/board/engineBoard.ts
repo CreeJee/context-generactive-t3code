@@ -38,7 +38,7 @@ import {
   type ContextAgentToolApproval,
   type ContextAgentTranscriptTool,
   ContextAgentWikiConflict,
-  ContextAgentWikiEntryKind,
+  type ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -346,7 +346,7 @@ export interface EngineBoard {
 }
 
 const boardCard = (card: EnginePlanCard, index: number): Option.Option<EngineBoardCard> => {
-  const status = card.status;
+  const status = card.status === "human_decision" ? "developer_decision" : card.status;
   if (!isCardStatus(status)) return Option.none();
   return Option.some({
     id: card.id,
@@ -581,6 +581,9 @@ const decodeKanbanView = Schema.decodeUnknownOption(
       plannerStalled: Schema.optional(Schema.Boolean),
       goalPaused: Schema.optional(Schema.Boolean),
       allHeld: Schema.optional(Schema.Boolean),
+      unjudgedCards: Schema.optional(Schema.Array(Schema.Unknown)),
+      unjudgedOutcomes: Schema.optional(Schema.Array(Schema.Unknown)),
+      goalCheck: Schema.optional(Schema.NullOr(Schema.Unknown)),
       schedule: Schema.optional(
         Schema.NullOr(
           Schema.Struct({
@@ -616,6 +619,7 @@ export interface EngineKanban {
   readonly plannerStalled: boolean;
   readonly paused: boolean;
   readonly allHeld: boolean;
+  readonly unjudgedChecks: number;
   readonly targetBranch: string | null;
   readonly merge: ContextAgentGoalMerge | null;
   readonly cards: ReadonlyMap<string, EngineKanbanCard>;
@@ -638,6 +642,10 @@ export const readKanban = (
         plannerStalled: kanban.plannerStalled ?? false,
         paused: kanban.goalPaused ?? false,
         allHeld: kanban.allHeld ?? false,
+        unjudgedChecks:
+          (kanban.unjudgedCards?.length ?? 0) +
+          (kanban.unjudgedOutcomes?.length ?? 0) +
+          (kanban.goalCheck != null ? 1 : 0),
         targetBranch: kanban.schedule?.targetBranch ?? null,
         merge: goalMerge(kanban.schedule?.merge ?? null),
         cards: new Map(
@@ -884,7 +892,7 @@ export interface EngineAgentTranscript {
 }
 
 /**
- * The board agent's newest `limit` messages. An agent the app does not have, or one a chat turn
+ * The board agent's newest `limit` messages. An agent the app does not have, or one a chat run
  * started rather than the board, reads as unknown.
  */
 export const readAgentTranscript = (
@@ -934,7 +942,8 @@ const EngineDecisionKind = JsonTaggedUnion({
     prAvailable: Schema.Boolean,
     domainChanges: Schema.Finite,
     adrChanges: Schema.Finite,
-    glossaryChanges: Schema.Finite,
+    vocabularyChanges: Schema.optional(Schema.Finite),
+    glossaryChanges: Schema.optional(Schema.Finite),
     unansweredDefaults: Schema.Finite,
     assumptions: Schema.Finite,
   },
@@ -1041,6 +1050,7 @@ const decisionQuestion = (kind: EngineDecisionKind) =>
       prAvailable,
       domainChanges,
       adrChanges,
+      vocabularyChanges,
       glossaryChanges,
       unansweredDefaults,
       assumptions,
@@ -1052,7 +1062,7 @@ const decisionQuestion = (kind: EngineDecisionKind) =>
           pullRequestAvailable: prAvailable,
           domainChanges: count(domainChanges),
           adrChanges: count(adrChanges),
-          glossaryChanges: count(glossaryChanges),
+          vocabularyChanges: count(vocabularyChanges ?? glossaryChanges ?? 0),
           unansweredDefaults: count(unansweredDefaults),
           assumptions: count(assumptions),
         }),
@@ -1351,6 +1361,9 @@ const BOARD_CHANGES = {
 const decodeLoopRestarted = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ restarted: Schema.Literal(true) })),
 );
+const decodeChecksRechecked = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ rechecked: Schema.Literal(true) })),
+);
 
 /** What a person does to a card or the board's loop, as `POST …/kanban` takes it. */
 export const EngineKanbanCommand = JsonTaggedUnion({
@@ -1359,14 +1372,17 @@ export const EngineKanbanCommand = JsonTaggedUnion({
   Hold: { cardId: Schema.String },
   Release: { cardId: Schema.String },
   RestartLoop: {},
+  RecheckOutcomes: {},
 });
 export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
 const isRestartLoop = EngineKanbanCommand.guards.RestartLoop;
+const isRecheckOutcomes = EngineKanbanCommand.guards.RecheckOutcomes;
 const encodeKanbanCommand = Schema.encodeEffect(EngineKanbanCommand);
 
 /**
- * Approves, cancels, holds or releases a card, or restarts the board's loop. A card's answer says
- * whether the change applied or waits for the Goal's planner, which settles a change to a running card.
+ * Approves, cancels, holds or releases a card, restarts the board's loop, or reruns checks that
+ * ended without a verdict. A card's answer says whether the change applied or waits for the
+ * Goal's planner, which reconciles a change to a running card.
  */
 export const changeKanban = (
   httpClient: HttpClient.HttpClient,
@@ -1382,12 +1398,18 @@ export const changeKanban = (
         sessionId,
         path: "kanban",
         body,
-        what: isRestartLoop(command) ? "the restart" : "the card change",
+        what: isRestartLoop(command)
+          ? "the restart"
+          : isRecheckOutcomes(command)
+            ? "the recheck"
+            : "the card change",
         refusals: NOT_WAITING,
         accept: (_status, answer) =>
           isRestartLoop(command)
             ? Option.as(decodeLoopRestarted(answer), "applied" as const)
-            : Option.map(decodeBoardChange(answer), EngineBoardChange.match(BOARD_CHANGES)),
+            : isRecheckOutcomes(command)
+              ? Option.as(decodeChecksRechecked(answer), "applied" as const)
+              : Option.map(decodeBoardChange(answer), EngineBoardChange.match(BOARD_CHANGES)),
       }),
     ),
   );
@@ -1495,7 +1517,7 @@ const EngineAdr = Schema.Struct({
   modulePaths: Schema.Array(Schema.String),
 });
 
-const EngineGlossaryTerm = Schema.Struct({
+const EngineVocabularyTerm = Schema.Struct({
   domainTerm: Schema.String,
   codeTerm: Schema.String,
   meaning: Schema.String,
@@ -1503,14 +1525,27 @@ const EngineGlossaryTerm = Schema.Struct({
   provenance: Schema.optional(EngineWikiProvenance),
 });
 
+// Accept legacy 0.11.4 "glossary_term" alongside "vocabulary_term".
+const EngineWikiEntryKind = Schema.Literals([
+  "domain_page",
+  "domain_rule",
+  "knowledge_article",
+  "adr",
+  "vocabulary_term",
+  "glossary_term",
+]);
+
+const mapWikiEntryKind = (kind: typeof EngineWikiEntryKind.Type): ContextAgentWikiEntryKind =>
+  kind === "glossary_term" ? "vocabulary_term" : kind;
+
 const EngineWikiConflict = JsonTaggedUnion({
   overlay_overlap: {
-    kind: ContextAgentWikiEntryKind,
+    kind: EngineWikiEntryKind,
     key: Schema.String,
     otherGoalInstanceId: Schema.String,
   },
   base_changed: {
-    kind: ContextAgentWikiEntryKind,
+    kind: EngineWikiEntryKind,
     key: Schema.String,
     baseRevisionAtOpen: Schema.Finite,
     changedRevision: Schema.Finite,
@@ -1523,8 +1558,8 @@ const decodeWikiDomainPage = Schema.decodeUnknownOption(
 const decodeWikiAdr = Schema.decodeUnknownOption(
   Schema.Struct({ value: EngineAdr, fromOverlay: Schema.Boolean }),
 );
-const decodeWikiGlossaryTerm = Schema.decodeUnknownOption(
-  Schema.Struct({ value: EngineGlossaryTerm, fromOverlay: Schema.Boolean }),
+const decodeWikiVocabularyTerm = Schema.decodeUnknownOption(
+  Schema.Struct({ value: EngineVocabularyTerm, fromOverlay: Schema.Boolean }),
 );
 const decodeWikiConflict = Schema.decodeUnknownOption(EngineWikiConflict);
 const decodeSessionWikiView = Schema.decodeUnknownOption(
@@ -1536,7 +1571,8 @@ const decodeSessionWikiView = Schema.decodeUnknownOption(
         baseRevision: Schema.Finite,
         domainPages: Schema.Array(Schema.Unknown),
         adrs: Schema.Array(Schema.Unknown),
-        glossaryTerms: Schema.Array(Schema.Unknown),
+        vocabularyTerms: Schema.optional(Schema.Array(Schema.Unknown)),
+        glossaryTerms: Schema.optional(Schema.Array(Schema.Unknown)),
       }),
       diff: Schema.Struct({ summaryMarkdown: Schema.String }),
       conflicts: Schema.Array(Schema.Unknown),
@@ -1622,27 +1658,28 @@ export const readWiki = (
           }),
         ),
       );
-      const glossaryTerms = wiki.view.glossaryTerms.flatMap((item) =>
-        Option.toArray(
-          Option.map(decodeWikiGlossaryTerm(item), ({ value, fromOverlay }) => ({
-            domainTerm: cutTitle(value.domainTerm),
-            codeTerm: cutTitle(value.codeTerm),
-            meaning: cutNote(value.meaning),
-            forbiddenSynonyms: value.forbiddenSynonyms.map(cutTitle),
-            ...(value.provenance === undefined
-              ? {}
-              : {
-                  provenance: {
-                    source: value.provenance.source,
-                    quote: cutNote(value.provenance.quote),
-                    ...(value.provenance.nodeId === undefined
-                      ? {}
-                      : { nodeId: value.provenance.nodeId }),
-                  },
-                }),
-            fromOverlay,
-          })),
-        ),
+      const vocabularyTerms = (wiki.view.vocabularyTerms ?? wiki.view.glossaryTerms ?? []).flatMap(
+        (item) =>
+          Option.toArray(
+            Option.map(decodeWikiVocabularyTerm(item), ({ value, fromOverlay }) => ({
+              domainTerm: cutTitle(value.domainTerm),
+              codeTerm: cutTitle(value.codeTerm),
+              meaning: cutNote(value.meaning),
+              forbiddenSynonyms: value.forbiddenSynonyms.map(cutTitle),
+              ...(value.provenance === undefined
+                ? {}
+                : {
+                    provenance: {
+                      source: value.provenance.source,
+                      quote: cutNote(value.provenance.quote),
+                      ...(value.provenance.nodeId === undefined
+                        ? {}
+                        : { nodeId: value.provenance.nodeId }),
+                    },
+                  }),
+              fromOverlay,
+            })),
+          ),
       );
       const conflicts = wiki.conflicts.flatMap((item) =>
         Option.toArray(
@@ -1650,13 +1687,13 @@ export const readWiki = (
             EngineWikiConflict.match(conflict, {
               overlay_overlap: ({ kind, key, otherGoalInstanceId }) =>
                 ContextAgentWikiConflict.cases.OverlayOverlap.make({
-                  kind,
+                  kind: mapWikiEntryKind(kind),
                   key: cutTitle(key),
                   otherGoalInstanceId,
                 }),
               base_changed: ({ kind, key, baseRevisionAtOpen, changedRevision }) =>
                 ContextAgentWikiConflict.cases.BaseChanged.make({
-                  kind,
+                  kind: mapWikiEntryKind(kind),
                   key: cutTitle(key),
                   baseRevisionAtOpen: count(baseRevisionAtOpen),
                   changedRevision: count(changedRevision),
@@ -1674,7 +1711,7 @@ export const readWiki = (
             domainPages.some((page) => page.fromOverlay) || adrs.some((adr) => adr.fromOverlay),
           domainPages,
           adrs,
-          glossaryTerms,
+          vocabularyTerms,
           diffSummaryMarkdown: cutWikiText(wiki.diff.summaryMarkdown),
           conflicts,
         },
@@ -1702,7 +1739,7 @@ const EngineQuestionAnswer = Schema.Struct({
   answeredAt: Schema.String,
 });
 
-const EngineStakeholderQuestion = Schema.Struct({
+const EngineDomainQuestion = Schema.Struct({
   questionId: Schema.String,
   number: Schema.Finite,
   recipientRole: Schema.String,
@@ -1723,7 +1760,7 @@ const EngineQuestionBundle = Schema.Struct({
   copyText: Schema.String,
 });
 
-const decodeStakeholderQuestion = Schema.decodeUnknownOption(EngineStakeholderQuestion);
+const decodeDomainQuestion = Schema.decodeUnknownOption(EngineDomainQuestion);
 const decodeQuestionBundle = Schema.decodeUnknownOption(EngineQuestionBundle);
 const decodeSessionQuestionsView = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -1742,7 +1779,7 @@ export interface EngineGoalQuestions {
   readonly questions: ContextAgentGoalQuestions;
 }
 
-/** The Goal's stakeholder questions, copy bundles and answers; null when the conversation has no Goal. */
+/** The Goal's domain questions, copy bundles and answers; null when the conversation has no Goal. */
 export const readQuestions = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
@@ -1754,7 +1791,7 @@ export const readQuestions = (
       questions: {
         questions: view.questions.flatMap((item) =>
           Option.toArray(
-            Option.map(decodeStakeholderQuestion(item), (question) => ({
+            Option.map(decodeDomainQuestion(item), (question) => ({
               questionId: question.questionId,
               number: count(question.number),
               recipientRole: cutTitle(question.recipientRole),
@@ -1909,8 +1946,8 @@ const QUESTION_REFUSALS = {
   choice_invalid: "choice_invalid",
 } satisfies Record<string, ContextAgentCommandError["reason"]>;
 
-/** Records a stakeholder's answer to a Goal question (4-A reconciliation). */
-export const answerStakeholderQuestion = (
+/** Records an answer to a Goal domain question (4-A reconciliation). */
+export const answerDomainQuestion = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,

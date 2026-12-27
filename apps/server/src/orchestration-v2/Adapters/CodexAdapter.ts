@@ -175,7 +175,7 @@ import {
 } from "../../provider/CodexAudio.ts";
 import {
   buildCodexAdditionalContext,
-  buildCodexGlossaryContext,
+  buildCodexVocabularyContext,
 } from "../../provider/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
@@ -1074,13 +1074,13 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
     const additionalContext =
       t3Context === undefined &&
       workspaceContext === undefined &&
-      input.runtimePolicy.projectGlossary === undefined &&
+      input.runtimePolicy.projectVocabulary === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
         : {
             ...t3Context,
             ...workspaceContext,
-            ...buildCodexGlossaryContext(input.runtimePolicy.projectGlossary ?? ""),
+            ...buildCodexVocabularyContext(input.runtimePolicy.projectVocabulary ?? ""),
             ...appContext,
           };
     return yield* decodeCodexTurnStartParams({
