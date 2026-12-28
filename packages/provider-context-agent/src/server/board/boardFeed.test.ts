@@ -1035,7 +1035,7 @@ describe("context-agent board feed", () => {
               prAvailable: false,
               domainChanges: 1,
               adrChanges: 1,
-              vocabularyChanges: 1,
+              glossaryChanges: 1,
               unansweredDefaults: 1,
               assumptions: 1,
             },
@@ -1105,7 +1105,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
-            vocabularyTerms: [
+            glossaryTerms: [
               {
                 value: {
                   domainTerm: "토큰",
@@ -1375,7 +1375,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { baseRevision: 1, domainPages: [], adrs: [], vocabularyTerms: [] },
+        view: { baseRevision: 1, domainPages: [], adrs: [], glossaryTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };

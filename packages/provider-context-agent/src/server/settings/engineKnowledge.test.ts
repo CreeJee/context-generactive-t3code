@@ -93,7 +93,7 @@ describe("context-agent project wiki & knowledge base", () => {
               },
             ],
             adrs: [],
-            vocabularyTerms: [],
+            glossaryTerms: [],
           },
           diff: null,
           conflicts: [],
@@ -199,7 +199,7 @@ describe("context-agent project wiki & knowledge base", () => {
         command: Remove.make({ term: "주문", asRead: term }),
       });
       assert.deepEqual(result.vocabulary, [term]);
-      assert.equal(sent[0]?.path, "/api/projects/proj-1/vocabulary");
+      assert.equal(sent[0]?.path, "/api/projects/proj-1/glossary");
       assert.deepEqual(
         sent.map(({ body }) => JSON.parse(body)),
         [
@@ -334,7 +334,7 @@ describe("context-agent project wiki & knowledge base", () => {
             domainRules: 2,
             knowledgeArticles: 1,
             adrs: 0,
-            vocabularyTerms: 3,
+            glossaryTerms: 3,
           },
           skippedImpure: 1,
           skippedWithoutUserStatement: 2,

@@ -38,7 +38,7 @@ import {
   type ContextAgentToolApproval,
   type ContextAgentTranscriptTool,
   ContextAgentWikiConflict,
-  type ContextAgentWikiEntryKind,
+  ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -306,7 +306,7 @@ const EnginePlanCard = Schema.Struct({
 });
 type EnginePlanCard = typeof EnginePlanCard.Type;
 const decodePlanCard = Schema.decodeUnknownOption(EnginePlanCard);
-const isCardStatus = Schema.is(ContextAgentCardStatus);
+const decodeCardStatus = Schema.decodeUnknownOption(ContextAgentCardStatus);
 const isPlanStatus = Schema.is(ContextAgentPlanStatus);
 
 const EngineOutcomeStatus = engineUnion(
@@ -345,10 +345,8 @@ export interface EngineBoard {
   readonly outcomes: ReadonlyArray<ContextAgentBoardOutcome>;
 }
 
-const boardCard = (card: EnginePlanCard, index: number): Option.Option<EngineBoardCard> => {
-  const status = card.status === "human_decision" ? "developer_decision" : card.status;
-  if (!isCardStatus(status)) return Option.none();
-  return Option.some({
+const boardCard = (card: EnginePlanCard, index: number): Option.Option<EngineBoardCard> =>
+  Option.map(decodeCardStatus(card.status), (status) => ({
     id: card.id,
     number: index + 1,
     title: cutTitle(card.title),
@@ -365,8 +363,7 @@ const boardCard = (card: EnginePlanCard, index: number): Option.Option<EngineBoa
           },
     outcomes: card.outcomes ?? [],
     dependsOn: card.dependsOn ?? [],
-  });
-};
+  }));
 
 /** The Plan's cards, in its order, and the Goal's outcomes with where each stands. */
 export const readBoard = (
@@ -942,8 +939,7 @@ const EngineDecisionKind = JsonTaggedUnion({
     prAvailable: Schema.Boolean,
     domainChanges: Schema.Finite,
     adrChanges: Schema.Finite,
-    vocabularyChanges: Schema.optional(Schema.Finite),
-    glossaryChanges: Schema.optional(Schema.Finite),
+    glossaryChanges: Schema.Finite,
     unansweredDefaults: Schema.Finite,
     assumptions: Schema.Finite,
   },
@@ -1050,7 +1046,6 @@ const decisionQuestion = (kind: EngineDecisionKind) =>
       prAvailable,
       domainChanges,
       adrChanges,
-      vocabularyChanges,
       glossaryChanges,
       unansweredDefaults,
       assumptions,
@@ -1062,7 +1057,7 @@ const decisionQuestion = (kind: EngineDecisionKind) =>
           pullRequestAvailable: prAvailable,
           domainChanges: count(domainChanges),
           adrChanges: count(adrChanges),
-          vocabularyChanges: count(vocabularyChanges ?? glossaryChanges ?? 0),
+          vocabularyChanges: count(glossaryChanges),
           unansweredDefaults: count(unansweredDefaults),
           assumptions: count(assumptions),
         }),
@@ -1526,27 +1521,14 @@ const EngineVocabularyTerm = Schema.Struct({
   provenance: Schema.optional(EngineWikiProvenance),
 });
 
-// Accept legacy 0.11.4 "glossary_term" alongside "vocabulary_term".
-const EngineWikiEntryKind = Schema.Literals([
-  "domain_page",
-  "domain_rule",
-  "knowledge_article",
-  "adr",
-  "vocabulary_term",
-  "glossary_term",
-]);
-
-const mapWikiEntryKind = (kind: typeof EngineWikiEntryKind.Type): ContextAgentWikiEntryKind =>
-  kind === "glossary_term" ? "vocabulary_term" : kind;
-
 const EngineWikiConflict = JsonTaggedUnion({
   overlay_overlap: {
-    kind: EngineWikiEntryKind,
+    kind: ContextAgentWikiEntryKind,
     key: Schema.String,
     otherGoalInstanceId: Schema.String,
   },
   base_changed: {
-    kind: EngineWikiEntryKind,
+    kind: ContextAgentWikiEntryKind,
     key: Schema.String,
     baseRevisionAtOpen: Schema.Finite,
     changedRevision: Schema.Finite,
@@ -1572,8 +1554,7 @@ const decodeSessionWikiView = Schema.decodeUnknownOption(
         baseRevision: Schema.Finite,
         domainPages: Schema.Array(Schema.Unknown),
         adrs: Schema.Array(Schema.Unknown),
-        vocabularyTerms: Schema.optional(Schema.Array(Schema.Unknown)),
-        glossaryTerms: Schema.optional(Schema.Array(Schema.Unknown)),
+        glossaryTerms: Schema.Array(Schema.Unknown),
       }),
       diff: Schema.Struct({ summaryMarkdown: Schema.String }),
       conflicts: Schema.Array(Schema.Unknown),
@@ -1659,28 +1640,27 @@ export const readWiki = (
           }),
         ),
       );
-      const vocabularyTerms = (wiki.view.vocabularyTerms ?? wiki.view.glossaryTerms ?? []).flatMap(
-        (item) =>
-          Option.toArray(
-            Option.map(decodeWikiVocabularyTerm(item), ({ value, fromOverlay }) => ({
-              domainTerm: cutTitle(value.domainTerm),
-              codeTerm: cutTitle(value.codeTerm),
-              meaning: cutNote(value.meaning),
-              forbiddenSynonyms: value.forbiddenSynonyms.map(cutTitle),
-              ...(value.provenance === undefined
-                ? {}
-                : {
-                    provenance: {
-                      source: value.provenance.source,
-                      quote: cutNote(value.provenance.quote),
-                      ...(value.provenance.nodeId === undefined
-                        ? {}
-                        : { nodeId: value.provenance.nodeId }),
-                    },
-                  }),
-              fromOverlay,
-            })),
-          ),
+      const vocabularyTerms = wiki.view.glossaryTerms.flatMap((item) =>
+        Option.toArray(
+          Option.map(decodeWikiVocabularyTerm(item), ({ value, fromOverlay }) => ({
+            domainTerm: cutTitle(value.domainTerm),
+            codeTerm: cutTitle(value.codeTerm),
+            meaning: cutNote(value.meaning),
+            forbiddenSynonyms: value.forbiddenSynonyms.map(cutTitle),
+            ...(value.provenance === undefined
+              ? {}
+              : {
+                  provenance: {
+                    source: value.provenance.source,
+                    quote: cutNote(value.provenance.quote),
+                    ...(value.provenance.nodeId === undefined
+                      ? {}
+                      : { nodeId: value.provenance.nodeId }),
+                  },
+                }),
+            fromOverlay,
+          })),
+        ),
       );
       const conflicts = wiki.conflicts.flatMap((item) =>
         Option.toArray(
@@ -1688,13 +1668,13 @@ export const readWiki = (
             EngineWikiConflict.match(conflict, {
               overlay_overlap: ({ kind, key, otherGoalInstanceId }) =>
                 ContextAgentWikiConflict.cases.OverlayOverlap.make({
-                  kind: mapWikiEntryKind(kind),
+                  kind,
                   key: cutTitle(key),
                   otherGoalInstanceId,
                 }),
               base_changed: ({ kind, key, baseRevisionAtOpen, changedRevision }) =>
                 ContextAgentWikiConflict.cases.BaseChanged.make({
-                  kind: mapWikiEntryKind(kind),
+                  kind,
                   key: cutTitle(key),
                   baseRevisionAtOpen: count(baseRevisionAtOpen),
                   changedRevision: count(changedRevision),

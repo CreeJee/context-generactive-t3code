@@ -36,7 +36,8 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   answerProjectQuestion: "contextAgent.answerProjectQuestion",
   readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
   runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
-  editProjectVocabulary: "contextAgent.editProjectVocabulary",
+  // The name v0.11.0 clients and servers know it by.
+  editProjectVocabulary: "contextAgent.editProjectGlossary",
 } as const;
 
 export const ContextAgentSubscribeAccountsInput = Schema.Struct({ instanceId: ProviderInstanceId });
@@ -859,7 +860,7 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   openBundles: Schema.Array(ContextAgentQuestionBundle),
   openAllCopyText: Schema.String,
   markdownFiles: Schema.Record(Schema.String, Schema.String),
-});
+}).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms", vocabulary: "glossary" }));
 export type ContextAgentProjectWikiData = typeof ContextAgentProjectWikiData.Type;
 
 export const ContextAgentProjectWikiResult = Schema.TaggedUnion({
@@ -1020,7 +1021,7 @@ export const ContextAgentWikiCompileAdded = Schema.Struct({
   knowledgeArticles: Schema.Int,
   adrs: Schema.Int,
   vocabularyTerms: Schema.Int,
-});
+}).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }));
 export type ContextAgentWikiCompileAdded = typeof ContextAgentWikiCompileAdded.Type;
 
 export const ContextAgentWikiCompileState = Schema.TaggedUnion({
@@ -1129,7 +1130,7 @@ export type ContextAgentEditProjectVocabularyInput =
 /** The vocabulary as it is after the change. */
 export const ContextAgentEditProjectVocabularyResult = Schema.Struct({
   vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
-});
+}).pipe(Schema.encodeKeys({ vocabulary: "glossary" }));
 export type ContextAgentEditProjectVocabularyResult =
   typeof ContextAgentEditProjectVocabularyResult.Type;
 

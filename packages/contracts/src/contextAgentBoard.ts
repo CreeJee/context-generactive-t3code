@@ -3,6 +3,7 @@
  * snapshot per engine change. Later parts (decisions, approvals) join the snapshot as optional
  * keys, so an older client keeps decoding a newer server's snapshots.
  */
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -65,17 +66,33 @@ export const ContextAgentBoardAgent = Schema.Struct({
 });
 export type ContextAgentBoardAgent = typeof ContextAgentBoardAgent.Type;
 
-/** A card's column on the Goal's board, in the engine's words. */
-export const ContextAgentCardStatus = Schema.Literals([
-  "backlog",
-  "ready",
-  "in_progress",
-  "verify",
-  "developer_decision",
-  "done",
-  "blocked",
+/**
+ * A card's column on the Goal's board, in the engine's words. A name that changed after v0.11.0,
+ * here and below, still goes over the wire as v0.11.0 knows it, so a client and a server of
+ * different releases read each other.
+ */
+export const ContextAgentCardStatus = Schema.Union([
+  Schema.Literals(["backlog", "ready", "in_progress", "verify", "done", "blocked"]),
+  Schema.Literal("human_decision").transform("developer_decision"),
 ]);
 export type ContextAgentCardStatus = typeof ContextAgentCardStatus.Type;
+
+/** A case v0.11.0 knows by the tag `released`. */
+const releasedCase = <
+  const Released extends string,
+  const Tag extends string,
+  const Fields extends Schema.Struct.Fields,
+>(
+  released: Released,
+  tag: Tag,
+  fields: Fields,
+) =>
+  Schema.Struct({
+    _tag: Schema.Literal(released)
+      .transform(tag)
+      .pipe(Schema.withConstructorDefault(Effect.succeed(tag))),
+    ...fields,
+  });
 
 /**
  * Why the board stopped or delayed a card: it waits to try again after a failure, the planner
@@ -268,29 +285,38 @@ export const ContextAgentDecisionKind = Schema.Literals([
 export type ContextAgentDecisionKind = typeof ContextAgentDecisionKind.Type;
 
 /** What a card's decision asks, with the facts the engine saw. File lists are cut short. */
-export const ContextAgentDecisionQuestion = Schema.TaggedUnion({
+export const ContextAgentDecisionQuestion = Schema.Union([
   /** Taking the card into the Goal branch kept conflicting in these files. */
-  IntegrationConflict: { files: Schema.Array(Schema.String) },
+  Schema.TaggedStruct("IntegrationConflict", { files: Schema.Array(Schema.String) }),
   /** The planner could not tell how a change of the Goal affects the card. */
-  ImpactUnclear: { fromGoalVersion: Schema.Int, toGoalVersion: Schema.Int },
+  Schema.TaggedStruct("ImpactUnclear", { fromGoalVersion: Schema.Int, toGoalVersion: Schema.Int }),
   /** Every attempt of the card failed. */
-  RetryExhausted: { attempts: NonNegativeInt },
+  Schema.TaggedStruct("RetryExhausted", { attempts: NonNegativeInt }),
   /** The Goal would merge into a protected branch, which it never does by itself. */
-  ProtectedBranchMerge: { targetBranch: Schema.String, pullRequestAvailable: Schema.Boolean },
+  Schema.TaggedStruct("ProtectedBranchMerge", {
+    targetBranch: Schema.String,
+    pullRequestAvailable: Schema.Boolean,
+  }),
   /** Merging the target branch into the Goal branch conflicted in these files. */
-  MergeConflict: { targetBranch: Schema.String, files: Schema.Array(Schema.String) },
+  Schema.TaggedStruct("MergeConflict", {
+    targetBranch: Schema.String,
+    files: Schema.Array(Schema.String),
+  }),
   /** The card's files overlap a card of another Goal that has not merged yet. */
-  FileOverlap: { otherCardId: Schema.String, files: Schema.Array(Schema.String) },
+  Schema.TaggedStruct("FileOverlap", {
+    otherCardId: Schema.String,
+    files: Schema.Array(Schema.String),
+  }),
   /** Goal-level blind interface or behavioral spec check rejected the Goal branch twice. */
-  SpecCheckRejected: {
+  Schema.TaggedStruct("SpecCheckRejected", {
     check: Schema.Literals(["interface", "behavioral_spec"]),
     rejections: NonNegativeInt,
     specSummary: Schema.String,
     extractedSignature: Schema.String,
     rejectionReason: Schema.String,
-  },
+  }),
   /** Checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
-  PreReleaseReview: {
+  Schema.TaggedStruct("PreReleaseReview", {
     targetBranch: Schema.String,
     protectedBranch: Schema.Boolean,
     pullRequestAvailable: Schema.Boolean,
@@ -299,8 +325,8 @@ export const ContextAgentDecisionQuestion = Schema.TaggedUnion({
     vocabularyChanges: NonNegativeInt,
     unansweredDefaults: NonNegativeInt,
     assumptions: NonNegativeInt,
-  },
-});
+  }).pipe(Schema.encodeKeys({ vocabularyChanges: "glossaryChanges" })),
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type ContextAgentDecisionQuestion = typeof ContextAgentDecisionQuestion.Type;
 
 /** An answer to a card's decision; which ones a question takes is on the decision. */
@@ -440,12 +466,9 @@ export const ContextAgentWikiVocabularyTerm = Schema.Struct({
 });
 export type ContextAgentWikiVocabularyTerm = typeof ContextAgentWikiVocabularyTerm.Type;
 
-export const ContextAgentWikiEntryKind = Schema.Literals([
-  "domain_page",
-  "domain_rule",
-  "knowledge_article",
-  "adr",
-  "vocabulary_term",
+export const ContextAgentWikiEntryKind = Schema.Union([
+  Schema.Literals(["domain_page", "domain_rule", "knowledge_article", "adr"]),
+  Schema.Literal("glossary_term").transform("vocabulary_term"),
 ]);
 export type ContextAgentWikiEntryKind = typeof ContextAgentWikiEntryKind.Type;
 
@@ -473,7 +496,7 @@ export const ContextAgentGoalWiki = Schema.Struct({
   vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
-});
+}).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }));
 export type ContextAgentGoalWiki = typeof ContextAgentGoalWiki.Type;
 
 export const ContextAgentQuestionOrigin = Schema.Literals([
@@ -683,49 +706,49 @@ export class ContextAgentReadError extends Schema.TaggedError<ContextAgentReadEr
  * What a client asks of a thread's context-agent board. One RPC carries them all, so each later
  * one is a new case, not a new method to register and authorize.
  */
-export const ContextAgentCommand = Schema.TaggedUnion({
+export const ContextAgentCommand = Schema.Union([
   /**
    * A person's message to a board agent. A running agent reads it when one of its tool calls
    * returns; an ended card agent is woken in its conversation, or the message goes to the Goal's
    * planner when its card cannot reopen.
    */
-  SendCardAgentMessage: { subagentId: Schema.String, text: Schema.String },
+  Schema.TaggedStruct("SendCardAgentMessage", { subagentId: Schema.String, text: Schema.String }),
   /** Answers a card's decision for the facts the person saw, as the decision names them. */
-  AnswerDecision: {
+  Schema.TaggedStruct("AnswerDecision", {
     requestId: Schema.String,
     goalInstanceId: Schema.String,
     cardId: Schema.String,
     factsSeq: NonNegativeInt,
     kind: ContextAgentDecisionKind,
     choice: ContextAgentDecisionChoice,
-  },
+  }),
   /** Lets a card the planner added while the board ran start. */
-  ApproveCard: { cardId: Schema.String },
+  Schema.TaggedStruct("ApproveCard", { cardId: Schema.String }),
   /** Takes a card off the Plan; refusing a card that waits for approval is cancelling it. */
-  CancelCard: { cardId: Schema.String },
+  Schema.TaggedStruct("CancelCard", { cardId: Schema.String }),
   /** Answers a board agent's tool call that waits for a person. */
-  AnswerApproval: { approvalId: Schema.String, approved: Schema.Boolean },
+  Schema.TaggedStruct("AnswerApproval", { approvalId: Schema.String, approved: Schema.Boolean }),
   /** Runs the board's loop again after it stopped on repeated errors. */
-  RestartLoop: {},
+  Schema.TaggedStruct("RestartLoop", {}),
   /** Runs again the card, outcome, and Goal checks that ended without a verdict. */
-  RerunUnjudgedChecks: {},
+  Schema.TaggedStruct("RerunUnjudgedChecks", {}),
   /** Puts a backlog or ready card on hold so nothing starts it until released. */
-  HoldCard: { cardId: Schema.String },
+  Schema.TaggedStruct("HoldCard", { cardId: Schema.String }),
   /** Releases a held card so the board can run it again. */
-  ReleaseCard: { cardId: Schema.String },
+  Schema.TaggedStruct("ReleaseCard", { cardId: Schema.String }),
   /** Approves a staged `ready` Plan (`/goal --stage`) and starts the Goal board. */
-  StartBoard: {},
+  Schema.TaggedStruct("StartBoard", {}),
   /** Checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
-  ApproveWikiOverlay: {},
+  Schema.TaggedStruct("ApproveWikiOverlay", {}),
   /** Reopens an approved wiki Overlay back to `draft`. */
-  ReopenWikiOverlay: {},
+  Schema.TaggedStruct("ReopenWikiOverlay", {}),
   /** Records an answer to a Goal domain question (4-A reconciliation). */
-  AnswerDomainQuestion: {
+  releasedCase("AnswerStakeholderQuestion", "AnswerDomainQuestion", {
     questionId: Schema.String,
     choiceId: TrimmedNonEmptyString,
     note: Schema.optionalKey(Schema.String),
-  },
-});
+  }),
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type ContextAgentCommand = typeof ContextAgentCommand.Type;
 
 export const ContextAgentCommandInput = Schema.Struct({
@@ -746,20 +769,24 @@ export const ContextAgentCardAgentMessageDelivery = Schema.Literals([
 export type ContextAgentCardAgentMessageDelivery = typeof ContextAgentCardAgentMessageDelivery.Type;
 
 /** One case per command, so a client reads what its command did. */
-export const ContextAgentCommandResult = Schema.TaggedUnion({
-  CardAgentMessageSent: { delivery: ContextAgentCardAgentMessageDelivery },
-  DecisionAnswered: {},
-  CardApproved: {},
+export const ContextAgentCommandResult = Schema.Union([
+  Schema.TaggedStruct("CardAgentMessageSent", { delivery: ContextAgentCardAgentMessageDelivery }),
+  Schema.TaggedStruct("DecisionAnswered", {}),
+  Schema.TaggedStruct("CardApproved", {}),
   /** `requested`: the card was running, so its cancel waits for the Goal's planner. */
-  CardCancelled: { requested: Schema.Boolean },
-  ApprovalAnswered: {},
-  LoopRestarted: {},
-  UnjudgedChecksRerun: {},
-  CardHoldChanged: { held: Schema.Boolean },
-  BoardStarted: {},
-  WikiOverlayChanged: { overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus) },
-  DomainQuestionAnswered: { resolution: ContextAgentQuestionResolution },
-});
+  Schema.TaggedStruct("CardCancelled", { requested: Schema.Boolean }),
+  Schema.TaggedStruct("ApprovalAnswered", {}),
+  Schema.TaggedStruct("LoopRestarted", {}),
+  Schema.TaggedStruct("UnjudgedChecksRerun", {}),
+  Schema.TaggedStruct("CardHoldChanged", { held: Schema.Boolean }),
+  Schema.TaggedStruct("BoardStarted", {}),
+  Schema.TaggedStruct("WikiOverlayChanged", {
+    overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
+  }),
+  releasedCase("StakeholderQuestionAnswered", "DomainQuestionAnswered", {
+    resolution: ContextAgentQuestionResolution,
+  }),
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type ContextAgentCommandResult = typeof ContextAgentCommandResult.Type;
 
 /**
