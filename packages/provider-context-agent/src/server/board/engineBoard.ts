@@ -119,7 +119,7 @@ const EnginePlanCard = Schema.Struct({
 
 /** Cards are numbered before each is read, so one this client cannot read keeps its number. */
 const EnginePlanCards = readAs(
-  Schema.Array(Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) })),
+  ReadableItems(Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) })),
   ReadableItems(EnginePlanCard),
   (cards) =>
     cards.map(({ card }, index) => ({
