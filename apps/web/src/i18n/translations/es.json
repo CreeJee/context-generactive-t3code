@@ -13263,6 +13263,7 @@
   "d00eb52e6a782232": "Introduce la ventana de contexto como un número entero de tokens.",
   "b5b7348f1563f01c": "Introduce el límite de salida como un número entero de tokens.",
   "9cbdfc430c4d17af": "El esfuerzo predeterminado debe ser uno de los niveles de esfuerzo.",
+  "b2cbba2745e0610a": "La app context-agent no aplicó el cambio.",
   "b72939e9c573fdee": "Preparing the context-agent engine…",
   "5274dbc4fbedfec5": "Cuentas",
   "403cf2be6c6e10d5": "No se pudo cambiar el modelo predeterminado",

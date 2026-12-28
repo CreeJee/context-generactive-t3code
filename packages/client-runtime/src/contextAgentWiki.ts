@@ -20,6 +20,7 @@ import {
   type ContextAgentWikiOverlayOrigin,
   type ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
+import * as Arr from "effect/Array";
 import * as Equal from "effect/Equal";
 import { type M, mSource, msg, type Msg } from "gt-i18n";
 
@@ -200,6 +201,10 @@ export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
   const challengedByNode = new Map(wiki.challengedProvenance.map((entry) => [entry.nodeId, entry]));
   const challengedOf = ({ nodeId }: ContextAgentWikiProvenance) =>
     nodeId === undefined ? null : (challengedByNode.get(nodeId) ?? null);
+  const supersededAdrs = Arr.groupBy(
+    wiki.adrs.filter(({ status }) => status === "superseded"),
+    ({ supersededBy }) => supersededBy ?? "",
+  );
   const tabs: ReadonlyArray<{ readonly tab: WikiTab; readonly label: string | Msg }> = [
     {
       tab: "documents",
@@ -257,11 +262,7 @@ export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
       )
       .map((adr) => ({
         ...adr,
-        supersedes: wiki.adrs
-          .filter(
-            ({ status, supersededBy }) => status === "superseded" && supersededBy === adr.adrId,
-          )
-          .map(({ adrId }) => adrId),
+        supersedes: (supersededAdrs[adr.adrId] ?? []).map(({ adrId }) => adrId),
       })),
     vocabulary,
     shownVocabulary: vocabulary.filter(({ term, codeTerm, meaning, forbiddenSynonyms }) =>

@@ -19,11 +19,11 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type M, mSource, msg, part, plural, type Msg } from "gt-i18n";
 
-import { resolveMarkedText } from "./errors/translatable.ts";
+import { errorDisplayMessage, resolveMarkedText } from "./errors/translatable.ts";
 import {
-  atomCommandFailureMessage,
   type AtomCommandResult,
   isAtomCommandInterrupted,
+  squashAtomCommandFailure,
 } from "./state/runtime.ts";
 
 /** Why a command failed; null when it succeeded or leaving the screen cut it off. */
@@ -33,7 +33,8 @@ export const commandFailureMessage = (
 ): string | null =>
   AsyncResult.isSuccess(result) || isAtomCommandInterrupted(result)
     ? null
-    : atomCommandFailureMessage(result, resolve);
+    : (errorDisplayMessage(squashAtomCommandFailure(result), resolve) ??
+      resolve(msg("The context-agent app did not carry out the change.")));
 
 /** The number typed, when it is a whole number. */
 export const wholeNumber = (text: string): number | null =>
