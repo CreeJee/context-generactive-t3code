@@ -64,6 +64,7 @@ import {
   EngineAssumption,
   EngineDomainPage,
   EngineDomainQuestion,
+  EngineKnowledgeArticle,
   EngineQuestionBundle,
   EngineVocabularyTerm,
   EngineWikiConflict,
@@ -117,16 +118,23 @@ const EnginePlanCard = Schema.Struct({
   dependsOn: AbsentAsEmpty(ContextAgentBoardCard.fields.dependsOn),
 });
 
+const readPlanEntry = Schema.decodeUnknownOption(
+  Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) }),
+);
 /** Cards are numbered before each is read, so one this client cannot read keeps its number. */
 const EnginePlanCards = readAs(
-  ReadableItems(Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) })),
+  Schema.Array(Schema.Unknown),
   ReadableItems(EnginePlanCard),
-  (cards) =>
-    cards.map(({ card }, index) => ({
-      ...card,
-      number: index + 1,
-      held: Record.has(card, "hold"),
-    })),
+  (entries) =>
+    entries.map((entry, index) =>
+      Option.getOrNull(
+        Option.map(readPlanEntry(entry), ({ card }) => ({
+          ...card,
+          number: index + 1,
+          held: Record.has(card, "hold"),
+        })),
+      ),
+    ),
 );
 
 const EngineOutcome = readAs(
@@ -204,8 +212,9 @@ const EngineMerge = readAs(
   ({ type, url, files, verdict }) => ({ state: type, url, note: listed(files) ?? verdict }),
 );
 
-/** The Goal's kanban loop; one that does not run reads like an empty answer. */
+/** The Goal's kanban loop; one that does not run says only that. */
 const EngineKanban = Schema.Struct({
+  active: Schema.Boolean,
   goalInstanceId: AbsentAsNull(Schema.String),
   /** A loop that ran out of retries or hit a bug stops alike: a person restarts it. */
   loop: OmittedWhenNull(
@@ -237,7 +246,7 @@ const EngineKanban = Schema.Struct({
   ),
 });
 export type EngineKanban = typeof EngineKanban.Type;
-export const NOT_RUNNING: EngineKanban = Schema.decodeSync(EngineKanban)({});
+export const NOT_RUNNING: EngineKanban = Schema.decodeSync(EngineKanban)({ active: false });
 
 export const readKanban = sessionReader(() => "kanban", EngineKanban);
 
@@ -508,6 +517,7 @@ const EngineGoalWiki = readAs(
     overlayStatus: ContextAgentPreReleaseBriefing.fields.overlayStatus,
     view: Schema.Struct({
       domainPages: ReadableItems(EngineDomainPage),
+      knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
       adrs: ReadableItems(EngineAdr),
       glossaryTerms: ReadableItems(EngineVocabularyTerm),
     }),
@@ -524,7 +534,10 @@ const EngineGoalWiki = readAs(
       overlayStatus,
       // The app does not say it and no client shows it, but v0.11.0 reads no wiki without it.
       baseRevision: 0,
-      hasSpec: [...view.domainPages, ...view.adrs].some(({ fromOverlay }) => fromOverlay),
+      // What the app lets a person approve: every kind of entry but Vocabulary.
+      hasSpec: [...view.domainPages, ...view.knowledgeArticles, ...view.adrs].some(
+        ({ fromOverlay }) => fromOverlay,
+      ),
       domainPages: view.domainPages,
       adrs: view.adrs,
       vocabularyTerms: view.glossaryTerms,

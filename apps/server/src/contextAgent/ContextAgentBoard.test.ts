@@ -255,7 +255,10 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
           return answer({ rechecked: true });
         }
         if (path === "" && raw?.type === "Move") {
-          return answer({ ok: true });
+          return answer({ phase: "running", plan: { status: "executing" } });
+        }
+        if (path === "/kanban" && raw === null) {
+          return answer({ active: true, goalInstanceId: "goal-1", cards: [] });
         }
         return answer({ error: "not_found" }, 404);
       }),
@@ -345,6 +348,7 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
         { path: "/kanban", body: { type: "Hold", cardId: "c1" } },
         { path: "/kanban", body: { type: "Release", cardId: "c1" } },
         { path: "", body: { type: "Move", move: "run" } },
+        { path: "/kanban", body: null },
         { path: "/kanban", body: { type: "RecheckOutcomes" } },
       ]);
     }).pipe(Effect.provide(boardLayer));

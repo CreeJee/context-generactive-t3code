@@ -157,11 +157,11 @@ const goalBoard = (
 ): ContextAgentGoalBoard | null => {
   const goal = workflow?.goal ?? null;
   if (plan === null && goal === null) return null;
-  const { goalInstanceId, loop, plannerStalled, goalPaused, allHeld, goalCheck, schedule } = kanban;
+  const { active, loop, plannerStalled, goalPaused, allHeld, goalCheck, schedule } = kanban;
   const inLoop = new Map(kanban.cards.map((card) => [card.cardId, card]));
   return {
     goal,
-    running: goalInstanceId !== null,
+    running: active,
     paused: goalPaused,
     loop: loop?.type ?? "healthy",
     plannerStalled,

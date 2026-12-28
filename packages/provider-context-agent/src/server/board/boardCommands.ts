@@ -7,7 +7,7 @@
 import {
   ContextAgentCardAgentMessageDelivery,
   type ContextAgentCommand,
-  type ContextAgentCommandError,
+  ContextAgentCommandError,
   ContextAgentQuestionResolution,
   ContextAgentWikiOverlayStatus,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -17,8 +17,14 @@ import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
 import { readAs } from "../engineSchema.ts";
-import { type CommandRefusals, postSessionCommand, readCommandAnswer } from "../engineSession.ts";
+import {
+  type CommandRefusals,
+  EngineRead,
+  postSessionCommand,
+  readCommandAnswer,
+} from "../engineSession.ts";
 import { CaseName, JsonTaggedUnion } from "../engineUnion.ts";
+import { readKanban } from "./engineBoard.ts";
 
 const MESSAGE_REFUSALS: CommandRefusals = {
   subagent_not_found: "agent_not_found",
@@ -207,19 +213,32 @@ export const changeKanban = (
     Effect.flatMap(readKanbanChange),
   );
 
-/** Approves a staged `ready` Plan, starting the Goal board and clearing `stageOnly`. */
+/**
+ * Approves a staged `ready` Plan, starting the Goal board and clearing `stageOnly`. The app answers
+ * the approval alike when the board then could not start, so whether it runs is read after.
+ */
 export const startGoalBoard = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
 ): Effect.Effect<void, ContextAgentCommandError> =>
-  Effect.asVoid(
-    postSessionCommand(httpClient, appUrl, sessionId, {
-      path: "",
-      body: { type: "Move", move: "run" },
-      what: "starting the board",
-      refusals: START_REFUSALS,
-    }),
+  postSessionCommand(httpClient, appUrl, sessionId, {
+    path: "",
+    body: { type: "Move", move: "run" },
+    what: "starting the board",
+    refusals: START_REFUSALS,
+  }).pipe(
+    Effect.andThen(readKanban(httpClient, appUrl, sessionId)),
+    Effect.flatMap((kanban) =>
+      EngineRead.$is("read")(kanban) && !kanban.value.active
+        ? Effect.fail(
+            new ContextAgentCommandError({
+              reason: "refused",
+              message: "The context-agent app approved the Plan but could not start its board.",
+            }),
+          )
+        : Effect.void,
+    ),
   );
 
 const readOverlayStatus = readCommandAnswer(

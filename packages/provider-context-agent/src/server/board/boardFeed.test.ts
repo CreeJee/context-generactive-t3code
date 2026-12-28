@@ -768,6 +768,7 @@ describe("context-agent board feed", () => {
             }),
           },
           { card: planCard({ id: "b", title: "A newer column", status: "archived" }) },
+          { card: null },
           {
             card: planCard({
               id: "c",
@@ -838,7 +839,7 @@ describe("context-agent board feed", () => {
         },
         {
           id: "c",
-          number: 3,
+          number: 4,
           title: "Rewrite billing",
           status: "backlog",
           held: false,
@@ -922,8 +923,8 @@ describe("context-agent board feed", () => {
         active: true,
         goalInstanceId: "goal-1",
         allHeld: true,
-        unjudgedCards: [{ cardId: "c1" }],
-        unjudgedOutcomes: [{ outcomeId: "o1" }],
+        unjudgedCards: [{ cardId: "c1", failure: { type: "NoVerdict" }, needsUser: false }],
+        unjudgedOutcomes: [{ outcomeId: "o1", failure: { type: "NoVerdict" }, needsUser: false }],
         goalCheck: { failure: { type: "NoVerdict" }, needsUser: false },
         cards: [{ cardId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" }],
       };
@@ -1079,6 +1080,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
+            knowledgeArticles: [],
             adrs: [
               {
                 value: {
@@ -1237,6 +1239,34 @@ describe("context-agent board feed", () => {
         assert.strictEqual(opened?.briefing?.assumptions.length, 1);
         assert.strictEqual(opened?.briefing?.assumptions[0]?.summary, "UTF-8 input only");
 
+        // A spec can be background knowledge alone.
+        engine.state.wiki = {
+          goalInstanceId: "goal-1",
+          overlayStatus: "draft",
+          view: {
+            domainPages: [],
+            knowledgeArticles: [
+              {
+                value: {
+                  slug: "parser-history",
+                  title: "Parser history",
+                  summary: "How the parser came to be",
+                  body: "It began as a regular expression.",
+                  provenance: { source: "user", quote: "It was one regex" },
+                  relatedDomainSlugs: ["parser"],
+                },
+                fromOverlay: true,
+              },
+            ],
+            adrs: [],
+            glossaryTerms: [],
+          },
+          diff: { summaryMarkdown: "" },
+          conflicts: [],
+        };
+        stream.send(changed("run-state"));
+        assert.isTrue((yield* Queue.take(seen))?.wiki?.hasSpec);
+
         // 409 goal_missing drops previously read wiki, questions and briefing from the snapshot.
         engine.state.wiki = null;
         engine.state.questions = null;
@@ -1378,7 +1408,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { domainPages: [], adrs: [], glossaryTerms: [] },
+        view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };
