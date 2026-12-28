@@ -1,5 +1,5 @@
 /**
- * The subagents a conversation's turn gives work (`run_subagent`, `resume_subagent`), as T3 child
+ * The subagents a conversation's run gives work (`run_subagent`, `resume_subagent`), as T3 child
  * threads. The bridge marks such a tool call with the subagent that took it; the subagent's own
  * conversation and how it ended are read from the app.
  *

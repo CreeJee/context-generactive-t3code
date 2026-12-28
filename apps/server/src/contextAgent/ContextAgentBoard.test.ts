@@ -223,7 +223,7 @@ it.live("reads a decision again when its answer was refused for older facts", ()
   }),
 );
 
-it.effect("carries out wiki lock/reopen and stakeholder question answer commands", () =>
+it.effect("carries out wiki lock/reopen and domain question answer commands", () =>
   Effect.gen(function* () {
     const requests: Array<{ readonly path: string; readonly body: unknown }> = [];
     const client = HttpClient.make((request) =>
@@ -250,6 +250,9 @@ it.effect("carries out wiki lock/reopen and stakeholder question answer commands
         }
         if (path === "/kanban" && (raw?.type === "Hold" || raw?.type === "Release")) {
           return answer({ type: "Applied", state: {} });
+        }
+        if (path === "/kanban" && raw?.type === "RecheckOutcomes") {
+          return answer({ rechecked: true });
         }
         if (path === "" && raw?.type === "Move") {
           return answer({ ok: true });
@@ -299,13 +302,13 @@ it.effect("carries out wiki lock/reopen and stakeholder question answer commands
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+          command: ContextAgentCommand.cases.AnswerDomainQuestion.make({
             questionId: "q1",
             choiceId: "c1",
             note: "Ship before beta",
           }),
         }),
-        results.StakeholderQuestionAnswered.make({ resolution: "applied_pre_merge" }),
+        results.DomainQuestionAnswered.make({ resolution: "applied_pre_merge" }),
       );
       assert.deepEqual(
         yield* board.command({
@@ -328,6 +331,13 @@ it.effect("carries out wiki lock/reopen and stakeholder question answer commands
         }),
         results.BoardStarted.make({}),
       );
+      assert.deepEqual(
+        yield* board.command({
+          threadId,
+          command: ContextAgentCommand.cases.RecheckChecks.make({}),
+        }),
+        results.ChecksRechecked.make({}),
+      );
       assert.deepEqual(requests, [
         { path: "/wiki", body: { type: "ApproveOverlay" } },
         { path: "/wiki", body: { type: "ReopenOverlay" } },
@@ -335,6 +345,7 @@ it.effect("carries out wiki lock/reopen and stakeholder question answer commands
         { path: "/kanban", body: { type: "Hold", cardId: "c1" } },
         { path: "/kanban", body: { type: "Release", cardId: "c1" } },
         { path: "", body: { type: "Move", move: "run" } },
+        { path: "/kanban", body: { type: "RecheckOutcomes" } },
       ]);
     }).pipe(Effect.provide(boardLayer));
   }),

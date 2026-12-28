@@ -108,13 +108,14 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartLoop: () => results.LoopRestarted.make({}),
+        RecheckChecks: () => results.ChecksRechecked.make({}),
         HoldCard: () => results.CardHoldChanged.make({ held: true }),
         ReleaseCard: () => results.CardHoldChanged.make({ held: false }),
         StartBoard: () => results.BoardStarted.make({}),
         ApproveWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "approved" }),
         ReopenWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "draft" }),
-        AnswerStakeholderQuestion: () =>
-          results.StakeholderQuestionAnswered.make({ resolution: "reconciling" }),
+        AnswerDomainQuestion: () =>
+          results.DomainQuestionAnswered.make({ resolution: "reconciling" }),
       });
       return Promise.resolve(AsyncResult.success(result));
     }) as never,
@@ -212,7 +213,7 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
           id: "c2",
           number: 3,
           title: "Port the old tests",
-          status: "human_decision",
+          status: "developer_decision",
           failures: 3,
           stop: { reason: "repeated_failure", failure: "verification", note: "Two tests fail." },
         }),
@@ -425,7 +426,7 @@ it("opens the Goal board from the Card agents block and lists its cards by where
   const groups = [...board.element().querySelectorAll("[data-card-group]")].map((group) =>
     group.getAttribute("data-card-group"),
   );
-  expect(groups).toEqual(["human_decision", "approval", "in_progress", "backlog", "done"]);
+  expect(groups).toEqual(["developer_decision", "approval", "in_progress", "backlog", "done"]);
   const decision = board.getByRole("region", { name: "Needs a decision" });
   await expect.element(decision).toMatchTextContent(/#3\s*Port the old tests\s*Failed repeatedly/);
   await expect
@@ -641,7 +642,7 @@ it("shows a read-only client what waits, without the answers", async () => {
   }
 });
 
-it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, and Checkpoint 2 briefing", async () => {
+it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Checkpoint 2 briefing", async () => {
   setup("contextAgent");
   if (state.board === null) throw new Error("set up the board first");
   state.board = {
@@ -675,7 +676,7 @@ it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, a
           pullRequestAvailable: false,
           domainChanges: 1,
           adrChanges: 1,
-          glossaryChanges: 1,
+          vocabularyChanges: 1,
           unansweredDefaults: 1,
           assumptions: 1,
         }),
@@ -718,7 +719,7 @@ it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, a
           fromOverlay: true,
         },
       ],
-      glossaryTerms: [
+      vocabularyTerms: [
         {
           domainTerm: "토큰",
           codeTerm: "Token",
@@ -789,11 +790,11 @@ it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, a
   await expect.element(wikiSection.getByText(/Reject trailing tokens/)).toBeVisible();
   await wikiSection.getByRole("button", { name: /ADRs/ }).click();
   await expect.element(wikiSection.getByText("Superseded by ADR-003")).toBeVisible();
-  await wikiSection.getByRole("button", { name: /Glossary/ }).click();
+  await wikiSection.getByRole("button", { name: /Vocabulary/ }).click();
   await expect.element(wikiSection.getByText("Lexical token unit")).toBeVisible();
 
-  // Stakeholder question answer with choice + optional note.
-  const questionsSection = board.getByRole("region", { name: "Stakeholder questions" });
+  // Domain question answer with choice + optional note.
+  const questionsSection = board.getByRole("region", { name: "Domain questions" });
   await questionsSection.getByRole("button", { name: "No" }).click();
   await userEvent.type(
     questionsSection.getByRole("textbox", { name: "Note for question #1" }),
@@ -801,7 +802,7 @@ it("handles Checkpoint 1 spec lock/reopen, stakeholder questions, spec checks, a
   );
   await questionsSection.getByRole("button", { name: "Send answer" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+    ContextAgentCommand.cases.AnswerDomainQuestion.make({
       questionId: "q1",
       choiceId: "no",
       note: "Allow override",
@@ -900,14 +901,19 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
       stageOnly: false,
       planStatus: "executing",
       allHeld: true,
+      unjudgedChecks: 2,
     },
   };
   await using heldScreen = await render(<ThreadWithPanel />);
+  const heldBoard = heldScreen.getByRole("region", { name: "Board" });
   await expect
-    .element(
-      heldScreen
-        .getByRole("region", { name: "Board" })
-        .getByText("All remaining cards are on hold: release a card to continue."),
-    )
+    .element(heldBoard.getByText("All remaining cards are on hold: release a card to continue."))
     .toBeVisible();
+  await expect
+    .element(heldBoard.getByText("2 checks ended without a verdict and wait to run again."))
+    .toBeVisible();
+  await heldBoard.getByRole("button", { name: "Check again" }).click();
+  expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
+    ContextAgentCommand.cases.RecheckChecks.make({}),
+  );
 });

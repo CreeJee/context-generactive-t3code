@@ -798,7 +798,7 @@ const sessionCommandRequest = (appUrl: string, sessionId: string, command: Engin
   );
 
 /**
- * Settles the engine's conversation when its thread is archived or deleted: its Goal stops, then the
+ * Closes the engine's conversation when its thread is archived or deleted: its Goal stops, then the
  * conversation is archived (the engine's delete would erase its memory). A stop the app did not take
  * fails before the archive; a Goal already ended, or none, counts as stopped, so retries are safe.
  */

@@ -34,8 +34,14 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 /** The app's storage folder in the home folder, when `CONTEXT_AGENT_HOME` doesn't name one. */
 const DEFAULT_STORAGE_FOLDER = ".context-generactive-agent";
 
-/** How long a starting app may take to answer. Its first start unpacks its runtime. */
-const START_TIMEOUT = Duration.seconds(60);
+/** How long an app that another process started may take to answer. */
+const RUNNING_APP_TIMEOUT = Duration.seconds(60);
+/**
+ * How long an app this server started may take to answer while its process runs. Its first start
+ * unpacks its runtime, and one after an update can spend minutes migrating a database of several
+ * gigabytes. Stopping it midway undoes that work, so each new start would run out of time again.
+ */
+const START_TIMEOUT = Duration.minutes(5);
 /** How often a starting app is looked for. */
 const START_POLL = Duration.millis(250);
 /** A failed start is not tried again sooner, so a broken install does not spawn in a loop. */
@@ -231,11 +237,14 @@ interface FailedStart {
   readonly error: ContextAgentAppUnavailableError;
 }
 
-/** Runs `step` every poll until it settles, for at most the start timeout. */
-const settle = <A, E, R>(step: Effect.Effect<Option.Option<A>, E, R>) =>
+/** Polls `step` until it returns Some, for at most `timeout`. */
+const pollUntilReady = <A, E, R>(
+  step: Effect.Effect<Option.Option<A>, E, R>,
+  timeout: Duration.Duration,
+) =>
   step.pipe(
     Effect.repeat({ schedule: Schedule.spaced(START_POLL), until: Option.isSome }),
-    Effect.timeoutOption(START_TIMEOUT),
+    Effect.timeoutOption(timeout),
     Effect.map(Option.flatten),
   );
 
@@ -281,12 +290,13 @@ const make = Effect.gen(function* () {
    * writes its lock before it listens, so an owner that is starting is waited for.
    */
   const runningApp = Effect.fn("ContextAgentApp.runningApp")(function* (storageRoot: string) {
-    const found = yield* settle(
+    const found = yield* pollUntilReady(
       Effect.gen(function* () {
         const owner = yield* ownerUrl(storageRoot);
         if (Option.isNone(owner)) return Option.some(Option.none<string>());
         return (yield* answers(owner.value)) ? Option.some(owner) : Option.none();
       }),
+      RUNNING_APP_TIMEOUT,
     );
     if (Option.isSome(found)) return found.value;
     return yield* new ContextAgentAppUnavailableError({
@@ -346,7 +356,7 @@ const make = Effect.gen(function* () {
       Effect.forkIn(appsScope),
     );
 
-    const outcome = yield* settle(
+    const outcome = yield* pollUntilReady(
       Effect.gen(function* () {
         // Checked first: an app that started meanwhile takes the folder, and this one hands over.
         const owner = yield* ownerUrl(launch.storageRoot);
@@ -356,6 +366,7 @@ const make = Effect.gen(function* () {
           StartOutcome.Exited({ code }),
         );
       }),
+      START_TIMEOUT,
     );
     const said = (yield* Ref.get(output)).trim();
     const saying = said === "" ? "" : `\n${said}`;

@@ -14,6 +14,7 @@ import {
   MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
   preReleaseReviewQuestion,
+  unjudgedCheckCount,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
@@ -31,7 +32,7 @@ import type {
 } from "@t3tools/contracts/contextAgentBoard";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import { T, useGT, useMessages } from "gt-react-native";
+import { part, plural, T, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -59,6 +60,7 @@ import {
   CardApprovalPrompt,
   CardHoldAction,
   DecisionPrompt,
+  RecheckChecksAction,
   RestartLoopAction,
   type WaitContext,
   WaitingSection,
@@ -72,7 +74,7 @@ const CARD_STATUS_SYMBOLS = {
   ready: "circle.dashed",
   in_progress: "circle.inset.filled",
   verify: "eye",
-  human_decision: "questionmark.bubble",
+  developer_decision: "questionmark.bubble",
   done: "checkmark.circle",
   blocked: "slash.circle",
 } satisfies Record<ContextAgentCardStatus, AppSymbolName>;
@@ -216,11 +218,13 @@ function BoardNotices(props: BoardContext) {
   const gt = useGT();
   const m = useMessages();
   const merge = board.merge;
+  const unjudged = unjudgedCheckCount(board);
   if (
     !board.paused &&
     board.loop === "healthy" &&
     !board.plannerStalled &&
     !isAllHeldWaiting(board) &&
+    unjudged === 0 &&
     merge === null
   ) {
     return null;
@@ -256,6 +260,20 @@ function BoardNotices(props: BoardContext) {
           <Text className="text-xs text-foreground-muted">
             {gt`All remaining cards are on hold: release a card to continue.`}
           </Text>
+        </Notice>
+      ) : null}
+      {unjudged > 0 ? (
+        <Notice icon="exclamationmark.triangle" warning>
+          <Text className="text-xs text-foreground-muted">
+            {gt`${plural(
+              { count: unjudged },
+              {
+                one: part`${{ count: unjudged }} check ended without a verdict and waits to run again.`,
+                other: part`${{ count: unjudged }} checks ended without a verdict and wait to run again.`,
+              },
+            )}`}
+          </Text>
+          <RecheckChecksAction {...props} />
         </Notice>
       ) : null}
       {merge === null ? null : (

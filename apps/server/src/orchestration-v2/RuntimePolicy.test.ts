@@ -26,7 +26,7 @@ import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
-import * as ContextAgentProjectGlossary from "../contextAgent/ContextAgentProjectGlossary.ts";
+import * as ContextAgentProjectVocabulary from "../contextAgent/ContextAgentProjectVocabulary.ts";
 
 const projectId = ProjectId.make("project:runtime-policy");
 const providerInstanceId = ProviderInstanceId.make("codex");
@@ -87,9 +87,9 @@ const providerInstanceFor = (instanceId: ProviderInstanceId) =>
   }) as ProviderInstance;
 
 /** Gives the names of the servers it was handed, so a test sees what the thread has on. */
-const layerGlossaryOfServerNames = Layer.succeed(
-  ContextAgentProjectGlossary.ContextAgentProjectGlossary,
-  ContextAgentProjectGlossary.ContextAgentProjectGlossary.of({
+const layerVocabularyOfServerNames = Layer.succeed(
+  ContextAgentProjectVocabulary.ContextAgentProjectVocabulary,
+  ContextAgentProjectVocabulary.ContextAgentProjectVocabulary.of({
     promptFor: ({ folder, servers }) =>
       Effect.succeed(
         servers.length === 0 ? "" : `${folder}: ${servers.map(({ name }) => name).join()}`,
@@ -175,7 +175,7 @@ const layerWithPolicy = (
     Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
-    Layer.provide(layerGlossaryOfServerNames),
+    Layer.provide(layerVocabularyOfServerNames),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -289,22 +289,22 @@ it.effect("leaves a provider instance's own GitHub token in charge of its agents
   ),
 );
 
-it.effect("gives Codex the project's glossary while the thread has the engine's server on", () =>
+it.effect("gives Codex the project's vocabulary while the thread has the engine's server on", () =>
   Effect.gen(function* () {
     const policy = yield* RuntimePolicy.RuntimePolicyV2;
     const thread = makeThread({ now: yield* DateTime.now, worktreePath: "/worktrees/shop" });
     const turn = yield* policy.resolve({ thread, modelSelection });
-    assert.equal(turn.projectGlossary, "/worktrees/shop: context-agent");
+    assert.equal(turn.projectVocabulary, "/worktrees/shop: context-agent");
     const switchedOff = yield* policy.resolve({
       thread: { ...thread, toolOverrides: { mcpServers: { "context-agent": false } } },
       modelSelection,
     });
-    assert.isUndefined(switchedOff.projectGlossary);
+    assert.isUndefined(switchedOff.projectVocabulary);
     const otherAgent = yield* policy.resolve({
       thread,
       modelSelection: { instanceId: grokInstanceId, model: "grok" },
     });
-    assert.isUndefined(otherAgent.projectGlossary);
+    assert.isUndefined(otherAgent.projectVocabulary);
   }).pipe(
     Effect.provide(
       layerWithPolicy(undefined, {

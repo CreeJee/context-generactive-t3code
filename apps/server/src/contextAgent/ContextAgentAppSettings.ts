@@ -4,8 +4,8 @@ import {
   ContextAgentAppSettingsError,
   type ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsUpdate,
-  type ContextAgentEditProjectGlossaryInput,
-  type ContextAgentEditProjectGlossaryResult,
+  type ContextAgentEditProjectVocabularyInput,
+  type ContextAgentEditProjectVocabularyResult,
   type ContextAgentImprovementScanInput,
   type ContextAgentImprovements,
   type ContextAgentMemoryEvidenceResult,
@@ -23,7 +23,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   answerProjectQuestion,
   ContextAgentApp,
-  editProjectGlossary,
+  editProjectVocabulary,
   makeContextAgentAppSettingsFeeds,
   readImprovements,
   readMemoryEvidence,
@@ -87,9 +87,9 @@ export class ContextAgentAppSettings extends Context.Service<
     readonly runProjectKnowledgeJob: (
       input: ContextAgentRunProjectKnowledgeJobInput,
     ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
-    readonly editProjectGlossary: (
-      input: ContextAgentEditProjectGlossaryInput,
-    ) => Effect.Effect<ContextAgentEditProjectGlossaryResult, ContextAgentAppSettingsError>;
+    readonly editProjectVocabulary: (
+      input: ContextAgentEditProjectVocabularyInput,
+    ) => Effect.Effect<ContextAgentEditProjectVocabularyResult, ContextAgentAppSettingsError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentAppSettings") {}
 
@@ -222,12 +222,12 @@ const make = Effect.gen(function* () {
     });
   });
 
-  const editGlossary = Effect.fn("ContextAgentAppSettings.editProjectGlossary")(function* ({
+  const editVocabulary = Effect.fn("ContextAgentAppSettings.editProjectVocabulary")(function* ({
     instanceId,
     projectId,
     command,
-  }: ContextAgentEditProjectGlossaryInput) {
-    return yield* editProjectGlossary(httpClient, yield* appUrlOf(instanceId), {
+  }: ContextAgentEditProjectVocabularyInput) {
+    return yield* editProjectVocabulary(httpClient, yield* appUrlOf(instanceId), {
       projectId,
       command,
     });
@@ -244,7 +244,7 @@ const make = Effect.gen(function* () {
     answerProjectQuestion: answerQuestion,
     readProjectKnowledgeJobs: readKnowledgeJobs,
     runProjectKnowledgeJob: runKnowledgeJob,
-    editProjectGlossary: editGlossary,
+    editProjectVocabulary: editVocabulary,
   });
 });
 

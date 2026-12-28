@@ -21,7 +21,13 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as UrlParams from "effect/http/UrlParams";
 
 import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
-import { answerDecision, answerStakeholderQuestion, changeWikiOverlay } from "./engineBoard.ts";
+import {
+  answerDecision,
+  answerDomainQuestion,
+  changeKanban,
+  changeWikiOverlay,
+  EngineKanbanCommand,
+} from "./engineBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 import recordedKanban from "./fixtures/kanban.json" with { type: "json" };
 import recordedSession from "./fixtures/session.json" with { type: "json" };
@@ -80,6 +86,7 @@ const parserBoard: ContextAgentGoalBoard = {
   loop: "healthy",
   plannerStalled: false,
   allHeld: false,
+  unjudgedChecks: 0,
   stageOnly: false,
   planStatus: "executing",
   targetBranch: null,
@@ -705,7 +712,7 @@ describe("context-agent board feed", () => {
           [3, "s1", "done", 0],
           [4, "s3", "done", 0],
           [5, "s5", "done", 0],
-          [6, "s6", "human_decision", 3],
+          [6, "s6", "developer_decision", 3],
           [7, "s7", "backlog", 0],
           [8, "card-c0a6b45c", "done", 0],
           [9, "card-e9d863fc", "done", 0],
@@ -720,7 +727,7 @@ describe("context-agent board feed", () => {
         id: "s6",
         number: 6,
         title: "커맨드·콤보 교체 — command(cmdk 제거)·combobox",
-        status: "human_decision",
+        status: "developer_decision",
         held: false,
         approval: null,
         commitSha: null,
@@ -876,6 +883,7 @@ describe("context-agent board feed", () => {
         loop: "healthy",
         plannerStalled: false,
         allHeld: false,
+        unjudgedChecks: 0,
         stageOnly: false,
         planStatus: null,
         targetBranch: null,
@@ -909,6 +917,9 @@ describe("context-agent board feed", () => {
         active: true,
         goalInstanceId: "goal-1",
         allHeld: true,
+        unjudgedCards: [{ cardId: "c1" }],
+        unjudgedOutcomes: [{ outcomeId: "o1" }],
+        goalCheck: { failure: { type: "NoVerdict" }, needsUser: false },
         cards: [{ cardId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" }],
       };
       engine.state.session = {
@@ -927,6 +938,7 @@ describe("context-agent board feed", () => {
       assert.strictEqual(board?.stageOnly, true);
       assert.strictEqual(board?.planStatus, "ready");
       assert.strictEqual(board?.allHeld, true);
+      assert.strictEqual(board?.unjudgedChecks, 3);
       assert.strictEqual(board?.cards[0]?.commitSha, "abcdef1234567890");
       yield* Scope.close(scope, Exit.void);
     }),
@@ -1023,7 +1035,7 @@ describe("context-agent board feed", () => {
               prAvailable: false,
               domainChanges: 1,
               adrChanges: 1,
-              glossaryChanges: 1,
+              vocabularyChanges: 1,
               unansweredDefaults: 1,
               assumptions: 1,
             },
@@ -1093,7 +1105,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
-            glossaryTerms: [
+            vocabularyTerms: [
               {
                 value: {
                   domainTerm: "토큰",
@@ -1208,7 +1220,7 @@ describe("context-agent board feed", () => {
         assert.strictEqual(opened?.wiki?.domainPages[0]?.rules.length, 1);
         assert.strictEqual(opened?.wiki?.adrs.length, 1);
         assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
-        assert.strictEqual(opened?.wiki?.glossaryTerms.length, 1);
+        assert.strictEqual(opened?.wiki?.vocabularyTerms.length, 1);
         assert.deepEqual(opened?.wiki?.conflicts, [
           ContextAgentWikiConflict.cases.OverlayOverlap.make({
             kind: "domain_rule",
@@ -1235,7 +1247,7 @@ describe("context-agent board feed", () => {
       }),
   );
 
-  it.effect("sends wiki lock/reopen, stakeholder question answers and new decision answers", () =>
+  it.effect("sends wiki lock/reopen, domain question answers and new decision answers", () =>
     Effect.gen(function* () {
       const sent: Array<{
         readonly method: string;
@@ -1292,7 +1304,7 @@ describe("context-agent board feed", () => {
         "draft",
       );
       assert.strictEqual(
-        yield* answerStakeholderQuestion(client, "http://engine.test", SESSION, {
+        yield* answerDomainQuestion(client, "http://engine.test", SESSION, {
           questionId: "q1",
           choiceId: "yes",
           note: " Ship it ",
@@ -1363,7 +1375,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { baseRevision: 1, domainPages: [], adrs: [], glossaryTerms: [] },
+        view: { baseRevision: 1, domainPages: [], adrs: [], vocabularyTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };
@@ -1376,6 +1388,34 @@ describe("context-agent board feed", () => {
       assert.strictEqual(opened?.goalInstanceId, "goal-2");
       assert.deepEqual(opened?.agents, []);
       yield* Scope.close(scope, Exit.void);
+    }),
+  );
+
+  it.effect("sends RecheckOutcomes and accepts { rechecked: true }", () =>
+    Effect.gen(function* () {
+      const sent: Array<{ readonly path: string; readonly body: unknown }> = [];
+      const client = HttpClient.make((request) =>
+        Effect.sync(() => {
+          const text = Predicate.isTagged(request.body, "Uint8Array")
+            ? new TextDecoder().decode(request.body.body)
+            : "";
+          sent.push({
+            path: new URL(request.url).pathname.replace(`/api/sessions/${SESSION}/`, ""),
+            body: text === "" ? null : JSON.parse(text),
+          });
+          return HttpClientResponse.fromWeb(request, Response.json({ rechecked: true }));
+        }),
+      );
+      assert.strictEqual(
+        yield* changeKanban(
+          client,
+          "http://engine.test",
+          SESSION,
+          EngineKanbanCommand.cases.RecheckOutcomes.make({}),
+        ),
+        "applied",
+      );
+      assert.deepEqual(sent, [{ path: "kanban", body: { type: "RecheckOutcomes" } }]);
     }),
   );
 });

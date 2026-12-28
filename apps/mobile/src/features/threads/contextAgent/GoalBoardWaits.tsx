@@ -356,6 +356,25 @@ export function RestartLoopAction(props: WaitContext) {
   );
 }
 
+/** Runs again the board checks that ended without a verdict. */
+export function RecheckChecksAction(props: WaitContext) {
+  const gt = useGT();
+  const command = useBoardCommand(props);
+  if (!props.canOperate) return null;
+  return (
+    <View className="items-start gap-1">
+      <Button
+        size="compact"
+        tone="secondary"
+        label={gt({ context: "runs unjudged context-agent board checks again" })`Check again`}
+        loading={command.busy}
+        onPress={() => void command.run(ContextAgentCommand.cases.RecheckChecks.make({}))}
+      />
+      {command.status}
+    </View>
+  );
+}
+
 export function CardHoldAction(
   props: WaitContext & {
     readonly board: ContextAgentGoalBoard;

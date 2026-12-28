@@ -1910,9 +1910,11 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-wiki-questions",
-    title: msg("PM & stakeholder questions"),
+    title: msg("Domain questions"),
     to: "/settings/context-agent/knowledge",
-    searchTerms: [msg("context-agent pm po questions assumptions product open problems defaults")],
+    searchTerms: [
+      msg("context-agent pm po domain questions assumptions product open problems defaults"),
+    ],
     contextAgentOnly: true,
   },
   {
@@ -1932,10 +1934,10 @@ const SETTINGS_SEARCH_ITEMS = [
     contextAgentOnly: true,
   },
   {
-    id: "context-agent-wiki-glossary",
-    title: msg("Glossary"),
+    id: "context-agent-wiki-vocabulary",
+    title: msg("Vocabulary"),
     to: "/settings/context-agent/knowledge",
-    searchTerms: [msg("context-agent glossary words terms code names synonyms add edit")],
+    searchTerms: [msg("context-agent vocabulary terms phrases code names synonyms add edit")],
     contextAgentOnly: true,
   },
   {

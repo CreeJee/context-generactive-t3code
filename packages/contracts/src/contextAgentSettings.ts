@@ -11,11 +11,11 @@ import {
   ContextAgentQuestionBundle,
   ContextAgentQuestionResolution,
   ContextAgentQuestionSuggestedGoal,
-  ContextAgentStakeholderQuestion,
+  ContextAgentDomainQuestion,
   ContextAgentWikiAdr,
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
-  ContextAgentWikiGlossaryTerm,
+  ContextAgentWikiVocabularyTerm,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenance,
@@ -36,7 +36,7 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   answerProjectQuestion: "contextAgent.answerProjectQuestion",
   readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
   runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
-  editProjectGlossary: "contextAgent.editProjectGlossary",
+  editProjectVocabulary: "contextAgent.editProjectVocabulary",
 } as const;
 
 export const ContextAgentSubscribeAccountsInput = Schema.Struct({ instanceId: ProviderInstanceId });
@@ -327,7 +327,7 @@ export type ContextAgentGoalSettings = typeof ContextAgentGoalSettings.Type;
 /** How a long conversation is sent to the model. */
 export const ContextAgentConversationSettings = Schema.Struct({
   /**
-   * How full the model's context gets, in percent from 0 to 50, before earlier turns are sent as
+   * How full the model's context gets, in percent from 0 to 50, before earlier messages are sent as
    * a summary. The full text stays in memory for the model to read again.
    */
   summaryStartPercent: Schema.Int,
@@ -816,7 +816,7 @@ export const ContextAgentProjectQuestion = Schema.Struct({
   sessionTitle: Schema.NullOr(Schema.String),
   goalStatus: Schema.NullOr(Schema.String),
   savedAt: Schema.String,
-  question: ContextAgentStakeholderQuestion,
+  question: ContextAgentDomainQuestion,
 });
 export type ContextAgentProjectQuestion = typeof ContextAgentProjectQuestion.Type;
 
@@ -828,14 +828,14 @@ export const ContextAgentProjectAssumption = Schema.Struct({
 });
 export type ContextAgentProjectAssumption = typeof ContextAgentProjectAssumption.Type;
 
-/** One word of a project's glossary; a word with a code name lives in the wiki. */
-export const ContextAgentProjectGlossaryEntry = Schema.Struct({
+/** One term or phrase of a project's vocabulary; a term with a code name lives in the wiki. */
+export const ContextAgentProjectVocabularyEntry = Schema.Struct({
   term: Schema.String,
   codeTerm: Schema.NullOr(Schema.String),
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
 });
-export type ContextAgentProjectGlossaryEntry = typeof ContextAgentProjectGlossaryEntry.Type;
+export type ContextAgentProjectVocabularyEntry = typeof ContextAgentProjectVocabularyEntry.Type;
 
 export const ContextAgentProjectWikiData = Schema.Struct({
   projectId: Schema.String,
@@ -845,9 +845,9 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  glossaryTerms: Schema.Array(ContextAgentWikiGlossaryTerm),
-  /** The wiki's words and the saved ones as one list; null from an app that cannot change them. */
-  glossary: Schema.NullOr(Schema.Array(ContextAgentProjectGlossaryEntry)).pipe(
+  vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
+  /** The wiki's terms and the saved ones as one list; null from an app that cannot change them. */
+  vocabulary: Schema.NullOr(Schema.Array(ContextAgentProjectVocabularyEntry)).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   diffSummaryMarkdown: Schema.String,
@@ -1019,7 +1019,7 @@ export const ContextAgentWikiCompileAdded = Schema.Struct({
   domainRules: Schema.Int,
   knowledgeArticles: Schema.Int,
   adrs: Schema.Int,
-  glossaryTerms: Schema.Int,
+  vocabularyTerms: Schema.Int,
 });
 export type ContextAgentWikiCompileAdded = typeof ContextAgentWikiCompileAdded.Type;
 
@@ -1101,36 +1101,37 @@ export type ContextAgentRunProjectKnowledgeJobInput =
   typeof ContextAgentRunProjectKnowledgeJobInput.Type;
 
 /**
- * What the user changes in a project's glossary. `replaces` is the word's name before the change,
- * and `asRead` the whole word as the user saw it: the app refuses a change to a word that is
+ * What the user changes in a project's vocabulary. `replaces` is the term's name before the change,
+ * and `asRead` the whole term as the user saw it: the app refuses a change to a term that is
  * another by now.
  */
-export const ContextAgentProjectGlossaryCommand = Schema.TaggedUnion({
+export const ContextAgentProjectVocabularyCommand = Schema.TaggedUnion({
   Put: {
-    ...ContextAgentProjectGlossaryEntry.fields,
+    ...ContextAgentProjectVocabularyEntry.fields,
     replaces: Schema.optionalKey(Schema.String),
-    asRead: Schema.optionalKey(ContextAgentProjectGlossaryEntry),
+    asRead: Schema.optionalKey(ContextAgentProjectVocabularyEntry),
   },
   Remove: {
     term: Schema.String,
-    asRead: Schema.optionalKey(ContextAgentProjectGlossaryEntry),
+    asRead: Schema.optionalKey(ContextAgentProjectVocabularyEntry),
   },
 });
-export type ContextAgentProjectGlossaryCommand = typeof ContextAgentProjectGlossaryCommand.Type;
+export type ContextAgentProjectVocabularyCommand = typeof ContextAgentProjectVocabularyCommand.Type;
 
-export const ContextAgentEditProjectGlossaryInput = Schema.Struct({
+export const ContextAgentEditProjectVocabularyInput = Schema.Struct({
   instanceId: ProviderInstanceId,
   projectId: Schema.String,
-  command: ContextAgentProjectGlossaryCommand,
+  command: ContextAgentProjectVocabularyCommand,
 });
-export type ContextAgentEditProjectGlossaryInput = typeof ContextAgentEditProjectGlossaryInput.Type;
+export type ContextAgentEditProjectVocabularyInput =
+  typeof ContextAgentEditProjectVocabularyInput.Type;
 
-/** The glossary as it is after the change. */
-export const ContextAgentEditProjectGlossaryResult = Schema.Struct({
-  glossary: Schema.Array(ContextAgentProjectGlossaryEntry),
+/** The vocabulary as it is after the change. */
+export const ContextAgentEditProjectVocabularyResult = Schema.Struct({
+  vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
 });
-export type ContextAgentEditProjectGlossaryResult =
-  typeof ContextAgentEditProjectGlossaryResult.Type;
+export type ContextAgentEditProjectVocabularyResult =
+  typeof ContextAgentEditProjectVocabularyResult.Type;
 
 export const ContextAgentMemoryExcerpt = Schema.Struct({
   id: Schema.String,

@@ -23,7 +23,7 @@ export const ContextAgentProviderCapabilitiesV2 = {
     // The engine changes a conversation's permission mode in place (`session/set_mode`).
     supportsRuntimeModeSwitchInSession: true,
   },
-  // A subagent the engine's turn starts shows as a child thread of its own.
+  // A subagent the engine's run starts shows as a child thread of its own.
   subagents: {
     ...AcpProviderCapabilities.subagents,
     supportsSubagents: true,

@@ -15,7 +15,7 @@ import {
   type ContextAgentGoalQuestions,
   type ContextAgentGoalWiki,
   type ContextAgentPreReleaseBriefing,
-  type ContextAgentStakeholderQuestion,
+  type ContextAgentDomainQuestion,
   ContextAgentWikiConflict,
 } from "@t3tools/contracts/contextAgentBoard";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -167,7 +167,7 @@ export function WikiSpecWaitCard(props: WaitContext & { readonly wiki: ContextAg
   );
 }
 
-function choiceLabelFor(question: ContextAgentStakeholderQuestion, choiceId: string): string {
+function choiceLabelFor(question: ContextAgentDomainQuestion, choiceId: string): string {
   return question.choices.find((choice) => choice.id === choiceId)?.label ?? choiceId;
 }
 
@@ -183,7 +183,7 @@ export function PreReleaseBriefingBlock({
     | {
         readonly domainChanges: number;
         readonly adrChanges: number;
-        readonly glossaryChanges: number;
+        readonly vocabularyChanges: number;
         readonly unansweredDefaults: number;
         readonly assumptions: number;
       }
@@ -202,14 +202,14 @@ export function PreReleaseBriefingBlock({
       className="flex flex-col gap-2 rounded-md border border-border/60 bg-background/60 p-2 text-xs"
     >
       <div className="flex flex-col gap-1">
-        <p className="font-medium text-foreground/85">{gt`Wiki, ADR & glossary changes`}</p>
+        <p className="font-medium text-foreground/85">{gt`Wiki, ADR & vocabulary changes`}</p>
         {summaryMarkdown !== "" ? (
           <pre className="whitespace-pre-wrap wrap-anywhere font-sans text-xs text-muted-foreground">
             {summaryMarkdown}
           </pre>
         ) : review !== undefined ? (
           <p className="text-muted-foreground">
-            {gt`${{ domain: review.domainChanges }} domain changes, ${{ adrs: review.adrChanges }} ADR changes, ${{ glossary: review.glossaryChanges }} glossary changes.`}
+            {gt`${{ domain: review.domainChanges }} domain changes, ${{ adrs: review.adrChanges }} ADR changes, ${{ vocabulary: review.vocabularyChanges }} vocabulary changes.`}
           </p>
         ) : (
           <p className="text-muted-foreground">{gt`No wiki changes.`}</p>
@@ -220,14 +220,14 @@ export function PreReleaseBriefingBlock({
         <p className="font-medium text-foreground/85">{gt`Questions & defaults`}</p>
         {questions === undefined ? (
           review === undefined ? (
-            <p className="text-muted-foreground">{gt`No stakeholder questions.`}</p>
+            <p className="text-muted-foreground">{gt`No domain questions.`}</p>
           ) : (
             <p className="text-muted-foreground">
               {gt`${{ count: review.unansweredDefaults }} built with default choices.`}
             </p>
           )
         ) : questions.questions.length === 0 ? (
-          <p className="text-muted-foreground">{gt`No stakeholder questions.`}</p>
+          <p className="text-muted-foreground">{gt`No domain questions.`}</p>
         ) : (
           <ul className="flex flex-col gap-1 text-muted-foreground">
             {defaults.map((question) => (
@@ -235,7 +235,7 @@ export function PreReleaseBriefingBlock({
                 #{question.number} {question.question}
                 {" -> "}
                 {choiceLabelFor(question, question.defaultChoiceId)} (
-                {gt({ context: "default choice of a stakeholder question" })`Default`}:{" "}
+                {gt({ context: "default choice of a domain question" })`Default`}:{" "}
                 {question.defaultRationale})
               </li>
             ))}
@@ -327,7 +327,7 @@ const OVERLAY_STATUS_VARIANTS = {
   discarded: "secondary",
 } as const;
 
-/** Goal's domain rules, ADRs, glossary, conflicts, and Checkpoint ① approve/reopen controls. */
+/** Goal's domain rules, ADRs, vocabulary, conflicts, and Checkpoint ① approve/reopen controls. */
 export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGoalWiki }) {
   const { wiki } = props;
   const gt = useGT();
@@ -335,20 +335,20 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
   const command = useBoardCommand(props);
   const [rulesOpen, setRulesOpen] = useState(wiki.overlayStatus === "draft");
   const [adrsOpen, setAdrsOpen] = useState(false);
-  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [vocabularyOpen, setVocabularyOpen] = useState(false);
 
   if (
     wiki.overlayStatus === null &&
     wiki.domainPages.length === 0 &&
     wiki.adrs.length === 0 &&
-    wiki.glossaryTerms.length === 0
+    wiki.vocabularyTerms.length === 0
   ) {
     return null;
   }
 
   const RulesChevron = rulesOpen ? ChevronDownIcon : ChevronRightIcon;
   const AdrsChevron = adrsOpen ? ChevronDownIcon : ChevronRightIcon;
-  const GlossaryChevron = glossaryOpen ? ChevronDownIcon : ChevronRightIcon;
+  const VocabularyChevron = vocabularyOpen ? ChevronDownIcon : ChevronRightIcon;
 
   return (
     <section aria-labelledby="context-agent-board-wiki" data-board-wiki className="px-3 pt-1">
@@ -494,21 +494,21 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
           </div>
         )}
 
-        {wiki.glossaryTerms.length === 0 ? null : (
+        {wiki.vocabularyTerms.length === 0 ? null : (
           <div className="flex flex-col">
             <button
               type="button"
-              aria-expanded={glossaryOpen}
-              onClick={() => setGlossaryOpen(!glossaryOpen)}
+              aria-expanded={vocabularyOpen}
+              onClick={() => setVocabularyOpen(!vocabularyOpen)}
               className="flex h-7 items-center gap-1.5 rounded-lg px-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
-              <GlossaryChevron aria-hidden className="size-3.5 shrink-0" />
-              <span className="min-w-0 truncate">{gt`Glossary`}</span>
-              <span className="tabular-nums">{wiki.glossaryTerms.length}</span>
+              <VocabularyChevron aria-hidden className="size-3.5 shrink-0" />
+              <span className="min-w-0 truncate">{gt`Vocabulary`}</span>
+              <span className="tabular-nums">{wiki.vocabularyTerms.length}</span>
             </button>
-            {glossaryOpen ? (
+            {vocabularyOpen ? (
               <ul className="flex flex-col gap-1.5 ps-5 pt-1 text-xs">
-                {wiki.glossaryTerms.map((entry) => (
+                {wiki.vocabularyTerms.map((entry) => (
                   <li key={entry.domainTerm} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-medium text-foreground/90">{entry.domainTerm}</span>
@@ -535,7 +535,7 @@ export function WikiSection(props: WaitContext & { readonly wiki: ContextAgentGo
   );
 }
 
-function QuestionRow(props: WaitContext & { readonly question: ContextAgentStakeholderQuestion }) {
+function QuestionRow(props: WaitContext & { readonly question: ContextAgentDomainQuestion }) {
   const { question } = props;
   const gt = useGT();
   const m = useMessages();
@@ -547,7 +547,7 @@ function QuestionRow(props: WaitContext & { readonly question: ContextAgentStake
 
   return (
     <li
-      data-stakeholder-question={question.questionId}
+      data-domain-question={question.questionId}
       className="flex flex-col gap-1.5 rounded-lg border border-border/60 bg-background/40 p-2.5 text-xs"
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -604,7 +604,7 @@ function QuestionRow(props: WaitContext & { readonly question: ContextAgentStake
                 )}
                 {isDefault ? (
                   <Badge size="sm" variant="secondary">
-                    {gt({ context: "default choice of a stakeholder question" })`Default`}
+                    {gt({ context: "default choice of a domain question" })`Default`}
                   </Badge>
                 ) : null}
               </div>
@@ -660,7 +660,7 @@ function QuestionRow(props: WaitContext & { readonly question: ContextAgentStake
                 const trimmedNote = noteValue.trim();
                 void command
                   .run(
-                    ContextAgentCommand.cases.AnswerStakeholderQuestion.make({
+                    ContextAgentCommand.cases.AnswerDomainQuestion.make({
                       questionId: question.questionId,
                       choiceId: activeChoiceId,
                       ...(trimmedNote === "" ? {} : { note: trimmedNote }),
@@ -684,7 +684,7 @@ function QuestionRow(props: WaitContext & { readonly question: ContextAgentStake
   );
 }
 
-/** Numbered self-contained stakeholder questions with role copy bundles and 4-A answer inputs. */
+/** Numbered self-contained domain questions with role copy bundles and 4-A answer inputs. */
 export function QuestionsSection(
   props: WaitContext & { readonly questions: ContextAgentGoalQuestions },
 ) {
@@ -708,9 +708,7 @@ export function QuestionsSection(
             id="context-agent-board-questions"
             className="text-2xs font-medium text-muted-foreground select-none"
           >
-            <T context="heading of a context-agent Goal's stakeholder questions">
-              Stakeholder questions
-            </T>
+            <T context="heading of a context-agent Goal's domain questions">Domain questions</T>
           </h3>
         </div>
         <div className="flex flex-wrap items-center gap-1">

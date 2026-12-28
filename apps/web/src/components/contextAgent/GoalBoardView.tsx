@@ -13,6 +13,7 @@ import {
   MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
   preReleaseReviewQuestion,
+  unjudgedCheckCount,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -26,7 +27,7 @@ import type {
   ContextAgentOutcomeState,
 } from "@t3tools/contracts/contextAgentBoard";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   BanIcon,
   ChevronDownIcon,
@@ -63,6 +64,7 @@ import {
   CardApprovalPrompt,
   CardHoldAction,
   DecisionPrompt,
+  RecheckChecksAction,
   RestartLoopAction,
   type WaitContext,
   WaitingSection,
@@ -76,7 +78,7 @@ const CARD_STATUS_ICONS = {
   ready: CircleDashedIcon,
   in_progress: CircleDotIcon,
   verify: ShieldCheckIcon,
-  human_decision: MessageCircleQuestionIcon,
+  developer_decision: MessageCircleQuestionIcon,
   done: CircleCheckIcon,
   blocked: BanIcon,
 } satisfies Record<ContextAgentCardStatus, LucideIcon>;
@@ -214,6 +216,23 @@ function BoardNotices(props: BoardContext) {
     notices.push(
       <Notice key="all-held" icon={TriangleAlertIcon} tone="warning">
         {gt`All remaining cards are on hold: release a card to continue.`}
+      </Notice>,
+    );
+  }
+  const unjudged = unjudgedCheckCount(board);
+  if (unjudged > 0) {
+    notices.push(
+      <Notice key="unjudged" icon={TriangleAlertIcon} tone="warning">
+        <span>
+          {gt`${plural(
+            { count: unjudged },
+            {
+              one: part`${{ count: unjudged }} check ended without a verdict and waits to run again.`,
+              other: part`${{ count: unjudged }} checks ended without a verdict and wait to run again.`,
+            },
+          )}`}
+        </span>
+        <RecheckChecksAction {...props} />
       </Notice>,
     );
   }

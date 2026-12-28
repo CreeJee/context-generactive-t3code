@@ -15,7 +15,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import * as ContextAgentProjectGlossary from "../contextAgent/ContextAgentProjectGlossary.ts";
+import * as ContextAgentProjectVocabulary from "../contextAgent/ContextAgentProjectVocabulary.ts";
 import { resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 
 export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyResolveError>()(
@@ -89,8 +89,8 @@ export function providerRuntimeMode(
     : "approval-required";
 }
 
-/** The agents T3 gives the project's glossary; context-agent puts it in its own prompts. */
-const GLOSSARY_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set([
+/** The agents T3 gives the project's vocabulary; context-agent puts it in its own prompts. */
+const VOCABULARY_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set([
   ProviderDriverKind.make("claudeAgent"),
   ProviderDriverKind.make("codex"),
 ]);
@@ -141,14 +141,14 @@ export const layerFromProjectStore: Layer.Layer<
   | ServerSettings.ServerSettingsService
   | WorkspaceFolders.WorkspaceFolders
   | AgentSourceControlEnvironment.AgentSourceControlEnvironment
-  | ContextAgentProjectGlossary.ContextAgentProjectGlossary
+  | ContextAgentProjectVocabulary.ContextAgentProjectVocabulary
 > = Layer.effect(
   RuntimePolicyV2,
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
     const agentEnvironment = yield* AgentSourceControlEnvironment.AgentSourceControlEnvironment;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
-    const glossary = yield* ContextAgentProjectGlossary.ContextAgentProjectGlossary;
+    const vocabulary = yield* ContextAgentProjectVocabulary.ContextAgentProjectVocabulary;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -223,11 +223,11 @@ export const layerFromProjectStore: Layer.Layer<
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
           concurrency: 2,
         });
-        const projectGlossary =
-          instance !== undefined && GLOSSARY_DRIVERS.has(instance.driverKind)
+        const projectVocabulary =
+          instance !== undefined && VOCABULARY_DRIVERS.has(instance.driverKind)
             ? yield* serverSettings.getSettings.pipe(
                 Effect.flatMap((settings) =>
-                  glossary.promptFor({
+                  vocabulary.promptFor({
                     folder: cwd,
                     servers: resolveAgentTools(
                       settings,
@@ -242,7 +242,7 @@ export const layerFromProjectStore: Layer.Layer<
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
-          ...(projectGlossary === "" ? {} : { projectGlossary }),
+          ...(projectVocabulary === "" ? {} : { projectVocabulary }),
           ...(Object.keys(environment).length === 0 ? {} : { environment }),
         });
       }),

@@ -93,7 +93,7 @@ const ALL_TOPICS = "all";
 /**
  * The reads a board is built from: its agents, the kanban loop's view, the Plan's cards and
  * outcomes, the conversation's Goal, the cards' decisions, the agents' tool calls that wait
- * for a person, and the Goal's wiki, stakeholder questions and pre-release briefing.
+ * for a person, and the Goal's wiki, domain questions and pre-release briefing.
  */
 type BoardPart =
   | "agents"
@@ -250,6 +250,7 @@ const NOT_RUNNING: EngineKanban = {
   plannerStalled: false,
   paused: false,
   allHeld: false,
+  unjudgedChecks: 0,
   targetBranch: null,
   merge: null,
   cards: new Map(),
@@ -274,6 +275,7 @@ function goalBoard(
     loop: loop.loop,
     plannerStalled: loop.plannerStalled,
     allHeld: loop.allHeld,
+    unjudgedChecks: loop.unjudgedChecks,
     stageOnly: sessionWorkflow?.stageOnly ?? false,
     planStatus: board.planStatus ?? sessionWorkflow?.planStatus ?? null,
     targetBranch: loop.targetBranch,

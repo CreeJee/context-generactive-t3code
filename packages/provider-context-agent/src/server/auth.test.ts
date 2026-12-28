@@ -85,7 +85,7 @@ const fakeApp = (input: { readonly current?: string } = {}) => {
     client,
     sent,
     /** The app's own callback listener received the provider's redirect, or the provider failed. */
-    settle: (next: Login) => {
+    finishLogin: (next: Login) => {
       login = next;
     },
   };
@@ -153,7 +153,7 @@ describe("context-agent sign-in", () => {
           path: "/api/accounts",
           body: { provider: "openai", intent: "add", label: "ChatGPT 2" },
         });
-        app.settle({ type: "completed" });
+        app.finishLogin({ type: "completed" });
         assert.strictEqual((yield* phase("succeeded")).message, "Sign-in complete.");
         assert.strictEqual(yield* changes, 1);
         assert.isFalse(yield* stopped);
@@ -211,7 +211,7 @@ describe("context-agent sign-in", () => {
         const { app, controller, phase, changes } = yield* harness();
         yield* controller.start("owner", Effect.void, "openai");
         yield* phase("waiting");
-        app.settle({ type: "error", error: "login_failed" });
+        app.finishLogin({ type: "error", error: "login_failed" });
         assert.strictEqual(
           (yield* phase("failed")).message,
           "The ChatGPT sign-in failed. Start again.",

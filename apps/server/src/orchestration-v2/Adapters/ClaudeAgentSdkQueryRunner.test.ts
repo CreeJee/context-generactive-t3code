@@ -40,7 +40,7 @@ import {
   makeClaudeDescendantPoll,
   makeLayerQueryRunner,
   selectMarkedMacOsDescendants,
-  unsettledClaudeProcessTrees,
+  undecidedClaudeProcessTrees,
   spawnClaudeProcessGroup,
 } from "./ClaudeAdapter.ts";
 
@@ -1109,13 +1109,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     }),
   );
 
-  it("looks again only at trees with a process it has not settled", () => {
+  it("looks again only at trees with a process it has not decided", () => {
     const app = processRow(4000, 1, 10);
     const helper = processRow(4001, 4000, 11);
     const daemon = processRow(5000, 1, 10);
-    const settled = new Map([app, helper, daemon].map((row) => [row.pid, row]));
+    const decided = new Map([app, helper, daemon].map((row) => [row.pid, row]));
     const trees = (rows: ReadonlyArray<typeof app>) =>
-      unsettledClaudeProcessTrees(rows, settled).map((row) => row.pid);
+      undecidedClaudeProcessTrees(rows, decided).map((row) => row.pid);
     assert.isEmpty(trees([helper, app, daemon]));
     // A new helper comes with its app, which tells that it is spared.
     assert.sameMembers(

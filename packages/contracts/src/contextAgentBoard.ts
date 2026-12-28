@@ -71,7 +71,7 @@ export const ContextAgentCardStatus = Schema.Literals([
   "ready",
   "in_progress",
   "verify",
-  "human_decision",
+  "developer_decision",
   "done",
   "blocked",
 ]);
@@ -239,6 +239,8 @@ export const ContextAgentGoalBoard = Schema.Struct({
   plannerStalled: Schema.Boolean,
   /** Every unfinished card is held or waits on a held dependency; nothing can run until released. */
   allHeld: Schema.optionalKey(Schema.Boolean),
+  /** Card, outcome, or Goal checks that ended without a verdict and wait to run again. */
+  unjudgedChecks: Schema.optionalKey(NonNegativeInt),
   /** The Plan stopped at `ready` (`/goal --stage`) and waits for a person to start the board. */
   stageOnly: Schema.optionalKey(Schema.Boolean),
   /** Status of the current Plan; null before one or on older servers. */
@@ -294,7 +296,7 @@ export const ContextAgentDecisionQuestion = Schema.TaggedUnion({
     pullRequestAvailable: Schema.Boolean,
     domainChanges: NonNegativeInt,
     adrChanges: NonNegativeInt,
-    glossaryChanges: NonNegativeInt,
+    vocabularyChanges: NonNegativeInt,
     unansweredDefaults: NonNegativeInt,
     assumptions: NonNegativeInt,
   },
@@ -428,7 +430,7 @@ export const ContextAgentWikiAdr = Schema.Struct({
 });
 export type ContextAgentWikiAdr = typeof ContextAgentWikiAdr.Type;
 
-export const ContextAgentWikiGlossaryTerm = Schema.Struct({
+export const ContextAgentWikiVocabularyTerm = Schema.Struct({
   domainTerm: Schema.String,
   codeTerm: Schema.String,
   meaning: Schema.String,
@@ -436,14 +438,14 @@ export const ContextAgentWikiGlossaryTerm = Schema.Struct({
   provenance: Schema.optionalKey(ContextAgentWikiProvenance),
   fromOverlay: Schema.Boolean,
 });
-export type ContextAgentWikiGlossaryTerm = typeof ContextAgentWikiGlossaryTerm.Type;
+export type ContextAgentWikiVocabularyTerm = typeof ContextAgentWikiVocabularyTerm.Type;
 
 export const ContextAgentWikiEntryKind = Schema.Literals([
   "domain_page",
   "domain_rule",
   "knowledge_article",
   "adr",
-  "glossary_term",
+  "vocabulary_term",
 ]);
 export type ContextAgentWikiEntryKind = typeof ContextAgentWikiEntryKind.Type;
 
@@ -468,7 +470,7 @@ export const ContextAgentGoalWiki = Schema.Struct({
   hasSpec: Schema.Boolean,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  glossaryTerms: Schema.Array(ContextAgentWikiGlossaryTerm),
+  vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
 });
@@ -511,7 +513,7 @@ export const ContextAgentQuestionAnswer = Schema.Struct({
 });
 export type ContextAgentQuestionAnswer = typeof ContextAgentQuestionAnswer.Type;
 
-export const ContextAgentStakeholderQuestion = Schema.Struct({
+export const ContextAgentDomainQuestion = Schema.Struct({
   questionId: Schema.String,
   number: NonNegativeInt,
   recipientRole: Schema.String,
@@ -525,7 +527,7 @@ export const ContextAgentStakeholderQuestion = Schema.Struct({
   affectedCardIds: Schema.Array(Schema.String),
   answer: Schema.NullOr(ContextAgentQuestionAnswer),
 });
-export type ContextAgentStakeholderQuestion = typeof ContextAgentStakeholderQuestion.Type;
+export type ContextAgentDomainQuestion = typeof ContextAgentDomainQuestion.Type;
 
 export const ContextAgentQuestionBundle = Schema.Struct({
   recipientRole: Schema.String,
@@ -535,7 +537,7 @@ export const ContextAgentQuestionBundle = Schema.Struct({
 export type ContextAgentQuestionBundle = typeof ContextAgentQuestionBundle.Type;
 
 export const ContextAgentGoalQuestions = Schema.Struct({
-  questions: Schema.Array(ContextAgentStakeholderQuestion),
+  questions: Schema.Array(ContextAgentDomainQuestion),
   reconcilingCount: NonNegativeInt,
   bundles: Schema.Array(ContextAgentQuestionBundle),
   allCopyText: Schema.String,
@@ -587,7 +589,7 @@ export const ContextAgentBoardSnapshot = Schema.Struct({
   approvals: Schema.optionalKey(ForwardCompatibleArray(ContextAgentToolApproval)),
   /** The Goal's wiki view, Overlay diff and conflicts. Left out on older servers or without a Goal. */
   wiki: Schema.optionalKey(ContextAgentGoalWiki),
-  /** The Goal's stakeholder questions, copy bundles and answers. Left out on older servers or without a Goal. */
+  /** The Goal's domain questions, copy bundles and answers. Left out on older servers or without a Goal. */
   questions: Schema.optionalKey(ContextAgentGoalQuestions),
   /** The Goal's pre-release briefing without code diffs. Left out on older servers or without a Goal. */
   briefing: Schema.optionalKey(ContextAgentPreReleaseBriefing),
@@ -705,6 +707,8 @@ export const ContextAgentCommand = Schema.TaggedUnion({
   AnswerApproval: { approvalId: Schema.String, approved: Schema.Boolean },
   /** Runs the board's loop again after it stopped on repeated errors. */
   RestartLoop: {},
+  /** Runs again the card, outcome, and Goal checks that ended without a verdict. */
+  RecheckChecks: {},
   /** Puts a backlog or ready card on hold so nothing starts it until released. */
   HoldCard: { cardId: Schema.String },
   /** Releases a held card so the board can run it again. */
@@ -715,8 +719,8 @@ export const ContextAgentCommand = Schema.TaggedUnion({
   ApproveWikiOverlay: {},
   /** Reopens an approved wiki Overlay back to `draft`. */
   ReopenWikiOverlay: {},
-  /** Records a stakeholder's answer to a Goal question (4-A reconciliation). */
-  AnswerStakeholderQuestion: {
+  /** Records an answer to a Goal domain question (4-A reconciliation). */
+  AnswerDomainQuestion: {
     questionId: Schema.String,
     choiceId: TrimmedNonEmptyString,
     note: Schema.optionalKey(Schema.String),
@@ -750,10 +754,11 @@ export const ContextAgentCommandResult = Schema.TaggedUnion({
   CardCancelled: { requested: Schema.Boolean },
   ApprovalAnswered: {},
   LoopRestarted: {},
+  ChecksRechecked: {},
   CardHoldChanged: { held: Schema.Boolean },
   BoardStarted: {},
   WikiOverlayChanged: { overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus) },
-  StakeholderQuestionAnswered: { resolution: ContextAgentQuestionResolution },
+  DomainQuestionAnswered: { resolution: ContextAgentQuestionResolution },
 });
 export type ContextAgentCommandResult = typeof ContextAgentCommandResult.Type;
 

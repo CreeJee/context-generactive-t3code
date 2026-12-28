@@ -2853,7 +2853,7 @@ it.effect.each([
             ...modelSelection,
             options: [{ id: "reasoningEffort", value: "medium" }],
           },
-          runtimePolicy: { ...runtimePolicy, projectGlossary: "- a word saved since" },
+          runtimePolicy: { ...runtimePolicy, projectVocabulary: "- a word saved since" },
         });
         assert.equal((yield* Ref.get(state)).resumeCount, 1);
         let resumeCount = 1;
