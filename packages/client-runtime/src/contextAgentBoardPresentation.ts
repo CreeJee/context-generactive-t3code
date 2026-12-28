@@ -298,7 +298,7 @@ const DECISION_TITLES = {
   PreReleaseReview: msg("Review the pre-release briefing before merging."),
 } satisfies Record<ContextAgentDecisionKind, string | Msg>;
 
-/** Heading of a human decision, tailored to check kind or target branch when present. */
+/** Heading of a developer decision, tailored to check kind or target branch when present. */
 export function decisionTitle(
   question: ContextAgentDecisionQuestion,
   resolve: M = mSource,

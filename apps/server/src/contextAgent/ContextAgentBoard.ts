@@ -123,7 +123,7 @@ const make = Effect.gen(function* () {
     );
 
   /**
-   * A new thread has no session until its first turn, so it is looked up until it has one; then
+   * A new thread has no session until its first run, so it is looked up until it has one; then
    * its app is followed to wherever it answers. Without the app there is no board to show.
    */
   const follow = <A>(
