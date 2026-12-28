@@ -507,7 +507,6 @@ const EngineGoalWiki = readAs(
     goalInstanceId: AbsentAsNull(Schema.String),
     overlayStatus: ContextAgentPreReleaseBriefing.fields.overlayStatus,
     view: Schema.Struct({
-      baseRevision: NonNegativeInt,
       domainPages: ReadableItems(EngineDomainPage),
       adrs: ReadableItems(EngineAdr),
       glossaryTerms: ReadableItems(EngineVocabularyTerm),
@@ -523,7 +522,8 @@ const EngineGoalWiki = readAs(
     goalInstanceId,
     wiki: {
       overlayStatus,
-      baseRevision: view.baseRevision,
+      // The app does not say it and no client shows it, but v0.11.0 reads no wiki without it.
+      baseRevision: 0,
       hasSpec: [...view.domainPages, ...view.adrs].some(({ fromOverlay }) => fromOverlay),
       domainPages: view.domainPages,
       adrs: view.adrs,

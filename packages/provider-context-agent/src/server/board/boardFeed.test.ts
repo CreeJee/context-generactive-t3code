@@ -1054,8 +1054,6 @@ describe("context-agent board feed", () => {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
           view: {
-            baseRevision: 4,
-            goalInstanceId: "goal-1",
             domainPages: [
               {
                 value: {
@@ -1380,7 +1378,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { baseRevision: 1, domainPages: [], adrs: [], glossaryTerms: [] },
+        view: { domainPages: [], adrs: [], glossaryTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };
