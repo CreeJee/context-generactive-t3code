@@ -108,7 +108,7 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartLoop: () => results.LoopRestarted.make({}),
-        RecheckChecks: () => results.ChecksRechecked.make({}),
+        RerunUnjudgedChecks: () => results.UnjudgedChecksRerun.make({}),
         HoldCard: () => results.CardHoldChanged.make({ held: true }),
         ReleaseCard: () => results.CardHoldChanged.make({ held: false }),
         StartBoard: () => results.BoardStarted.make({}),
@@ -914,6 +914,6 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
     .toBeVisible();
   await heldBoard.getByRole("button", { name: "Check again" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.RecheckChecks.make({}),
+    ContextAgentCommand.cases.RerunUnjudgedChecks.make({}),
   );
 });

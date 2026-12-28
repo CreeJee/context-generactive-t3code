@@ -1,7 +1,16 @@
 import {
+  asksPreReleaseReview,
+  type BoardNotice,
+  boardNotices,
+  cardHoldAnswer,
+  cardPlanLines,
+  cardStopText,
+  decisionsWithoutCard,
+} from "@t3tools/client-runtime/context-agent-board-content";
+import {
   BOARD_CARD_GROUP_LABELS,
   type BoardCardGroup,
-  CARD_FAILURE_LABELS,
+  canToggleCardHold,
   CARD_STOP_LABELS,
   cardAgentRoleLabel,
   cardAgentsByState,
@@ -10,11 +19,7 @@ import {
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
   groupBoardCards,
-  isAllHeldWaiting,
-  MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
-  preReleaseReviewQuestion,
-  unjudgedCheckCount,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
@@ -32,7 +37,7 @@ import type {
 } from "@t3tools/contracts/contextAgentBoard";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import { part, plural, T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,20 +56,12 @@ import { useEnvironmentScope } from "../../../state/session";
 import { PullRequestGlyph } from "../../pull-requests/pullRequestGlyphs";
 import { SubagentStatusDot } from "../SubagentStatusDot";
 import { BOARD_AGENT_STATUS, type GoalBoardTarget, useGoalBoard } from "./goalBoardTarget";
-import {
-  PreReleaseBriefingSection,
-  QuestionsSection,
-  WikiSection,
-} from "./GoalBoardFactorySections";
-import {
-  CardApprovalPrompt,
-  CardHoldAction,
-  DecisionPrompt,
-  RecheckChecksAction,
-  RestartLoopAction,
-  type WaitContext,
-  WaitingSection,
-} from "./GoalBoardWaits";
+import { BoardAnswers, type GoalBoardAccess } from "./GoalBoardAnswers";
+import { PreReleaseBriefingSection } from "./GoalBoardBriefing";
+import { GoalBoardFold, GoalBoardHeading } from "./GoalBoardFold";
+import { QuestionsSection } from "./GoalBoardQuestions";
+import { CardApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
+import { WikiSection } from "./GoalBoardWiki";
 
 /** A statement longer than this starts folded to a few lines. */
 const LONG_STATEMENT = 280;
@@ -87,25 +84,23 @@ const OUTCOME_STATE_SYMBOLS = {
   not_met: "xmark.circle.fill",
 } satisfies Record<ContextAgentOutcomeState, AppSymbolName>;
 
+const NOTICE_SYMBOLS = {
+  paused: "pause",
+  loop: "exclamationmark.triangle",
+  planner: "exclamationmark.triangle",
+  all_held: "exclamationmark.triangle",
+  unjudged: "exclamationmark.triangle",
+  merge: PullRequestGlyph.merged,
+} satisfies Record<BoardNotice["kind"], AppSymbolName>;
+
 /** Opens one of the board's agents as a sheet of its own. */
 type OpenAgent = (agent: ContextAgentBoardAgent, title: string) => void;
 
-interface BoardContext extends WaitContext {
+interface BoardContext extends GoalBoardAccess {
   readonly board: ContextAgentGoalBoard;
   readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
   readonly decisions: ReadonlyArray<ContextAgentDecision>;
   readonly onOpenAgent: OpenAgent;
-}
-
-function SectionHeading(props: { readonly children: ReactNode }) {
-  return (
-    <Text
-      accessibilityRole="header"
-      className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary"
-    >
-      {props.children}
-    </Text>
-  );
 }
 
 function SheetMessage(props: { readonly busy?: boolean; readonly children: ReactNode }) {
@@ -114,33 +109,6 @@ function SheetMessage(props: { readonly busy?: boolean; readonly children: React
       {props.busy ? <AppActivityIndicator size="small" /> : null}
       <Text className="text-center text-sm text-foreground-muted">{props.children}</Text>
     </View>
-  );
-}
-
-/** A header row that folds and unfolds what follows it. */
-function FoldHeader(props: {
-  readonly label: string;
-  readonly count: number;
-  readonly open: boolean;
-  readonly onToggle: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: props.open }}
-      onPress={props.onToggle}
-      className="min-h-9 flex-row items-center gap-1.5 active:opacity-70"
-    >
-      <SymbolView
-        name={props.open ? "chevron.down" : "chevron.right"}
-        size={11}
-        tintColorClassName="accent-foreground-muted"
-      />
-      <Text className="min-w-0 shrink font-t3-medium text-xs text-foreground-secondary">
-        {props.label}
-      </Text>
-      <Text className="text-xs tabular-nums text-foreground-muted">{props.count}</Text>
-    </Pressable>
   );
 }
 
@@ -195,108 +163,50 @@ function GoalHeader({ board }: { readonly board: ContextAgentGoalBoard }) {
   );
 }
 
-function Notice(props: {
-  readonly icon: AppSymbolName;
-  readonly warning?: boolean;
-  readonly children: ReactNode;
-}) {
+function BoardNoticeRow(props: BoardContext & { readonly notice: BoardNotice }) {
+  const { note, pullRequestUrl, ...notice } = props.notice;
+  const gt = useGT();
+  const m = useMessages();
   return (
     <View className="flex-row gap-2">
       <SymbolView
-        name={props.icon}
+        name={NOTICE_SYMBOLS[notice.kind]}
         size={13}
-        tintColorClassName={props.warning ? "accent-warning-foreground" : "accent-foreground-muted"}
+        tintColorClassName={
+          notice.warning ? "accent-warning-foreground" : "accent-foreground-muted"
+        }
       />
-      <View className="min-w-0 flex-1 gap-1">{props.children}</View>
+      <View className="min-w-0 flex-1 gap-1">
+        <Text className="text-xs text-foreground-muted">{m(notice.text)}</Text>
+        {note === null ? null : (
+          <Text selectable className="text-xs text-foreground-muted">
+            {note}
+          </Text>
+        )}
+        {notice.answer === null ? null : <BoardAnswers {...props} answers={[notice.answer]} />}
+        {pullRequestUrl === null ? null : (
+          <Button
+            size="compact"
+            tone="text"
+            icon="arrow.up.right"
+            label={gt`Open the pull request`}
+            onPress={() => void tryOpenWebLink(pullRequestUrl, "pull-request")}
+          />
+        )}
+      </View>
     </View>
   );
 }
 
 /** What the board's loop, its planner and the Goal's merge need a person to know. */
 function BoardNotices(props: BoardContext) {
-  const { board } = props;
-  const gt = useGT();
-  const m = useMessages();
-  const merge = board.merge;
-  const unjudged = unjudgedCheckCount(board);
-  if (
-    !board.paused &&
-    board.loop === "healthy" &&
-    !board.plannerStalled &&
-    !isAllHeldWaiting(board) &&
-    unjudged === 0 &&
-    merge === null
-  ) {
-    return null;
-  }
+  const notices = boardNotices(props.board);
+  if (notices.length === 0) return null;
   return (
     <View className="gap-2.5">
-      {board.paused ? (
-        <Notice icon="pause">
-          <Text className="text-xs text-foreground-muted">
-            {gt`Paused: no new card starts; cards already running finish.`}
-          </Text>
-        </Notice>
-      ) : null}
-      {board.loop === "healthy" ? null : (
-        <Notice icon="exclamationmark.triangle" warning>
-          <Text className="text-xs text-foreground-muted">
-            {board.loop === "retrying"
-              ? gt`The board hit errors and is trying again.`
-              : gt`The board stopped after repeated errors and waits for a restart.`}
-          </Text>
-          {board.loop === "stopped" ? <RestartLoopAction {...props} /> : null}
-        </Notice>
-      )}
-      {board.plannerStalled ? (
-        <Notice icon="exclamationmark.triangle" warning>
-          <Text className="text-xs text-foreground-muted">
-            {gt`The planner stopped: several tries met no new outcome. A message in this thread wakes it.`}
-          </Text>
-        </Notice>
-      ) : null}
-      {isAllHeldWaiting(board) ? (
-        <Notice icon="exclamationmark.triangle" warning>
-          <Text className="text-xs text-foreground-muted">
-            {gt`All remaining cards are on hold: release a card to continue.`}
-          </Text>
-        </Notice>
-      ) : null}
-      {unjudged > 0 ? (
-        <Notice icon="exclamationmark.triangle" warning>
-          <Text className="text-xs text-foreground-muted">
-            {gt`${plural(
-              { count: unjudged },
-              {
-                one: part`${{ count: unjudged }} check ended without a verdict and waits to run again.`,
-                other: part`${{ count: unjudged }} checks ended without a verdict and wait to run again.`,
-              },
-            )}`}
-          </Text>
-          <RecheckChecksAction {...props} />
-        </Notice>
-      ) : null}
-      {merge === null ? null : (
-        <Notice icon={PullRequestGlyph.merged}>
-          <Text className="text-xs text-foreground-muted">
-            {m(MERGE_STATE_LABELS[merge.state])}
-          </Text>
-          {merge.note === null ? null : (
-            <Text selectable className="text-xs text-foreground-muted">
-              {merge.note}
-            </Text>
-          )}
-          {merge.url === null ? null : (
-            <Button
-              size="compact"
-              tone="text"
-              icon="arrow.up.right"
-              label={gt`Open the pull request`}
-              onPress={() => void tryOpenWebLink(merge.url ?? "", "pull-request")}
-            />
-          )}
-        </Notice>
-      )}
+      {notices.map((notice) => (
+        <BoardNoticeRow key={notice.kind} {...props} notice={notice} />
+      ))}
     </View>
   );
 }
@@ -350,17 +260,16 @@ function CardAgentsSection(props: {
   readonly onOpenAgent: OpenAgent;
 }) {
   const gt = useGT();
-  const [finishedOpen, setFinishedOpen] = useState(false);
   const { running, finished } = cardAgentsByState(props.agents);
   return (
     <View className="gap-1">
-      <SectionHeading>
+      <GoalBoardHeading>
         {running.length > 0
           ? gt`Card agents · ${{ runningCount: running.length }} running`
           : gt({
               context: "thread details section: agents a context-agent Goal runs",
             })`Card agents`}
-      </SectionHeading>
+      </GoalBoardHeading>
       {props.agents.length === 0 ? (
         <Text className="py-2 text-sm text-foreground-muted">{gt`No card agents yet.`}</Text>
       ) : null}
@@ -368,19 +277,11 @@ function CardAgentsSection(props: {
         <CardAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
       ))}
       {finished.length === 0 ? null : (
-        <>
-          <FoldHeader
-            label={gt`Finished card agents`}
-            count={finished.length}
-            open={finishedOpen}
-            onToggle={() => setFinishedOpen(!finishedOpen)}
-          />
-          {finishedOpen
-            ? finished.map((agent) => (
-                <CardAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
-              ))
-            : null}
-        </>
+        <GoalBoardFold label={gt`Finished card agents`} count={finished.length} startsOpen={false}>
+          {finished.map((agent) => (
+            <CardAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
+          ))}
+        </GoalBoardFold>
       )}
     </View>
   );
@@ -479,14 +380,12 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
   const gt = useGT();
   const m = useMessages();
   const agent = cardCurrentAgent(card, props.agents);
-  const numbers = new Map(board.cards.map((other) => [other.id, `#${other.number}`]));
   return (
     <View className="gap-2 pb-2 pl-6">
       {card.stop === null ? null : (
         <View className="gap-0.5">
           <Text className="font-t3-medium text-xs text-foreground">
-            {m(CARD_STOP_LABELS[card.stop.reason])}
-            {card.stop.failure === null ? null : ` · ${m(CARD_FAILURE_LABELS[card.stop.failure])}`}
+            {cardStopText(card.stop, m)}
           </Text>
           {card.stop.note === null ? null : (
             <Text
@@ -516,22 +415,14 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
           />
         </View>
       )}
-      {card.outcomes.length === 0 ? null : (
-        <Text className="text-xs text-foreground-muted">
-          {gt`Serves ${{ outcomes: card.outcomes.join(", ") }}`}
+      {cardPlanLines(board, card, m).map((line) => (
+        <Text key={line} className="text-xs text-foreground-muted">
+          {line}
         </Text>
-      )}
-      {card.dependsOn.length === 0 ? null : (
-        <Text className="text-xs text-foreground-muted">
-          {gt`After ${{ cards: card.dependsOn.map((id) => numbers.get(id) ?? id).join(", ") }}`}
-        </Text>
-      )}
-      {card.commitSha == null || card.commitSha === "" ? null : (
-        <Text className="text-xs text-foreground-muted">
-          {gt`Commit ${{ sha: card.commitSha.slice(0, 8) }}`}
-        </Text>
-      )}
-      <CardHoldAction {...props} />
+      ))}
+      {canToggleCardHold(board, card) ? (
+        <BoardAnswers {...props} answers={[cardHoldAnswer(card)]} />
+      ) : null}
       <CardTask {...props} cardId={card.id} />
     </View>
   );
@@ -609,17 +500,18 @@ function CardRow(props: BoardContext & { readonly card: ContextAgentBoardCard })
 function CardGroupSection(props: BoardContext & { readonly group: BoardCardGroup }) {
   const { group } = props;
   const m = useMessages();
-  // Finished cards matter least once the board runs; their group starts folded.
-  const [open, setOpen] = useState(group.key !== "done");
   return (
     <View>
-      <FoldHeader
+      <GoalBoardFold
         label={m(BOARD_CARD_GROUP_LABELS[group.key])}
         count={group.cards.length}
-        open={open}
-        onToggle={() => setOpen(!open)}
-      />
-      {open ? group.cards.map((card) => <CardRow key={card.id} {...props} card={card} />) : null}
+        // Finished cards matter least once the board runs; their group starts folded.
+        startsOpen={group.key !== "done"}
+      >
+        {group.cards.map((card) => (
+          <CardRow key={card.id} {...props} card={card} />
+        ))}
+      </GoalBoardFold>
     </View>
   );
 }
@@ -635,45 +527,33 @@ function GoalBoard(
 ) {
   const { board } = props;
   const groups = groupBoardCards(board.cards);
-  const onBoard = new Set(board.cards.map((card) => card.id));
-  const hasPreReleaseReview = props.decisions.some(
-    (decision) => preReleaseReviewQuestion(decision.question) !== null,
-  );
   return (
     <>
       <GoalHeader board={board} />
       <BoardNotices {...props} />
-      <WaitingSection
-        {...props}
-        approvals={props.approvals}
-        // A merge's decision, or one of a card no longer on the Plan, has no row to show it.
-        decisions={props.decisions.filter((decision) => !onBoard.has(decision.cardId))}
-        wiki={props.wiki}
-        questions={props.questions}
-        briefing={props.briefing}
-      />
+      <WaitingSection {...props} decisions={decisionsWithoutCard(board, props.decisions)} />
       {props.wiki === undefined ? null : <WikiSection {...props} wiki={props.wiki} />}
       {props.questions === undefined ? null : (
         <QuestionsSection {...props} questions={props.questions} />
       )}
-      {props.briefing === undefined || hasPreReleaseReview ? null : (
+      {props.briefing === undefined || asksPreReleaseReview(props.decisions) ? null : (
         <PreReleaseBriefingSection briefing={props.briefing} questions={props.questions} />
       )}
       <CardAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />
       {board.outcomes.length === 0 ? null : (
         <View className="gap-2">
-          <SectionHeading>
+          <GoalBoardHeading>
             <T context="heading of a context-agent Goal's outcomes">Outcomes</T>
-          </SectionHeading>
+          </GoalBoardHeading>
           {board.outcomes.map((outcome) => (
             <OutcomeRow key={outcome.id} outcome={outcome} />
           ))}
         </View>
       )}
       <View className="gap-1">
-        <SectionHeading>
+        <GoalBoardHeading>
           <T context="heading of a context-agent Goal's cards">Cards</T>
-        </SectionHeading>
+        </GoalBoardHeading>
         {groups.length === 0 ? (
           <Text className="py-2 text-sm text-foreground-muted">
             <T>No cards yet.</T>

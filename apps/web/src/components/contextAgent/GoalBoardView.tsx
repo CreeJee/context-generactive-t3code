@@ -1,7 +1,16 @@
 import {
+  asksPreReleaseReview,
+  type BoardNotice,
+  boardNotices,
+  cardHoldAnswer,
+  cardPlanLines,
+  cardStopText,
+  decisionsWithoutCard,
+} from "@t3tools/client-runtime/context-agent-board-content";
+import {
   BOARD_CARD_GROUP_LABELS,
   type BoardCardGroup,
-  CARD_FAILURE_LABELS,
+  canToggleCardHold,
   CARD_STOP_LABELS,
   cardAgentRoleLabel,
   cardAgentTitle,
@@ -9,11 +18,7 @@ import {
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
   groupBoardCards,
-  isAllHeldWaiting,
-  MERGE_STATE_LABELS,
   OUTCOME_STATE_LABELS,
-  preReleaseReviewQuestion,
-  unjudgedCheckCount,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -27,11 +32,9 @@ import type {
   ContextAgentOutcomeState,
 } from "@t3tools/contracts/contextAgentBoard";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { part, plural, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   BanIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotIcon,
@@ -55,20 +58,12 @@ import { threadRelationshipStatusLabel } from "../chat/ThreadRelationshipIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import {
-  PreReleaseBriefingSection,
-  QuestionsSection,
-  WikiSection,
-} from "./GoalBoardFactorySections";
-import {
-  CardApprovalPrompt,
-  CardHoldAction,
-  DecisionPrompt,
-  RecheckChecksAction,
-  RestartLoopAction,
-  type WaitContext,
-  WaitingSection,
-} from "./GoalBoardWaits";
+import { BoardAnswers, type GoalBoardAccess, InlineBoardAnswer } from "./GoalBoardAnswers";
+import { PreReleaseBriefingSection } from "./GoalBoardBriefing";
+import { GoalBoardFold } from "./GoalBoardFold";
+import { QuestionsSection } from "./GoalBoardQuestions";
+import { CardApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
+import { WikiSection } from "./GoalBoardWiki";
 
 /** A statement longer than this starts folded to a few lines. */
 const LONG_STATEMENT = 280;
@@ -91,7 +86,16 @@ const OUTCOME_STATE_ICONS = {
   not_met: CircleXIcon,
 } satisfies Record<ContextAgentOutcomeState, LucideIcon>;
 
-interface BoardContext extends WaitContext {
+const NOTICE_ICONS = {
+  paused: PauseIcon,
+  loop: TriangleAlertIcon,
+  planner: TriangleAlertIcon,
+  all_held: TriangleAlertIcon,
+  unjudged: TriangleAlertIcon,
+  merge: PullRequestGlyph.merged,
+} satisfies Record<BoardNotice["kind"], LucideIcon>;
+
+interface BoardContext extends GoalBoardAccess {
   readonly board: ContextAgentGoalBoard;
   readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
   readonly decisions: ReadonlyArray<ContextAgentDecision>;
@@ -158,112 +162,52 @@ function GoalHeader({ board }: { readonly board: ContextAgentGoalBoard }) {
   );
 }
 
-function Notice(props: {
-  readonly icon: LucideIcon;
-  readonly tone?: "warning";
-  readonly children: ReactNode;
-}) {
-  const Icon = props.icon;
-  return (
-    <li className="flex min-w-0 items-start gap-2 text-xs text-muted-foreground">
-      <Icon
-        aria-hidden
-        className={cn(
-          "mt-px size-3.5 shrink-0",
-          props.tone === "warning" && "text-warning-foreground",
-        )}
-      />
-      <div className="min-w-0 flex-1">{props.children}</div>
-    </li>
-  );
-}
-
 /** What the board's loop, its planner and the Goal's merge need a person to know. */
 function BoardNotices(props: BoardContext) {
-  const { board } = props;
   const gt = useGT();
   const m = useMessages();
-  const notices: Array<ReactNode> = [];
-  if (board.paused) {
-    notices.push(
-      <Notice key="paused" icon={PauseIcon}>
-        {gt`Paused: no new card starts; cards already running finish.`}
-      </Notice>,
-    );
-  }
-  if (board.loop !== "healthy") {
-    notices.push(
-      <Notice key="loop" icon={TriangleAlertIcon} tone="warning">
-        {board.loop === "retrying" ? (
-          gt`The board hit errors and is trying again.`
-        ) : (
-          <>
-            <span>{gt`The board stopped after repeated errors and waits for a restart.`}</span>
-            <RestartLoopAction {...props} />
-          </>
-        )}
-      </Notice>,
-    );
-  }
-  if (board.plannerStalled) {
-    notices.push(
-      <Notice key="planner" icon={TriangleAlertIcon} tone="warning">
-        {gt`The planner stopped: several tries met no new outcome. A message in this thread wakes it.`}
-      </Notice>,
-    );
-  }
-  if (isAllHeldWaiting(board)) {
-    notices.push(
-      <Notice key="all-held" icon={TriangleAlertIcon} tone="warning">
-        {gt`All remaining cards are on hold: release a card to continue.`}
-      </Notice>,
-    );
-  }
-  const unjudged = unjudgedCheckCount(board);
-  if (unjudged > 0) {
-    notices.push(
-      <Notice key="unjudged" icon={TriangleAlertIcon} tone="warning">
-        <span>
-          {gt`${plural(
-            { count: unjudged },
-            {
-              one: part`${{ count: unjudged }} check ended without a verdict and waits to run again.`,
-              other: part`${{ count: unjudged }} checks ended without a verdict and wait to run again.`,
-            },
-          )}`}
-        </span>
-        <RecheckChecksAction {...props} />
-      </Notice>,
-    );
-  }
-  if (board.merge !== null) {
-    const merge = board.merge;
-    notices.push(
-      <Notice key="merge" icon={PullRequestGlyph.merged}>
-        <p>
-          {m(MERGE_STATE_LABELS[merge.state])}
-          {merge.url === null ? null : (
-            <>
-              {" · "}
-              <a
-                href={merge.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-foreground underline-offset-2 hover:underline"
-              >
-                {gt`Open the pull request`}
-              </a>
-            </>
-          )}
-        </p>
-        {merge.note === null ? null : (
-          <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere">{merge.note}</p>
-        )}
-      </Notice>,
-    );
-  }
+  const notices = boardNotices(props.board);
   if (notices.length === 0) return null;
-  return <ul className="flex flex-col gap-1.5 px-3 pt-2.5">{notices}</ul>;
+  return (
+    <ul className="flex flex-col gap-1.5 px-3 pt-2.5">
+      {notices.map((notice) => {
+        const Icon = NOTICE_ICONS[notice.kind];
+        return (
+          <li
+            key={notice.kind}
+            className="flex min-w-0 items-start gap-2 text-xs text-muted-foreground"
+          >
+            <Icon
+              aria-hidden
+              className={cn("mt-px size-3.5 shrink-0", notice.warning && "text-warning-foreground")}
+            />
+            <div className="min-w-0 flex-1">
+              <span>{m(notice.text)}</span>
+              {notice.answer === null ? null : (
+                <InlineBoardAnswer {...props} answer={notice.answer} />
+              )}
+              {notice.pullRequestUrl === null ? null : (
+                <>
+                  {" · "}
+                  <a
+                    href={notice.pullRequestUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="text-foreground underline-offset-2 hover:underline"
+                  >
+                    {gt`Open the pull request`}
+                  </a>
+                </>
+              )}
+              {notice.note === null ? null : (
+                <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere">{notice.note}</p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function OutcomeRow({ outcome }: { readonly outcome: ContextAgentBoardOutcome }) {
@@ -365,7 +309,6 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
   const gt = useGT();
   const m = useMessages();
   const agent = cardCurrentAgent(card, props.agents);
-  const numbers = new Map(board.cards.map((other) => [other.id, `#${other.number}`]));
   return (
     <div
       id={`context-agent-card-${card.id}`}
@@ -373,10 +316,7 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
     >
       {card.stop === null ? null : (
         <div className="flex flex-col gap-0.5">
-          <p className="font-medium text-foreground/85">
-            {m(CARD_STOP_LABELS[card.stop.reason])}
-            {card.stop.failure === null ? null : ` · ${m(CARD_FAILURE_LABELS[card.stop.failure])}`}
-          </p>
+          <p className="font-medium text-foreground/85">{cardStopText(card.stop, m)}</p>
           {card.stop.note === null ? null : (
             <p className="whitespace-pre-wrap wrap-anywhere border-s-2 border-border ps-2 text-muted-foreground">
               {card.stop.note}
@@ -406,20 +346,14 @@ function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCar
           </InlineButton>
         </p>
       )}
-      {card.outcomes.length === 0 ? null : (
-        <p className="text-muted-foreground">
-          {gt`Serves ${{ outcomes: card.outcomes.join(", ") }}`}
+      {cardPlanLines(board, card, m).map((line) => (
+        <p key={line} className="text-muted-foreground">
+          {line}
         </p>
-      )}
-      {card.dependsOn.length === 0 ? null : (
-        <p className="text-muted-foreground">
-          {gt`After ${{ cards: card.dependsOn.map((id) => numbers.get(id) ?? id).join(", ") }}`}
-        </p>
-      )}
-      {card.commitSha == null || card.commitSha === "" ? null : (
-        <p className="text-muted-foreground">{gt`Commit ${{ sha: card.commitSha.slice(0, 8) }}`}</p>
-      )}
-      <CardHoldAction {...props} />
+      ))}
+      {canToggleCardHold(board, card) ? (
+        <BoardAnswers {...props} answers={[cardHoldAnswer(card)]} />
+      ) : null}
       <CardTask {...props} cardId={card.id} />
     </div>
   );
@@ -486,29 +420,21 @@ function CardRow(props: BoardContext & { readonly card: ContextAgentBoardCard })
 function CardGroupSection(props: BoardContext & { readonly group: BoardCardGroup }) {
   const { group } = props;
   const m = useMessages();
-  // Finished cards matter least once the board runs; their group starts folded.
-  const [open, setOpen] = useState(group.key !== "done");
   const label = m(BOARD_CARD_GROUP_LABELS[group.key]);
-  const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   return (
     <section aria-label={label} data-card-group={group.key} className="flex flex-col">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      <GoalBoardFold
+        label={label}
+        count={group.cards.length}
+        // Finished cards matter least once the board runs; their group starts folded.
+        startsOpen={group.key !== "done"}
       >
-        <Chevron aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 truncate">{label}</span>
-        <span className="tabular-nums">{group.cards.length}</span>
-      </button>
-      {open ? (
         <ul className="flex flex-col">
           {group.cards.map((card) => (
             <CardRow key={card.id} {...props} card={card} />
           ))}
         </ul>
-      ) : null}
+      </GoalBoardFold>
     </section>
   );
 }
@@ -568,10 +494,6 @@ export function GoalBoardView(props: {
     decisions,
   };
   const groups = groupBoardCards(board.cards);
-  const onBoard = new Set(board.cards.map((card) => card.id));
-  const hasPreReleaseReview = decisions.some(
-    (decision) => preReleaseReviewQuestion(decision.question) !== null,
-  );
   return (
     <div className="flex h-full min-h-0 flex-col">
       <GoalHeader board={board} />
@@ -580,8 +502,7 @@ export function GoalBoardView(props: {
         <WaitingSection
           {...context}
           approvals={update.approvals ?? []}
-          // A merge's decision, or one of a card no longer on the Plan, has no row to show it.
-          decisions={decisions.filter((decision) => !onBoard.has(decision.cardId))}
+          decisions={decisionsWithoutCard(board, decisions)}
           wiki={update.wiki}
           questions={update.questions}
           briefing={update.briefing}
@@ -590,7 +511,7 @@ export function GoalBoardView(props: {
         {update.questions === undefined ? null : (
           <QuestionsSection {...context} questions={update.questions} />
         )}
-        {update.briefing === undefined || hasPreReleaseReview ? null : (
+        {update.briefing === undefined || asksPreReleaseReview(decisions) ? null : (
           <PreReleaseBriefingSection briefing={update.briefing} questions={update.questions} />
         )}
         {board.outcomes.length === 0 ? null : (

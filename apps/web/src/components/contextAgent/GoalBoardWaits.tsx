@@ -1,39 +1,36 @@
 import {
-  canToggleCardHold,
+  cardApprovalAnswers,
+  cardReviewText,
+  decisionAnswers,
+  START_BOARD_ANSWER,
+  toolApprovalAnswers,
+  toolApprovalReasonText,
+} from "@t3tools/client-runtime/context-agent-board-content";
+import {
   cardAgentTitle,
-  decisionChoiceLabel,
   decisionDetailText,
-  decisionKind,
   decisionTitle,
   isStagedPlanWaiting,
   isWikiSpecWaiting,
   preReleaseReviewQuestion,
   specCheckQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
-import {
-  type ContextAgentBoardAgent,
-  type ContextAgentBoardCard,
-  ContextAgentCommand,
-  type ContextAgentDecision,
-  type ContextAgentGoalBoard,
-  type ContextAgentGoalQuestions,
-  type ContextAgentGoalWiki,
-  type ContextAgentPreReleaseBriefing,
-  type ContextAgentToolApproval,
+import type {
+  ContextAgentBoardAgent,
+  ContextAgentBoardCard,
+  ContextAgentDecision,
+  ContextAgentGoalBoard,
+  ContextAgentGoalQuestions,
+  ContextAgentGoalWiki,
+  ContextAgentPreReleaseBriefing,
+  ContextAgentToolApproval,
 } from "@t3tools/contracts/contextAgentBoard";
 import { useGT, useMessages } from "gt-react";
 import { ShieldQuestionIcon } from "lucide-react";
 
-import { Button, InlineButton } from "../ui/button";
-import { Spinner } from "../ui/spinner";
-import {
-  PreReleaseBriefingBlock,
-  useBoardCommand,
-  type WaitContext,
-  WikiSpecWaitCard,
-} from "./GoalBoardFactorySections";
-
-export type { WaitContext };
+import { BoardAnswers, type GoalBoardAccess } from "./GoalBoardAnswers";
+import { PreReleaseBriefingBlock } from "./GoalBoardBriefing";
+import { WikiSpecPrompt } from "./GoalBoardWiki";
 
 /** What the decision asks, from the facts the board read, plus Checkpoint ② / spec-check details. */
 function DecisionDetail({
@@ -78,7 +75,7 @@ function DecisionDetail({
 
 /** A card's decision with its answers; a client that cannot run the thread only reads it. */
 export function DecisionPrompt(
-  props: WaitContext & {
+  props: GoalBoardAccess & {
     readonly decision: ContextAgentDecision;
     readonly questions?: ContextAgentGoalQuestions | undefined;
     readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
@@ -87,8 +84,6 @@ export function DecisionPrompt(
   const { decision } = props;
   const gt = useGT();
   const m = useMessages();
-  const command = useBoardCommand(props);
-  const kind = decisionKind(decision.question);
   const heading = decisionTitle(decision.question, m);
   return (
     <div
@@ -102,96 +97,41 @@ export function DecisionPrompt(
       {decision.factsChanged ? (
         <p className="text-warning-foreground">{gt`The facts changed since it first asked.`}</p>
       ) : null}
-      {props.canOperate ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {decision.choices.map((choice) => (
-            <Button
-              key={choice}
-              size="xs"
-              variant="outline"
-              disabled={command.busy}
-              onClick={() =>
-                void command.run(
-                  ContextAgentCommand.cases.AnswerDecision.make({
-                    requestId: decision.requestId,
-                    goalInstanceId: decision.goalInstanceId,
-                    cardId: decision.cardId,
-                    factsSeq: decision.factsSeq,
-                    kind,
-                    choice,
-                  }),
-                )
-              }
-            >
-              {m(decisionChoiceLabel(kind, choice))}
-            </Button>
-          ))}
-          {command.busy ? <Spinner size="xs" /> : null}
-        </div>
-      ) : null}
-      {command.status}
+      <BoardAnswers {...props} answers={decisionAnswers(decision)} />
     </div>
   );
 }
 
 /** Why a card waits for approval, as the reviewer put it, with Approve and Cancel. */
-export function CardApprovalPrompt(props: WaitContext & { readonly card: ContextAgentBoardCard }) {
+export function CardApprovalPrompt(
+  props: GoalBoardAccess & { readonly card: ContextAgentBoardCard },
+) {
   const { card } = props;
   const gt = useGT();
-  const command = useBoardCommand(props);
-  const review = card.approval?.review ?? null;
+  const m = useMessages();
+  const review = cardReviewText(card, m);
   return (
     <div data-card-approval className="flex flex-col gap-1.5">
       <p className="font-medium text-foreground/85">
         {gt`The planner added this card while the board ran; it waits for your approval.`}
       </p>
       {review === null ? null : (
-        <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-          {review.decision === "block"
-            ? gt`The reviewer would block it: ${{ reason: review.reason }}`
-            : gt`The reviewer asks you to decide: ${{ reason: review.reason }}`}
-        </p>
+        <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">{review}</p>
       )}
-      {props.canOperate ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="xs"
-            disabled={command.busy}
-            onClick={() =>
-              void command.run(ContextAgentCommand.cases.ApproveCard.make({ cardId: card.id }))
-            }
-          >
-            {gt({ context: "lets a context-agent card the planner added run" })`Approve`}
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={command.busy}
-            onClick={() =>
-              void command.run(ContextAgentCommand.cases.CancelCard.make({ cardId: card.id }))
-            }
-          >
-            {gt({ context: "refuses a context-agent card the planner added" })`Cancel card`}
-          </Button>
-          {command.busy ? <Spinner size="xs" /> : null}
-        </div>
-      ) : null}
-      {command.status}
+      <BoardAnswers {...props} answers={cardApprovalAnswers(card)} />
     </div>
   );
 }
 
 /** One of the Goal's agents' tool calls that waits for a person. */
 function ToolApprovalRow(
-  props: WaitContext & {
+  props: GoalBoardAccess & {
     readonly approval: ContextAgentToolApproval;
     readonly agent: ContextAgentBoardAgent | null;
   },
 ) {
   const { approval } = props;
-  const gt = useGT();
   const m = useMessages();
-  const command = useBoardCommand(props);
   return (
     <li data-tool-approval={approval.id} className="flex min-w-0 items-start gap-2 text-xs">
       <ShieldQuestionIcon aria-hidden className="mt-px size-3.5 shrink-0 text-warning-foreground" />
@@ -205,53 +145,16 @@ function ToolApprovalRow(
         </p>
         <p className="font-mono break-all text-muted-foreground">{approval.detail}</p>
         <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-          {approval.askedBy === "every_call"
-            ? gt`This tool asks on every call.`
-            : gt`The review was unsure: ${{ reason: approval.reason }}`}
+          {toolApprovalReasonText(approval, m)}
         </p>
-        {props.canOperate ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              size="xs"
-              disabled={command.busy}
-              onClick={() =>
-                void command.run(
-                  ContextAgentCommand.cases.AnswerApproval.make({
-                    approvalId: approval.id,
-                    approved: true,
-                  }),
-                )
-              }
-            >
-              {gt({ context: "lets a context-agent agent's tool call run" })`Allow`}
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={command.busy}
-              onClick={() =>
-                void command.run(
-                  ContextAgentCommand.cases.AnswerApproval.make({
-                    approvalId: approval.id,
-                    approved: false,
-                  }),
-                )
-              }
-            >
-              {gt({ context: "refuses a context-agent agent's tool call" })`Deny`}
-            </Button>
-            {command.busy ? <Spinner size="xs" /> : null}
-          </div>
-        ) : null}
-        {command.status}
+        <BoardAnswers {...props} answers={toolApprovalAnswers(approval)} />
       </div>
     </li>
   );
 }
 
-function StagedPlanWaitCard(props: WaitContext) {
+function StagedPlanPrompt(props: GoalBoardAccess) {
   const gt = useGT();
-  const command = useBoardCommand(props);
   return (
     <div data-staged-plan-wait className="flex flex-col gap-1.5 text-xs">
       <p className="font-medium text-foreground/85">
@@ -260,21 +163,7 @@ function StagedPlanWaitCard(props: WaitContext) {
       <p className="text-muted-foreground">
         {gt`Hold or inspect cards below, then start the board when ready.`}
       </p>
-      {props.canOperate ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="xs"
-            disabled={command.busy}
-            onClick={() => void command.run(ContextAgentCommand.cases.StartBoard.make({}))}
-          >
-            {gt({
-              context: "approves a staged Plan and starts the context-agent board",
-            })`Start board`}
-          </Button>
-          {command.busy ? <Spinner size="xs" /> : null}
-        </div>
-      ) : null}
-      {command.status}
+      <BoardAnswers {...props} answers={[START_BOARD_ANSWER]} />
     </div>
   );
 }
@@ -284,7 +173,7 @@ function StagedPlanWaitCard(props: WaitContext) {
  * and decisions about the Goal itself or a card no longer on the Plan.
  */
 export function WaitingSection(
-  props: WaitContext & {
+  props: GoalBoardAccess & {
     readonly board: ContextAgentGoalBoard;
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
     readonly decisions: ReadonlyArray<ContextAgentDecision>;
@@ -318,17 +207,12 @@ export function WaitingSection(
         {gt({ context: "heading of what a context-agent Goal asks a person" })`Waiting for you`}
       </h3>
       {specWaiting && props.wiki !== undefined ? (
-        <WikiSpecWaitCard {...props} wiki={props.wiki} />
+        <WikiSpecPrompt {...props} wiki={props.wiki} />
       ) : null}
-      {stagedWaiting ? <StagedPlanWaitCard {...props} /> : null}
+      {stagedWaiting ? <StagedPlanPrompt {...props} /> : null}
       {props.decisions.map((decision) => (
         <div key={decision.requestId} className="text-xs">
-          <DecisionPrompt
-            {...props}
-            decision={decision}
-            questions={props.questions}
-            briefing={props.briefing}
-          />
+          <DecisionPrompt {...props} decision={decision} />
         </div>
       ))}
       {props.approvals.length === 0 ? null : (
@@ -344,76 +228,5 @@ export function WaitingSection(
         </ul>
       )}
     </section>
-  );
-}
-
-/** Restarts a board loop that stopped after repeated errors. */
-export function RestartLoopAction(props: WaitContext) {
-  const gt = useGT();
-  const command = useBoardCommand(props);
-  if (!props.canOperate) return null;
-  return (
-    <span className="ms-1 inline-flex flex-col">
-      <InlineButton
-        disabled={command.busy}
-        onClick={() => void command.run(ContextAgentCommand.cases.RestartLoop.make({}))}
-      >
-        {gt({ context: "restarts a context-agent board's stopped loop" })`Restart`}
-      </InlineButton>
-      {command.status}
-    </span>
-  );
-}
-
-/** Runs again the board checks that ended without a verdict. */
-export function RecheckChecksAction(props: WaitContext) {
-  const gt = useGT();
-  const command = useBoardCommand(props);
-  if (!props.canOperate) return null;
-  return (
-    <span className="ms-1 inline-flex flex-col">
-      <InlineButton
-        disabled={command.busy}
-        onClick={() => void command.run(ContextAgentCommand.cases.RecheckChecks.make({}))}
-      >
-        {gt({ context: "runs unjudged context-agent board checks again" })`Check again`}
-      </InlineButton>
-      {command.status}
-    </span>
-  );
-}
-
-export function CardHoldAction(
-  props: WaitContext & {
-    readonly board: ContextAgentGoalBoard;
-    readonly card: ContextAgentBoardCard;
-  },
-) {
-  const gt = useGT();
-  const command = useBoardCommand(props);
-  if (!props.canOperate || !canToggleCardHold(props.board, props.card)) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={command.busy}
-          onClick={() =>
-            void command.run(
-              props.card.held
-                ? ContextAgentCommand.cases.ReleaseCard.make({ cardId: props.card.id })
-                : ContextAgentCommand.cases.HoldCard.make({ cardId: props.card.id }),
-            )
-          }
-        >
-          {props.card.held
-            ? gt({ context: "releases a hold on a context-agent board card" })`Release hold`
-            : gt({ context: "puts a context-agent board card on hold" })`Put on hold`}
-        </Button>
-        {command.busy ? <Spinner size="xs" /> : null}
-      </div>
-      {command.status}
-    </div>
   );
 }

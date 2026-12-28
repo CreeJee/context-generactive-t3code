@@ -264,6 +264,7 @@
     "./state/context-agent-settings": "./src/state/contextAgentSettings.ts",
     "./context-agent-models": "./src/contextAgentModels.ts",
     "./context-agent-wiki": "./src/contextAgentWiki.ts",
+    "./context-agent-board-content": "./src/contextAgentBoardContent.ts",
     "./context-agent-board-presentation": "./src/contextAgentBoardPresentation.ts",
     "./source-control-clients": "./src/sourceControlClients.ts",
     "./pull-request-stack": "./src/pullRequestStack.ts",

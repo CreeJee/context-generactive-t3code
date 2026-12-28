@@ -227,7 +227,7 @@ const make = Effect.gen(function* () {
           ),
           results.LoopRestarted.make({}),
         ),
-      RecheckChecks: () =>
+      RerunUnjudgedChecks: () =>
         Effect.as(
           changeKanban(
             httpClient,
@@ -235,7 +235,7 @@ const make = Effect.gen(function* () {
             sessionId,
             EngineKanbanCommand.cases.RecheckOutcomes.make({}),
           ),
-          results.ChecksRechecked.make({}),
+          results.UnjudgedChecksRerun.make({}),
         ),
       HoldCard: ({ cardId }) =>
         Effect.as(

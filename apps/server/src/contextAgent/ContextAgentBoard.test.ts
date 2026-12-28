@@ -334,9 +334,9 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.RecheckChecks.make({}),
+          command: ContextAgentCommand.cases.RerunUnjudgedChecks.make({}),
         }),
-        results.ChecksRechecked.make({}),
+        results.UnjudgedChecksRerun.make({}),
       );
       assert.deepEqual(requests, [
         { path: "/wiki", body: { type: "ApproveOverlay" } },
