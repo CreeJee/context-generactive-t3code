@@ -1,13 +1,15 @@
 import {
+  CLAUDE_IMAGE_CONSENT_LABELS,
+  kagiProblemLabel,
+} from "@t3tools/client-runtime/context-agent-settings-content";
+import {
   ContextAgentAppSettingsCommand,
-  type ContextAgentClaudeImageConsent,
+  ContextAgentClaudeImageConsent,
   type ContextAgentImageSettings,
   ContextAgentKagiSettings,
 } from "@t3tools/contracts/contextAgentSettings";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
-
-const isKeyRegistered = ContextAgentKagiSettings.guards.KeyRegistered;
 
 import { ensureLocalApi } from "../../localApi";
 import { Button } from "../ui/button";
@@ -17,6 +19,8 @@ import { Switch } from "../ui/switch";
 import type { Controls } from "./contextAgentSettingsControls";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+
+const isKeyRegistered = ContextAgentKagiSettings.guards.KeyRegistered;
 
 /** The web search the app's models call on their own: Kagi's search and page reading. */
 export function ToolSections(props: {
@@ -88,14 +92,10 @@ function ClaudeImagesRow(props: {
   readonly controls: Controls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const row = searchable("context-agent-claude-images");
   const { image } = props;
-  const consents: { readonly [Consent in ContextAgentClaudeImageConsent]: string } = {
-    disabled: gt({ context: "images in Claude conversations" })`Off`,
-    ask: gt`Ask each time`,
-    always: gt`Always allow`,
-  };
   return (
     <SettingsRow
       {...row}
@@ -114,12 +114,14 @@ function ClaudeImagesRow(props: {
           }}
         >
           <SelectTrigger aria-label={row.title} size="sm" className="w-40">
-            <SelectValue>{consents[image.claudeConsent]}</SelectValue>
+            <SelectValue>{m(CLAUDE_IMAGE_CONSENT_LABELS[image.claudeConsent])}</SelectValue>
           </SelectTrigger>
           <SelectPopup>
-            <SelectItem value="disabled">{consents.disabled}</SelectItem>
-            <SelectItem value="ask">{consents.ask}</SelectItem>
-            <SelectItem value="always">{consents.always}</SelectItem>
+            {ContextAgentClaudeImageConsent.literals.map((consent) => (
+              <SelectItem key={consent} value={consent}>
+                {m(CLAUDE_IMAGE_CONSENT_LABELS[consent])}
+              </SelectItem>
+            ))}
           </SelectPopup>
         </Select>
       }
@@ -129,19 +131,16 @@ function ClaudeImagesRow(props: {
 
 function KagiRow(props: { readonly kagi: ContextAgentKagiSettings; readonly controls: Controls }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const row = searchable("context-agent-kagi");
   const { kagi } = props;
+  const problem = kagiProblemLabel(kagi);
   return (
     <SettingsRow
       {...row}
       description={gt`Models search the web and read pages with Kagi when they need to, in every project. Kagi charges for every call. A failed call is not tried again, and turning this off stops the very next call.`}
-      status={ContextAgentKagiSettings.match(kagi, {
-        NoKey: () => gt`Register an API key below to turn it on.`,
-        KeychainUnavailable: () =>
-          gt`The context-agent app could not read this computer's keychain, so it cannot tell whether a key is saved.`,
-        KeyRegistered: () => undefined,
-      })}
+      status={problem === null ? null : m(problem)}
       control={
         <Switch
           checked={isKeyRegistered(kagi) && kagi.enabled}

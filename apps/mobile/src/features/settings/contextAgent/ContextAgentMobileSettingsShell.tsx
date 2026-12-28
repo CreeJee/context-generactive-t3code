@@ -11,7 +11,13 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
-import { isModelAvailable, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
+import {
+  isModelAvailable,
+  modelChoiceKey,
+  modelLabel,
+  selectionSource,
+} from "@t3tools/client-runtime/context-agent-models";
+import { commandFailureMessage } from "@t3tools/client-runtime/context-agent-settings-content";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
@@ -33,13 +39,7 @@ import { useSettingsEnvironmentMenu } from "../components/SettingsEnvironmentFil
 import { SettingsScreen } from "../components/SettingsScreen";
 import { SettingsSection } from "../components/SettingsSection";
 import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
-import {
-  commandFailureMessage,
-  modelLabel,
-  modelListStateActions,
-  READ_MODELS_AGAIN,
-  selectionSource,
-} from "./contextAgentModelChoices";
+import { modelListStateActions, READ_MODELS_AGAIN } from "./contextAgentModelChoices";
 
 const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
 const isUnreachableApp = ContextAgentAppSettingsUpdate.guards.Unreachable;
@@ -218,7 +218,7 @@ function LoadedAppSettings(props: {
     setNotice(null);
     const result = await send({ ...target, input: { instanceId: props.instanceId, command } });
     setPending(false);
-    const failure = commandFailureMessage(result, failureTitle, m);
+    const failure = commandFailureMessage(result, m);
     if (failure !== null) {
       setError(`${failureTitle}: ${failure}`);
       return false;

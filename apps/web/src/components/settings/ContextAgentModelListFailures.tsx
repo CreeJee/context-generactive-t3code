@@ -1,3 +1,4 @@
+import { modelSourceName } from "@t3tools/client-runtime/context-agent-models";
 import type {
   ContextAgentEndpoint,
   ContextAgentModelListFailure,
@@ -5,7 +6,6 @@ import type {
 import { useGT } from "gt-react";
 
 import { Button } from "../ui/button";
-import { modelSourceName } from "./contextAgentModelChoices";
 
 /** Whose models a picker lacks, and why. The other accounts' models are still offered. */
 export function ContextAgentModelListFailures(props: {

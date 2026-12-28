@@ -1,15 +1,27 @@
+import { adrStatusText } from "@t3tools/client-runtime/context-agent-board-content";
 import {
+  ASSUMPTION_RECORDER_LABELS,
   QUESTION_ORIGIN_LABELS,
-  QUESTION_RESOLUTION_LABELS,
   WIKI_PROVENANCE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
+import { commandFailureMessage } from "@t3tools/client-runtime/context-agent-settings-content";
 import {
+  challengedProvenanceText,
+  domainQuestionStatusLabel,
+  initialWikiView,
   type OpenVocabularyTerm,
   pendingWikiChanges,
-  questionNeedsAttention,
-  vocabularyEntries,
+  showDomainPage,
+  showDomainQuestion,
+  showDomainRule,
+  wikiContent,
   wikiMarkdown,
+  type WikiView,
 } from "@t3tools/client-runtime/context-agent-wiki";
+import type {
+  ContextAgentQuestionSuggestedGoal,
+  ContextAgentWikiProvenance,
+} from "@t3tools/contracts/contextAgentBoard";
 import {
   type ContextAgentAppSettings,
   type ContextAgentChallengedProvenance,
@@ -48,9 +60,6 @@ import {
   WikiCompileRow,
   WikiHistorySection,
 } from "./ContextAgentMobileWikiChanges";
-import { commandFailureMessage } from "./contextAgentModelChoices";
-
-type WikiTab = "documents" | "decisions" | "vocabulary" | "questions";
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
 const isUnsupportedWiki = ContextAgentProjectWikiResult.guards.Unsupported;
@@ -130,13 +139,11 @@ function ProjectWiki({
   readonly onError: (message: string) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, instanceId, projectId } = target;
-  const [tab, setTab] = useState<WikiTab>("documents");
-  const [wikiFilter, setWikiFilter] = useState("");
-  const [onlyOpenQuestions, setOnlyOpenQuestions] = useState(true);
-  const [roleFilter, setRoleFilter] = useState<string>("all");
-  const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
-  const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
+  const [view, setView] = useState(initialWikiView);
+  const changeView = (update: Partial<WikiView>) =>
+    setView((current) => ({ ...current, ...update }));
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
   // Kept here, so terms being edited outlive a look at another part of the wiki.
   const [openVocabularyTerms, setOpenVocabularyTerms] = useState<ReadonlyArray<OpenVocabularyTerm>>(
@@ -151,121 +158,16 @@ function ProjectWiki({
   );
   const knowledgeJobs = useKnowledgeJobs(target, { onChanged: wikiQuery.refresh, onError });
 
-  const jumpToDomainRule = (ruleKey: string) => {
-    setTab("documents");
-    setWikiFilter("");
-    setHighlightedRule(ruleKey);
-  };
-
-  const jumpToQuestion = (questionId: string) => {
-    setTab("questions");
-    setWikiFilter("");
-    setOnlyOpenQuestions(false);
-    setRoleFilter("all");
-    setHighlightedQuestion(questionId);
-  };
-
-  const jumpToDomainSlug = (slug: string) => {
-    setTab("documents");
-    setWikiFilter(slug);
-  };
-
   const wikiData =
     wikiQuery.data !== null && isAvailableWiki(wikiQuery.data) ? wikiQuery.data.wiki : null;
   const wikiUnsupported = wikiQuery.data !== null && isUnsupportedWiki(wikiQuery.data);
 
-  const challengedByNode = new Map<string, ContextAgentChallengedProvenance>();
-  for (const entry of wikiData?.challengedProvenance ?? []) {
-    challengedByNode.set(entry.nodeId, entry);
-  }
-
-  const supersedesMap = new Map<string, Array<string>>();
-  for (const adr of wikiData?.adrs ?? []) {
-    if (adr.status === "superseded" && adr.supersededBy) {
-      const existing = supersedesMap.get(adr.supersededBy) ?? [];
-      existing.push(adr.adrId);
-      supersedesMap.set(adr.supersededBy, existing);
-    }
-  }
-
-  const needle = wikiFilter.trim().toLowerCase();
-  const matchesFilter = (...fields: ReadonlyArray<string>) =>
-    needle.length === 0 || fields.some((field) => field.toLowerCase().includes(needle));
-
-  const roles = Array.from(
-    new Set((wikiData?.questions ?? []).map((entry) => entry.question.recipientRole)),
-  );
-  const openQuestionsCount = (wikiData?.questions ?? []).filter(questionNeedsAttention).length;
-  const filteredQuestions = (wikiData?.questions ?? []).filter((entry) => {
-    if (onlyOpenQuestions && !questionNeedsAttention(entry)) return false;
-    if (roleFilter !== "all" && entry.question.recipientRole !== roleFilter) return false;
-    return matchesFilter(
-      entry.question.question,
-      entry.question.context,
-      entry.question.recipientRole,
-      entry.sessionTitle ?? "",
-      ...entry.question.affectedRuleIds,
-    );
-  });
-
-  const filteredDomainPages = (wikiData?.domainPages ?? []).filter((page) =>
-    matchesFilter(
-      page.slug,
-      page.title,
-      page.summary,
-      ...page.rules.flatMap((rule) => [rule.ruleId, rule.body, rule.provenance.quote]),
-    ),
-  );
-
-  const filteredKnowledge = (wikiData?.knowledgeArticles ?? []).filter((article) =>
-    matchesFilter(
-      article.slug,
-      article.title,
-      article.summary,
-      article.body,
-      ...article.relatedDomainSlugs,
-    ),
-  );
-
-  const filteredAdrs = (wikiData?.adrs ?? []).filter((adr) =>
-    matchesFilter(
-      adr.adrId,
-      adr.title,
-      adr.problem,
-      adr.decision,
-      ...adr.invariants,
-      ...adr.relatedDomainSlugs,
-      ...adr.modulePaths,
-    ),
-  );
-
-  const vocabulary = wikiData === null ? [] : vocabularyEntries(wikiData);
-  const filteredVocabulary = vocabulary.filter((entry) =>
-    matchesFilter(entry.term, entry.codeTerm ?? "", entry.meaning, ...entry.forbiddenSynonyms),
-  );
-
-  const openQuestionsAffecting = (ruleKey: string) =>
-    (wikiData?.questions ?? []).filter(
-      (entry) => questionNeedsAttention(entry) && entry.question.affectedRuleIds.includes(ruleKey),
-    );
-
+  const content = wikiData === null ? null : wikiContent(wikiData, view);
   const fullMarkdown = wikiData === null ? "" : wikiMarkdown(wikiData);
   const pendingChanges =
     wikiData === null
       ? []
       : pendingWikiChanges(wikiData, knowledgeJobs.jobs?.pendingWikiProposals ?? []);
-  const tabs: ReadonlyArray<{ readonly tab: WikiTab; readonly label: string }> =
-    wikiData === null
-      ? []
-      : [
-          {
-            tab: "documents",
-            label: gt`Documents ${{ count: wikiData.domainPages.length + wikiData.knowledgeArticles.length }}`,
-          },
-          { tab: "decisions", label: gt`Decisions ${{ count: wikiData.adrs.length }}` },
-          { tab: "vocabulary", label: gt`Vocabulary ${{ count: vocabulary.length }}` },
-          { tab: "questions", label: gt`Questions ${{ count: openQuestionsCount }}` },
-        ];
 
   return (
     <>
@@ -278,7 +180,7 @@ function ProjectWiki({
         <Text textRole="footnote" className="px-2 text-foreground-muted">
           {gt`Update and restart the context-agent app to see the project's wiki.`}
         </Text>
-      ) : wikiData === null ? (
+      ) : wikiData === null || content === null ? (
         wikiQuery.error !== null ? (
           <View className="gap-2">
             <Notice tone="danger" message={wikiQuery.error} />
@@ -309,20 +211,20 @@ function ProjectWiki({
           <SettingsSection title={gt`Contents`}>
             <View className="gap-3 px-4 py-3">
               <View className="flex-row flex-wrap gap-1.5">
-                {tabs.map((entry) => (
+                {content.tabs.map(({ tab, label }) => (
                   <Chip
-                    key={entry.tab}
-                    selected={tab === entry.tab}
-                    label={entry.label}
-                    onPress={() => setTab(entry.tab)}
+                    key={tab}
+                    selected={view.tab === tab}
+                    label={m(label)}
+                    onPress={() => changeView({ tab })}
                   />
                 ))}
               </View>
               <AppTextInput
                 accessibilityLabel={gt`Filter the wiki`}
                 placeholder={gt`Filter this list…`}
-                value={wikiFilter}
-                onChangeText={setWikiFilter}
+                value={view.filter}
+                onChangeText={(filter) => changeView({ filter })}
               />
               <View className="flex-row flex-wrap gap-2">
                 {fullMarkdown ? (
@@ -346,15 +248,15 @@ function ProjectWiki({
             </View>
           </SettingsSection>
 
-          {tab === "questions" ? (
-            <SettingsSection title={`${gt`Domain questions`} (${filteredQuestions.length})`}>
+          {view.tab === "questions" ? (
+            <SettingsSection title={`${gt`Domain questions`} (${content.questions.length})`}>
               <View className="gap-3 px-4 py-3">
                 <View className="flex-row flex-wrap gap-1.5">
                   <Chip
                     size="small"
-                    selected={onlyOpenQuestions}
-                    label={onlyOpenQuestions ? gt`Needs attention only` : gt`All questions`}
-                    onPress={() => setOnlyOpenQuestions((current) => !current)}
+                    selected={view.onlyOpenQuestions}
+                    label={view.onlyOpenQuestions ? gt`Needs attention only` : gt`All questions`}
+                    onPress={() => changeView({ onlyOpenQuestions: !view.onlyOpenQuestions })}
                   />
                   {wikiData.openAllCopyText ? (
                     <Button
@@ -369,21 +271,21 @@ function ProjectWiki({
                   ) : null}
                 </View>
 
-                {roles.length > 0 ? (
+                {content.recipientRoles.length > 0 ? (
                   <View className="flex-row flex-wrap gap-1.5">
                     <Chip
                       size="small"
-                      selected={roleFilter === "all"}
+                      selected={view.recipientRole === null}
                       label={gt`All roles`}
-                      onPress={() => setRoleFilter("all")}
+                      onPress={() => changeView({ recipientRole: null })}
                     />
-                    {roles.map((role) => (
+                    {content.recipientRoles.map((role) => (
                       <Chip
                         key={role}
                         size="small"
-                        selected={roleFilter === role}
+                        selected={view.recipientRole === role}
                         label={role}
-                        onPress={() => setRoleFilter(role)}
+                        onPress={() => changeView({ recipientRole: role })}
                       />
                     ))}
                     {wikiData.openBundles.map((bundle) => (
@@ -401,19 +303,19 @@ function ProjectWiki({
                   </View>
                 ) : null}
 
-                {filteredQuestions.length === 0 ? (
+                {content.questions.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
                     {gt`No domain questions match the current filter.`}
                   </Text>
                 ) : (
-                  filteredQuestions.map((entry) => (
+                  content.questions.map((entry) => (
                     <ProjectQuestionCard
                       key={`${entry.goalInstanceId}-${entry.question.questionId}`}
                       entry={entry}
-                      highlighted={highlightedQuestion === entry.question.questionId}
+                      highlighted={view.highlightedQuestion === entry.question.questionId}
                       environmentId={environmentId}
                       instanceId={instanceId}
-                      onJumpRule={jumpToDomainRule}
+                      onJumpRule={(ruleKey) => setView(showDomainRule(view, ruleKey))}
                       onAnswered={() => {
                         onNotify(gt`Answer saved`);
                         wikiQuery.refresh();
@@ -438,7 +340,7 @@ function ProjectWiki({
                           {entry.assumption.summary}
                         </Text>
                         <Text textRole="caption" className="text-foreground-muted">
-                          {entry.assumption.recordedBy}
+                          {m(ASSUMPTION_RECORDER_LABELS[entry.assumption.recordedBy])}
                           {entry.sessionTitle ? ` · ${entry.sessionTitle}` : ""}
                         </Text>
                         <Text textRole="caption" className="text-foreground-muted">
@@ -452,15 +354,15 @@ function ProjectWiki({
             </SettingsSection>
           ) : null}
 
-          {tab === "documents" ? (
-            <SettingsSection title={`${gt`Rules`} (${filteredDomainPages.length})`}>
+          {view.tab === "documents" ? (
+            <SettingsSection title={`${gt`Rules`} (${content.domainPages.length})`}>
               <View className="gap-3 px-4 py-3">
-                {filteredDomainPages.length === 0 ? (
+                {content.domainPages.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
                     {gt`No rules yet. What the product must do is recorded here.`}
                   </Text>
                 ) : (
-                  filteredDomainPages.map((page) => (
+                  content.domainPages.map((page) => (
                     <View
                       key={page.slug}
                       className="gap-2 rounded-xl border border-border-subtle bg-subtle p-3"
@@ -478,60 +380,52 @@ function ProjectWiki({
                           {page.summary}
                         </Text>
                       ) : null}
-                      {page.rules.map((rule) => {
-                        const ruleKey = `${rule.slug}/${rule.ruleId}`;
-                        const affecting = openQuestionsAffecting(ruleKey);
-                        return (
-                          <View
-                            key={ruleKey}
-                            className={cn(
-                              "gap-1.5 rounded-lg border p-2.5",
-                              highlightedRule === ruleKey
-                                ? "border-focus bg-card-alt"
-                                : "border-border-subtle bg-grouped-card",
-                            )}
-                          >
-                            <View className="flex-row flex-wrap items-center gap-1.5">
-                              <Chip size="small" label={rule.ruleId} />
-                              {rule.specAnchor ? (
-                                <Chip
-                                  size="small"
-                                  label={`${rule.specAnchor.specKind}: ${rule.specAnchor.specRef}`}
-                                />
-                              ) : null}
-                            </View>
-                            <Text selectable textRole="footnote" className="text-foreground">
-                              {rule.body}
-                            </Text>
-                            <ProvenanceBlock
-                              source={rule.provenance.source}
-                              quote={rule.provenance.quote}
-                              nodeId={rule.provenance.nodeId}
-                              challenged={
-                                rule.provenance.nodeId
-                                  ? challengedByNode.get(rule.provenance.nodeId)
-                                  : undefined
-                              }
-                              onInspectEvidence={setEvidenceNodeId}
-                            />
-                            {affecting.length > 0 ? (
-                              <View className="flex-row flex-wrap items-center gap-1.5">
-                                <Text textRole="caption" className="text-warning-foreground">
-                                  {gt`Open questions affecting this rule`}:
-                                </Text>
-                                {affecting.map((entry) => (
-                                  <Chip
-                                    key={entry.question.questionId}
-                                    size="small"
-                                    label={`#${entry.question.number} ${entry.question.recipientRole}`}
-                                    onPress={() => jumpToQuestion(entry.question.questionId)}
-                                  />
-                                ))}
-                              </View>
+                      {page.rules.map((rule) => (
+                        <View
+                          key={rule.key}
+                          className={cn(
+                            "gap-1.5 rounded-lg border p-2.5",
+                            view.highlightedRule === rule.key
+                              ? "border-focus bg-card-alt"
+                              : "border-border-subtle bg-grouped-card",
+                          )}
+                        >
+                          <View className="flex-row flex-wrap items-center gap-1.5">
+                            <Chip size="small" label={rule.ruleId} />
+                            {rule.specAnchor ? (
+                              <Chip
+                                size="small"
+                                label={`${rule.specAnchor.specKind}: ${rule.specAnchor.specRef}`}
+                              />
                             ) : null}
                           </View>
-                        );
-                      })}
+                          <Text selectable textRole="footnote" className="text-foreground">
+                            {rule.body}
+                          </Text>
+                          <ProvenanceBlock
+                            provenance={rule.provenance}
+                            challenged={rule.challenged}
+                            onInspectEvidence={setEvidenceNodeId}
+                          />
+                          {rule.openQuestions.length > 0 ? (
+                            <View className="flex-row flex-wrap items-center gap-1.5">
+                              <Text textRole="caption" className="text-warning-foreground">
+                                {gt`Open questions affecting this rule`}:
+                              </Text>
+                              {rule.openQuestions.map(({ question }) => (
+                                <Chip
+                                  key={question.questionId}
+                                  size="small"
+                                  label={`#${question.number} ${question.recipientRole}`}
+                                  onPress={() =>
+                                    setView(showDomainQuestion(view, question.questionId))
+                                  }
+                                />
+                              ))}
+                            </View>
+                          ) : null}
+                        </View>
+                      ))}
                     </View>
                   ))
                 )}
@@ -539,15 +433,17 @@ function ProjectWiki({
             </SettingsSection>
           ) : null}
 
-          {tab === "documents" ? (
-            <SettingsSection title={`${gt`Background knowledge`} (${filteredKnowledge.length})`}>
+          {view.tab === "documents" ? (
+            <SettingsSection
+              title={`${gt`Background knowledge`} (${content.knowledgeArticles.length})`}
+            >
               <View className="gap-3 px-4 py-3">
-                {filteredKnowledge.length === 0 ? (
+                {content.knowledgeArticles.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
                     {gt`No background knowledge yet. Facts that explain the product but are not rules are recorded here.`}
                   </Text>
                 ) : (
-                  filteredKnowledge.map((article) => (
+                  content.knowledgeArticles.map((article) => (
                     <View
                       key={article.slug}
                       className="gap-2 rounded-xl border border-border-subtle bg-subtle p-3"
@@ -573,10 +469,7 @@ function ProjectWiki({
                         icon="doc.on.doc"
                         label={gt`Copy markdown`}
                         onPress={() => {
-                          copyTextWithHaptic(
-                            `# ${article.title}\n\n${article.summary}\n\n${article.body}`,
-                            { target: "knowledge article" },
-                          );
+                          copyTextWithHaptic(article.markdown, { target: "knowledge article" });
                           onNotify(gt`Copied`);
                         }}
                       />
@@ -590,20 +483,14 @@ function ProjectWiki({
                               key={slug}
                               size="small"
                               label={slug}
-                              onPress={() => jumpToDomainSlug(slug)}
+                              onPress={() => setView(showDomainPage(view, slug))}
                             />
                           ))}
                         </View>
                       ) : null}
                       <ProvenanceBlock
-                        source={article.provenance.source}
-                        quote={article.provenance.quote}
-                        nodeId={article.provenance.nodeId}
-                        challenged={
-                          article.provenance.nodeId
-                            ? challengedByNode.get(article.provenance.nodeId)
-                            : undefined
-                        }
+                        provenance={article.provenance}
+                        challenged={article.challenged}
                         onInspectEvidence={setEvidenceNodeId}
                       />
                     </View>
@@ -613,120 +500,105 @@ function ProjectWiki({
             </SettingsSection>
           ) : null}
 
-          {tab === "decisions" ? (
-            <SettingsSection title={`${gt`Decisions (ADRs)`} (${filteredAdrs.length})`}>
+          {view.tab === "decisions" ? (
+            <SettingsSection title={`${gt`Decisions (ADRs)`} (${content.adrs.length})`}>
               <View className="gap-3 px-4 py-3">
-                {filteredAdrs.length === 0 ? (
+                {content.adrs.length === 0 ? (
                   <Text textRole="footnote" className="text-foreground-muted">
                     {gt`No ADRs recorded for this project yet.`}
                   </Text>
                 ) : (
-                  filteredAdrs.map((adr) => {
-                    const supersedes = supersedesMap.get(adr.adrId) ?? [];
-                    return (
-                      <View
-                        key={adr.adrId}
-                        className="gap-2 rounded-xl border border-border-subtle bg-subtle p-3"
-                      >
-                        <View className="flex-row flex-wrap items-center gap-1.5">
-                          <Text textRole="caption" className="font-mono text-foreground-muted">
-                            {adr.adrId}
+                  content.adrs.map((adr) => (
+                    <View
+                      key={adr.adrId}
+                      className="gap-2 rounded-xl border border-border-subtle bg-subtle p-3"
+                    >
+                      <View className="flex-row flex-wrap items-center gap-1.5">
+                        <Text textRole="caption" className="font-mono text-foreground-muted">
+                          {adr.adrId}
+                        </Text>
+                        <Text textRole="body" className="font-t3-medium text-foreground">
+                          {adr.title}
+                        </Text>
+                        <Chip
+                          size="small"
+                          selected={adr.status !== "accepted"}
+                          label={adrStatusText(adr, m)}
+                        />
+                        {adr.supersedes.map((oldId) => (
+                          <Chip key={oldId} size="small" label={`${gt`Supersedes`} ${oldId}`} />
+                        ))}
+                      </View>
+                      <Text selectable textRole="footnote" className="text-foreground-muted">
+                        {gt`Problem`}: {adr.problem}
+                      </Text>
+                      <Text selectable textRole="footnote" className="text-foreground">
+                        {gt`Decision`}: {adr.decision}
+                      </Text>
+                      {adr.rejectedAlternatives && adr.rejectedAlternatives.length > 0 ? (
+                        <View className="gap-0.5">
+                          <Text textRole="caption" className="font-t3-medium text-foreground-muted">
+                            {gt`Rejected alternatives`}
                           </Text>
-                          <Text textRole="body" className="font-t3-medium text-foreground">
-                            {adr.title}
-                          </Text>
-                          <Chip
-                            size="small"
-                            selected={adr.status !== "accepted"}
-                            label={
-                              adr.status === "accepted"
-                                ? gt`Accepted`
-                                : adr.supersededBy
-                                  ? `${gt`Superseded by`} ${adr.supersededBy}`
-                                  : gt`Superseded`
-                            }
-                          />
-                          {supersedes.map((oldId) => (
-                            <Chip key={oldId} size="small" label={`${gt`Supersedes`} ${oldId}`} />
+                          {adr.rejectedAlternatives.map((alt) => (
+                            <Text
+                              key={alt.alternative}
+                              textRole="caption"
+                              className="text-foreground-muted"
+                            >
+                              · {alt.alternative}: {alt.reason}
+                            </Text>
                           ))}
                         </View>
-                        <Text selectable textRole="footnote" className="text-foreground-muted">
-                          {gt`Problem`}: {adr.problem}
-                        </Text>
-                        <Text selectable textRole="footnote" className="text-foreground">
-                          {gt`Decision`}: {adr.decision}
-                        </Text>
-                        {adr.rejectedAlternatives && adr.rejectedAlternatives.length > 0 ? (
-                          <View className="gap-0.5">
-                            <Text
-                              textRole="caption"
-                              className="font-t3-medium text-foreground-muted"
-                            >
-                              {gt`Rejected alternatives`}
+                      ) : null}
+                      {adr.invariants.length > 0 ? (
+                        <View className="gap-0.5">
+                          <Text textRole="caption" className="font-t3-medium text-foreground-muted">
+                            {gt`Invariants`}
+                          </Text>
+                          {adr.invariants.map((invariant) => (
+                            <Text key={invariant} textRole="caption" className="text-foreground">
+                              · {invariant}
                             </Text>
-                            {adr.rejectedAlternatives.map((alt) => (
-                              <Text
-                                key={alt.alternative}
-                                textRole="caption"
-                                className="text-foreground-muted"
-                              >
-                                · {alt.alternative}: {alt.reason}
-                              </Text>
-                            ))}
-                          </View>
-                        ) : null}
-                        {adr.invariants.length > 0 ? (
-                          <View className="gap-0.5">
-                            <Text
-                              textRole="caption"
-                              className="font-t3-medium text-foreground-muted"
-                            >
-                              {gt`Invariants`}
-                            </Text>
-                            {adr.invariants.map((invariant) => (
-                              <Text key={invariant} textRole="caption" className="text-foreground">
-                                · {invariant}
-                              </Text>
-                            ))}
-                          </View>
-                        ) : null}
-                        {adr.relatedDomainSlugs.length > 0 ? (
-                          <View className="flex-row flex-wrap items-center gap-1.5">
-                            <Text textRole="caption" className="text-foreground-muted">
-                              {gt`Related domains`}:
-                            </Text>
-                            {adr.relatedDomainSlugs.map((slug) => (
-                              <Chip
-                                key={slug}
-                                size="small"
-                                label={slug}
-                                onPress={() => jumpToDomainSlug(slug)}
-                              />
-                            ))}
-                          </View>
-                        ) : null}
-                        {adr.modulePaths.length > 0 ? (
-                          <View className="flex-row flex-wrap gap-1">
-                            {adr.modulePaths.map((modulePath) => (
-                              <Chip key={modulePath} size="small" label={modulePath} />
-                            ))}
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })
+                          ))}
+                        </View>
+                      ) : null}
+                      {adr.relatedDomainSlugs.length > 0 ? (
+                        <View className="flex-row flex-wrap items-center gap-1.5">
+                          <Text textRole="caption" className="text-foreground-muted">
+                            {gt`Related domains`}:
+                          </Text>
+                          {adr.relatedDomainSlugs.map((slug) => (
+                            <Chip
+                              key={slug}
+                              size="small"
+                              label={slug}
+                              onPress={() => setView(showDomainPage(view, slug))}
+                            />
+                          ))}
+                        </View>
+                      ) : null}
+                      {adr.modulePaths.length > 0 ? (
+                        <View className="flex-row flex-wrap gap-1">
+                          {adr.modulePaths.map((modulePath) => (
+                            <Chip key={modulePath} size="small" label={modulePath} />
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ))
                 )}
               </View>
             </SettingsSection>
           ) : null}
 
-          {tab === "vocabulary" ? (
+          {view.tab === "vocabulary" ? (
             <SettingsSection title={gt`Vocabulary`}>
               <View className="px-4 py-3">
                 <ContextAgentMobileVocabulary
                   target={target}
-                  vocabulary={vocabulary}
-                  entries={filteredVocabulary}
+                  vocabulary={content.vocabulary}
+                  entries={content.shownVocabulary}
                   editable={wikiData.vocabulary !== null}
                   openTerms={openVocabularyTerms}
                   setOpenTerms={setOpenVocabularyTerms}
@@ -752,16 +624,12 @@ function ProjectWiki({
 }
 
 function ProvenanceBlock({
-  source,
-  quote,
-  nodeId,
+  provenance: { source, quote, nodeId },
   challenged,
   onInspectEvidence,
 }: {
-  readonly source: "user" | "memory" | "code_confirmed";
-  readonly quote: string;
-  readonly nodeId?: string | undefined;
-  readonly challenged: ContextAgentChallengedProvenance | undefined;
+  readonly provenance: ContextAgentWikiProvenance;
+  readonly challenged: ContextAgentChallengedProvenance | null;
   readonly onInspectEvidence: (nodeId: string) => void;
 }) {
   const gt = useGT();
@@ -792,9 +660,7 @@ function ProvenanceBlock({
             tintColorClassName="accent-warning-foreground"
           />
           <Text textRole="caption" className="min-w-0 flex-1 text-warning-foreground">
-            {gt`Backing memory was corrected or retracted`} ({challenged.appliedCount} {gt`applied`}
-            , {challenged.unconfirmedCount} {gt`unconfirmed`})
-            {challenged.latestReason ? `: ${challenged.latestReason}` : ""}
+            {challengedProvenanceText(challenged, m)}
           </Text>
         </View>
       ) : null}
@@ -833,16 +699,8 @@ function ProjectQuestionCard({
   );
   const [note, setNote] = useState(question.answer?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
-  const [suggestedFollowUp, setSuggestedFollowUp] = useState<{
-    readonly statement: string;
-    readonly rationale: string;
-  } | null>(question.answer?.suggestedGoal ?? null);
-
-  const resolution = question.answer?.resolution ?? null;
-  const statusText =
-    resolution === null
-      ? gt`Unanswered · running on default`
-      : m(QUESTION_RESOLUTION_LABELS[resolution]);
+  const [suggestedFollowUp, setSuggestedFollowUp] =
+    useState<ContextAgentQuestionSuggestedGoal | null>(question.answer?.suggestedGoal ?? null);
 
   const submit = () => {
     if (entry.sessionId === null || submitting) return;
@@ -864,7 +722,7 @@ function ProjectQuestionCard({
         onAnswered();
         return;
       }
-      const failure = commandFailureMessage(result, gt`Could not save the answer`, m);
+      const failure = commandFailureMessage(result, m);
       if (failure !== null) onError(`${gt`Could not save the answer`}: ${failure}`);
     });
   };
@@ -879,7 +737,11 @@ function ProjectQuestionCard({
       <View className="flex-row flex-wrap items-center gap-1.5">
         <Chip size="small" label={question.recipientRole} />
         <Chip size="small" label={m(QUESTION_ORIGIN_LABELS[question.origin])} />
-        <Chip size="small" selected={resolution === null} label={statusText} />
+        <Chip
+          size="small"
+          selected={question.answer === null}
+          label={m(domainQuestionStatusLabel(question))}
+        />
       </View>
       <Text textRole="caption" className="text-foreground-muted">
         {entry.sessionTitle ?? entry.goalInstanceId}

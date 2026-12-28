@@ -1,25 +1,35 @@
 import {
+  EMBEDDING_MODE_LABELS,
+  embeddingStatusText,
+  failedInterpretationsLabel,
+  IMPORT_SOURCE_NAMES,
+  importedSourceText,
+  importFailureText,
+  importStatusText,
+  importWatchLabel,
+  isStoppedImportWatch,
+  memoryRepairLabel,
+  modelDownloadContent,
+  SUMMARY_START_LIMIT,
+  unplacedFolderText,
+  webGpuCheckText,
+} from "@t3tools/client-runtime/context-agent-memory";
+import { wholeNumber } from "@t3tools/client-runtime/context-agent-settings-content";
+import {
   type ContextAgentAppSettings,
   ContextAgentAppSettingsCommand,
-  type ContextAgentEmbeddingMode,
-  ContextAgentEmbeddingRunner,
+  ContextAgentEmbeddingMode,
   type ContextAgentEmbeddingSettings,
   ContextAgentImportActivity,
-  type ContextAgentImportFailureReason,
   type ContextAgentImportSettings,
-  type ContextAgentImportSource,
-  ContextAgentImportWatch,
   type ContextAgentMemoryRepair,
   ContextAgentModelDownload,
-  type ContextAgentModelPurpose,
   type ContextAgentRecallProject,
-  type ContextAgentUnplacedReason,
   ContextAgentWebGpuCheck,
-  type ContextAgentWebGpuFailure,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link } from "@tanstack/react-router";
-import { part, plural, T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -30,13 +40,9 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
-import { type Controls, wholeNumber } from "./contextAgentSettingsControls";
+import type { Controls } from "./contextAgentSettingsControls";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-
-type Translate = ReturnType<typeof useGT>;
-
-const SUMMARY_START_LIMIT = 50;
 
 /**
  * The app's memory settings: how long conversations are sent, where search looks, how the
@@ -228,57 +234,24 @@ function ProjectsFoundByOthersRow(props: {
   );
 }
 
-const isLocalRunner = ContextAgentEmbeddingRunner.guards.Local;
 const isCheckingWebGpu = ContextAgentWebGpuCheck.guards.Checking;
 const isFailedDownload = ContextAgentModelDownload.guards.Failed;
 const isRunningImport = ContextAgentImportActivity.guards.Running;
-
-/** Where the embedding model runs now, in words; the welcome page says it too. */
-export const runnerText = (embedding: ContextAgentEmbeddingSettings, gt: Translate) => {
-  const { runner } = embedding;
-  if (ContextAgentEmbeddingRunner.guards.Other(runner)) return null;
-  if (runner.device === null)
-    return gt`${{ mode: runner.mode.toUpperCase() }} mode, not loaded yet. The model loads with the first statement it embeds.`;
-  if (runner.mode === "cpu") return gt`Running on the CPU.`;
-  return runner.device === "webgpu"
-    ? gt`Running on the GPU through WebGPU.`
-    : gt`GPU mode, running on the CPU: WebGPU is missing, so the GPU model makes the same vectors more slowly.`;
-};
 
 function EmbeddingModeRow(props: {
   readonly embedding: ContextAgentEmbeddingSettings;
   readonly controls: Controls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const row = searchable("context-agent-embedding");
   const { embedding } = props;
-  const modes: { readonly [Mode in ContextAgentEmbeddingMode]: string } = {
-    auto: gt({ context: "where embedding runs" })`Automatic`,
-    cpu: "CPU",
-    gpu: gt`GPU (faster)`,
-  };
-  const restarts = isLocalRunner(embedding.runner) && embedding.runner.mode !== embedding.nextMode;
-  const status = [
-    runnerText(embedding, gt),
-    restarts
-      ? gt`After the app restarts it runs in ${{ mode: embedding.nextMode.toUpperCase() }} mode, and makes the vectors again if that mode has none. Text search works meanwhile.`
-      : null,
-    embedding.unindexed > 0
-      ? gt`${plural(
-          { count: embedding.unindexed },
-          {
-            one: part`${{ count: embedding.unindexed }} statement has no vector yet.`,
-            other: part`${{ count: embedding.unindexed }} statements have no vector yet.`,
-          },
-        )} Recent conversations go first.`
-      : null,
-  ].filter((line) => line !== null);
   return (
     <SettingsRow
       {...row}
       description={gt`Memory search finds your and the model's statements by meaning with vectors; tool records are found by their text. The CPU uses several cores while it makes vectors. The GPU uses far less CPU and is about five times faster. Automatic is the GPU, and runs the same model on the CPU when WebGPU is missing. A change applies when the app next starts.`}
-      status={status.length === 0 ? undefined : status.join(" ")}
+      status={embeddingStatusText(embedding, m)}
       control={
         <Select
           value={embedding.mode}
@@ -292,12 +265,14 @@ function EmbeddingModeRow(props: {
           }}
         >
           <SelectTrigger aria-label={row.title} size="sm" className="w-40">
-            <SelectValue>{modes[embedding.mode]}</SelectValue>
+            <SelectValue>{m(EMBEDDING_MODE_LABELS[embedding.mode])}</SelectValue>
           </SelectTrigger>
           <SelectPopup>
-            <SelectItem value="auto">{modes.auto}</SelectItem>
-            <SelectItem value="cpu">{modes.cpu}</SelectItem>
-            <SelectItem value="gpu">{modes.gpu}</SelectItem>
+            {ContextAgentEmbeddingMode.literals.map((mode) => (
+              <SelectItem key={mode} value={mode}>
+                {m(EMBEDDING_MODE_LABELS[mode])}
+              </SelectItem>
+            ))}
           </SelectPopup>
         </Select>
       }
@@ -305,37 +280,24 @@ function EmbeddingModeRow(props: {
   );
 }
 
-const webGpuFailureText = (failure: ContextAgentWebGpuFailure, gt: Translate) =>
-  ({
-    noDevice: gt`No WebGPU device was found.`,
-    workerLoadFailed: gt`The embedding worker could not load the model.`,
-    workerRunFailed: gt`The embedding worker could not embed a test statement.`,
-    workerLost: gt`The embedding worker ended without answering.`,
-    testFailed: gt`The test embedding failed.`,
-    other: gt`Something went wrong while checking.`,
-  })[failure];
-
 function WebGpuRow(props: {
   readonly embedding: ContextAgentEmbeddingSettings;
   readonly controls: Controls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const check = props.embedding.webGpu;
   const checking = isCheckingWebGpu(check);
-  const description = ContextAgentWebGpuCheck.match(check, {
-    Unchecked: () => gt`Not checked yet.`,
-    Checking: () => gt`Checking. The first check downloads the GPU model, about 570 MB.`,
-    Available: ({ checkedAt }) =>
-      gt`Available, checked ${{ time: formatDateTimeTimestamp(checkedAt, timestampFormat) }}.`,
-    Unavailable: ({ checkedAt, failure }) =>
-      gt`Unavailable, checked ${{ time: formatDateTimeTimestamp(checkedAt, timestampFormat) }}. ${{ reason: webGpuFailureText(failure, gt) }}`,
-  });
   return (
     <SettingsRow
       {...searchable("context-agent-webgpu")}
-      description={description}
+      description={webGpuCheckText(
+        check,
+        (iso) => formatDateTimeTimestamp(iso, timestampFormat),
+        m,
+      )}
       control={
         <Button
           size="xs"
@@ -356,34 +318,21 @@ function WebGpuRow(props: {
   );
 }
 
-const purposeName = (purpose: ContextAgentModelPurpose, gt: Translate) =>
-  ({
-    embedding: gt`Embedding model`,
-    rerank: gt`Search result ranking model`,
-    gpuCheck: gt`Embedding model for the WebGPU check`,
-  })[purpose];
-
-const timeLeftText = (secondsLeft: number, gt: Translate) => {
-  if (secondsLeft < 60) return gt`under a minute left`;
-  const minutes = Math.round(secondsLeft / 60);
-  return minutes < 60
-    ? gt`about ${{ minutes }} min left`
-    : gt`about ${{ hours: Math.floor(minutes / 60) }} h ${{ minutes: minutes % 60 }} min left`;
-};
-
 function ModelDownloadRow(props: {
   readonly download: ContextAgentModelDownload;
   readonly controls: Controls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { download } = props;
-  const title = purposeName(download.purpose, gt);
-  if (isFailedDownload(download))
-    return (
-      <SettingsRow
-        title={title}
-        description={gt`Could not download ${{ model: download.model }}. Check the network and try again.`}
-        control={
+  const { title, description, status, fraction } = modelDownloadContent(download, formatBytes, m);
+  return (
+    <SettingsRow
+      title={title}
+      description={description}
+      status={status}
+      control={
+        isFailedDownload(download) ? (
           <Button
             size="xs"
             variant="outline"
@@ -399,30 +348,14 @@ function ModelDownloadRow(props: {
           >
             {gt`Try again`}
           </Button>
-        }
-      />
-    );
-  const { loadedBytes, totalBytes, secondsLeft } = download;
-  const amount =
-    totalBytes === 0
-      ? gt`Finding the download size`
-      : loadedBytes >= totalBytes
-        ? gt`Downloaded; loading the model`
-        : gt`${{ loaded: formatBytes(loadedBytes) }} of ${{ total: formatBytes(totalBytes) }} (${{ percent: Math.round((loadedBytes / totalBytes) * 100) }}%)`;
-  return (
-    <SettingsRow
-      title={title}
-      description={gt`Downloading ${{ model: download.model }}`}
-      status={secondsLeft === null ? amount : `${amount} · ${timeLeftText(secondsLeft, gt)}`}
-      control={
-        <progress
-          aria-label={gt`${{ model: title }} download`}
-          className="block h-1 w-40 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
-          // Without sizes the bar has no value and shows that it waits.
-          {...(totalBytes === 0
-            ? {}
-            : { value: Math.min(loadedBytes, totalBytes), max: totalBytes })}
-        />
+        ) : (
+          <progress
+            aria-label={gt`${{ model: title }} download`}
+            className="block h-1 w-40 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
+            // Without a value the bar shows that it waits.
+            value={fraction ?? undefined}
+          />
+        )
       }
     />
   );
@@ -431,39 +364,24 @@ function ModelDownloadRow(props: {
 /** The automatic check says something only while it runs, when it failed or when it fixed links. */
 function MemoryRepairRow(props: { readonly repair: ContextAgentMemoryRepair }) {
   const gt = useGT();
-  const { repair } = props;
-  const fixed = repair.repairedEdges + repair.suppressedEdges + repair.retiredTopics;
-  const status =
-    repair.status === "pending"
-      ? gt`The app checks the stored memory soon.`
-      : repair.status === "running"
-        ? gt`Checking the stored memory.`
-        : repair.status === "failed"
-          ? gt`The check failed: ${{ error: repair.error ?? "" }}`
-          : fixed > 0
-            ? gt`Fixed ${{ repaired: repair.repairedEdges }} evidence links and ${{ suppressed: repair.suppressedEdges }} meaning links, and retired ${{ retired: repair.retiredTopics }} stray topics.`
-            : null;
+  const m = useMessages();
+  const status = memoryRepairLabel(props.repair);
   if (status === null) return null;
   return (
     <SettingsRow
       title={gt`Memory link check`}
       description={gt`Checks the memory links earlier versions left wrong. Statements and sound vectors are kept, and corrections stay as they are.`}
-      status={status}
+      status={m(status)}
     />
   );
 }
 
 function FailedInterpretationsRow(props: { readonly failed: number; readonly controls: Controls }) {
   const gt = useGT();
+  const m = useMessages();
   return (
     <SettingsRow
-      title={gt`${plural(
-        { count: props.failed },
-        {
-          one: part`${{ count: props.failed }} statement not interpreted`,
-          other: part`${{ count: props.failed }} statements not interpreted`,
-        },
-      )}`}
+      title={m(failedInterpretationsLabel(props.failed))}
       description={gt`The model could not give these statements topics and corrections, so memory search may show what was already corrected. Trying again interprets a few after each answer.`}
       control={
         <Button
@@ -484,105 +402,28 @@ function FailedInterpretationsRow(props: { readonly failed: number; readonly con
   );
 }
 
-const sourceName = (source: ContextAgentImportSource) =>
-  ({ claudeCode: "Claude Code", codex: "Codex CLI" })[source];
-
-const activityText = (
-  activity: ContextAgentImportActivity | null,
-  gt: Translate,
-  time: (iso: string) => string,
-) => {
-  if (activity === null) return null;
-  if (ContextAgentImportActivity.guards.Crashed(activity))
-    return gt`The import stopped partway at ${{ time: time(activity.finishedAt) }}. ${{
-      reason: {
-        start: gt`It could not start.`,
-        count: gt`It could not count the conversations.`,
-        pass: gt`It failed while reading conversations.`,
-        lost: gt`It was cut off.`,
-      }[activity.reason],
-    }}`;
-  const failed =
-    activity.failed > 0
-      ? gt`${plural(
-          { count: activity.failed },
-          {
-            one: part`${{ count: activity.failed }} could not be read.`,
-            other: part`${{ count: activity.failed }} could not be read.`,
-          },
-        )}`
-      : null;
-  const progress = isRunningImport(activity)
-    ? gt`Reading conversations: ${{ checked: activity.checked.toLocaleString() }} of ${{ total: activity.total.toLocaleString() }} checked, ${{ written: activity.written.toLocaleString() }} memory nodes added.`
-    : gt`At ${{ time: time(activity.finishedAt) }}, checked ${{ checked: activity.checked.toLocaleString() }} conversations and added ${{ written: activity.written.toLocaleString() }} memory nodes.`;
-  return failed === null ? progress : `${progress} ${failed}`;
-};
-
-const watchText = (watch: ContextAgentImportWatch, gt: Translate) =>
-  ContextAgentImportWatch.match(watch, {
-    Healthy: () => gt`Watching.`,
-    Retrying: ({ attempt, of }) => gt`Retrying, ${{ attempt }} of ${{ of }}.`,
-    Exhausted: () =>
-      gt`Stopped retrying after the same failure kept coming. Find the cause, then restart it.`,
-    Defected: () => gt`Stopped by a fault.`,
-  });
-
-const isStalledWatch = ContextAgentImportWatch.isAnyOf(["Exhausted", "Defected"]);
-
-const unplacedText = (reason: ContextAgentUnplacedReason, gt: Translate) =>
-  ({
-    missing: gt`The folder is gone.`,
-    notFolder: gt`It is not a folder.`,
-    overlapsAppStorage: gt`This app's storage folder is inside it, or it is inside that folder.`,
-    unknownConversation: gt`Which conversation it holds is unknown.`,
-    noProject: gt`No project was found for it.`,
-    other: gt`It cannot be a project.`,
-  })[reason];
-
-const importFailureText = (reason: ContextAgentImportFailureReason, gt: Translate) =>
-  ({
-    unreadable: gt`The file could not be read.`,
-    notFound: gt`The file was not found.`,
-    permissionDenied: gt`There is no permission to read the file.`,
-    badFormat: gt`The conversation's format could not be read.`,
-    decompressFailed: gt`The compressed conversation could not be unpacked.`,
-    storeFailed: gt`Memory storage could not be written.`,
-    unexpected: gt`An unexpected error happened.`,
-    interrupted: gt`The import was interrupted.`,
-    other: gt`It could not be imported.`,
-  })[reason];
-
 function ImportsSection(props: {
   readonly imports: ContextAgentImportSettings;
   readonly controls: Controls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const time = (iso: string) => formatDateTimeTimestamp(iso, timestampFormat);
   const { imports, controls } = props;
   const reading = isRunningImport(imports.activity);
   const watchRow = searchable("context-agent-import-watch");
   const interpretRow = searchable("context-agent-import-interpret");
-  const stalled = imports.watch != null && isStalledWatch(imports.watch);
-  const importStatus = [
-    activityText(imports.activity, gt, time),
-    imports.unindexed > 0
-      ? gt`${plural(
-          { count: imports.unindexed },
-          {
-            one: part`${{ count: imports.unindexed }} imported statement is still being indexed.`,
-            other: part`${{ count: imports.unindexed }} imported statements are still being indexed.`,
-          },
-        )} Recent conversations go first, and text search finds them meanwhile.`
-      : null,
-  ].filter((line) => line !== null);
   return (
     <SettingsSection title={gt`Conversation imports`}>
       <SettingsRow
         {...searchable("context-agent-imports")}
         description={gt`Brings the conversations Claude Code and Codex CLI left on this computer into memory, tool calls and results included, so old conversations keep their evidence. The files are only read. The folder a conversation happened in becomes a project, so agents can read and change its files; archive the projects you do not need from the sidebar.`}
-        status={importStatus.length === 0 ? undefined : importStatus.join(" ")}
+        status={importStatusText(
+          imports,
+          (iso) => formatDateTimeTimestamp(iso, timestampFormat),
+          m,
+        )}
         control={
           <Button
             size="xs"
@@ -604,11 +445,11 @@ function ImportsSection(props: {
         {...watchRow}
         description={gt`Reads new conversations every five minutes. Turning it on also reads what is there now.`}
         status={
-          imports.watching && imports.watch !== null ? watchText(imports.watch, gt) : undefined
+          imports.watching && imports.watch !== null ? m(importWatchLabel(imports.watch)) : null
         }
         control={
           <div className="flex items-center gap-2">
-            {imports.watching && stalled ? (
+            {imports.watching && imports.watch !== null && isStoppedImportWatch(imports.watch) ? (
               <Button
                 size="xs"
                 variant="outline"
@@ -661,22 +502,8 @@ function ImportsSection(props: {
       {imports.sources.map((source) => (
         <SettingsRow
           key={source.source}
-          title={sourceName(source.source)}
-          description={[
-            // Two counts, not "x of y": conversations read before stay counted after their files go.
-            gt`Found ${{ transcripts: source.transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: source.migrated.toLocaleString() }} into ${{ nodes: source.nodes.toLocaleString() }} memory nodes.`,
-            source.failed > 0
-              ? gt`${plural(
-                  { count: source.failed },
-                  {
-                    one: part`${{ count: source.failed }} could not be read.`,
-                    other: part`${{ count: source.failed }} could not be read.`,
-                  },
-                )}`
-              : null,
-          ]
-            .filter((line) => line !== null)
-            .join(" ")}
+          title={IMPORT_SOURCE_NAMES[source.source]}
+          description={importedSourceText(source, m)}
           status={source.root}
         />
       ))}
@@ -691,13 +518,7 @@ function ImportsSection(props: {
                 <span className="font-mono">{folder.folder}</span>
                 <span className="text-muted-foreground">
                   {" · "}
-                  {gt`${plural(
-                    { count: folder.transcripts },
-                    {
-                      one: part`${{ count: folder.transcripts }} conversation`,
-                      other: part`${{ count: folder.transcripts }} conversations`,
-                    },
-                  )}. ${{ reason: unplacedText(folder.reason, gt) }}`}
+                  {unplacedFolderText(folder, m)}
                 </span>
               </li>
             ))}
@@ -715,7 +536,7 @@ function ImportsSection(props: {
                 <span className="font-mono">{failure.path}</span>
                 <span className="text-muted-foreground">
                   {" · "}
-                  {failure.reasons.map((reason) => importFailureText(reason, gt)).join(" ")}
+                  {importFailureText(failure, m)}
                 </span>
               </li>
             ))}

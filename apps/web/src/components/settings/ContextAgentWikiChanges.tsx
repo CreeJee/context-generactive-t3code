@@ -1,6 +1,8 @@
 import {
   type PendingWikiChange,
+  pendingWikiChangeLabel,
   wikiChangeTitle,
+  wikiCompileLabel,
   wikiConflictKey,
   wikiHistory,
 } from "@t3tools/client-runtime/context-agent-wiki";
@@ -20,11 +22,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import {
-  type ContextAgentProjectTarget,
-  type useKnowledgeJobs,
-  useKnowledgeJobFailureText,
-} from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 type KnowledgeJobs = ReturnType<typeof useKnowledgeJobs>;
@@ -35,13 +33,14 @@ const isRunningCompile = ContextAgentWikiCompileState.guards.Running;
 /** Looks through the project's memory for entries to propose to the wiki. */
 export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
   const gt = useGT();
+  const m = useMessages();
   const { jobs, pending, run } = knowledgeJobs;
   if (jobs === null) return null;
   const running = isRunningCompile(jobs.wikiCompilation);
   return (
     <SettingsRow
       title={gt`Propose entries from memory`}
-      description={<WikiCompileStatus state={jobs.wikiCompilation} />}
+      description={<span role="status">{m(wikiCompileLabel(jobs.wikiCompilation))}</span>}
       control={
         running ? (
           <Button
@@ -79,34 +78,6 @@ export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: Know
   );
 }
 
-function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileState }) {
-  const gt = useGT();
-  const failureText = useKnowledgeJobFailureText();
-  return (
-    <span role="status">
-      {ContextAgentWikiCompileState.match(state, {
-        Idle: () =>
-          gt`Reads notes, plans and corrections, and proposes rules, decisions and vocabulary. Nothing joins the wiki until you approve it.`,
-        Running: ({ clustersDone, clustersTotal, entriesPrepared }) =>
-          gt`Reading memory: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }} topics, ${{ count: entriesPrepared.toLocaleString() }} entries so far`,
-        Completed: ({ added, clustersProcessed }) => {
-          const proposed =
-            added.domainPages +
-            added.domainRules +
-            added.knowledgeArticles +
-            added.adrs +
-            added.vocabularyTerms;
-          return proposed === 0
-            ? gt`Read ${{ total: clustersProcessed.toLocaleString() }} topics and found nothing new.`
-            : gt`Read ${{ total: clustersProcessed.toLocaleString() }} topics and proposed ${{ count: proposed.toLocaleString() }} entries.`;
-        },
-        Failed: ({ failure }) => failureText(failure),
-        Stopped: () => gt`Stopped before anything was proposed.`,
-      })}
-    </span>
-  );
-}
-
 /** Changes that are not in the wiki yet, each with what it would change. */
 export function PendingWikiChanges(props: {
   readonly target: ContextAgentProjectTarget;
@@ -114,6 +85,7 @@ export function PendingWikiChanges(props: {
   readonly knowledgeJobs: KnowledgeJobs;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [reviewedId, setReviewedId] = useState<string | null>(null);
   const { jobs, pending, run } = props.knowledgeJobs;
   const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiCompilation));
@@ -126,11 +98,7 @@ export function PendingWikiChanges(props: {
         className="flex flex-col gap-2.5 rounded-lg border border-border/70 bg-muted/40 p-3 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="min-w-0 text-foreground">
-            {change.goalTitle === null
-              ? gt`Entries proposed from memory, waiting for your approval: ${{ count: change.entryCount.toLocaleString() }}`
-              : gt`Changes by the Goal “${{ goal: change.goalTitle }}”, which join the wiki when it finishes: ${{ count: change.entryCount.toLocaleString() }}`}
-          </span>
+          <span className="min-w-0 text-foreground">{m(pendingWikiChangeLabel(change))}</span>
           <div className="flex gap-1.5">
             {change.goalTitle === null ? (
               <Button

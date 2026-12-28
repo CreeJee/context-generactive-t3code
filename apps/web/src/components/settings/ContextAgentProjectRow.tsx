@@ -1,6 +1,7 @@
 import {
   type ContextAgentProjectChoice,
   contextAgentProjects,
+  shownContextAgentProject,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import type { ContextAgentAppSettings } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -23,11 +24,7 @@ export function useContextAgentProject(
     scope?.kind === "project" || scope?.kind === "checkout"
       ? scope.members.find((member) => member.environmentId === environmentId)?.workspaceRoot
       : undefined;
-  const project =
-    projects.find(({ id }) => id === chosenId) ??
-    projects.find(({ root }) => root === scopeRoot) ??
-    projects[0] ??
-    null;
+  const project = shownContextAgentProject(projects, { chosenId, preferredRoot: scopeRoot });
   return { projects, project, chooseProject: setChosenId };
 }
 

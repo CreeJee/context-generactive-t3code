@@ -1,9 +1,12 @@
 import {
+  MEMORY_ASSESSMENT_LABELS,
+  MEMORY_NODE_KIND_LABELS,
+} from "@t3tools/client-runtime/context-agent-memory";
+import {
   type ContextAgentMemoryEvidenceData,
   ContextAgentMemoryEvidenceResult,
-  type ContextAgentMemoryNodeKind,
 } from "@t3tools/contracts/contextAgentSettings";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -18,41 +21,16 @@ import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "..
 import { Spinner } from "../ui/spinner";
 import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
 
-type Translate = ReturnType<typeof useGT>;
-
 const isUnsupportedEvidence = ContextAgentMemoryEvidenceResult.guards.Unsupported;
 const isNotFoundEvidence = ContextAgentMemoryEvidenceResult.guards.NotFound;
 
-export function nodeKindLabel(kind: ContextAgentMemoryNodeKind, gt: Translate): string {
-  const labels: Record<ContextAgentMemoryNodeKind, string> = {
-    user: gt`User`,
-    assistant: gt`Assistant`,
-    tool_call: gt`Tool call`,
-    tool_result: gt`Tool result`,
-    file_observation: gt`File observation`,
-    topic: gt`Topic`,
-    note: gt`Note`,
-    plan: gt`Plan`,
-  };
-  return labels[kind];
-}
-
-function assessmentPresentation(
-  assessment: ContextAgentMemoryEvidenceData["assessment"],
-  gt: Translate,
-): { readonly label: string; readonly variant: "success" | "warning" | "error" | "secondary" } {
-  const map: Record<
-    ContextAgentMemoryEvidenceData["assessment"],
-    { readonly label: string; readonly variant: "success" | "warning" | "error" | "secondary" }
-  > = {
-    no_recorded_change: { label: gt`No recorded change`, variant: "success" },
-    recorded_change: { label: gt`Corrected or retracted`, variant: "error" },
-    context_changed: { label: gt`Ancestor context changed`, variant: "warning" },
-    unresolved: { label: gt`Unconfirmed challenge pending`, variant: "warning" },
-    untraced: { label: gt`No provenance trace`, variant: "secondary" },
-  };
-  return map[assessment];
-}
+const ASSESSMENT_VARIANTS = {
+  no_recorded_change: "success",
+  recorded_change: "error",
+  context_changed: "warning",
+  unresolved: "warning",
+  untraced: "secondary",
+} as const satisfies Record<ContextAgentMemoryEvidenceData["assessment"], string>;
 
 function CopySnippetButton({ text, label }: { readonly text: string; readonly label: string }) {
   const gt = useGT();
@@ -109,6 +87,7 @@ function Evidence(props: {
   readonly onSelectNode: (nodeId: string) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { nodeId, crossProject, onSelectNode } = props;
   const { environmentId, instanceId, projectId } = props.target;
@@ -153,16 +132,15 @@ function Evidence(props: {
     );
   }
   const detail = evidenceQuery.data.detail;
-  const assessment = assessmentPresentation(detail.assessment, gt);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" size="sm">
-            {nodeKindLabel(detail.kind, gt)}
+            {m(MEMORY_NODE_KIND_LABELS[detail.kind])}
           </Badge>
-          <Badge variant={assessment.variant} size="sm">
-            {assessment.label}
+          <Badge variant={ASSESSMENT_VARIANTS[detail.assessment]} size="sm">
+            {m(MEMORY_ASSESSMENT_LABELS[detail.assessment])}
           </Badge>
         </div>
         <CopySnippetButton text={detail.text} label={gt`Copy text`} />
@@ -283,7 +261,7 @@ function Evidence(props: {
                     {index === 0 ? gt`Selected` : `${index}`}
                   </Badge>
                   <Badge variant="outline" size="sm">
-                    {nodeKindLabel(step.kind, gt)}
+                    {m(MEMORY_NODE_KIND_LABELS[step.kind])}
                   </Badge>
                   <span className="font-mono text-muted-foreground">{step.id}</span>
                 </div>

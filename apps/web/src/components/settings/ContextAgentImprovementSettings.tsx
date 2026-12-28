@@ -1,19 +1,26 @@
+import {
+  IMPROVEMENT_SOURCE_LABELS,
+  improvementGoalPrompt,
+  improvementItemCountLabel,
+  improvementReadingLabel,
+  improvementRepeatLabel,
+  improvementsStatusText,
+  repositoryName,
+} from "@t3tools/client-runtime/context-agent-settings-content";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { findProjectByPath } from "@t3tools/client-runtime/state/projects";
 import {
-  type ContextAgentImprovementFailure,
   type ContextAgentImprovementItem,
   ContextAgentImprovementReading,
   type ContextAgentImprovementReport,
   ContextAgentImprovements,
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
-  type ContextAgentImprovementSource,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ChevronRightIcon } from "lucide-react";
-import { part, plural, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -32,43 +39,9 @@ import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-type Translate = ReturnType<typeof useGT>;
-
 const isRead = ContextAgentImprovements.guards.Read;
-const isUnreadable = ContextAgentImprovements.guards.Unreadable;
 const isRunningScan = ContextAgentImprovementScanState.guards.Running;
 const isInterpreted = ContextAgentImprovementReading.guards.Interpreted;
-
-const scanFailureText = (failure: ContextAgentImprovementFailure, gt: Translate) =>
-  ({
-    storage: gt`The context-agent app could not read the projects' history.`,
-    report: gt`The context-agent app could not write or read the improvement documents.`,
-    embedding: gt`The embedding model could not group similar corrections. Check the embedding settings under Memory search.`,
-    modelUnavailable: gt`No model can read the items. Choose an improvement scan model above, check that its provider is signed in, and try again.`,
-    modelUnreachable: gt`The model server did not answer, so the scan stopped. Check the connection to it and try again.`,
-    internal: gt`Something went wrong while scanning. Try again.`,
-    other: gt`The scan stopped short. Try again.`,
-  })[failure];
-
-/** Where the scan stands, in one sentence; nothing while idle. */
-const stateText = (state: ContextAgentImprovementScanState, hasResult: boolean, gt: Translate) =>
-  ContextAgentImprovementScanState.match(state, {
-    Idle: () => null,
-    Running: ({ repositories, items }) =>
-      repositories.total === 0
-        ? gt`Gathering corrections and failures from the history…`
-        : gt`Scanning: ${{ repositoriesDone: repositories.done.toLocaleString() }} of ${{ repositoriesTotal: repositories.total.toLocaleString() }} repositories, ${{ itemsDone: items.done.toLocaleString() }} of ${{ itemsTotal: items.total.toLocaleString() }} items read.`,
-    Failed: ({ failure }) => scanFailureText(failure, gt),
-    Stopped: () =>
-      hasResult ? gt`The scan was stopped. The previous result stays.` : gt`The scan was stopped.`,
-  });
-
-const sourceText = (source: ContextAgentImprovementSource, gt: Translate) =>
-  ({
-    correction: gt`Repeated correction`,
-    toolFailure: gt`Repeated tool failure`,
-    cardFailure: gt`Board card failure`,
-  })[source];
 
 /**
  * The improvement scan of the open projects' history and the documents it last wrote, one row per
@@ -101,26 +74,11 @@ export function ImprovementScanRows(props: {
   const improvements: ContextAgentImprovements | null = query.data;
   const read = isRead(improvements) ? improvements : null;
   const running = read !== null && isRunningScan(read.state);
-  const status =
-    improvements === null
-      ? query.error === null
-        ? gt`Reading the improvements…`
-        : gt`Could not read the context-agent app's improvements.`
-      : isUnreadable(improvements)
-        ? improvements.failure === "other"
-          ? gt`The context-agent app could not read its improvements.`
-          : scanFailureText(improvements.failure, gt)
-        : [
-            stateText(improvements.state, improvements.scan !== null, gt),
-            improvements.scan === null
-              ? gt`No scan has run yet.`
-              : gt`These are the results of the scan at ${{ time: formatDateTimeTimestamp(improvements.scan.generatedAt, timestampFormat) }}.`,
-            improvements.scan?.reports.length === 0
-              ? gt`None of the open projects is a git repository.`
-              : null,
-          ]
-            .filter((line) => line !== null)
-            .join(" ");
+  const status = improvementsStatusText(
+    query,
+    (iso) => formatDateTimeTimestamp(iso, timestampFormat),
+    m,
+  );
 
   return (
     <>
@@ -188,6 +146,7 @@ function ReportRow(props: {
   readonly environmentId: EnvironmentId;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { report, environmentId } = props;
   const projects = useProjects();
   const openNewThread = useNewThreadHandler();
@@ -204,28 +163,13 @@ function ReportRow(props: {
         description: gt`Open the work specification below and copy its text yourself.`,
       }),
   });
-  const name = report.repository.split(/[/\\]/u).findLast((part) => part !== "") ?? "";
-  const startGoal = (item: ContextAgentImprovementItem) => {
-    if (project === undefined || !isInterpreted(item.reading)) return;
-    const change = item.reading.change?.trim() ?? "";
-    if (change.length === 0) return;
-    void openNewThread(scopeProjectRef(environmentId, project.id), {
-      prompt: `/goal ${change}`,
-    });
-  };
   return (
     <SettingsRow
       title={
         <span className="flex flex-wrap items-center gap-2">
-          {name}
+          {repositoryName(report)}
           <Badge variant="secondary" size="sm">
-            {gt`${plural(
-              { count: report.items.length },
-              {
-                one: part`${{ count: report.items.length }} item`,
-                other: part`${{ count: report.items.length }} items`,
-              },
-            )}`}
+            {m(improvementItemCountLabel(report))}
           </Badge>
         </span>
       }
@@ -251,8 +195,12 @@ function ReportRow(props: {
             <ItemLine
               key={item.id}
               item={item}
-              disabled={project === undefined}
-              onStartGoal={() => startGoal(item)}
+              onStartGoal={
+                project === undefined
+                  ? null
+                  : (prompt) =>
+                      void openNewThread(scopeProjectRef(environmentId, project.id), { prompt })
+              }
             />
           ))}
         </ol>
@@ -277,31 +225,28 @@ function ReportRow(props: {
 
 function ItemLine(props: {
   readonly item: ContextAgentImprovementItem;
-  readonly disabled: boolean;
-  readonly onStartGoal: () => void;
+  /** Null when no open project is this repository. */
+  readonly onStartGoal: ((prompt: string) => void) | null;
 }) {
   const gt = useGT();
-  const { item, disabled, onStartGoal } = props;
-  const reading = isInterpreted(item.reading) ? item.reading : null;
-  const hasChange = (reading?.change?.trim() ?? "").length > 0;
+  const m = useMessages();
+  const { item, onStartGoal } = props;
+  const goalPrompt = improvementGoalPrompt(item);
   return (
     <li className="flex flex-col gap-0.5">
       <div className="flex items-baseline gap-2">
         <Badge variant="outline" size="sm">
-          {sourceText(item.source, gt)}
+          {m(IMPROVEMENT_SOURCE_LABELS[item.source])}
         </Badge>
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.title}</span>
-        <span className="shrink-0 text-muted-foreground">
-          {gt`${plural(
-            { count: item.count },
-            {
-              one: part`${{ count: item.count }} time`,
-              other: part`${{ count: item.count }} times`,
-            },
-          )}`}
-        </span>
-        {reading !== null ? (
-          <InlineButton disabled={disabled || !hasChange} onClick={onStartGoal}>
+        <span className="shrink-0 text-muted-foreground">{m(improvementRepeatLabel(item))}</span>
+        {isInterpreted(item.reading) ? (
+          <InlineButton
+            disabled={onStartGoal === null || goalPrompt === null}
+            onClick={() => {
+              if (goalPrompt !== null) onStartGoal?.(goalPrompt);
+            }}
+          >
             {gt({
               context: "starts a new thread with a context-agent improvement item as its Goal",
             })`Start as Goal`}
@@ -309,9 +254,7 @@ function ItemLine(props: {
         ) : null}
       </div>
       <span className="text-muted-foreground [overflow-wrap:anywhere]">
-        {reading !== null
-          ? gt`Guidance: ${{ rule: reading.rule }}`
-          : gt`The model could not read this item. Check its evidence in the document.`}
+        {m(improvementReadingLabel(item))}
       </span>
     </li>
   );

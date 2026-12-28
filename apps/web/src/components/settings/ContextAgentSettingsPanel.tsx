@@ -5,13 +5,22 @@ import {
   type ContextAgentAppSettings,
   ContextAgentAppSettingsCommand,
   ContextAgentAppSettingsUpdate,
-  type ContextAgentGoalRole,
   type ContextAgentGoalSettings,
   type ContextAgentModelSelection,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { isModelAvailable, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
+import {
+  isModelAvailable,
+  modelChoiceKey,
+  modelLabel,
+  selectionSource,
+} from "@t3tools/client-runtime/context-agent-models";
+import {
+  concurrencyLabel,
+  GOAL_ROLE_MODELS,
+  wholeNumber,
+} from "@t3tools/client-runtime/context-agent-settings-content";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
@@ -29,13 +38,11 @@ import { Spinner } from "../ui/spinner";
 import { ContextAgentMemoryBrowser } from "./ContextAgentMemoryBrowser";
 import { ConversationImportSection, MemorySections } from "./ContextAgentMemorySettings";
 import { ContextAgentWikiSettings } from "./ContextAgentWikiSettings";
-import { modelLabel } from "./contextAgentModelChoices";
 import { ContextAgentModelListFailures } from "./ContextAgentModelListFailures";
 import {
   type Controls,
   type RunCommand,
   toastCommandFailure,
-  wholeNumber,
 } from "./contextAgentSettingsControls";
 import { ImprovementScanRows } from "./ContextAgentImprovementSettings";
 import { ImageSections, ToolSections } from "./ContextAgentToolSettings";
@@ -319,38 +326,18 @@ function GoalsSection(props: {
   readonly controls: Controls;
 }) {
   const gt = useGT();
-  const roles: ReadonlyArray<{
-    readonly role: ContextAgentGoalRole;
-    readonly title: string;
-    readonly description: string;
-  }> = [
-    {
-      role: "planner",
-      title: gt`Planner model`,
-      description: gt`The model of the thread that holds a Goal and writes its next Plan.`,
-    },
-    {
-      role: "executor",
-      title: gt`Executor model`,
-      description: gt`The model of the card agent that works on one card in that card's worktree.`,
-    },
-    {
-      role: "verifier",
-      title: gt`Verifier model`,
-      description: gt`The model that judges finished cards and a Goal's branch before merging, changing nothing.`,
-    },
-  ];
+  const m = useMessages();
   return (
     <SettingsSection title={gt`Goals`}>
       <ConcurrencyRow goals={props.goals} controls={props.controls} />
       <ProjectOrderRow goals={props.goals} controls={props.controls} />
-      {roles.map(({ role, title, description }, index) => (
+      {GOAL_ROLE_MODELS.map(({ role, title, description }, index) => (
         <ModelRow
           target={props.target}
           key={role}
           {...(index === 0 ? { searchId: "context-agent-role-models" as const } : {})}
-          title={title}
-          description={description}
+          title={m(title)}
+          description={m(description)}
           unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}
           selection={props.goals.roleModels[role]}
           accounts={props.accounts}
@@ -369,6 +356,7 @@ function ConcurrencyRow(props: {
   readonly controls: Controls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchable = useSearchableSetting();
   const { concurrency, effectiveConcurrency, concurrencyLimit } = props.goals;
   // Null follows the app's value; typing keeps the draft until it is saved.
@@ -389,11 +377,7 @@ function ConcurrencyRow(props: {
     <SettingsRow
       {...searchable("context-agent-concurrency")}
       description={gt`Cards from every Goal together run at most this many at once. Saving applies at once, and running cards keep going. Free slots go by the project order below, then by each board's thread order.`}
-      status={
-        concurrency === null
-          ? gt`Now ${{ count: effectiveConcurrency }}, this device's default: half its CPU cores, 1 to 4.`
-          : gt`Now ${{ count: effectiveConcurrency }}.`
-      }
+      status={m(concurrencyLabel(props.goals))}
       control={
         <form
           className="flex items-center gap-1"
@@ -500,13 +484,6 @@ function ProjectOrderRow(props: {
 const UNSET = "unset";
 const SELECTED_ACCOUNT = "selected";
 const READING_MODELS = "reading";
-
-/** The model a selection names, in the form the pickers list models by. */
-const selectionSource = (selection: ContextAgentModelSelection) => ({
-  provider: selection.provider,
-  endpointId: selection.provider === "openai-compatible" ? selection.account : null,
-  model: selection.model,
-});
 
 /**
  * A model the app picks for one job: the model with where it runs, the account of a subscription,

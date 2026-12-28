@@ -1,9 +1,9 @@
 import {
-  type ContextAgentMemoryEvidenceData,
-  ContextAgentMemoryEvidenceResult,
-  type ContextAgentMemoryNodeKind,
-} from "@t3tools/contracts/contextAgentSettings";
-import { useGT } from "gt-react-native";
+  MEMORY_ASSESSMENT_LABELS,
+  MEMORY_NODE_KIND_LABELS,
+} from "@t3tools/client-runtime/context-agent-memory";
+import { ContextAgentMemoryEvidenceResult } from "@t3tools/contracts/contextAgentSettings";
+import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -21,41 +21,8 @@ import { useEnvironmentQuery } from "../../../state/query";
 import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
 import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 
-type Translate = ReturnType<typeof useGT>;
-
 const isUnsupportedEvidence = ContextAgentMemoryEvidenceResult.guards.Unsupported;
 const isNotFoundEvidence = ContextAgentMemoryEvidenceResult.guards.NotFound;
-
-export function nodeKindLabel(kind: ContextAgentMemoryNodeKind, gt: Translate): string {
-  const labels: Record<ContextAgentMemoryNodeKind, string> = {
-    user: gt`User`,
-    assistant: gt`Assistant`,
-    tool_call: gt`Tool call`,
-    tool_result: gt`Tool result`,
-    file_observation: gt`File observation`,
-    topic: gt`Topic`,
-    note: gt`Note`,
-    plan: gt`Plan`,
-  };
-  return labels[kind];
-}
-
-function assessmentLabel(
-  assessment: ContextAgentMemoryEvidenceData["assessment"],
-  gt: Translate,
-): { readonly label: string; readonly danger: boolean; readonly warning: boolean } {
-  const map: Record<
-    ContextAgentMemoryEvidenceData["assessment"],
-    { readonly label: string; readonly danger: boolean; readonly warning: boolean }
-  > = {
-    no_recorded_change: { label: gt`No recorded change`, danger: false, warning: false },
-    recorded_change: { label: gt`Corrected or retracted`, danger: true, warning: false },
-    context_changed: { label: gt`Ancestor context changed`, danger: false, warning: true },
-    unresolved: { label: gt`Unconfirmed challenge pending`, danger: false, warning: true },
-    untraced: { label: gt`No provenance trace`, danger: false, warning: false },
-  };
-  return map[assessment];
-}
 
 /** The original text of one memory, what corrected it since, and what it came from. */
 export function ContextAgentMobileEvidenceSheet(props: {
@@ -87,6 +54,7 @@ function Evidence(props: {
   readonly onSelectNode: (nodeId: string) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { nodeId, crossProject, onSelectNode } = props;
   const { environmentId, instanceId, projectId } = props.target;
   const [offsetByNode, setOffsetByNode] = useState<Readonly<Record<string, number>>>({});
@@ -128,15 +96,14 @@ function Evidence(props: {
     );
   }
   const detail = evidenceQuery.data.detail;
-  const assessment = assessmentLabel(detail.assessment, gt);
   return (
     <View className="gap-3">
       <View className="flex-row flex-wrap items-center gap-2">
-        <Chip size="small" label={nodeKindLabel(detail.kind, gt)} />
+        <Chip size="small" label={m(MEMORY_NODE_KIND_LABELS[detail.kind])} />
         <Chip
           size="small"
-          selected={assessment.danger || assessment.warning}
-          label={assessment.label}
+          selected={detail.assessment !== "no_recorded_change" && detail.assessment !== "untraced"}
+          label={m(MEMORY_ASSESSMENT_LABELS[detail.assessment])}
         />
       </View>
 
@@ -277,7 +244,7 @@ function Evidence(props: {
             >
               <View className="flex-row flex-wrap items-center gap-1.5">
                 <Chip size="small" label={index === 0 ? gt`Selected` : `${index}`} />
-                <Chip size="small" label={nodeKindLabel(step.kind, gt)} />
+                <Chip size="small" label={m(MEMORY_NODE_KIND_LABELS[step.kind])} />
                 <Text textRole="caption" className="font-mono text-foreground-muted">
                   {step.id}
                 </Text>
