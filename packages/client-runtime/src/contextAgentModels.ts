@@ -171,7 +171,8 @@ export const endpointModelInput = (
     .split(",")
     .map((effort) => effort.trim())
     .filter((effort) => effort !== "");
-  const defaultEffort = draft.defaultEffort.trim();
+  // The form locks the default while no efforts are written, so one left there is not a mistake.
+  const defaultEffort = options.length === 0 ? "" : draft.defaultEffort.trim();
   if (defaultEffort !== "" && !options.includes(defaultEffort))
     return Result.fail(msg("The default effort must be one of the efforts."));
   return Result.succeed({

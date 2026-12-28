@@ -13223,6 +13223,7 @@
   "d00eb52e6a782232": "Digite a janela de contexto como um número inteiro de tokens.",
   "b5b7348f1563f01c": "Digite o limite de saída como um número inteiro de tokens.",
   "9cbdfc430c4d17af": "O esforço padrão precisa ser um dos níveis de esforço.",
+  "b2cbba2745e0610a": "O app context-agent não aplicou a alteração.",
   "b72939e9c573fdee": "Preparing the context-agent engine…",
   "5274dbc4fbedfec5": "Contas",
   "403cf2be6c6e10d5": "Não foi possível alterar o modelo padrão",
