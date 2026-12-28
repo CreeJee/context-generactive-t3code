@@ -1,106 +1,100 @@
+/**
+ * The context-agent app's event streams. Its change streams name the topics that changed, for the
+ * app itself or for one conversation; what changed is read again over its HTTP API.
+ *
+ * @module provider-context-agent/server/engineEvents
+ */
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Filter from "effect/Filter";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Sse from "effect/encoding/Sse";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-/** The app sends a heartbeat every 15 seconds, so a stream silent this long is gone. */
+import { normalizeAppUrl, sessionUrl } from "./engineHttp.ts";
+
+/** The app sends a heartbeat every 15 seconds, so a change stream silent this long is gone. */
 const SILENCE_LIMIT = Duration.seconds(45);
 /** The wait before connecting again once the app is not running or the stream ended. */
 const RECONNECT_DELAY = Duration.seconds(5);
 
-/** A change to one of the app's own settings, accounts or models, named by its topic. */
-const GlobalChange = Schema.fromJsonString(
-  Schema.Struct({ scope: Schema.Literal("global"), topic: Schema.String }),
-);
-const decodeGlobalChange = Schema.decodeUnknownOption(GlobalChange);
+/** Anything may have changed: the stream opened, and none was open before it. */
+export const ALL_TOPICS = "all";
+
+/** The events of one answer to a GET; empty when the app refuses it. */
+export const readEngineEvents = (
+  httpClient: HttpClient.HttpClient,
+  request: HttpClientRequest.HttpClientRequest,
+) =>
+  httpClient.execute(HttpClientRequest.setHeaders(request, { accept: "text/event-stream" })).pipe(
+    Effect.map((response) =>
+      response.status === 200
+        ? response.stream.pipe(Stream.decodeText, Stream.pipeThroughChannel(Sse.decode()))
+        : Stream.empty,
+    ),
+    Stream.unwrap,
+    Stream.provideService(HttpClient.TracerDisabledWhen, () => true),
+  );
+
+const topicChangedIn = (scope: "global" | "session") => {
+  const decodeChange = Schema.decodeOption(
+    Schema.fromJsonString(Schema.Struct({ scope: Schema.Literal(scope), topic: Schema.String })),
+  );
+  return ({ event, data }: Sse.Event): Option.Option<string> =>
+    Match.value(event).pipe(
+      Match.when("ready", () => Option.some(ALL_TOPICS)),
+      Match.when("changed", () => Option.map(decodeChange(data), ({ topic }) => topic)),
+      Match.orElse(() => Option.none()),
+    );
+};
+
+/** The changed topics of `scope`, connecting again whenever the stream ends; it never fails. */
+const changedTopics = (
+  httpClient: HttpClient.HttpClient,
+  url: string,
+  scope: "global" | "session",
+  reconnectDelay: Duration.Input = RECONNECT_DELAY,
+): Stream.Stream<string> =>
+  readEngineEvents(httpClient, HttpClientRequest.get(url)).pipe(
+    Stream.timeout(SILENCE_LIMIT),
+    Stream.filterMap(Filter.fromPredicateOption(topicChangedIn(scope))),
+    Stream.catchCause(() => Stream.empty),
+    Stream.repeat(Schedule.spaced(reconnectDelay)),
+  );
+
+/** The topics of the app's own settings, accounts and models that change (`GET /api/events`). */
+export const appChanges = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+): Stream.Stream<string> =>
+  changedTopics(httpClient, `${normalizeAppUrl(appUrl)}/api/events`, "global");
+
+/** The topics of one conversation that change (`GET /api/sessions/:session/events`). */
+export const conversationChanges = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+  reconnectDelay?: Duration.Input,
+): Stream.Stream<string> =>
+  changedTopics(httpClient, sessionUrl(appUrl, sessionId, "events"), "session", reconnectDelay);
 
 /**
  * The topics after which the provider's models may differ: the app's models, endpoints, profiles
- * or selection (`models`), its sign-in state (`auth`), or anything at all (`all`).
+ * or selection, and its sign-in state.
  */
-const MODEL_TOPICS: ReadonlySet<string> = new Set(["all", "auth", "models"]);
+export const MODEL_TOPICS: ReadonlyArray<string> = ["models", "auth"];
 
-/**
- * Reads the app's invalidation stream a line at a time; where a frame ends that announces a global
- * change, the change's topic. `ready` opens every stream and reads as `all`: the app may have
- * changed while no stream was open, or it may have just started.
- */
-export function engineChangeReader() {
-  const frame = { event: "", data: "" };
-  return (line: string): Option.Option<string> => {
-    if (line === "") {
-      const topic =
-        frame.event === "ready"
-          ? Option.some("all")
-          : frame.event === "changed"
-            ? Option.map(decodeGlobalChange(frame.data), (change) => change.topic)
-            : Option.none();
-      frame.event = "";
-      frame.data = "";
-      return topic;
-    }
-    if (line.startsWith(":")) return Option.none();
-    const colon = line.indexOf(":");
-    const field = colon < 0 ? line : line.slice(0, colon);
-    const value = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /u, "");
-    if (field === "event") frame.event = value;
-    else if (field === "data") frame.data = frame.data === "" ? value : `${frame.data}\n${value}`;
-    return Option.none();
-  };
-}
-
-/** Like `engineChangeReader`, but true only where a frame ends that may change the models. */
-export function modelChangeReader() {
-  const read = engineChangeReader();
-  return (line: string): boolean => Option.exists(read(line), (topic) => MODEL_TOPICS.has(topic));
-}
-
-/**
- * Follows the app's invalidation stream (`GET /api/events`) and runs `onChange` with the topic of
- * each global change, `all` whenever a stream opens. Connects again after a short wait whenever
- * the app is not running or the stream ends; it never fails.
- */
-export const followEngineChanges = (
+/** The app's changes that may change the provider's models. */
+export const modelChanges = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
-  onChange: (topic: string) => Effect.Effect<void>,
-): Effect.Effect<never> => {
-  const connection = Effect.gen(function* () {
-    const response = yield* httpClient.execute(
-      HttpClientRequest.get(`${appUrl.trim().replace(/\/+$/, "")}/api/events`).pipe(
-        HttpClientRequest.setHeaders({ accept: "text/event-stream" }),
-      ),
-    );
-    if (response.status !== 200) return;
-    const read = engineChangeReader();
-    yield* response.stream.pipe(
-      Stream.timeoutOrElse({ duration: SILENCE_LIMIT, orElse: () => Stream.fail("silent") }),
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.runForEach((line) =>
-        Option.match(read(line), { onNone: () => Effect.void, onSome: onChange }),
-      ),
-    );
-  }).pipe(
-    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-    Effect.scoped,
-    Effect.ignore,
-  );
-  return Effect.forever(connection.pipe(Effect.andThen(Effect.sleep(RECONNECT_DELAY))));
-};
-
-/**
- * Runs `onChange` once per change that may change the provider's models, so a model registered in
- * the app shows in T3 at once instead of at the next periodic check.
- */
-export const followEngineModelChanges = (
-  httpClient: HttpClient.HttpClient,
-  appUrl: string,
-  onChange: Effect.Effect<void>,
-): Effect.Effect<never> =>
-  followEngineChanges(httpClient, appUrl, (topic) =>
-    MODEL_TOPICS.has(topic) ? onChange : Effect.void,
+): Stream.Stream<string> =>
+  Stream.filter(
+    appChanges(httpClient, appUrl),
+    (topic) => topic === ALL_TOPICS || MODEL_TOPICS.includes(topic),
   );

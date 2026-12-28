@@ -7,10 +7,9 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClient from "effect/http/HttpClient";
 
-import { normalizeAppUrl, REQUEST_TIMEOUT } from "./status.ts";
+import { normalizeAppUrl, readFromEngine, readTextFromEngine } from "./engineHttp.ts";
 
 export const ContextAgentBundleText = Schema.Struct({
   text: Schema.String,
@@ -134,40 +133,20 @@ export interface ContextAgentReportEvidence {
 }
 
 const EngineProjects = Schema.Array(Schema.Struct({ id: Schema.String }));
-const decodeProjects = Schema.decodeUnknownOption(Schema.fromJsonString(EngineProjects));
 const decodeReportBundle = Schema.decodeUnknownOption(
   Schema.fromJsonString(ContextAgentReportBundle),
 );
-const decodeDeliveryStatus = Schema.decodeUnknownOption(
-  Schema.fromJsonString(ContextAgentReportDeliveryStatus),
-);
-
-const getJsonText = (httpClient: HttpClient.HttpClient, url: string) =>
-  Effect.scoped(
-    httpClient
-      .execute(HttpClientRequest.get(url))
-      .pipe(
-        Effect.flatMap((response) =>
-          response.status === 200 ? Effect.asSome(response.text) : Effect.succeedNone,
-        ),
-      ),
-  ).pipe(
-    Effect.timeout(REQUEST_TIMEOUT),
-    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-    Effect.catchCause(() => Effect.succeedNone),
-  );
 
 /** Reads whether the engine has a developer Discord webhook configured for report delivery. */
-export const readContextAgentReportDeliveryStatus = Effect.fn(
-  "contextAgent.readReportDeliveryStatus",
-)(function* (
+export const readContextAgentReportDeliveryStatus = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
-): Effect.fn.Return<Option.Option<ContextAgentReportDeliveryStatus>> {
-  const baseUrl = normalizeAppUrl(appUrl);
-  const body = yield* getJsonText(httpClient, `${baseUrl}/api/reports/delivery`);
-  return Option.flatMap(body, decodeDeliveryStatus);
-});
+): Effect.Effect<Option.Option<ContextAgentReportDeliveryStatus>> =>
+  readFromEngine(
+    httpClient,
+    `${normalizeAppUrl(appUrl)}/api/reports/delivery`,
+    ContextAgentReportDeliveryStatus,
+  );
 
 /**
  * Reads the secret-redacted `ReportBundle` for `sessionId` by locating the owning project in the
@@ -180,20 +159,19 @@ export const readContextAgentReportEvidence = Effect.fn("contextAgent.readReport
     sessionId: string,
   ): Effect.fn.Return<Option.Option<ContextAgentReportEvidence>> {
     const baseUrl = normalizeAppUrl(appUrl);
-    const [projectsBody, delivery] = yield* Effect.all(
+    const [projects, delivery] = yield* Effect.all(
       [
-        getJsonText(httpClient, `${baseUrl}/api/projects`),
+        readFromEngine(httpClient, `${baseUrl}/api/projects`, EngineProjects),
         readContextAgentReportDeliveryStatus(httpClient, baseUrl),
       ],
       { concurrency: "unbounded" },
     );
-    const projects = Option.flatMap(projectsBody, decodeProjects);
-    if (Option.isNone(projects) || projects.value.length === 0) return Option.none();
+    if (Option.isNone(projects)) return Option.none();
 
     const encodedSession = encodeURIComponent(sessionId);
     for (const project of projects.value) {
       const url = `${baseUrl}/api/reports/evidence?project=${encodeURIComponent(project.id)}&session=${encodedSession}`;
-      const body = yield* getJsonText(httpClient, url);
+      const body = yield* readTextFromEngine(httpClient, url);
       if (Option.isNone(body)) continue;
       const bundle = decodeReportBundle(body.value);
       if (Option.isNone(bundle)) continue;

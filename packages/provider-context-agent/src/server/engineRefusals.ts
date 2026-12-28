@@ -5,52 +5,10 @@
  * @module provider-context-agent/server/engineRefusals
  */
 import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
-const EngineRefusalCode = Schema.Literals([
-  "invalid_callback_url",
-  "callback_state_mismatch",
-  "login_not_pending",
-  "login_already_completed",
-  "login_in_progress",
-  "login_denied",
-  "login_required",
-  "account_login_failed",
-  "account_store_unavailable",
-  "account_list_unavailable",
-  "invalid_account_label",
-  "invalid_account_id",
-  "oauth_profile_not_found",
-  "oauth_profile_missing_credential",
-  "oauth_profile_removing",
-  "oauth_profile_in_use",
-  "oauth_profile_conflicting_credential",
-  "oauth_profile_copy_unverified",
-  "invalid_settings",
-  "account_not_found",
-  "keychain_failed",
-  "settings_partially_saved",
-  "settings_unavailable",
-  "endpoint_unavailable",
-  "provider_unavailable",
-  "model_unavailable",
-  "model_list_failed",
-  "invalid_kanban_settings",
-  "role_model_unavailable",
-  "project_not_found",
-  "wiki_proposal_not_pending",
-  "glossary_word_not_found",
-  "glossary_word_taken",
-  "glossary_word_changed",
-  "glossary_full",
-  "settings_failed",
-  "storage_failed",
-  "schedule_storage_failed",
-  "kanban_storage_failed",
-  "kagi_key_required",
-]);
-
-const ENGINE_REFUSALS = {
+const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
   invalid_callback_url: "This is not the address the browser ended on after this sign-in.",
   callback_state_mismatch:
     "This address belongs to another sign-in. Copy the address of the latest one.",
@@ -100,9 +58,8 @@ const ENGINE_REFUSALS = {
     "The context-agent app could not save the setting. Try again in a moment.",
   kanban_storage_failed: "The context-agent app could not save the setting. Try again in a moment.",
   kagi_key_required: "Register a Kagi API key first.",
-} satisfies Record<typeof EngineRefusalCode.Type, string>;
+};
 
-const isEngineRefusalCode = Schema.is(EngineRefusalCode);
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ error: Schema.String })),
 );
@@ -116,7 +73,8 @@ export const engineRefusalMessage = (body: string): string =>
   Option.match(engineRefusalCode(body), {
     onNone: () => "The context-agent app refused this request.",
     onSome: (error) =>
-      isEngineRefusalCode(error)
-        ? ENGINE_REFUSALS[error]
-        : `The context-agent app refused this request (${error}).`,
+      Option.getOrElse(
+        Record.get(ENGINE_REFUSALS, error),
+        () => `The context-agent app refused this request (${error}).`,
+      ),
   });

@@ -7,95 +7,78 @@
  */
 import {
   type ContextAgentAppSettingsError,
-  type ContextAgentImprovementFailure,
+  ContextAgentImprovementItem,
   ContextAgentImprovementReading,
+  ContextAgentImprovementReport,
+  ContextAgentImprovementScan,
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
-  type ContextAgentImprovementSource,
   ContextAgentImprovements,
 } from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import type * as HttpClient from "effect/http/HttpClient";
 
-import { JsonTaggedUnion } from "../engineUnion.ts";
+import { KnownCode, readAs } from "../engineSchema.ts";
+import { engineUnionOf, JsonTaggedUnion } from "../engineUnion.ts";
 import { getAppSettingAnswer, postAppSetting, readAppSettingAnswer } from "./appSettingsHttp.ts";
+import { MEMORY_JOB_FAILURES } from "./engineKnowledge.ts";
 
 export const IMPROVEMENTS_PATH = "/api/settings/improvements";
 
-/** The app's names for why a scan stopped short. */
-const ScanFailureView = Schema.Literals([
-  "storage",
-  "report",
-  "embedding",
-  "model_unavailable",
-  "model_unreachable",
-  "internal",
-]);
-const scanFailures = {
-  storage: "storage",
-  report: "report",
-  embedding: "embedding",
-  model_unavailable: "modelUnavailable",
-  model_unreachable: "modelUnreachable",
-  internal: "internal",
-} satisfies Record<typeof ScanFailureView.Type, ContextAgentImprovementFailure>;
-const isScanFailure = Schema.is(ScanFailureView);
-
-const ProgressView = Schema.Struct({ done: Schema.Int, total: Schema.Int });
-
-const SourceView = Schema.Literals(["correction", "tool_failure", "card_failure"]);
-const sources = {
-  correction: "correction",
-  tool_failure: "toolFailure",
-  card_failure: "cardFailure",
-} satisfies Record<typeof SourceView.Type, ContextAgentImprovementSource>;
-
-const ScanStateView = JsonTaggedUnion({
-  idle: {},
-  running: { startedAt: Schema.String, repositories: ProgressView, items: ProgressView },
-  failed: { reason: Schema.String, at: Schema.String },
-  stopped: { at: Schema.String },
+const EngineScanState = engineUnionOf(ContextAgentImprovementScanState, {
+  fields: { failure: KnownCode({ ...MEMORY_JOB_FAILURES, report: "report" }) },
+  keys: { failure: "reason" },
 });
-const InterpretationView = JsonTaggedUnion({
-  interpreted: {
-    title: Schema.String,
-    rule: Schema.String,
-    change: Schema.optional(Schema.String),
-  },
+
+const readings = ContextAgentImprovementReading.cases;
+const { rule, change } = readings.Interpreted.fields;
+const EngineInterpretation = JsonTaggedUnion({
+  interpreted: { title: Schema.String, rule, change },
   failed: {},
 });
-/** `POST` to the improvements route: what the scan should do. */
-const ScanCommandBody = JsonTaggedUnion({ start: {}, stop: {} });
-const encodeScanCommand = Schema.encodeEffect(ScanCommandBody);
+
+const itemFields = Struct.omit(ContextAgentImprovementItem.fields, ["reading"]);
+/** An item the model read goes by the model's title. */
+const EngineImprovementItem = readAs(
+  Schema.Struct({
+    ...itemFields,
+    source: Schema.Literals(["correction", "tool_failure", "card_failure"]).transform([
+      "correction",
+      "toolFailure",
+      "cardFailure",
+    ]),
+    interpretation: EngineInterpretation,
+  }),
+  Schema.toType(ContextAgentImprovementItem),
+  ({ interpretation, ...item }) =>
+    EngineInterpretation.match(interpretation, {
+      interpreted: ({ title, rule, change }) => ({
+        ...item,
+        title,
+        reading: readings.Interpreted.make({ rule, change }),
+      }),
+      failed: () => ({ ...item, reading: readings.NotInterpreted.make({}) }),
+    }),
+);
 
 /** What T3 shows of the app's answer; the evidence stays in the app and its documents. */
-const ImprovementsView = Schema.Struct({
-  state: ScanStateView,
+const EngineImprovements = Schema.Struct({
+  state: EngineScanState,
   scan: Schema.NullOr(
     Schema.Struct({
-      generatedAt: Schema.String,
+      ...ContextAgentImprovementScan.fields,
       reports: Schema.Array(
         Schema.Struct({
-          repository: Schema.String,
-          file: Schema.String,
-          markdown: Schema.String,
-          items: Schema.Array(
-            Schema.Struct({
-              id: Schema.String,
-              source: SourceView,
-              title: Schema.String,
-              count: Schema.Int,
-              interpretation: InterpretationView,
-            }),
-          ),
+          ...ContextAgentImprovementReport.fields,
+          items: Schema.Array(EngineImprovementItem),
         }),
       ),
     }),
   ),
 });
-type ImprovementsView = typeof ImprovementsView.Type;
 
 /** The app could not read the projects' history (`storage`) or its documents (`report`). */
 const decodeImprovementRefusal = Schema.decodeUnknownOption(
@@ -107,63 +90,23 @@ const decodeImprovementRefusal = Schema.decodeUnknownOption(
   ),
 );
 
-const states = ContextAgentImprovementScanState.cases;
-const readings = ContextAgentImprovementReading.cases;
-const improvements = ContextAgentImprovements.cases;
-
-const toImprovements = (view: ImprovementsView): ContextAgentImprovements =>
-  improvements.Read.make({
-    state: ScanStateView.match(view.state, {
-      idle: () => states.Idle.make({}),
-      running: ({ startedAt, repositories, items }) =>
-        states.Running.make({ startedAt, repositories, items }),
-      failed: ({ reason, at }) =>
-        states.Failed.make({ failure: isScanFailure(reason) ? scanFailures[reason] : "other", at }),
-      stopped: ({ at }) => states.Stopped.make({ at }),
-    }),
-    scan:
-      view.scan === null
-        ? null
-        : {
-            generatedAt: view.scan.generatedAt,
-            reports: view.scan.reports.map(({ repository, file, markdown, items }) => ({
-              repository,
-              file,
-              markdown,
-              items: items.map(({ id, source, title, count, interpretation }) => ({
-                id,
-                source: sources[source],
-                count,
-                ...InterpretationView.match(interpretation, {
-                  interpreted: (reading) => ({
-                    title: reading.title,
-                    reading: readings.Interpreted.make({
-                      rule: reading.rule,
-                      change: reading.change,
-                    }),
-                  }),
-                  failed: () => ({ title, reading: readings.NotInterpreted.make({}) }),
-                }),
-              })),
-            })),
-          },
-  });
-
-export const readImprovements = (
-  httpClient: HttpClient.HttpClient,
-  appUrl: string,
-): Effect.Effect<ContextAgentImprovements, ContextAgentAppSettingsError> =>
+export const readImprovements = (httpClient: HttpClient.HttpClient, appUrl: string) =>
   Effect.flatMap(getAppSettingAnswer(httpClient, appUrl, IMPROVEMENTS_PATH), (answer) =>
     Option.match(answer.status === 200 ? Option.none() : decodeImprovementRefusal(answer.body), {
-      onNone: () => Effect.map(readAppSettingAnswer(ImprovementsView)(answer), toImprovements),
+      onNone: (): Effect.Effect<ContextAgentImprovements, ContextAgentAppSettingsError> =>
+        Effect.map(readAppSettingAnswer(EngineImprovements)(answer), (read) =>
+          ContextAgentImprovements.cases.Read.make(read),
+        ),
       onSome: ({ reason }) =>
         Effect.succeed(
-          improvements.Unreadable.make({
+          ContextAgentImprovements.cases.Unreadable.make({
             failure: reason === "storage" || reason === "report" ? reason : "other",
           }),
         ),
     }),
   );
+
+const encodeScanCommand = Schema.encodeEffect(engineUnionOf(ContextAgentImprovementScanCommand));
 
 /** Starts or stops the scan; clients read where it stands again. */
 export const runImprovementScan = (
@@ -171,12 +114,7 @@ export const runImprovementScan = (
   appUrl: string,
   command: ContextAgentImprovementScanCommand,
 ) =>
-  encodeScanCommand(
-    ContextAgentImprovementScanCommand.match(command, {
-      Start: () => ScanCommandBody.cases.start.make({}),
-      Stop: () => ScanCommandBody.cases.stop.make({}),
-    }),
-  ).pipe(
+  encodeScanCommand(command).pipe(
     Effect.orDie,
     Effect.flatMap((body) => postAppSetting(httpClient, appUrl, IMPROVEMENTS_PATH, body)),
   );

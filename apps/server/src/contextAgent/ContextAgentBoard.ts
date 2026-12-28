@@ -176,6 +176,14 @@ const make = Effect.gen(function* () {
     );
     const { appUrl, sessionId } = board;
     const results = ContextAgentCommandResult.cases;
+    const kanban = EngineKanbanCommand.cases;
+    const change = (kanbanCommand: EngineKanbanCommand) =>
+      changeKanban(httpClient, appUrl, sessionId, kanbanCommand);
+    const changeOverlay = (overlayCommand: "ApproveOverlay" | "ReopenOverlay") =>
+      Effect.map(
+        changeWikiOverlay(httpClient, appUrl, sessionId, overlayCommand),
+        (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
+      );
     return yield* Match.valueTags(command, {
       SendCardAgentMessage: (message) =>
         Effect.map(sendAgentMessage(httpClient, appUrl, sessionId, message), (delivery) =>
@@ -193,24 +201,10 @@ const make = Effect.gen(function* () {
           ),
         ),
       ApproveCard: ({ cardId }) =>
-        Effect.as(
-          changeKanban(
-            httpClient,
-            appUrl,
-            sessionId,
-            EngineKanbanCommand.cases.Approve.make({ cardId }),
-          ),
-          results.CardApproved.make({}),
-        ),
+        Effect.as(change(kanban.Approve.make({ cardId })), results.CardApproved.make({})),
       CancelCard: ({ cardId }) =>
-        Effect.map(
-          changeKanban(
-            httpClient,
-            appUrl,
-            sessionId,
-            EngineKanbanCommand.cases.Cancel.make({ cardId }),
-          ),
-          (change) => results.CardCancelled.make({ requested: change === "requested" }),
+        Effect.map(change(kanban.Cancel.make({ cardId })), (answer) =>
+          results.CardCancelled.make({ requested: answer === "requested" }),
         ),
       AnswerApproval: (answer) =>
         Effect.as(
@@ -218,57 +212,23 @@ const make = Effect.gen(function* () {
           results.ApprovalAnswered.make({}),
         ),
       RestartLoop: () =>
-        Effect.as(
-          changeKanban(
-            httpClient,
-            appUrl,
-            sessionId,
-            EngineKanbanCommand.cases.RestartLoop.make({}),
-          ),
-          results.LoopRestarted.make({}),
-        ),
+        Effect.as(change(kanban.RestartLoop.make({})), results.LoopRestarted.make({})),
       RerunUnjudgedChecks: () =>
-        Effect.as(
-          changeKanban(
-            httpClient,
-            appUrl,
-            sessionId,
-            EngineKanbanCommand.cases.RecheckOutcomes.make({}),
-          ),
-          results.UnjudgedChecksRerun.make({}),
-        ),
+        Effect.as(change(kanban.RecheckOutcomes.make({})), results.UnjudgedChecksRerun.make({})),
       HoldCard: ({ cardId }) =>
         Effect.as(
-          changeKanban(
-            httpClient,
-            appUrl,
-            sessionId,
-            EngineKanbanCommand.cases.Hold.make({ cardId }),
-          ),
+          change(kanban.Hold.make({ cardId })),
           results.CardHoldChanged.make({ held: true }),
         ),
       ReleaseCard: ({ cardId }) =>
         Effect.as(
-          changeKanban(
-            httpClient,
-            appUrl,
-            sessionId,
-            EngineKanbanCommand.cases.Release.make({ cardId }),
-          ),
+          change(kanban.Release.make({ cardId })),
           results.CardHoldChanged.make({ held: false }),
         ),
       StartBoard: () =>
         Effect.as(startGoalBoard(httpClient, appUrl, sessionId), results.BoardStarted.make({})),
-      ApproveWikiOverlay: () =>
-        Effect.map(
-          changeWikiOverlay(httpClient, appUrl, sessionId, "ApproveOverlay"),
-          (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
-        ),
-      ReopenWikiOverlay: () =>
-        Effect.map(
-          changeWikiOverlay(httpClient, appUrl, sessionId, "ReopenOverlay"),
-          (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
-        ),
+      ApproveWikiOverlay: () => changeOverlay("ApproveOverlay"),
+      ReopenWikiOverlay: () => changeOverlay("ReopenOverlay"),
       AnswerDomainQuestion: (input) =>
         Effect.map(answerDomainQuestion(httpClient, appUrl, sessionId, input), (resolution) =>
           results.DomainQuestionAnswered.make({ resolution }),

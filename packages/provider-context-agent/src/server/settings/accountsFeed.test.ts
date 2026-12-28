@@ -20,7 +20,7 @@ interface EventStream {
   readonly send: (frame: string) => void;
 }
 
-const READY = "event: ready\n\n";
+const READY = 'event: ready\ndata: {"revision":1}\n\n';
 const ACCOUNTS_CHANGED = 'event: changed\ndata: {"scope":"global","topic":"models"}\n\n';
 
 /** The app as the fixture recorded it, with its ChatGPT account's label and its running state. */

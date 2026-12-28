@@ -11,20 +11,24 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClient from "effect/http/HttpClient";
 
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
-import { engineRefusalMessage } from "./engineRefusals.ts";
+import {
+  acceptEngineAnswer,
+  engineFailures,
+  getFromEngine,
+  normalizeAppUrl,
+  postToEngine,
+  readEngineAnswer,
+} from "./engineHttp.ts";
 import { JsonTaggedUnion } from "./engineUnion.ts";
-import { normalizeAppUrl, REQUEST_TIMEOUT } from "./status.ts";
 
 const SUBSCRIPTION_NAMES = { openai: "ChatGPT", anthropic: "Claude" } as const;
 type Subscription = keyof typeof SUBSCRIPTION_NAMES;
@@ -60,17 +64,13 @@ const AccountLogin = JsonTaggedUnion({
   error: { error: Schema.String },
 });
 const isPendingLogin = AccountLogin.guards.pending;
-const SubscriptionAccounts = Schema.fromJsonString(
-  Schema.Struct({
-    profiles: Schema.Array(Schema.Struct({ id: Schema.String })),
-    login: AccountLogin,
-  }),
-);
+const SubscriptionAccounts = Schema.Struct({
+  profiles: Schema.Array(Schema.Struct({ id: Schema.String })),
+  login: AccountLogin,
+});
 type SubscriptionAccounts = typeof SubscriptionAccounts.Type;
-const decodeAccounts = Schema.decodeUnknownOption(SubscriptionAccounts);
-const decodeCurrentProvider = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ provider: Schema.String })),
-);
+/** `GET /api/auth`: the provider the app runs on. */
+const CurrentProvider = Schema.Struct({ provider: Schema.String });
 
 const COMPATIBLE_FIELDS = [
   { name: "label", label: "Name", secret: false },
@@ -102,58 +102,32 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
   const failure = (operation: string, detail: string) =>
     new ProviderSetupError({ instanceId: options.instanceId, operation, detail });
 
-  /**
-   * The app's answer to one request made at its URL: its status and body. No request detail is
-   * kept on failure.
-   */
-  const call = (
-    operation: string,
-    request: (appUrl: string) => HttpClientRequest.HttpClientRequest,
-  ) =>
+  const failuresOf = (operation: string) =>
+    engineFailures((_reason, detail) => failure(operation, detail));
+  const baseUrl = (operation: string) =>
     options.appUrl.pipe(
-      Effect.mapError((error) => failure(operation, error.message)),
-      Effect.flatMap((appUrl) =>
-        options.httpClient.execute(request(normalizeAppUrl(appUrl))).pipe(
-          Effect.flatMap((response) =>
-            Effect.map(response.text, (text) => ({ status: response.status, text })),
-          ),
-          Effect.scoped,
-          Effect.timeout(REQUEST_TIMEOUT),
-          Effect.mapError(() =>
-            failure(operation, "The context-agent app is not reachable. Try again."),
-          ),
-        ),
-      ),
+      Effect.mapBoth({
+        onFailure: (error) => failure(operation, error.message),
+        onSuccess: normalizeAppUrl,
+      }),
     );
-  const refused = (operation: string, text: string) =>
-    failure(operation, engineRefusalMessage(text));
+  const get = <S extends Schema.Top & { readonly DecodingServices: never }>(
+    operation: string,
+    path: string,
+    schema: S,
+  ) =>
+    Effect.flatMap(baseUrl(operation), (url) =>
+      getFromEngine(options.httpClient, `${url}${path}`, schema, failuresOf(operation)),
+    );
   const post = (operation: string, path: string, body: object) =>
-    call(operation, (appUrl) =>
-      HttpClientRequest.post(`${appUrl}${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-    ).pipe(
-      Effect.flatMap((answer) =>
-        answer.status === 200
-          ? Effect.succeed(answer.text)
-          : Effect.fail(refused(operation, answer.text)),
-      ),
-    );
-  const accountsView = (operation: string, text: string) =>
-    Effect.fromOption(decodeAccounts(text), () =>
-      failure(operation, "The context-agent app answered its accounts in an unknown form."),
+    Effect.flatMap(baseUrl(operation), (url) =>
+      postToEngine(options.httpClient, `${url}${path}`, body, failuresOf(operation)),
     );
   const accounts = (provider: Subscription) =>
-    call("start", (appUrl) =>
-      HttpClientRequest.get(`${appUrl}/api/accounts?provider=${provider}`),
-    ).pipe(
-      Effect.flatMap((answer) =>
-        answer.status === 200
-          ? accountsView("start", answer.text)
-          : Effect.fail(refused("start", answer.text)),
-      ),
-    );
+    get("start", `/api/accounts?provider=${provider}`, SubscriptionAccounts);
   const accountCommand = (operation: string, body: object) =>
     post(operation, "/api/accounts", body).pipe(
-      Effect.flatMap((text) => accountsView(operation, text)),
+      Effect.flatMap(readEngineAnswer(SubscriptionAccounts, failuresOf(operation))),
     );
 
   /** How a login the app no longer waits on ended, as a failure when it did not add the account. */
@@ -255,6 +229,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
     yield* Queue.take(submissions).pipe(
       Effect.flatMap(({ body, answered }) =>
         post("respond", "/api/accounts", body).pipe(
+          Effect.flatMap(acceptEngineAnswer(failuresOf("respond"))),
           Effect.exit,
           Effect.tap((exit) => Deferred.done(answered, Exit.asVoid(exit))),
         ),
@@ -278,15 +253,15 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
       yield* options.onChanged;
     }),
     logout: Effect.gen(function* () {
-      const answer = yield* call("logout", (appUrl) => HttpClientRequest.get(`${appUrl}/api/auth`));
-      if (answer.status !== 200) return yield* refused("logout", answer.text);
-      const current = Option.getOrUndefined(decodeCurrentProvider(answer.text))?.provider;
+      const { provider: current } = yield* get("logout", "/api/auth", CurrentProvider);
       if (!isSubscription(current))
         return yield* failure(
           "logout",
           "The context-agent app runs on an OpenAI-compatible endpoint, which has no sign-in to end. Remove it from the app's accounts instead.",
         );
-      yield* post("logout", "/api/auth", { intent: "logout", provider: current });
+      yield* post("logout", "/api/auth", { intent: "logout", provider: current }).pipe(
+        Effect.flatMap(acceptEngineAnswer(failuresOf("logout"))),
+      );
       yield* options.onChanged;
       return `Signed out of ${SUBSCRIPTION_NAMES[current]} in the context-agent app.`;
     }),

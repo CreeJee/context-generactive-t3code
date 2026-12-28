@@ -6,7 +6,7 @@
  * @module provider-context-agent/server/adapter
  */
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
+import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { type ContextAgentSettings } from "../settings.ts";
@@ -66,11 +66,9 @@ import { readSubagentThread, subagentIdOf, subagentUpdateOfCall } from "./subage
 
 export { CONTEXT_AGENT_DRIVER_KIND } from "./acpSupport.ts";
 
-export interface ContextAgentAdapterV2Options {
-  readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];
+export interface ContextAgentFlavorOptions {
   readonly settings: ContextAgentSettings;
   readonly environment: NodeJS.ProcessEnv;
-  readonly selfInvocation: SelfInvocation;
   /** The engine's catalog, as the status probe last saw it, keyed by T3 slug. */
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
   readonly httpClient: HttpClient.HttpClient;
@@ -81,16 +79,13 @@ export interface ContextAgentAdapterV2Options {
   /** The app's URL: the running app's, or one this server starts. */
   readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
   /** Adds managed secret environment variables before spawning the bridge. */
-  readonly prepareEnvironment?: (
+  readonly prepareEnvironment: (
     environment: NodeJS.ProcessEnv,
   ) => Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
-  /** Shows what the engine does between turns: the board calling the planner, a wake. */
-  readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
-  readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
 }
 
 const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function* (
-  options: ContextAgentAdapterV2Options,
+  options: ContextAgentFlavorOptions,
   sessionId: string,
   selection: ContextAgentSessionModel,
 ): Effect.fn.Return<void, EffectAcpErrors.AcpError> {
@@ -114,7 +109,7 @@ const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function
  * "default") is none, so the session follows the model the app itself has selected.
  */
 export const engineSelectionFor = Effect.fn("contextAgent.engineSelectionFor")(function* (
-  options: Pick<ContextAgentAdapterV2Options, "engineCatalog">,
+  options: Pick<ContextAgentFlavorOptions, "engineCatalog">,
   modelSelection: ModelSelection,
 ) {
   const requested = modelSelection.model.trim();
@@ -142,7 +137,7 @@ export const engineSelectionFor = Effect.fn("contextAgent.engineSelectionFor")(f
 
 /** Posts the thread's model selection to the engine session, when it changes after the start. */
 const applyContextAgentModelSelection = Effect.fn("applyContextAgentModelSelection")(function* (
-  options: ContextAgentAdapterV2Options,
+  options: ContextAgentFlavorOptions,
   sessionId: string,
   modelSelection: ModelSelection,
 ): Effect.fn.Return<string | undefined, EffectAcpErrors.AcpError> {
@@ -159,7 +154,7 @@ const applyContextAgentModelSelection = Effect.fn("applyContextAgentModelSelecti
  */
 export const preflightContextAgentSession = (
   options: Pick<
-    ContextAgentAdapterV2Options,
+    ContextAgentFlavorOptions,
     "engineInstalled" | "findExecutable" | "appUrl" | "settings"
   >,
 ): Effect.Effect<string, EffectAcpErrors.AcpSpawnError> =>
@@ -176,7 +171,7 @@ export const preflightContextAgentSession = (
   );
 
 export function makeContextAgentAcpAdapterFlavor(
-  options: ContextAgentAdapterV2Options,
+  options: ContextAgentFlavorOptions,
 ): AcpAdapterFlavor {
   /** The call whose child thread shows an agent at work now, by the engine's id for the agent. */
   const callsByAgentId = new Map<string, string>();
@@ -193,25 +188,22 @@ export function makeContextAgentAcpAdapterFlavor(
       disabledSkills,
       ...input
     }) => {
-      const baseEnvironment: NodeJS.ProcessEnv = { ...options.environment, ...processEnvironment };
-      const environmentEffect =
-        options.prepareEnvironment === undefined
-          ? Effect.succeed(baseEnvironment)
-          : options.prepareEnvironment(baseEnvironment).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new EffectAcpErrors.AcpSpawnError({
-                    command: contextAgentCommand(options.settings),
-                    cause,
-                  }),
-              ),
-            );
       return Effect.all({
         appUrl: preflightContextAgentSession(options),
         model: engineSelectionFor(options, modelSelection),
-        runtimeEnvironment: environmentEffect,
+        environment: options
+          .prepareEnvironment({ ...options.environment, ...processEnvironment })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new EffectAcpErrors.AcpSpawnError({
+                  command: contextAgentCommand(options.settings),
+                  cause,
+                }),
+            ),
+          ),
       }).pipe(
-        Effect.flatMap(({ appUrl, model, runtimeEnvironment }) =>
+        Effect.flatMap(({ appUrl, model, environment }) =>
           makeContextAgentAcpRuntime({
             ...input,
             // The engine leaves the skills turned off in T3 out of the conversation's runs.
@@ -224,7 +216,7 @@ export function makeContextAgentAcpAdapterFlavor(
             }),
             contextAgentSettings: options.settings,
             appUrl,
-            environment: runtimeEnvironment,
+            environment,
           }),
         ),
       );
@@ -334,20 +326,6 @@ export function makeContextAgentAcpAdapterFlavor(
   };
 }
 
-export const makeContextAgentAdapterV2 = Effect.fn("makeContextAgentAdapterV2")(function* (
-  options: ContextAgentAdapterV2Options,
-) {
-  return yield* makeAcpAdapter({
-    instanceId: options.instanceId,
-    flavor: makeContextAgentAcpAdapterFlavor(options),
-    selfInvocation: options.selfInvocation,
-    ...(options.continuationRequests === undefined
-      ? {}
-      : { continuationRequests: options.continuationRequests }),
-    ...(options.nativeLogging === undefined ? {} : { nativeLogging: options.nativeLogging }),
-  });
-});
-
 export type ContextAgentAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
@@ -358,36 +336,23 @@ export type ContextAgentAdapterV2DriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export const makeContextAgentAdapterV2Driver = (options: {
-  readonly settings: ContextAgentSettings;
-  readonly httpClient: HttpClient.HttpClient;
-  readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
-  readonly engineInstalled: Effect.Effect<void, ContextAgentAppUnavailableError>;
-  readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
-  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
-  readonly prepareEnvironment?: (
-    environment: NodeJS.ProcessEnv,
-  ) => Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
-}): ProviderAdapterDriver<ContextAgentSettings, ContextAgentAdapterV2DriverEnv> => ({
+export const makeContextAgentAdapterV2Driver = (
+  options: Omit<ContextAgentFlavorOptions, "settings" | "environment">,
+): ProviderAdapterDriver<ContextAgentSettings, ContextAgentAdapterV2DriverEnv> => ({
   create: Effect.fn("ContextAgentAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<ContextAgentSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
-      const selfInvocation = yield* resolveSelfInvocation();
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
-      return yield* makeContextAgentAdapterV2({
+      return yield* makeAcpAdapter({
         instanceId: input.instanceId,
-        settings: { ...input.config, enabled: input.enabled },
-        environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
-        selfInvocation,
-        httpClient: options.httpClient,
-        engineCatalog: options.engineCatalog,
-        engineInstalled: options.engineInstalled,
-        findExecutable: options.findExecutable,
-        appUrl: options.appUrl,
-        ...(options.prepareEnvironment === undefined
-          ? {}
-          : { prepareEnvironment: options.prepareEnvironment }),
+        flavor: makeContextAgentAcpAdapterFlavor({
+          ...options,
+          settings: { ...input.config, enabled: input.enabled },
+          environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        }),
+        selfInvocation: yield* resolveSelfInvocation(),
+        // Shows what the engine does between turns: the board calling the planner, a wake.
         continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
         nativeLogging: (threadId) =>
           makeNativeLogger({

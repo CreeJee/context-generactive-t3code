@@ -10,6 +10,7 @@ import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -20,7 +21,8 @@ import { toJsonSchemaObject } from "@t3tools/provider-core/server/textGeneration
 
 import { engineSelectionFor } from "./adapter.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
-import { type ContextAgentEngineCatalog, normalizeAppUrl } from "./status.ts";
+import { normalizeAppUrl } from "./engineHttp.ts";
+import type { ContextAgentEngineCatalog } from "./status.ts";
 
 // The app gives up after two minutes; waiting a little longer hears it say so.
 const GENERATION_TIMEOUT = "150 seconds";
@@ -54,18 +56,17 @@ const REFUSALS: Readonly<Record<string, (issues: ReadonlyArray<string>) => strin
 };
 
 function refusalDetail(status: number, answer: string): string {
-  const refusal = Option.getOrUndefined(decodeRefusal(answer));
+  const refusal = decodeRefusal(answer);
   // An app older than `/api/generation` answers its unknown route with an empty 404.
-  if (refusal === undefined && status === 404) {
+  if (Option.isNone(refusal) && status === 404) {
     return "This context-agent app cannot generate text. Update the app to use it here.";
   }
-  const detail =
-    refusal !== undefined && Object.hasOwn(REFUSALS, refusal.error)
-      ? REFUSALS[refusal.error]
-      : undefined;
-  return detail === undefined
-    ? "The context-agent app refused the text generation request."
-    : detail(refusal?.issues ?? []);
+  return refusal.pipe(
+    Option.flatMap(({ error, issues = [] }) =>
+      Option.map(Record.get(REFUSALS, error), (detail) => detail(issues)),
+    ),
+    Option.getOrElse(() => "The context-agent app refused the text generation request."),
+  );
 }
 
 export interface ContextAgentTextGenerationInput {

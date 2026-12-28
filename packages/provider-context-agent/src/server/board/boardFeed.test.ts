@@ -20,14 +20,14 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as UrlParams from "effect/http/UrlParams";
 
-import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
 import {
   answerDecision,
   answerDomainQuestion,
   changeKanban,
   changeWikiOverlay,
   EngineKanbanCommand,
-} from "./engineBoard.ts";
+} from "./boardCommands.ts";
+import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 import recordedKanban from "./fixtures/kanban.json" with { type: "json" };
 import recordedSession from "./fixtures/session.json" with { type: "json" };
@@ -506,7 +506,7 @@ describe("context-agent board feed", () => {
           id: "a2",
           role: "assistant",
           parts: [
-            { type: "text", content: "Running the tests." },
+            { type: "text", content: "Ran the tests." },
             { type: "tool-call", id: "t3", name: "run_command", arguments: "{}", state: "error" },
             { type: "tool-result", toolCallId: "t3", content: "exit 1", state: "error" },
           ],
@@ -515,13 +515,18 @@ describe("context-agent board feed", () => {
       engine.state.activeRun = null;
       again.end();
       stream.send(changed("subagents"));
-      const saved = yield* takeUntil(opened, (update) => update?.messages.length === 2);
-      assert.deepEqual(saved?.messages[1], {
-        id: "a2",
-        role: "assistant",
-        text: "Running the tests.",
-        tools: [{ id: "t3", name: "run_command", state: "failed" }],
-      });
+      const saved = yield* takeUntil(
+        opened,
+        (update) => update?.messages[1]?.text === "Ran the tests.",
+      );
+      assert.deepEqual(saved?.messages.slice(1), [
+        {
+          id: "a2",
+          role: "assistant",
+          text: "Ran the tests.",
+          tools: [{ id: "t3", name: "run_command", state: "failed" }],
+        },
+      ]);
       yield* Scope.close(scope, Exit.void);
     }),
   );

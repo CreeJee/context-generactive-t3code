@@ -9,20 +9,22 @@ import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { EngineRead } from "../engineSession.ts";
 import {
   answerDecision,
   answerToolApproval,
   changeKanban,
   EngineKanbanCommand,
-  EngineRead,
+  sendAgentMessage,
+  startGoalBoard,
+} from "./boardCommands.ts";
+import {
   readBoard,
   readCardDetails,
   readDecisions,
   readKanban,
   readSessionWorkflow,
   readToolApprovals,
-  sendAgentMessage,
-  startGoalBoard,
 } from "./engineBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 
@@ -371,13 +373,13 @@ describe("context-agent decisions and approvals", () => {
       const board = yield* readBoard(client, "http://engine.test", "session-1");
       assert.isTrue(EngineRead.$is("read")(board));
       if (EngineRead.$is("read")(board)) {
-        assert.strictEqual(board.value.planStatus, "ready");
+        assert.strictEqual(board.value.plan?.status, "ready");
       }
       const kanban = yield* readKanban(client, "http://engine.test", "session-1");
       assert.isTrue(EngineRead.$is("read")(kanban));
       if (EngineRead.$is("read")(kanban)) {
         assert.isTrue(kanban.value.allHeld);
-        assert.strictEqual(kanban.value.cards.get("c1")?.commitSha, "fedcba9876543210");
+        assert.strictEqual(kanban.value.cards[0]?.commitSha, "fedcba9876543210");
       }
       const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
       assert.deepEqual(

@@ -8,11 +8,9 @@ import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import type { ContextAgentPermissionMode } from "./constants.ts";
-import { normalizeAppUrl } from "./status.ts";
-import { type EngineFailures, readEngineAnswer, sendToEngine } from "./settings/engineHttp.ts";
+import { engineFailures, getFromEngine, normalizeAppUrl } from "./engineHttp.ts";
 
 export class ContextAgentConversationsError extends Schema.TaggedError<ContextAgentConversationsError>()(
   "ContextAgentConversationsError",
@@ -22,14 +20,9 @@ export class ContextAgentConversationsError extends Schema.TaggedError<ContextAg
   },
 ) {}
 
-const failures: EngineFailures<ContextAgentConversationsError> = {
-  unreachable: () =>
-    new ContextAgentConversationsError({
-      reason: "unreachable",
-      message: "The context-agent app did not answer.",
-    }),
-  refused: (message) => new ContextAgentConversationsError({ reason: "refused", message }),
-};
+const failures = engineFailures(
+  (reason, message) => new ContextAgentConversationsError({ reason, message }),
+);
 
 const PermissionMode = Schema.Literals(["supervised", "ask", "auto", "full"]);
 
@@ -80,32 +73,26 @@ export interface ContextAgentConversation {
   readonly runtimeMode: RuntimeMode;
 }
 
-const getFromApp = <S extends Schema.Top & { readonly DecodingServices: never }>(
-  httpClient: HttpClient.HttpClient,
-  appUrl: string,
-  path: string,
-  schema: S,
-): Effect.Effect<S["Type"], ContextAgentConversationsError> =>
-  sendToEngine(
-    httpClient,
-    HttpClientRequest.get(`${normalizeAppUrl(appUrl)}${path}`),
-    failures,
-  ).pipe(Effect.flatMap(readEngineAnswer(schema, failures)));
-
 /** The importable conversations of every project the app holds. */
 export const listContextAgentConversations = Effect.fn("listContextAgentConversations")(function* (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
 ) {
-  const projects = yield* getFromApp(httpClient, appUrl, "/api/projects", EngineProjects);
+  const base = normalizeAppUrl(appUrl);
+  const projects = yield* getFromEngine(
+    httpClient,
+    `${base}/api/projects`,
+    EngineProjects,
+    failures,
+  );
   const listed = yield* Effect.forEach(
     projects.filter((project) => !project.folderMissing),
     (project) =>
-      getFromApp(
+      getFromEngine(
         httpClient,
-        appUrl,
-        `/api/sessions?project=${encodeURIComponent(project.id)}`,
+        `${base}/api/sessions?project=${encodeURIComponent(project.id)}`,
         EngineSessions,
+        failures,
       ).pipe(
         Effect.map((sessions) =>
           sessions.flatMap((session): ReadonlyArray<ContextAgentConversation> => {

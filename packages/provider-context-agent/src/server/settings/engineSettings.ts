@@ -6,7 +6,6 @@
  * @module provider-context-agent/server/settings/engineSettings
  */
 import {
-  ContextAgentAccountProvider,
   type ContextAgentAppSettings,
   ContextAgentAppSettingsCommand,
   type ContextAgentAppSettingsError,
@@ -14,16 +13,20 @@ import {
   ContextAgentEmbeddingMode,
   ContextAgentGoalRole,
   type ContextAgentGoalSettings,
-  type ContextAgentModelSelection,
+  ContextAgentModelSelection,
+  ContextAgentOrderedProject,
 } from "@t3tools/contracts/contextAgentSettings";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
+import { AbsentAsNull } from "../engineSchema.ts";
 import { JsonTaggedUnion } from "../engineUnion.ts";
+import type { PartReaders } from "../refreshedView.ts";
 import { getAppSetting, postAppSetting, settingsError } from "./appSettingsHttp.ts";
 import {
-  enginePurposes,
+  EngineModelPurpose,
   readConversationSettings,
   readEmbeddingSettings,
   readImportSettings,
@@ -45,48 +48,36 @@ export type ContextAgentAppSettingsPart = keyof ContextAgentAppSettings;
 /** The app's `kanbanConcurrencyLimit`: the most cards it runs at once. */
 const CONCURRENCY_LIMIT = 32;
 
-/** The app's `ModelSelection`: a subscription's model may name its account; an endpoint's must. */
-const EngineModelSelection = Schema.Struct({
-  provider: ContextAgentAccountProvider,
-  account: Schema.optionalKey(Schema.String),
-  model: Schema.String,
-  reasoningEffort: Schema.String,
-});
-type EngineModelSelection = typeof EngineModelSelection.Type;
+/** A model choice the app stores, null when the user made none. */
+export const EngineModelSelection = Schema.NullOr(
+  Schema.Struct({
+    ...ContextAgentModelSelection.fields,
+    account: AbsentAsNull(Schema.String),
+  }),
+);
 
-const KanbanSettingsView = Schema.Struct({
+const EngineKanbanSettings = Schema.Struct({
   configured: Schema.NullOr(Schema.Int),
   effective: Schema.Int,
   projectOrder: Schema.Array(Schema.String),
   roleModels: Schema.Struct({
-    planner: Schema.NullOr(EngineModelSelection),
-    executor: Schema.NullOr(EngineModelSelection),
-    verifier: Schema.NullOr(EngineModelSelection),
+    planner: EngineModelSelection,
+    executor: EngineModelSelection,
+    verifier: EngineModelSelection,
   }),
 });
 
-const ModelSettingView = Schema.Struct({ model: Schema.NullOr(EngineModelSelection) });
+const EngineModelSetting = Schema.Struct({ model: EngineModelSelection });
 
-/** The projects the app shows; archived ones are left out. */
-const ProjectsView = Schema.Array(
-  Schema.Struct({ id: Schema.String, name: Schema.String, root: Schema.String }),
-);
+/** A selection as the app takes it: without the account when it names none. */
+const SentModelSelection = Schema.Struct({
+  ...ContextAgentModelSelection.fields,
+  account: Schema.optionalKey(Schema.String),
+});
 
-const selectionFromEngine = (
-  selection: EngineModelSelection | null,
-): ContextAgentModelSelection | null =>
-  selection === null
-    ? null
-    : {
-        provider: selection.provider,
-        account: selection.account ?? null,
-        model: selection.model,
-        reasoningEffort: selection.reasoningEffort,
-      };
-
-const selectionToEngine = (
+const selectionToSend = (
   selection: ContextAgentModelSelection | null,
-): Effect.Effect<EngineModelSelection | null, ContextAgentAppSettingsError> => {
+): Effect.Effect<typeof SentModelSelection.Type | null, ContextAgentAppSettingsError> => {
   if (selection === null) return Effect.succeed(null);
   const { account, ...rest } = selection;
   if (account !== null) return Effect.succeed({ ...rest, account });
@@ -101,58 +92,65 @@ export const readContextAgentGoalSettings = Effect.fn("contextAgent.readGoalSett
   httpClient: HttpClient.HttpClient,
   appUrl: string,
 ) {
-  const [kanban, skillRouter, improvement, projects] = yield* Effect.all(
-    [
-      getAppSetting(httpClient, appUrl, KanbanSettingsView, "/api/settings/kanban"),
-      getAppSetting(httpClient, appUrl, ModelSettingView, "/api/settings/skill-router"),
-      getAppSetting(httpClient, appUrl, ModelSettingView, "/api/settings/improvement-model"),
-      getAppSetting(httpClient, appUrl, ProjectsView, "/api/projects"),
-    ],
+  const { kanban, skillRouter, improvement, shownProjects } = yield* Effect.all(
+    {
+      kanban: getAppSetting(httpClient, appUrl, EngineKanbanSettings, "/api/settings/kanban"),
+      skillRouter: getAppSetting(
+        httpClient,
+        appUrl,
+        EngineModelSetting,
+        "/api/settings/skill-router",
+      ),
+      improvement: getAppSetting(
+        httpClient,
+        appUrl,
+        EngineModelSetting,
+        "/api/settings/improvement-model",
+      ),
+      shownProjects: getAppSetting(
+        httpClient,
+        appUrl,
+        Schema.Array(ContextAgentOrderedProject),
+        "/api/projects",
+      ),
+    },
     { concurrency: "unbounded" },
   );
-  const byId = new Map(projects.map((project) => [project.id, project] as const));
   return {
     concurrency: kanban.configured,
     effectiveConcurrency: kanban.effective,
     concurrencyLimit: CONCURRENCY_LIMIT,
     // The order also keeps archived and removed projects, which are not shown.
-    projectOrder: kanban.projectOrder.flatMap((id) => {
-      const project = byId.get(id);
-      return project === undefined ? [] : [{ id, name: project.name, root: project.root }];
-    }),
-    roleModels: {
-      planner: selectionFromEngine(kanban.roleModels.planner),
-      executor: selectionFromEngine(kanban.roleModels.executor),
-      verifier: selectionFromEngine(kanban.roleModels.verifier),
-    },
-    skillRouterModel: selectionFromEngine(skillRouter.model),
-    improvementModel: selectionFromEngine(improvement.model),
+    projectOrder: Arr.getSomes(
+      kanban.projectOrder.map((id) => Arr.findFirst(shownProjects, (project) => project.id === id)),
+    ),
+    roleModels: kanban.roleModels,
+    skillRouterModel: skillRouter.model,
+    improvementModel: improvement.model,
   } satisfies ContextAgentGoalSettings;
 });
 
 /** How each part of the settings is read from the app. */
-export const contextAgentAppSettingsReaders: {
-  readonly [Part in ContextAgentAppSettingsPart]: (
-    httpClient: HttpClient.HttpClient,
-    appUrl: string,
-  ) => Effect.Effect<ContextAgentAppSettings[Part], ContextAgentAppSettingsError>;
-} = {
-  goals: readContextAgentGoalSettings,
-  conversation: readConversationSettings,
-  recall: readRecallSettings,
-  embedding: readEmbeddingSettings,
-  modelDownloads: readModelDownloads,
-  interpretation: readInterpretationSettings,
-  imports: readImportSettings,
-  kagi: readKagiSettings,
-  image: readImageSettings,
-};
+export const contextAgentAppSettingsReaders = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+): PartReaders<ContextAgentAppSettings, ContextAgentAppSettingsError> => ({
+  goals: readContextAgentGoalSettings(httpClient, appUrl),
+  conversation: readConversationSettings(httpClient, appUrl),
+  recall: readRecallSettings(httpClient, appUrl),
+  embedding: readEmbeddingSettings(httpClient, appUrl),
+  modelDownloads: readModelDownloads(httpClient, appUrl),
+  interpretation: readInterpretationSettings(httpClient, appUrl),
+  imports: readImportSettings(httpClient, appUrl),
+  kagi: readKagiSettings(httpClient, appUrl),
+  image: readImageSettings(httpClient, appUrl),
+});
 
 /** The bodies of the app's settings routes, as each route takes its changes. */
 const KanbanChange = JsonTaggedUnion({
   SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
   MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
-  SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(EngineModelSelection) },
+  SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(SentModelSelection) },
 });
 const EmbeddingChange = JsonTaggedUnion({
   choose: { choice: ContextAgentEmbeddingMode },
@@ -175,11 +173,7 @@ const ImageChange = JsonTaggedUnion({
   image_generation: { enabled: Schema.Boolean },
   cross_provider_media: { mode: ContextAgentClaudeImageConsent },
 });
-const encodeKanbanChange = Schema.encodeEffect(KanbanChange);
-const encodeEmbeddingChange = Schema.encodeEffect(EmbeddingChange);
-const encodeImportChange = Schema.encodeEffect(ImportChange);
-const encodeKagiChange = Schema.encodeEffect(KagiChange);
-const encodeImageChange = Schema.encodeEffect(ImageChange);
+const ModelDownloadRetry = Schema.Struct({ purpose: EngineModelPurpose });
 
 /**
  * Carries out one settings command in the app, answering the part of the settings it changed;
@@ -192,32 +186,37 @@ export const runContextAgentAppSettingsCommand = (
 ): Effect.Effect<ContextAgentAppSettingsPart, ContextAgentAppSettingsError> => {
   const post = (part: ContextAgentAppSettingsPart, path: string, body?: object) =>
     Effect.as(postAppSetting(httpClient, appUrl, path, body), part);
-  /** A route that takes `encode`'s changes; this client's changes always encode. */
-  const postEncoded =
-    <A, Body extends object>(
-      encode: (change: A) => Effect.Effect<Body, Schema.SchemaError>,
+  /** A route that takes `changes`; this client's changes always encode. */
+  const route =
+    <Change, Body extends object>(
+      changes: Schema.Codec<Change, Body>,
       part: ContextAgentAppSettingsPart,
       path: string,
     ) =>
-    (change: A) =>
-      Effect.flatMap(Effect.orDie(encode(change)), (body) => post(part, path, body));
-  const kanban = postEncoded(encodeKanbanChange, "goals", "/api/settings/kanban");
+    (change: Change) =>
+      Effect.flatMap(Effect.orDie(Schema.encodeEffect(changes)(change)), (body) =>
+        post(part, path, body),
+      );
+  const kanban = route(KanbanChange, "goals", "/api/settings/kanban");
   const model = (path: string, selection: ContextAgentModelSelection | null) =>
-    Effect.flatMap(selectionToEngine(selection), (engine) =>
-      post("goals", path, { model: engine }),
-    );
-  const embedding = postEncoded(encodeEmbeddingChange, "embedding", "/api/settings/embedding");
-  const imports = postEncoded(encodeImportChange, "imports", "/api/settings/imports");
-  const kagi = postEncoded(encodeKagiChange, "kagi", KAGI_SETTINGS_PATH);
-  const image = postEncoded(encodeImageChange, "image", IMAGE_SETTINGS_PATH);
+    Effect.flatMap(selectionToSend(selection), (sent) => post("goals", path, { model: sent }));
+  const embedding = route(EmbeddingChange, "embedding", "/api/settings/embedding");
+  const retryModelDownload = route(
+    ModelDownloadRetry,
+    "modelDownloads",
+    "/api/settings/model-downloads/retry",
+  );
+  const imports = route(ImportChange, "imports", "/api/settings/imports");
+  const kagi = route(KagiChange, "kagi", KAGI_SETTINGS_PATH);
+  const image = route(ImageChange, "image", IMAGE_SETTINGS_PATH);
   return ContextAgentAppSettingsCommand.match(command, {
     SetConcurrency: ({ concurrency }) =>
       kanban(KanbanChange.cases.SetConcurrency.make({ concurrency })),
     MoveProject: ({ projectId, before }) =>
       kanban(KanbanChange.cases.MoveProject.make({ projectId, before })),
     SetRoleModel: ({ role, selection }) =>
-      Effect.flatMap(selectionToEngine(selection), (engine) =>
-        kanban(KanbanChange.cases.SetRoleModel.make({ role, selection: engine })),
+      Effect.flatMap(selectionToSend(selection), (sent) =>
+        kanban(KanbanChange.cases.SetRoleModel.make({ role, selection: sent })),
       ),
     SetSkillRouterModel: ({ selection }) => model("/api/settings/skill-router", selection),
     SetImprovementModel: ({ selection }) => model("/api/settings/improvement-model", selection),
@@ -231,10 +230,7 @@ export const runContextAgentAppSettingsCommand = (
       }),
     SetEmbeddingMode: ({ mode }) => embedding(EmbeddingChange.cases.choose.make({ choice: mode })),
     CheckWebGpu: () => embedding(EmbeddingChange.cases.check.make({})),
-    RetryModelDownload: ({ purpose }) =>
-      post("modelDownloads", "/api/settings/model-downloads/retry", {
-        purpose: enginePurposes[purpose],
-      }),
+    RetryModelDownload: ({ purpose }) => retryModelDownload({ purpose }),
     RetryInterpretation: () => post("interpretation", "/api/settings/interpretation/retry"),
     RunImport: () => imports(ImportChange.cases.run.make({})),
     SetImportWatch: ({ enabled }) =>
