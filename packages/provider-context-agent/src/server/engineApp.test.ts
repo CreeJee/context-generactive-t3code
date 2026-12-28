@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import {
   canMigrateFromOsKeychain,
@@ -29,10 +30,11 @@ import {
 /**
  * Stands in for the context-agent executable: it serves `/api/version` on a free port, records the
  * port in the storage folder's lock as the app does, and removes the lock when it is stopped. Each
- * start appends what it was started with to `FAKE_APP_STARTS`.
+ * start appends what it was started with to `FAKE_APP_STARTS`. In the `migrate` mode it serves
+ * nothing until the file `FAKE_APP_MIGRATED` exists.
  */
 const FAKE_APP = `
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
@@ -58,12 +60,21 @@ const server = createServer((request, response) => {
   response.writeHead(found ? 200 : 404, { "content-type": "application/json" });
   response.end(found ? JSON.stringify({ release: "test" }) : "{}");
 });
-server.listen(0, "127.0.0.1", () => {
-  writeFileSync(
-    lock,
-    JSON.stringify({ pid: process.pid, instanceId: "fake", port: server.address().port }),
-  );
-});
+const serve = () =>
+  server.listen(0, "127.0.0.1", () => {
+    writeFileSync(
+      lock,
+      JSON.stringify({ pid: process.pid, instanceId: "fake", port: server.address().port }),
+    );
+  });
+const migrate = () =>
+  existsSync(process.env.FAKE_APP_MIGRATED) ? serve() : setTimeout(migrate, 20);
+if (process.env.FAKE_APP_MODE === "migrate") {
+  console.log("migrating the database");
+  migrate();
+} else {
+  serve();
+}
 const stop = () => {
   rmSync(lock, { force: true });
   process.exit(0);
@@ -110,12 +121,13 @@ const startServer = Effect.fnUntraced(function* (scope: Scope.Scope) {
   return Context.get(services, ContextAgentApp);
 });
 
-const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" = "serve") {
+const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" | "migrate" = "serve") {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
   const storageRoot = path.join(folder, "storage");
   const startsFile = path.join(folder, "starts");
+  const migratedFile = path.join(folder, "migrated");
   const script = path.join(folder, "fake-app.mjs");
   const command = path.join(folder, "context-agent");
   yield* fs.makeDirectory(storageRoot);
@@ -124,7 +136,12 @@ const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" = "serve") {
   yield* fs.chmod(command, 0o755);
   const launch: ContextAgentLaunch = {
     command,
-    environment: { ...process.env, FAKE_APP_STARTS: startsFile, FAKE_APP_MODE: mode },
+    environment: {
+      ...process.env,
+      FAKE_APP_STARTS: startsFile,
+      FAKE_APP_MIGRATED: migratedFile,
+      FAKE_APP_MODE: mode,
+    },
     home: folder,
     storageRoot,
     canStart: true,
@@ -139,8 +156,15 @@ const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" = "serve") {
     ),
   );
   const lockExists = fs.exists(path.join(storageRoot, "backend.lock"));
-  return { launch, starts, lockExists };
+  const finishMigration = fs.writeFileString(migratedFile, "");
+  return { launch, starts, lockExists, finishMigration };
 });
+
+/** Waits in real time, a test clock's `it.effect` included, for what the app's process does. */
+const untilReal = <E, R>(condition: Effect.Effect<boolean, E, R>) =>
+  Effect.repeat(Effect.andThen(TestClock.withLive(Effect.sleep("20 millis")), condition), {
+    until: (met) => met,
+  });
 
 const isUnavailable = Schema.is(ContextAgentAppUnavailableError);
 
@@ -205,6 +229,46 @@ describe("the context-agent app", () => {
       assert.include(error.message, "port 5173 is in use");
       assert.strictEqual(yield* Effect.flip(app.url(fake.launch)), error);
       assert.strictEqual((yield* fake.starts).length, 1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  );
+
+  it.effect("is waited for while its process migrates a large database", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeApp("migrate");
+      const app = yield* startServer(yield* Effect.scope);
+
+      const pending = yield* Effect.forkChild(app.url(fake.launch));
+      yield* untilReal(Effect.map(fake.starts, (starts) => starts.length === 1));
+      yield* TestClock.adjust("4 minutes");
+      yield* fake.finishMigration;
+      yield* untilReal(fake.lockExists);
+      // The start looks for the app again at each poll.
+      yield* untilReal(
+        Effect.andThen(
+          TestClock.adjust("250 millis"),
+          Effect.sync(() => pending.pollUnsafe() !== undefined),
+        ),
+      );
+      assert.match(yield* Fiber.join(pending), /^http:\/\/127\.0\.0\.1:\d+$/);
+      assert.strictEqual((yield* fake.starts).length, 1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  );
+
+  it.effect("is stopped when it does not answer within the start limit", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeApp("migrate");
+      const app = yield* startServer(yield* Effect.scope);
+
+      const pending = yield* Effect.forkChild(Effect.flip(app.url(fake.launch)));
+      yield* untilReal(Effect.map(fake.starts, (starts) => starts.length === 1));
+      yield* TestClock.adjust("5 minutes");
+      assert.include((yield* Fiber.join(pending)).message, "did not answer within 5m");
+      const pid = (yield* fake.starts)[0]?.pid ?? 0;
+      yield* untilReal(
+        Effect.isFailure(
+          Effect.try({ try: () => process.kill(pid, 0), catch: () => "gone" as const }),
+        ),
+      );
     }).pipe(Effect.scoped, Effect.provide(platform)),
   );
 
