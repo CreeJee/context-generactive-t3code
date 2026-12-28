@@ -31,6 +31,7 @@ import {
   type ContextAgentWebGpuFailure,
 } from "@t3tools/contracts/contextAgentSettings";
 import * as Match from "effect/Match";
+import * as Struct from "effect/Struct";
 import { type M, mSource, msg, part, plural, type Msg } from "gt-i18n";
 
 import { resolveMarkedText } from "./errors/translatable.ts";
@@ -475,11 +476,14 @@ export const initialMemorySearch: MemorySearch = {
   earlierPages: [],
 };
 
-/** The search with other filters, from its first page. */
+/** The search with other filters, from its first page; the same filters keep the pages read. */
 export const narrowedMemorySearch = (
   search: MemorySearch,
   filters: Partial<MemorySearchFilters>,
-): MemorySearch => ({ ...search, ...filters, beforeSeq: null, earlierPages: [] });
+): MemorySearch =>
+  Struct.keys(filters).every((name) => filters[name] === search[name])
+    ? search
+    : { ...search, ...filters, beforeSeq: null, earlierPages: [] };
 
 export const isSearchedTopic = ({ topic }: MemorySearch, label: string): boolean =>
   topic !== null && topic.toLowerCase() === label.toLowerCase();

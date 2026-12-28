@@ -8570,6 +8570,7 @@
   "d00eb52e6a782232": "Enter the context window as a whole number of tokens.",
   "b5b7348f1563f01c": "Enter the output budget as a whole number of tokens.",
   "9cbdfc430c4d17af": "The default effort must be one of the efforts.",
+  "b2cbba2745e0610a": "The context-agent app did not carry out the change.",
   "b8499af369f93dc0": "Could not save the model",
   "a56f95a584090780": "Find the endpoint's models",
   "032ac7433414ab28": "Could not read the endpoint's models",
