@@ -24,7 +24,7 @@ import {
   readCommandAnswer,
 } from "../engineSession.ts";
 import { CaseName, JsonTaggedUnion } from "../engineUnion.ts";
-import { engineDecisionKind, readKanban } from "./engineBoard.ts";
+import { readKanban } from "./engineBoard.ts";
 
 const MESSAGE_REFUSALS: CommandRefusals = {
   subagent_not_found: "agent_not_found",
@@ -138,7 +138,7 @@ export const answerDecision = (
         goalInstanceId,
         cardId,
         factsSeq,
-        answer: { type: engineDecisionKind(kind), choice },
+        answer: { type: kind, choice },
       },
       what: "the answer",
       refusals: DECISION_REFUSALS,
@@ -168,8 +168,7 @@ export const EngineKanbanCommand = JsonTaggedUnion({
   Hold: { cardId: Schema.String },
   Release: { cardId: Schema.String },
   RestartLoop: {},
-  /** Runs the unjudged verifications again, under the name engine 0.11.4 takes. */
-  RecheckOutcomes: {},
+  RerunUnjudgedVerifications: {},
 });
 export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
 const encodeKanbanCommand = Schema.encodeEffect(EngineKanbanCommand);
@@ -180,7 +179,7 @@ const nameOfKanbanCommand = EngineKanbanCommand.match({
   Hold: cardChange,
   Release: cardChange,
   RestartLoop: () => "the restart",
-  RecheckOutcomes: () => "the rerun of the unjudged verifications",
+  RerunUnjudgedVerifications: () => "the rerun of the unjudged verifications",
 });
 
 /** A change was applied, or stored for the Goal's planner; what runs the loop always applies. */
@@ -190,7 +189,7 @@ const readKanbanChange = readCommandAnswer(
   Schema.Union([
     readAs(Schema.Struct({ type: CaseName(KanbanChange) }), KanbanChange, ({ type }) => type),
     readAs(Schema.Struct({ restarted: Schema.Literal(true) }), KanbanChange, applied),
-    readAs(Schema.Struct({ rechecked: Schema.Literal(true) }), KanbanChange, applied),
+    readAs(Schema.Struct({ rerun: Schema.Literal(true) }), KanbanChange, applied),
   ]),
 );
 

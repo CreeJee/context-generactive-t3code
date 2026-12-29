@@ -52,7 +52,7 @@
     },
     {
       "cardId": "s6",
-      "status": "human_decision",
+      "status": "developer_decision",
       "reason": {
         "type": "RepeatedFailure",
         "failure": {
@@ -143,5 +143,5 @@
   "plannerStalled": false,
   "goalPaused": false,
   "unjudgedCards": [],
-  "unjudgedOutcomes": []
+  "unjudgedExpectedResults": []
 }

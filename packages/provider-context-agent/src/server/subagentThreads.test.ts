@@ -97,7 +97,7 @@ describe("context-agent subagent transcripts", () => {
       const messages = [
         message("m1", "user", text("List it")),
         message("m2", "assistant", { type: "thinking", content: "Look first" }, command),
-        message("m3", "orchestrator", text("A note of the engine")),
+        message("m3", "app", text("A note of the engine")),
       ];
       const going = yield* read({ messages }, "List it");
       assert.isUndefined(going.ended);

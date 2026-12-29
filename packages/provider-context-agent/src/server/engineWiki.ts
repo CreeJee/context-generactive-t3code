@@ -26,7 +26,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { AbsentAsNull, CutText, cutTo, ReadableItems, readAs } from "./engineSchema.ts";
-import { CaseName, engineUnionOf } from "./engineUnion.ts";
+import { engineUnionOf } from "./engineUnion.ts";
 
 export const TitleText = CutText(240);
 export const NoteText = CutText(1_200);
@@ -167,7 +167,7 @@ export const EngineWikiChanges = Schema.Struct({
     ),
   ),
   adrs: Schema.Struct({ ...Changes(ChangedAdrs).fields, superseded: ChangedAdrs }),
-  glossaryTerms: Changes(
+  vocabularyTerms: Changes(
     ChangedEntries(
       "vocabulary_term",
       { domainTerm: Schema.String, codeTerm: Schema.String },
@@ -176,9 +176,7 @@ export const EngineWikiChanges = Schema.Struct({
   ),
 });
 
-export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict, {
-  fields: { kind: CaseName(ContextAgentWikiEntryKind, { glossary_term: "vocabulary_term" }) },
-});
+export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 
 export const EngineSuggestedGoal = Schema.Struct({
   ...ContextAgentQuestionSuggestedGoal.fields,

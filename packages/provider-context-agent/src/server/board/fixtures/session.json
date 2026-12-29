@@ -4,7 +4,7 @@
     "goal": {
       "version": 2,
       "statement": "shadcn→ui-sdk 전환 2단계: apps/agent/app/components/ui의 1:1 대응 22개 컴포넌트(button·input·textarea·switch·select·combobox·command·dialog·alert-dialog·dropdown-menu·tabs·tooltip·hover-card·popover·collapsible·toggle·field·label·separator·scroll-area·progress·sheet)를 @ui-sdk/react 배포 컴포넌트로 교체해, 그 22개 파일에서 @shadcn/react와 @base-ui/react 의존을 완전히 없앤다. dropdown-menu→Menu, sheet→Drawer처럼 이름만 다른 대응을 포함한다. 공개 API는 변경 가능하되 변경마다 docs/decisions.md에 날짜와 함께 기록하고 사용자에게 보고한다. 최종 목표는 저장소 전체에서 shadcn과 Base UI를 제거하는 것이며, 이 Goal은 그 다음 단계다.",
-      "outcomes": [
+      "expectedResults": [
         {
           "id": "o1",
           "text": "22개 컴포넌트(button·input·textarea·switch·select·combobox·command·dialog·alert-dialog·dropdown-menu·tabs·tooltip·hover-card·popover·collapsible·toggle·field·label·separator·scroll-area·progress·sheet) 파일 각각이 @ui-sdk/react 배포 컴포넌트를 사용하고 @shadcn/react·@base-ui/react import가 0건이다"

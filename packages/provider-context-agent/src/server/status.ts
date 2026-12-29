@@ -10,6 +10,7 @@ import type {
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ContextAgentSettings } from "../settings.ts";
 import { createModelCapabilities } from "@t3tools/shared/model";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
@@ -291,6 +292,22 @@ const fetchEngineVersion = (
             : release,
       }),
     ),
+  );
+
+/**
+ * What to do about a running app older than the pinned release. Another process started it, so this
+ * server works with it but cannot replace it, and what its API names differently is left out.
+ */
+const outdatedEngine = (version: string | null, pinnedVersion: Option.Option<string>) =>
+  Option.map(
+    Option.filter(
+      pinnedVersion,
+      (pinned) => version !== null && compareSemverVersions(version, pinned) < 0,
+    ),
+    (pinned) => ({
+      status: "warning" as const,
+      message: `The running context-agent app is version ${version}, but this version of Context Agent needs ${pinned}. Goal boards and the vocabulary can be incomplete. Quit that app, and Context Agent starts the right version.`,
+    }),
   );
 
 /** The app's sign-in state, or none when it is unreachable or answered unusable JSON. */
@@ -715,6 +732,7 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
         version,
         status: "ready",
         ...contextAgentAuth(authState, catalogModels.length > 0),
+        ...Option.getOrUndefined(outdatedEngine(version, pinnedVersion)),
         ...(usageLimits === undefined ? {} : { usageLimits }),
       },
       engineModels(catalogModels, catalog?.selected ?? null),

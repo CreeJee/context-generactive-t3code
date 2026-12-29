@@ -27,7 +27,7 @@ const NO_MODEL = { model: null };
 /** The memory and tool settings of an app that has imported nothing, has no Kagi key and makes no images. */
 const PART_ANSWERS: Readonly<Record<string, object>> = {
   "/api/settings/conversation": { summaryStartPercent: 25 },
-  "/api/settings/recall": { crossProjectRecall: false, externalAgentMemory: false },
+  "/api/settings/recall": { crossProjectRecall: false },
   "/api/settings/embedding": {
     choice: "auto",
     running: { type: "other" },

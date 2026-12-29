@@ -330,13 +330,13 @@ describe("context-agent decisions and approvals", () => {
                   dependsOn: [],
                   acceptanceCriteria: [],
                   ruleRefs: [],
-                  outcomes: [],
+                  expectedResults: [],
                   status: "done",
                   evidence: [],
                 },
               },
             ],
-            outcomes: [],
+            expectedResults: [],
             history: [],
             pendingChanges: [],
           },
@@ -523,7 +523,7 @@ describe("context-agent decisions and approvals", () => {
     }),
   );
 
-  it.effect("reads agents' tool calls with what each would do, and leaves out outside agents", () =>
+  it.effect("reads agents' tool calls with what each would do, oldest first", () =>
     Effect.gen(function* () {
       const asked = {
         id: "a1",
@@ -548,7 +548,6 @@ describe("context-agent decisions and approvals", () => {
                 createdAt: asked.createdAt + 1,
               },
               asked,
-              { ...asked, id: "a3", requester: { type: "external_agent", agent: "codex" } },
             ],
           ],
         }),

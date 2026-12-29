@@ -439,6 +439,24 @@ describe("context-agent status", () => {
     }),
   );
 
+  it.effect("warns about a running app older than the pinned version, and only then", () =>
+    Effect.gen(function* () {
+      const statusWith = (release: string) =>
+        Effect.map(
+          check(
+            app({ status: 503, body: {} }, release).client,
+            undefined,
+            undefined,
+            Option.some("0.12.0"),
+          ),
+          ({ status, message }) => ({ status, names: message?.includes(release) ?? false }),
+        );
+      assert.deepEqual(yield* statusWith("0.11.4"), { status: "warning", names: true });
+      assert.deepEqual(yield* statusWith("0.12.0"), { status: "ready", names: false });
+      assert.deepEqual(yield* statusWith("0.13.0"), { status: "ready", names: false });
+    }),
+  );
+
   it.effect("hides and removes legacy T3 Providers bridge endpoints from the catalog", () =>
     Effect.gen(function* () {
       const removed: Array<unknown> = [];

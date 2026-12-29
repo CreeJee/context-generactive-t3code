@@ -61,7 +61,7 @@ const planCard = (card: {
   dependsOn: [],
   acceptanceCriteria: [],
   ruleRefs: [],
-  outcomes: [],
+  expectedResults: [],
   evidence: [],
   ...card,
 });
@@ -73,13 +73,13 @@ const NO_WIKI_CHANGES = {
   domainRules: NO_CHANGES,
   knowledgeArticles: NO_CHANGES,
   adrs: { ...NO_CHANGES, superseded: [] },
-  glossaryTerms: NO_CHANGES,
+  vocabularyTerms: NO_CHANGES,
 };
 
 const goalArtifact = (statement: string, status = "active") => ({
   version: 1,
   statement,
-  outcomes: [],
+  expectedResults: [],
   constraints: [],
   nonGoals: [],
   assumptions: [],
@@ -161,7 +161,7 @@ const makeEngine = Effect.gen(function* () {
     board: {
       plan: { version: 1, status: "executing", summary: "Parse it" },
       cards: [{ card: planCard({ id: "c1", title: "Write the parser", status: "in_progress" }) }],
-      outcomes: [],
+      expectedResults: [],
       history: [],
       pendingChanges: [],
     } as object,
@@ -785,16 +785,16 @@ describe("context-agent board feed", () => {
               title: "Rewrite billing",
               status: "backlog",
               approval: {
-                requestedBy: { type: "Orchestrator", runId: "run-1" },
+                requestedBy: { type: "Run", runId: "run-1" },
                 at: "2026-12-06T10:00:00.000Z",
                 review: { decision: "block", reason: "It touches billing." },
               },
             }),
           },
         ],
-        outcomes: [
+        expectedResults: [
           { id: "O1", text: "The parser ships", status: { type: "Met", summary: "Tests pass." } },
-          { id: "O2", text: "A newer state", status: { type: "Rechecking" } },
+          { id: "O2", text: "A newer state", status: { type: "Reverifying" } },
         ],
         history: [],
         pendingChanges: [],
@@ -825,7 +825,7 @@ describe("context-agent board feed", () => {
         loop: { type: "Exhausted", error: "KanbanStorageFailed" },
         plannerStalled: true,
         goalPaused: true,
-        unjudgedOutcomes: [],
+        unjudgedExpectedResults: [],
       };
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
       const scope = yield* Scope.make();
@@ -879,7 +879,13 @@ describe("context-agent board feed", () => {
   it.effect("has no board in Chat mode without a Plan, and none running without a loop", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
-      engine.state.board = { plan: null, cards: [], outcomes: [], history: [], pendingChanges: [] };
+      engine.state.board = {
+        plan: null,
+        cards: [],
+        expectedResults: [],
+        history: [],
+        pendingChanges: [],
+      };
       engine.state.kanban = { active: false };
       engine.state.session = { workflow: { phase: "chat", goal: goalArtifact("Old Goal") } };
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
@@ -925,7 +931,7 @@ describe("context-agent board feed", () => {
             }),
           },
         ],
-        outcomes: [],
+        expectedResults: [],
         history: [],
         pendingChanges: [],
       };
@@ -934,8 +940,10 @@ describe("context-agent board feed", () => {
         goalInstanceId: "goal-1",
         allHeld: true,
         unjudgedCards: [{ cardId: "c1", failure: { type: "NoVerdict" }, needsUser: false }],
-        unjudgedOutcomes: [{ outcomeId: "o1", failure: { type: "NoVerdict" }, needsUser: false }],
-        goalCheck: { failure: { type: "NoVerdict" }, needsUser: false },
+        unjudgedExpectedResults: [
+          { expectedResultId: "o1", failure: { type: "NoVerdict" }, needsUser: false },
+        ],
+        unjudgedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
         cards: [{ cardId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" }],
       };
       engine.state.session = {
@@ -984,7 +992,7 @@ describe("context-agent board feed", () => {
             { card: planCard({ id: "c1", title: "Write the parser", status: "in_progress" }) },
             { card: planCard({ id: "c2", title: "Confirm format", status: "blocked" }) },
           ],
-          outcomes: [],
+          expectedResults: [],
           history: [],
           pendingChanges: [],
         };
@@ -1018,7 +1026,7 @@ describe("context-agent board feed", () => {
           loop: { type: "Healthy" },
           plannerStalled: false,
           goalPaused: false,
-          unjudgedOutcomes: [],
+          unjudgedExpectedResults: [],
         };
         engine.state.decisions = [
           {
@@ -1027,8 +1035,8 @@ describe("context-agent board feed", () => {
             goalInstanceId: "goal-1",
             cardId: "@goal",
             kind: {
-              type: "SpecCheckRejected",
-              check: "interface",
+              type: "SpecVerificationRejected",
+              verification: "interface",
               rejections: 2,
               specSummary: "Parser exports parse(input)",
               extractedSignature: "export function parse(s: string): void",
@@ -1051,7 +1059,7 @@ describe("context-agent board feed", () => {
               prAvailable: false,
               domainChanges: 1,
               adrChanges: 1,
-              glossaryChanges: 1,
+              vocabularyChanges: 1,
               unansweredDefaults: 1,
               assumptions: 1,
             },
@@ -1134,7 +1142,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
-            glossaryTerms: [
+            vocabularyTerms: [
               {
                 value: {
                   domainTerm: "토큰",
@@ -1161,7 +1169,7 @@ describe("context-agent board feed", () => {
               ...NO_WIKI_CHANGES.adrs,
               superseded: [{ adrId: "ADR-002", title: "Recursive descent" }],
             },
-            glossaryTerms: {
+            vocabularyTerms: {
               ...NO_CHANGES,
               added: [{ domainTerm: "토큰", codeTerm: "Token" }],
               removed: [{ domainTerm: "낱말", codeTerm: "Word" }],
@@ -1312,7 +1320,7 @@ describe("context-agent board feed", () => {
               },
             ],
             adrs: [],
-            glossaryTerms: [],
+            vocabularyTerms: [],
           },
           diff: {
             ...NO_WIKI_CHANGES,
@@ -1339,7 +1347,7 @@ describe("context-agent board feed", () => {
         engine.state.wiki = {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
-          view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
+          view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyTerms: [] },
           diff: {
             ...NO_WIKI_CHANGES,
             domainPages: { ...NO_CHANGES, removed: [{ slug: "billing", title: "Billing" }] },
@@ -1450,7 +1458,7 @@ describe("context-agent board feed", () => {
             goalInstanceId: "goal-1",
             cardId: "@goal",
             factsSeq: 1,
-            answer: { type: "SpecCheckRejected", choice: "redesign" },
+            answer: { type: "SpecVerificationRejected", choice: "redesign" },
           },
         },
       ]);
@@ -1480,7 +1488,7 @@ describe("context-agent board feed", () => {
       engine.state.board = {
         plan: { version: 1, status: "ready", summary: "Second goal" },
         cards: [{ card: planCard({ id: "c1", title: "Draft work", status: "ready" }) }],
-        outcomes: [],
+        expectedResults: [],
         history: [],
         pendingChanges: [],
       };
@@ -1490,7 +1498,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
+        view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyTerms: [] },
         diff: NO_WIKI_CHANGES,
         conflicts: [],
       };
@@ -1506,7 +1514,7 @@ describe("context-agent board feed", () => {
     }),
   );
 
-  it.effect("sends RecheckOutcomes and accepts { rechecked: true }", () =>
+  it.effect("sends RerunUnjudgedVerifications and accepts { rerun: true }", () =>
     Effect.gen(function* () {
       const sent: Array<{ readonly path: string; readonly body: unknown }> = [];
       const client = HttpClient.make((request) =>
@@ -1518,7 +1526,7 @@ describe("context-agent board feed", () => {
             path: new URL(request.url).pathname.replace(`/api/sessions/${SESSION}/`, ""),
             body: text === "" ? null : JSON.parse(text),
           });
-          return HttpClientResponse.fromWeb(request, Response.json({ rechecked: true }));
+          return HttpClientResponse.fromWeb(request, Response.json({ rerun: true }));
         }),
       );
       assert.strictEqual(
@@ -1526,11 +1534,11 @@ describe("context-agent board feed", () => {
           client,
           "http://engine.test",
           SESSION,
-          EngineKanbanCommand.cases.RecheckOutcomes.make({}),
+          EngineKanbanCommand.cases.RerunUnjudgedVerifications.make({}),
         ),
         "applied",
       );
-      assert.deepEqual(sent, [{ path: "kanban", body: { type: "RecheckOutcomes" } }]);
+      assert.deepEqual(sent, [{ path: "kanban", body: { type: "RerunUnjudgedVerifications" } }]);
     }),
   );
 });

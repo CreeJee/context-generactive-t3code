@@ -11,7 +11,6 @@ import {
   ContextAgentBoardLoop,
   ContextAgentCardDetails,
   ContextAgentCardFailure,
-  ContextAgentCardStatus,
   ContextAgentCardStop,
   ContextAgentCardStopReason,
   ContextAgentDecision,
@@ -35,6 +34,7 @@ import { NonNegativeInt, OmittedWhenNull } from "@t3tools/contracts/baseSchemas"
 import * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Function from "effect/Function";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
@@ -93,7 +93,7 @@ const EngineBoardAgent = Schema.Struct({
   board: Schema.Struct({
     goalInstanceId: Schema.String,
     cardId: Schema.NullOr(Schema.String),
-    role: CaseName(ContextAgentBoardAgentRole, { outcome_verify: "expected_result_verify" }),
+    role: ContextAgentBoardAgentRole,
     /** Null when the card is not on the current Goal's Plan; a transcript leaves it out. */
     cardTitle: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
@@ -110,7 +110,6 @@ export const readBoardAgents = sessionReader(
 const EnginePlanCard = Schema.Struct({
   ...Struct.omit(ContextAgentBoardCard.fields, ["failures", "stop", "commitSha"]),
   title: TitleText,
-  status: CaseName(ContextAgentCardStatus, { human_decision: "developer_decision" }),
   approval: AbsentAsNull(
     Schema.Struct({
       review: AbsentAsNull(
@@ -120,7 +119,7 @@ const EnginePlanCard = Schema.Struct({
   ),
   expectedResults: AbsentAsEmpty(ContextAgentBoardCard.fields.expectedResults),
   dependsOn: AbsentAsEmpty(ContextAgentBoardCard.fields.dependsOn),
-}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
+});
 
 const readPlanEntry = Schema.decodeUnknownOption(
   Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) }),
@@ -146,7 +145,7 @@ const EngineExpectedResult = readAs(
     id: Schema.String,
     text: ExpectedResultText,
     status: Schema.Struct({
-      type: CaseName(ContextAgentExpectedResultState, { AwaitingCheck: "awaiting_verification" }),
+      type: CaseName(ContextAgentExpectedResultState),
       summary: AbsentAsNull(ExpectedResultText),
     }),
   }),
@@ -162,7 +161,7 @@ const EngineBoard = Schema.Struct({
   plan: AbsentAsNull(Schema.Struct({ status: OmittedWhenNull(ContextAgentPlanStatus) })),
   cards: EnginePlanCards,
   expectedResults: AbsentAsEmpty(ReadableItems(EngineExpectedResult)),
-}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
+});
 export type EngineBoard = typeof EngineBoard.Type;
 
 /** The Plan's cards, in its order, and the Goal's expected results with where each stands. */
@@ -253,9 +252,7 @@ const EngineKanban = Schema.Struct({
       }),
     ),
   ),
-}).pipe(
-  Schema.encodeKeys({ unjudgedExpectedResults: "unjudgedOutcomes", unjudgedGoal: "goalCheck" }),
-);
+});
 export type EngineKanban = typeof EngineKanban.Type;
 export const NOT_RUNNING: EngineKanban = Schema.decodeSync(EngineKanban)({ active: false });
 
@@ -426,27 +423,19 @@ const choicesOf = ContextAgentDecisionQuestion.match({
         : choices("manual_merge", "rework"),
 });
 
-/** A decision's kind as the app names it. */
-export const engineDecisionKind = (kind: string) =>
-  kind === "SpecVerificationRejected" ? "SpecCheckRejected" : kind;
-
 /** Only a decision that still waits for a person reads; the others are closed. */
 const EngineDecision = readAs(
   Schema.Struct({
     ...Struct.omit(ContextAgentDecision.fields, ["question", "choices", "askedAt"]),
     kind: engineUnionOf(ContextAgentDecisionQuestion, {
-      nameOf: engineDecisionKind,
+      nameOf: Function.identity,
       fields: {
         files: FileNames,
         specSummary: NoteText,
         extractedSignature: CutText(2_000),
         rejectionReason: NoteText,
       },
-      keys: {
-        pullRequestAvailable: "prAvailable",
-        verification: "check",
-        vocabularyChanges: "glossaryChanges",
-      },
+      keys: { pullRequestAvailable: "prAvailable" },
     }),
     state: Schema.Struct({ type: Schema.Literal("Pending") }),
     createdAt: IsoTime,
@@ -501,10 +490,7 @@ const callDetail = (argumentsJson: string) =>
     .replace(/\s+/gu, " ")
     .trim();
 
-/**
- * A tool call of one of the conversation's agents. An outside agent's own requests do not read:
- * they belong to a prompt, which asks them in the thread.
- */
+/** A tool call of one of the conversation's agents. */
 const EngineToolApproval = readAs(
   Schema.Struct({
     ...Struct.pick(ContextAgentToolApproval.fields, ["id"]),
@@ -542,7 +528,7 @@ const EngineGoalWiki = readAs(
       domainPages: ReadableItems(EngineDomainPage),
       knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
       adrs: ReadableItems(EngineAdr),
-      glossaryTerms: ReadableItems(EngineVocabularyTerm),
+      vocabularyTerms: ReadableItems(EngineVocabularyTerm),
     }),
     diff: EngineWikiChanges,
     conflicts: ReadableItems(EngineWikiConflict),
@@ -552,12 +538,12 @@ const EngineGoalWiki = readAs(
     wiki: Schema.toType(ContextAgentGoalWiki),
   }),
   ({ goalInstanceId, overlayStatus, view, diff, conflicts }) => {
-    const { domainPages, domainRules, knowledgeArticles, adrs, glossaryTerms } = diff;
+    const { domainPages, domainRules, knowledgeArticles, adrs, vocabularyTerms } = diff;
     const setPages = keysOf(domainPages.added, domainPages.modified);
     const setRules = keysOf(domainRules.added, domainRules.modified);
     const setArticles = keysOf(knowledgeArticles.added, knowledgeArticles.modified);
     const setAdrs = keysOf(adrs.added, adrs.modified, adrs.superseded);
-    const setTerms = keysOf(glossaryTerms.added, glossaryTerms.modified);
+    const setTerms = keysOf(vocabularyTerms.added, vocabularyTerms.modified);
     const removedFromSpec = [
       ...domainPages.removed,
       ...domainRules.removed,
@@ -585,10 +571,10 @@ const EngineGoalWiki = readAs(
           .map(({ value }) => value)
           .filter(({ slug }) => setArticles.has(slug)),
         adrs: view.adrs.map(({ value }) => value).filter(({ adrId }) => setAdrs.has(adrId)),
-        vocabularyTerms: view.glossaryTerms
+        vocabularyTerms: view.vocabularyTerms
           .map(({ value }) => value)
           .filter(({ domainTerm }) => setTerms.has(domainTerm)),
-        removedEntries: [...removedFromSpec, ...glossaryTerms.removed],
+        removedEntries: [...removedFromSpec, ...vocabularyTerms.removed],
         conflicts,
       },
     };

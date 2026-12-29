@@ -35,7 +35,7 @@ it.effect("reads the folder's vocabulary from the engine whose MCP server the ag
       "[Project vocabulary]\n- 주문: ...",
     );
     assert.equal(new URL(asked[0] ?? "").searchParams.get("folder"), "/work/my shop");
-    assert.equal(new URL(asked[0] ?? "").pathname, "/api/projects/glossary");
+    assert.equal(new URL(asked[0] ?? "").pathname, "/api/projects/vocabulary");
   }),
 );
 
