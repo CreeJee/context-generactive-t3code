@@ -8,7 +8,7 @@ import {
   type ContextAgentChallengedProvenance,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentProjectOverlaySummary,
-  type ContextAgentProjectQuestion,
+  type ContextAgentProjectDomainQuestion,
   type ContextAgentProjectWikiData,
   type ContextAgentVocabularyEntry,
   ContextAgentWikiCompileState,
@@ -65,7 +65,7 @@ export function wikiMarkdown(wiki: ContextAgentProjectWikiData): string {
     .join("\n\n---\n\n");
 }
 
-function questionNeedsAttention({ question }: ContextAgentProjectQuestion): boolean {
+function questionNeedsAttention({ question }: ContextAgentProjectDomainQuestion): boolean {
   const resolution = question.answer?.resolution;
   return (
     resolution === undefined ||
@@ -420,7 +420,7 @@ export function vocabularyPutOf({ asRead, draft }: OpenVocabularyEntry) {
     entry.meaning.length === 0 ||
     vocabularyDraftProblem(draft) !== null
     ? null
-    : ContextAgentProjectVocabularyCommand.cases.Put.make({
+    : ContextAgentProjectVocabularyCommand.cases.Save.make({
         ...entry,
         ...(asRead === null ? {} : { replaces: asRead.koreanName, asRead }),
       });

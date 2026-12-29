@@ -13,14 +13,14 @@ import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestra
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  answerDecision,
+  answerDeveloperDecision,
   answerDomainQuestion,
   answerToolApproval,
-  changeKanban,
+  changeRunningBoard,
   changeWikiOverlay,
   ContextAgentApp,
   ContextAgentDriver,
-  EngineKanbanCommand,
+  EngineRunningBoardCommand,
   makeContextAgentBoardFeeds,
   readCardDetails,
   sendAgentMessage,
@@ -176,9 +176,9 @@ const make = Effect.gen(function* () {
     );
     const { appUrl, sessionId } = board;
     const results = ContextAgentCommandResult.cases;
-    const kanban = EngineKanbanCommand.cases;
-    const change = (kanbanCommand: EngineKanbanCommand) =>
-      changeKanban(httpClient, appUrl, sessionId, kanbanCommand);
+    const runningBoard = EngineRunningBoardCommand.cases;
+    const change = (runningBoardCommand: EngineRunningBoardCommand) =>
+      changeRunningBoard(httpClient, appUrl, sessionId, runningBoardCommand);
     const changeOverlay = (overlayCommand: "ApproveOverlay" | "ReopenOverlay") =>
       Effect.map(
         changeWikiOverlay(httpClient, appUrl, sessionId, overlayCommand),
@@ -189,9 +189,9 @@ const make = Effect.gen(function* () {
         Effect.map(sendAgentMessage(httpClient, appUrl, sessionId, message), (delivery) =>
           results.CardAgentMessageSent.make({ delivery }),
         ),
-      AnswerDecision: (answer) =>
-        answerDecision(httpClient, appUrl, sessionId, answer).pipe(
-          Effect.as(results.DecisionAnswered.make({})),
+      AnswerDeveloperDecision: (answer) =>
+        answerDeveloperDecision(httpClient, appUrl, sessionId, answer).pipe(
+          Effect.as(results.DeveloperDecisionAnswered.make({})),
           // The person answered facts older than the request's: the viewers see the new ones.
           Effect.tapError((error) =>
             Effect.when(
@@ -201,9 +201,9 @@ const make = Effect.gen(function* () {
           ),
         ),
       ApproveCard: ({ cardId }) =>
-        Effect.as(change(kanban.Approve.make({ cardId })), results.CardApproved.make({})),
+        Effect.as(change(runningBoard.Approve.make({ cardId })), results.CardApproved.make({})),
       CancelCard: ({ cardId }) =>
-        Effect.map(change(kanban.Cancel.make({ cardId })), (answer) =>
+        Effect.map(change(runningBoard.Cancel.make({ cardId })), (answer) =>
           results.CardCancelled.make({ requested: answer === "requested" }),
         ),
       AnswerApproval: (answer) =>
@@ -212,20 +212,20 @@ const make = Effect.gen(function* () {
           results.ApprovalAnswered.make({}),
         ),
       RestartLoop: () =>
-        Effect.as(change(kanban.RestartLoop.make({})), results.LoopRestarted.make({})),
+        Effect.as(change(runningBoard.RestartLoop.make({})), results.LoopRestarted.make({})),
       RerunUnjudgedVerifications: () =>
         Effect.as(
-          change(kanban.RerunUnjudgedVerifications.make({})),
+          change(runningBoard.RerunUnjudgedVerifications.make({})),
           results.UnjudgedVerificationsRerun.make({}),
         ),
       HoldCard: ({ cardId }) =>
         Effect.as(
-          change(kanban.Hold.make({ cardId })),
+          change(runningBoard.Hold.make({ cardId })),
           results.CardHoldChanged.make({ held: true }),
         ),
       ReleaseCard: ({ cardId }) =>
         Effect.as(
-          change(kanban.Release.make({ cardId })),
+          change(runningBoard.Release.make({ cardId })),
           results.CardHoldChanged.make({ held: false }),
         ),
       StartBoard: () =>

@@ -2,8 +2,8 @@ import {
   type ContextAgentBoardCard,
   ContextAgentCommandError,
   ContextAgentCommandResult,
-  type ContextAgentDecision,
-  ContextAgentDecisionQuestion,
+  type ContextAgentDeveloperDecision,
+  ContextAgentDeveloperDecisionQuestion,
   type ContextAgentDomainQuestion,
   type ContextAgentGoalBoard,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -56,19 +56,21 @@ const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard
   ...overrides,
 });
 
-const decision = (overrides: Partial<ContextAgentDecision>): ContextAgentDecision => ({
+const decision = (
+  overrides: Partial<ContextAgentDeveloperDecision>,
+): ContextAgentDeveloperDecision => ({
   requestId: "r1",
   goalInstanceId: "g1",
   cardId: "c1",
   factsSeq: 3,
   factsChanged: false,
-  question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
+  question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
   choices: ["requeue", "stop"],
   askedAt: "2026-12-28T00:00:00.000Z",
   ...overrides,
 });
 
-const PRE_RELEASE_REVIEW = ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+const PRE_RELEASE_REVIEW = ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
   targetBranch: "main",
   protectedBranch: true,
   pullRequestAvailable: true,
@@ -131,8 +133,8 @@ it("tells what stands in a board's way in order, with the answer a person can gi
 
 it("sends each answer to what it stands beside", () => {
   expect(decisionAnswers(decision({})).map((answer) => answer.command)).toMatchObject([
-    { _tag: "AnswerDecision", requestId: "r1", factsSeq: 3, choice: "requeue" },
-    { _tag: "AnswerDecision", requestId: "r1", factsSeq: 3, choice: "stop" },
+    { _tag: "AnswerDeveloperDecision", requestId: "r1", factsSeq: 3, choice: "requeue" },
+    { _tag: "AnswerDeveloperDecision", requestId: "r1", factsSeq: 3, choice: "stop" },
   ]);
   expect(cardApprovalAnswers(card({})).map((answer) => answer.command)).toMatchObject([
     { _tag: "ApproveCard", cardId: "c1" },

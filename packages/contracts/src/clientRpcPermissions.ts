@@ -129,7 +129,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // A scan reads every item it finds with the improvement model.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.improvementScan]: AuthProvidersManageScope,
   // Answering a domain question steers the project's Goal decisions.
-  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: AuthProvidersManageScope,
   // Starting or stopping project knowledge batch jobs spends model calls and writes Wiki Base.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary]: AuthProvidersManageScope,

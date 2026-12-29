@@ -5,13 +5,13 @@
  * components.
  */
 import {
-  type ContextAgentAssumption,
+  type ContextAgentAgentAssumption,
   type ContextAgentBoardCard,
   ContextAgentCommand,
-  type ContextAgentDecision,
+  type ContextAgentDeveloperDecision,
   type ContextAgentDomainQuestion,
   type ContextAgentGoalBoard,
-  type ContextAgentGoalQuestions,
+  type ContextAgentDomainQuestions,
   type ContextAgentGoalWiki,
   type ContextAgentPreReleaseBriefing,
   type ContextAgentToolApproval,
@@ -45,11 +45,13 @@ export interface BoardAnswer {
   readonly primary: boolean;
 }
 
-export function decisionAnswers(decision: ContextAgentDecision): ReadonlyArray<BoardAnswer> {
+export function decisionAnswers(
+  decision: ContextAgentDeveloperDecision,
+): ReadonlyArray<BoardAnswer> {
   const kind = decisionKind(decision.question);
   return decision.choices.map((choice) => ({
     label: decisionChoiceLabel(kind, choice),
-    command: ContextAgentCommand.cases.AnswerDecision.make({
+    command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
       requestId: decision.requestId,
       goalInstanceId: decision.goalInstanceId,
       cardId: decision.cardId,
@@ -252,8 +254,8 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
 /** The decisions no card's row shows: a merge's, or one of a card no longer on the Plan. */
 export function decisionsWithoutCard(
   board: ContextAgentGoalBoard,
-  decisions: ReadonlyArray<ContextAgentDecision>,
-): ReadonlyArray<ContextAgentDecision> {
+  decisions: ReadonlyArray<ContextAgentDeveloperDecision>,
+): ReadonlyArray<ContextAgentDeveloperDecision> {
   const onBoard = new Set(board.cards.map((card) => card.id));
   return decisions.filter((decision) => !onBoard.has(decision.cardId));
 }
@@ -391,15 +393,16 @@ function questionLine(question: ContextAgentDomainQuestion, resolve: M): string 
 }
 
 /** Why an assumption was made, who recorded it and on which card. */
-function assumptionDetail(assumption: ContextAgentAssumption, resolve: M): string {
+function assumptionDetail(assumption: ContextAgentAgentAssumption, resolve: M): string {
   const recorder = resolve(ASSUMPTION_RECORDER_LABELS[assumption.recordedBy]);
   const recordedBy = assumption.cardId === null ? recorder : `${recorder} · ${assumption.cardId}`;
   return `${assumption.rationale} (${recordedBy})`;
 }
 
 /** Whether a decision asks for the pre-release review, which shows the briefing itself. */
-export const asksPreReleaseReview = (decisions: ReadonlyArray<ContextAgentDecision>): boolean =>
-  decisions.some((decision) => preReleaseReviewQuestion(decision.question) !== null);
+export const asksPreReleaseReview = (
+  decisions: ReadonlyArray<ContextAgentDeveloperDecision>,
+): boolean => decisions.some((decision) => preReleaseReviewQuestion(decision.question) !== null);
 
 /** Whether the briefing says anything yet. */
 export const hasBriefingToShow = (briefing: ContextAgentPreReleaseBriefing): boolean =>
@@ -407,7 +410,7 @@ export const hasBriefingToShow = (briefing: ContextAgentPreReleaseBriefing): boo
 
 export interface PreReleaseBriefingSources {
   readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
-  readonly questions?: ContextAgentGoalQuestions | undefined;
+  readonly questions?: ContextAgentDomainQuestions | undefined;
   /** The counts the decision asked with, for a board read without the briefing itself. */
   readonly review?: NonNullable<ReturnType<typeof preReleaseReviewQuestion>> | undefined;
 }

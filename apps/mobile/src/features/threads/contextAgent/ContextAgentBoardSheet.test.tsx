@@ -3,7 +3,7 @@ import {
   type ContextAgentBoardSnapshot,
   ContextAgentCommand,
   ContextAgentCommandResult,
-  ContextAgentDecisionQuestion,
+  ContextAgentDeveloperDecisionQuestion,
 } from "@t3tools/contracts/contextAgentBoard";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -81,7 +81,7 @@ vi.mock("../../../state/session", () => ({ useEnvironmentScope: () => board.canO
 vi.mock("../../../state/use-atom-command", () => ({
   useAtomCommand: () => async (request: unknown) => {
     board.sent.push(request);
-    return AsyncResult.success(ContextAgentCommandResult.cases.DecisionAnswered.make({}));
+    return AsyncResult.success(ContextAgentCommandResult.cases.DeveloperDecisionAnswered.make({}));
   },
 }));
 
@@ -132,7 +132,7 @@ const snapshot: ContextAgentBoardSnapshot = {
       cardId: "c1",
       factsSeq: 3,
       factsChanged: false,
-      question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 2 }),
+      question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({ attempts: 2 }),
       choices: ["requeue", "stop"],
       askedAt: "2026-12-06T10:00:00.000Z",
     },
@@ -142,7 +142,7 @@ const snapshot: ContextAgentBoardSnapshot = {
       cardId: "goal-merge",
       factsSeq: 1,
       factsChanged: false,
-      question: ContextAgentDecisionQuestion.cases.MergeConflict.make({
+      question: ContextAgentDeveloperDecisionQuestion.cases.MergeConflict.make({
         targetBranch: "main",
         files: ["a.ts"],
       }),
@@ -216,7 +216,7 @@ it("answers a card's decision on its row and a merge's under Waiting for you", a
         environmentId,
         input: {
           threadId,
-          command: ContextAgentCommand.cases.AnswerDecision.make({
+          command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
             requestId: "r1",
             goalInstanceId: "goal-1",
             cardId: "c1",
@@ -271,7 +271,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
         cardId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.SpecVerificationRejected.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
           verification: "interface",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
@@ -287,7 +287,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
         cardId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
           targetBranch: "main",
           protectedBranch: false,
           pullRequestAvailable: false,

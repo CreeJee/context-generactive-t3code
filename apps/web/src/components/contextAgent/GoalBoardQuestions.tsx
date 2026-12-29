@@ -8,8 +8,8 @@ import {
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentDomainQuestion,
-  ContextAgentGoalQuestions,
-  ContextAgentQuestionResolution,
+  ContextAgentDomainQuestions,
+  ContextAgentDomainQuestionResolution,
 } from "@t3tools/contracts/contextAgentBoard";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, MessageCircleQuestionIcon } from "lucide-react";
@@ -28,7 +28,7 @@ const RESOLUTION_VARIANTS = {
   applied_pre_merge: "success",
   reconciling: "warning",
   unapplied_post_merge: "info",
-} as const satisfies Record<ContextAgentQuestionResolution, string>;
+} as const satisfies Record<ContextAgentDomainQuestionResolution, string>;
 
 function CopyTextButton({ text, label }: { readonly text: string; readonly label: string }) {
   const gt = useGT();
@@ -174,7 +174,7 @@ function QuestionRow(props: GoalBoardAccess & { readonly question: ContextAgentD
 
 /** Numbered self-contained domain questions with role copy bundles and 4-A answer inputs. */
 export function QuestionsSection(
-  props: GoalBoardAccess & { readonly questions: ContextAgentGoalQuestions },
+  props: GoalBoardAccess & { readonly questions: ContextAgentDomainQuestions },
 ) {
   const { questions } = props;
   const gt = useGT();

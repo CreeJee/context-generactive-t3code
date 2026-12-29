@@ -53,7 +53,7 @@ const RPC_AGGREGATES = {
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectWiki]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence]: "contextAgent",
-  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: "contextAgent",
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: "contextAgent",
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary]: "contextAgent",

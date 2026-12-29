@@ -14,7 +14,7 @@ import { makeContextAgentAppSettingsFeeds } from "./appSettingsFeed.ts";
 import recorded from "./fixtures/appSettings.json" with { type: "json" };
 
 const APP_URL = "http://127.0.0.1:5173/";
-const KANBAN = "/api/settings/kanban";
+const BOARD_SETTINGS = "/api/settings/goal-board";
 const IMPORTS = "/api/settings/imports";
 const RECALL = "/api/settings/recall";
 
@@ -51,11 +51,11 @@ const makeApp = Effect.gen(function* () {
       }
       yield* Ref.update(reads, (counts) => ({ ...counts, [path]: (counts[path] ?? 0) + 1 }));
       const answer: { readonly status: number; readonly body: object } | undefined =
-        path === KANBAN
+        path === BOARD_SETTINGS
           ? {
               status: 200,
               body: {
-                ...recorded[KANBAN].body,
+                ...recorded[BOARD_SETTINGS].body,
                 configured: state.concurrency,
                 effective: state.concurrency,
               },
@@ -92,7 +92,7 @@ const concurrency = (update: ContextAgentAppSettingsUpdate) =>
   });
 
 /** Lets the feed's fibers run until the app has answered `count` reads of `path`. */
-const untilReads = (app: Effect.Success<typeof makeApp>, count: number, path = KANBAN) =>
+const untilReads = (app: Effect.Success<typeof makeApp>, count: number, path = BOARD_SETTINGS) =>
   Effect.andThen(Effect.yieldNow, app.readsOf(path)).pipe(
     Effect.repeat({ until: (n) => n === count }),
   );
@@ -114,15 +114,15 @@ describe("context-agent app settings feed", () => {
       // A change to another part reads that part alone; `ready` reads every part again.
       stream.send(changed("imports"));
       yield* untilReads(app, 2, IMPORTS);
-      assert.strictEqual(yield* app.readsOf(KANBAN), 1);
+      assert.strictEqual(yield* app.readsOf(BOARD_SETTINGS), 1);
       stream.send(changed("embedding"));
       stream.send(READY);
       yield* untilReads(app, 2);
       app.state.concurrency = 4;
-      stream.send(changed("kanban"));
+      stream.send(changed("boardSettings"));
       assert.strictEqual(concurrency(yield* Queue.take(first)), 4);
       assert.strictEqual(concurrency(yield* Queue.take(second)), 4);
-      assert.strictEqual(yield* app.readsOf(KANBAN), 3);
+      assert.strictEqual(yield* app.readsOf(BOARD_SETTINGS), 3);
 
       // The projects carry each one's recall switch as well as the Goals' order.
       assert.strictEqual(yield* app.readsOf(RECALL), 2);
@@ -158,7 +158,7 @@ describe("context-agent app settings feed", () => {
         const app = yield* makeApp;
         const feeds = yield* makeContextAgentAppSettingsFeeds(app.client, options);
         yield* feeds.refresh(APP_URL, "goals");
-        assert.strictEqual(yield* app.readsOf(KANBAN), 0);
+        assert.strictEqual(yield* app.readsOf(BOARD_SETTINGS), 0);
         const scope = yield* Scope.make();
         const view = yield* watch(feeds.subscribe(APP_URL), scope);
         yield* Queue.take(view);

@@ -4,7 +4,7 @@
  * before a Goal stops with its thread, and which of the Goal's waits a client already told.
  */
 import {
-  type ContextAgentAssumptionRecorder,
+  type ContextAgentAgentAssumptionRecorder,
   type ContextAgentAttention,
   type ContextAgentAttentionReason,
   type ContextAgentBoardAgent,
@@ -17,15 +17,15 @@ import {
   type ContextAgentCardStopReason,
   ContextAgentCommandError,
   ContextAgentCommandResult,
-  type ContextAgentDecisionChoice,
-  type ContextAgentDecisionKind,
-  ContextAgentDecisionQuestion,
+  type ContextAgentDeveloperDecisionChoice,
+  type ContextAgentDeveloperDecisionKind,
+  ContextAgentDeveloperDecisionQuestion,
   type ContextAgentGoalBoard,
   type ContextAgentGoalMergeState,
   type ContextAgentGoalWiki,
   type ContextAgentExpectedResultState,
-  type ContextAgentQuestionOrigin,
-  type ContextAgentQuestionResolution,
+  type ContextAgentDomainQuestionOrigin,
+  type ContextAgentDomainQuestionResolution,
   type ContextAgentTranscriptTool,
   type ContextAgentWikiEntryKind,
   type ContextAgentWikiOverlayStatus,
@@ -202,7 +202,7 @@ export const QUESTION_ORIGIN_LABELS = {
   legacy_behavior_confirmation: msg({
     context: "origin of a domain question",
   })`Existing behavior`,
-} satisfies Record<ContextAgentQuestionOrigin, string | Msg>;
+} satisfies Record<ContextAgentDomainQuestionOrigin, string | Msg>;
 
 export const QUESTION_RESOLUTION_LABELS = {
   confirmed_default: msg({
@@ -215,12 +215,12 @@ export const QUESTION_RESOLUTION_LABELS = {
   unapplied_post_merge: msg({
     context: "4-A resolution status of a question answer",
   })`Arrived after merge`,
-} satisfies Record<ContextAgentQuestionResolution, string | Msg>;
+} satisfies Record<ContextAgentDomainQuestionResolution, string | Msg>;
 
 export const ASSUMPTION_RECORDER_LABELS = {
   planner: msg({ context: "who recorded a Goal assumption" })`Planner`,
   card_agent: msg({ context: "who recorded a Goal assumption" })`Card agent`,
-} satisfies Record<ContextAgentAssumptionRecorder, string | Msg>;
+} satisfies Record<ContextAgentAgentAssumptionRecorder, string | Msg>;
 
 /** Whether Checkpoint ① spec review is ready for the user to approve before cards run. */
 export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
@@ -280,26 +280,28 @@ const DECISION_KINDS = {
   FileOverlap: () => "FileOverlap",
   SpecVerificationRejected: () => "SpecVerificationRejected",
   PreReleaseReview: () => "PreReleaseReview",
-} satisfies { readonly [Kind in ContextAgentDecisionKind]: () => Kind };
+} satisfies { readonly [Kind in ContextAgentDeveloperDecisionKind]: () => Kind };
 
 /** The kind of decision a question asks, as an answer names it. */
-export const decisionKind = (question: ContextAgentDecisionQuestion): ContextAgentDecisionKind =>
-  ContextAgentDecisionQuestion.match(question, DECISION_KINDS);
+export const decisionKind = (
+  question: ContextAgentDeveloperDecisionQuestion,
+): ContextAgentDeveloperDecisionKind =>
+  ContextAgentDeveloperDecisionQuestion.match(question, DECISION_KINDS);
 
 /** Narrows to `SpecVerificationRejected` without React Compiler uppercase-guard warnings. */
-export const specVerificationQuestion = (question: ContextAgentDecisionQuestion) =>
-  ContextAgentDecisionQuestion.guards.SpecVerificationRejected(question) ? question : null;
+export const specVerificationQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
+  ContextAgentDeveloperDecisionQuestion.guards.SpecVerificationRejected(question) ? question : null;
 
 /** Narrows a decision question to `PreReleaseReview` without React Compiler uppercase-guard warnings. */
-export const preReleaseReviewQuestion = (question: ContextAgentDecisionQuestion) =>
-  ContextAgentDecisionQuestion.guards.PreReleaseReview(question) ? question : null;
+export const preReleaseReviewQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
+  ContextAgentDeveloperDecisionQuestion.guards.PreReleaseReview(question) ? question : null;
 
 /** Heading of a developer decision, naming what was verified or the target branch when present. */
 export const decisionTitle = (
-  question: ContextAgentDecisionQuestion,
+  question: ContextAgentDeveloperDecisionQuestion,
   resolve: M = mSource,
 ): string =>
-  ContextAgentDecisionQuestion.match(question, {
+  ContextAgentDeveloperDecisionQuestion.match(question, {
     IntegrationConflict: () => resolve(msg("The card conflicts with the Goal branch")),
     ImpactUnclear: () => resolve(msg("The Goal changed; does the card still fit?")),
     RetryExhausted: () => resolve(msg("Every attempt of the card failed")),
@@ -337,11 +339,14 @@ const DECISION_CHOICE_LABELS = {
     context: "answer to a context-agent spec verification decision",
   })`Update the wiki spec`,
   merge: msg({ context: "answer to a context-agent pre-release review" })`Merge now`,
-} satisfies Record<ContextAgentDecisionChoice, string | Msg>;
+} satisfies Record<ContextAgentDeveloperDecisionChoice, string | Msg>;
 
 /** Where an answer does something else for one kind of decision. */
 const KIND_CHOICE_LABELS: Partial<
-  Record<ContextAgentDecisionKind, Partial<Record<ContextAgentDecisionChoice, string | Msg>>>
+  Record<
+    ContextAgentDeveloperDecisionKind,
+    Partial<Record<ContextAgentDeveloperDecisionChoice, string | Msg>>
+  >
 > = {
   IntegrationConflict: {
     resolved: msg({
@@ -360,8 +365,8 @@ const KIND_CHOICE_LABELS: Partial<
 };
 
 export function decisionChoiceLabel(
-  kind: ContextAgentDecisionKind,
-  choice: ContextAgentDecisionChoice,
+  kind: ContextAgentDeveloperDecisionKind,
+  choice: ContextAgentDeveloperDecisionChoice,
 ): string | Msg {
   return KIND_CHOICE_LABELS[kind]?.[choice] ?? DECISION_CHOICE_LABELS[choice];
 }
@@ -371,7 +376,7 @@ const fileList = (files: ReadonlyArray<string>) => files.join(", ");
 
 /** What a card's decision asks, from the facts the board read. */
 export function decisionDetailText(
-  question: ContextAgentDecisionQuestion,
+  question: ContextAgentDeveloperDecisionQuestion,
   resolve: M = mSource,
 ): string {
   return Match.valueTags(question, {

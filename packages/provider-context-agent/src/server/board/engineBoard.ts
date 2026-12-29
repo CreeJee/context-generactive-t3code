@@ -13,14 +13,14 @@ import {
   ContextAgentCardFailure,
   ContextAgentCardStop,
   ContextAgentCardStopReason,
-  ContextAgentDecision,
-  type ContextAgentDecisionChoice,
-  ContextAgentDecisionQuestion,
+  ContextAgentDeveloperDecision,
+  type ContextAgentDeveloperDecisionChoice,
+  ContextAgentDeveloperDecisionQuestion,
   ContextAgentExpectedResultState,
   ContextAgentGoalBoard,
   ContextAgentGoalMerge,
   ContextAgentGoalMergeState,
-  ContextAgentGoalQuestions,
+  ContextAgentDomainQuestions,
   ContextAgentGoalStatus,
   ContextAgentGoalWiki,
   ContextAgentPlanStatus,
@@ -63,11 +63,11 @@ import { CaseName, engineUnionOf } from "../engineUnion.ts";
 import {
   domainRuleKey,
   EngineAdr,
-  EngineAssumption,
+  EngineAgentAssumption,
   EngineDomainPage,
   EngineDomainQuestion,
   EngineKnowledgeArticle,
-  EngineQuestionBundle,
+  EngineDomainQuestionBundle,
   EngineVocabularyEntry,
   EngineWikiChanges,
   EngineWikiConflict,
@@ -106,7 +106,7 @@ export const readBoardAgents = sessionReader(
   ReadableItems(EngineBoardAgent),
 );
 
-/** A card of the Plan, before what the kanban loop knows of it joins. */
+/** A card of the Plan, before what the board loop knows of it joins. */
 const EnginePlanCard = Schema.Struct({
   ...Struct.omit(ContextAgentBoardCard.fields, ["failures", "stop", "commitSha"]),
   title: TitleText,
@@ -219,8 +219,8 @@ const EngineMerge = readAs(
   ({ type, url, files, verdict }) => ({ state: type, url, note: listed(files) ?? verdict }),
 );
 
-/** The Goal's kanban loop; one that does not run says only that. */
-const EngineKanban = Schema.Struct({
+/** The Goal's board loop; one that does not run says only that. */
+const EngineRunningBoard = Schema.Struct({
   active: Schema.Boolean,
   goalInstanceId: AbsentAsNull(Schema.String),
   /** A loop that ran out of retries or hit a bug stops alike: a person restarts it. */
@@ -253,10 +253,12 @@ const EngineKanban = Schema.Struct({
     ),
   ),
 });
-export type EngineKanban = typeof EngineKanban.Type;
-export const NOT_RUNNING: EngineKanban = Schema.decodeSync(EngineKanban)({ active: false });
+export type EngineRunningBoard = typeof EngineRunningBoard.Type;
+export const NOT_RUNNING: EngineRunningBoard = Schema.decodeSync(EngineRunningBoard)({
+  active: false,
+});
 
-export const readKanban = sessionReader(() => "kanban", EngineKanban);
+export const readRunningBoard = sessionReader(() => "running-board", EngineRunningBoard);
 
 const EngineGoal = Schema.Struct({
   statement: readAs(Schema.String, Schema.NonEmptyString, (text) => cutTo(1_500)(text.trim())),
@@ -302,7 +304,7 @@ const readCardTasks = sessionReader(
   }),
 );
 const readCardFolder = sessionReader(
-  (cardId: string) => `kanban/cards/${encodeURIComponent(cardId)}/folder`,
+  (cardId: string) => `board/cards/${encodeURIComponent(cardId)}/folder`,
   Schema.NullOr(
     Schema.Struct({ path: Schema.String, branch: Schema.NullOr(Schema.String) }).pipe(
       Schema.encodeKeys({ path: "folder" }),
@@ -403,10 +405,10 @@ const FileNames = readAs(Schema.Array(TitleText), Schema.Array(Schema.String), (
     : [...files.slice(0, MOST_FILES), `+${files.length - MOST_FILES}`],
 );
 
-const choices = (...offered: ReadonlyArray<ContextAgentDecisionChoice>) => offered;
+const choices = (...offered: ReadonlyArray<ContextAgentDeveloperDecisionChoice>) => offered;
 
 /** The answers a decision takes, in the order the engine's own page offers them. */
-const choicesOf = ContextAgentDecisionQuestion.match({
+const choicesOf = ContextAgentDeveloperDecisionQuestion.match({
   IntegrationConflict: () => choices("resolved", "rework", "stop"),
   ImpactUnclear: () => choices("continue", "replace", "stop"),
   RetryExhausted: () => choices("requeue", "stop"),
@@ -424,10 +426,10 @@ const choicesOf = ContextAgentDecisionQuestion.match({
 });
 
 /** Only a decision that still waits for a person reads; the others are closed. */
-const EngineDecision = readAs(
+const EngineDeveloperDecision = readAs(
   Schema.Struct({
-    ...Struct.omit(ContextAgentDecision.fields, ["question", "choices", "askedAt"]),
-    kind: engineUnionOf(ContextAgentDecisionQuestion, {
+    ...Struct.omit(ContextAgentDeveloperDecision.fields, ["question", "choices", "askedAt"]),
+    kind: engineUnionOf(ContextAgentDeveloperDecisionQuestion, {
       nameOf: Function.identity,
       fields: {
         files: FileNames,
@@ -440,7 +442,7 @@ const EngineDecision = readAs(
     state: Schema.Struct({ type: Schema.Literal("Pending") }),
     createdAt: IsoTime,
   }),
-  Schema.toType(ContextAgentDecision),
+  Schema.toType(ContextAgentDeveloperDecision),
   ({ kind, createdAt, ...decision }) => ({
     ...decision,
     question: kind,
@@ -459,7 +461,7 @@ const OldestFirst = <Item extends { readonly askedAt: string }>(
   );
 
 /** The cards' decisions that wait for a person. */
-export const readDecisions = sessionReader(() => "decisions", OldestFirst(EngineDecision));
+export const readDecisions = sessionReader(() => "decisions", OldestFirst(EngineDeveloperDecision));
 
 /** The arguments that say most about what a call does, the most telling first. */
 const TELLING_ARGUMENTS = [
@@ -585,31 +587,31 @@ export type EngineGoalWiki = typeof EngineGoalWiki.Type;
 /** What the Goal's Overlay changes in the wiki, and its conflicts. */
 export const readWiki = goalReader("wiki", EngineGoalWiki);
 
-const EngineGoalQuestions = readAs(
+const EngineDomainQuestions = readAs(
   Schema.Struct({
-    ...ContextAgentGoalQuestions.fields,
+    ...ContextAgentDomainQuestions.fields,
     goalInstanceId: AbsentAsNull(Schema.String),
     questions: ReadableItems(EngineDomainQuestion),
-    bundles: ReadableItems(EngineQuestionBundle),
+    bundles: ReadableItems(EngineDomainQuestionBundle),
     allCopyText: MarkdownText,
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),
-    questions: ContextAgentGoalQuestions,
+    questions: ContextAgentDomainQuestions,
   }),
   ({ goalInstanceId, ...questions }) => ({ goalInstanceId, questions }),
 );
-export type EngineGoalQuestions = typeof EngineGoalQuestions.Type;
+export type EngineDomainQuestions = typeof EngineDomainQuestions.Type;
 
 /** The Goal's Domain Questions, their copy texts and answers. */
-export const readQuestions = goalReader("questions", EngineGoalQuestions);
+export const readQuestions = goalReader("questions", EngineDomainQuestions);
 
 const EnginePreReleaseBriefing = readAs(
   Schema.Struct({
     ...Struct.omit(ContextAgentPreReleaseBriefing.fields, ["summaryMarkdown"]),
     goalInstanceId: AbsentAsNull(Schema.String),
     wikiDiff: Schema.Struct({ summaryMarkdown: MarkdownText }),
-    assumptions: ReadableItems(EngineAssumption),
+    assumptions: ReadableItems(EngineAgentAssumption),
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),

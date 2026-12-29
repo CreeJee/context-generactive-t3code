@@ -18,9 +18,9 @@ import {
 import type {
   ContextAgentBoardAgent,
   ContextAgentBoardCard,
-  ContextAgentDecision,
+  ContextAgentDeveloperDecision,
   ContextAgentGoalBoard,
-  ContextAgentGoalQuestions,
+  ContextAgentDomainQuestions,
   ContextAgentGoalWiki,
   ContextAgentPreReleaseBriefing,
   ContextAgentToolApproval,
@@ -41,8 +41,8 @@ function DecisionDetail({
   questions,
   briefing,
 }: {
-  readonly decision: ContextAgentDecision;
-  readonly questions?: ContextAgentGoalQuestions | undefined;
+  readonly decision: ContextAgentDeveloperDecision;
+  readonly questions?: ContextAgentDomainQuestions | undefined;
   readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
 }) {
   const gt = useGT();
@@ -79,8 +79,8 @@ function DecisionDetail({
 /** A card's decision with its answers; a client that cannot run the thread only reads it. */
 export function DecisionPrompt(
   props: GoalBoardAccess & {
-    readonly decision: ContextAgentDecision;
-    readonly questions?: ContextAgentGoalQuestions | undefined;
+    readonly decision: ContextAgentDeveloperDecision;
+    readonly questions?: ContextAgentDomainQuestions | undefined;
     readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
   },
 ) {
@@ -185,10 +185,10 @@ export function WaitingSection(
   props: GoalBoardAccess & {
     readonly board: ContextAgentGoalBoard;
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
-    readonly decisions: ReadonlyArray<ContextAgentDecision>;
+    readonly decisions: ReadonlyArray<ContextAgentDeveloperDecision>;
     readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
     readonly wiki?: ContextAgentGoalWiki | undefined;
-    readonly questions?: ContextAgentGoalQuestions | undefined;
+    readonly questions?: ContextAgentDomainQuestions | undefined;
     readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
   },
 ) {

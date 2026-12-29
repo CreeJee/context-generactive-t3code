@@ -1,6 +1,6 @@
 import {
-  type ContextAgentAnswerProjectQuestionInput,
-  type ContextAgentAnswerProjectQuestionResult,
+  type ContextAgentAnswerProjectDomainQuestionInput,
+  type ContextAgentAnswerProjectDomainQuestionResult,
   ContextAgentAppSettingsError,
   type ContextAgentAppSettingsCommandInput,
   ContextAgentAppSettingsUpdate,
@@ -21,7 +21,7 @@ import {
 } from "@t3tools/contracts/contextAgentSettings";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  answerProjectQuestion,
+  answerProjectDomainQuestion,
   ContextAgentApp,
   editProjectVocabulary,
   makeContextAgentAppSettingsFeeds,
@@ -78,9 +78,9 @@ export class ContextAgentAppSettings extends Context.Service<
     readonly readMemoryEvidence: (
       input: ContextAgentReadMemoryEvidenceInput,
     ) => Effect.Effect<ContextAgentMemoryEvidenceResult, ContextAgentAppSettingsError>;
-    readonly answerProjectQuestion: (
-      input: ContextAgentAnswerProjectQuestionInput,
-    ) => Effect.Effect<ContextAgentAnswerProjectQuestionResult, ContextAgentAppSettingsError>;
+    readonly answerProjectDomainQuestion: (
+      input: ContextAgentAnswerProjectDomainQuestionInput,
+    ) => Effect.Effect<ContextAgentAnswerProjectDomainQuestionResult, ContextAgentAppSettingsError>;
     readonly readProjectKnowledgeJobs: (
       input: ContextAgentReadProjectKnowledgeJobsInput,
     ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
@@ -151,7 +151,7 @@ const make = Effect.gen(function* () {
     readProjectWiki: inApp("readProjectWiki", readProjectWiki),
     searchProjectMemory: inApp("searchProjectMemory", searchProjectMemory),
     readMemoryEvidence: inApp("readMemoryEvidence", readMemoryEvidence),
-    answerProjectQuestion: inApp("answerProjectQuestion", answerProjectQuestion),
+    answerProjectDomainQuestion: inApp("answerProjectDomainQuestion", answerProjectDomainQuestion),
     readProjectKnowledgeJobs: inApp("readProjectKnowledgeJobs", readProjectKnowledgeJobs),
     runProjectKnowledgeJob: inApp("runProjectKnowledgeJob", runProjectKnowledgeJob),
     editProjectVocabulary: inApp("editProjectVocabulary", editProjectVocabulary),

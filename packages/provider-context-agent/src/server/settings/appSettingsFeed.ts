@@ -25,7 +25,7 @@ import {
  * allow" shows when the page is next opened.
  */
 const PART_TOPICS: { readonly [Part in ContextAgentAppSettingsPart]: ReadonlyArray<string> } = {
-  goals: ["kanban", "skillRouter", "improvementModel", "projects"],
+  goals: ["boardSettings", "skillRouter", "improvementModel", "projects"],
   conversation: [],
   recall: ["projects"],
   embedding: ["embedding", "downloads"],

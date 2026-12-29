@@ -252,7 +252,7 @@ it.effect(
         failure: {
           class: "provider_error",
           code: "engine_failed",
-          message: "Kanban loop halted",
+          message: "Board loop halted",
           retryable: false,
         },
       };
@@ -267,7 +267,7 @@ it.effect(
           runtime: "node 22.12.0",
           provider: "anthropic",
           model: "claude-sonnet-4-5",
-          kanbanConcurrency: 2,
+          cardConcurrency: 2,
         },
         session: {
           ref: "sesshash",
@@ -302,8 +302,8 @@ it.effect(
           status: "available",
           items: [
             {
-              tag: "KanbanDefect",
-              location: "kanban.ts:88",
+              tag: "BoardDefect",
+              location: "board-loop.ts:88",
               count: 3,
               lastAt: "2026-12-14T01:59:00.000Z",
             },
@@ -319,7 +319,7 @@ it.effect(
               status: "failed",
               startedAt: "2026-12-14T01:58:00.000Z",
               finishedAt: "2026-12-14T01:59:00.000Z",
-              error: { code: "engine_failed", detail: { text: "Kanban loop halted", cut: false } },
+              error: { code: "engine_failed", detail: { text: "Board loop halted", cut: false } },
               events: [],
               eventsCut: false,
               failedSpans: [
@@ -442,9 +442,9 @@ it.effect(
       assert.include(context, "## Target thread");
       assert.include(context, "Board card stalled");
       assert.include(context, "ca-session-42");
-      assert.include(context, "Kanban loop halted");
+      assert.include(context, "Board loop halted");
       assert.include(context, "## Context-agent evidence bundle");
-      assert.include(context, "KanbanDefect");
+      assert.include(context, "BoardDefect");
       assert.include(context, "Board.tick > Verifier.check");
       assert.include(context, "Verifier timed out");
       assert.include(context, "## Developer report webhook");

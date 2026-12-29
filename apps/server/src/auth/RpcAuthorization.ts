@@ -111,7 +111,7 @@ export const RPC_REQUIRED_SCOPES = {
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectWiki]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence]: AuthProvidersManageScope,
-  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary]: AuthProvidersManageScope,

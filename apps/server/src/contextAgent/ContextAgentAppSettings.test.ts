@@ -87,7 +87,7 @@ const makeApps = Effect.sync(() => {
         return answer({});
       }
       return Match.value(url.pathname).pipe(
-        Match.when("/api/settings/kanban", () =>
+        Match.when("/api/settings/goal-board", () =>
           answer({
             configured: concurrency[url.host],
             effective: concurrency[url.host],
@@ -143,7 +143,7 @@ it.live("follows the instance's app, and a command's change reaches the open vie
         command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 3 }),
       });
       assert.strictEqual(concurrency(yield* Queue.take(seen)), 3);
-      assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/settings/kanban"]);
+      assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/settings/goal-board"]);
 
       const unknown = yield* appSettings
         .command({

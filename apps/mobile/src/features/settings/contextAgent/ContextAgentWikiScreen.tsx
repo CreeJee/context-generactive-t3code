@@ -19,13 +19,13 @@ import {
   type WikiView,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import type {
-  ContextAgentQuestionSuggestedGoal,
+  ContextAgentDomainQuestionSuggestedGoal,
   ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import {
   type ContextAgentAppSettings,
   type ContextAgentChallengedProvenance,
-  type ContextAgentProjectQuestion,
+  type ContextAgentProjectDomainQuestion,
   ContextAgentProjectWikiResult,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -309,7 +309,7 @@ function ProjectWiki({
                   </Text>
                 ) : (
                   content.questions.map((entry) => (
-                    <ProjectQuestionCard
+                    <ProjectDomainQuestionCard
                       key={`${entry.goalInstanceId}-${entry.question.questionId}`}
                       entry={entry}
                       highlighted={view.highlightedQuestion === entry.question.questionId}
@@ -667,7 +667,7 @@ function ProvenanceBlock({
   );
 }
 
-function ProjectQuestionCard({
+function ProjectDomainQuestionCard({
   entry,
   highlighted,
   environmentId,
@@ -677,7 +677,7 @@ function ProjectQuestionCard({
   onError,
   onNotify,
 }: {
-  readonly entry: ContextAgentProjectQuestion;
+  readonly entry: ContextAgentProjectDomainQuestion;
   readonly highlighted: boolean;
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
@@ -688,7 +688,7 @@ function ProjectQuestionCard({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const sendAnswer = useAtomCommand(contextAgentSettingsEnvironment.answerProjectQuestion, {
+  const sendAnswer = useAtomCommand(contextAgentSettingsEnvironment.answerProjectDomainQuestion, {
     reportFailure: false,
   });
   const { question } = entry;
@@ -699,7 +699,9 @@ function ProjectQuestionCard({
   const [note, setNote] = useState(question.answer?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [suggestedFollowUp, setSuggestedFollowUp] =
-    useState<ContextAgentQuestionSuggestedGoal | null>(question.answer?.suggestedGoal ?? null);
+    useState<ContextAgentDomainQuestionSuggestedGoal | null>(
+      question.answer?.suggestedGoal ?? null,
+    );
 
   const submit = () => {
     if (entry.sessionId === null || submitting) return;

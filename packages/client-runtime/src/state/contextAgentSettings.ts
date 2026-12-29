@@ -86,9 +86,9 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       idleTtlMs: 30_000,
     }),
     // Records an answer to a domain question against a Goal session from the project Wiki view.
-    answerProjectQuestion: createEnvironmentRpcCommand(runtime, {
+    answerProjectDomainQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:answer-project-question",
-      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion,
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion,
     }),
     // Per-project knowledge base batch jobs (provenance tracking + LLM Wiki compilation), polled
     // every two seconds only while either job is running.

@@ -27,9 +27,9 @@ import type {
   ContextAgentBoardCard,
   ContextAgentBoardExpectedResult,
   ContextAgentCardStatus,
-  ContextAgentDecision,
+  ContextAgentDeveloperDecision,
   ContextAgentGoalBoard,
-  ContextAgentGoalQuestions,
+  ContextAgentDomainQuestions,
   ContextAgentGoalWiki,
   ContextAgentExpectedResultState,
   ContextAgentPreReleaseBriefing,
@@ -99,7 +99,7 @@ type OpenAgent = (agent: ContextAgentBoardAgent, title: string) => void;
 interface BoardContext extends GoalBoardAccess {
   readonly board: ContextAgentGoalBoard;
   readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
-  readonly decisions: ReadonlyArray<ContextAgentDecision>;
+  readonly decisions: ReadonlyArray<ContextAgentDeveloperDecision>;
   readonly onOpenAgent: OpenAgent;
 }
 
@@ -527,7 +527,7 @@ function GoalBoard(
   props: BoardContext & {
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
     readonly wiki?: ContextAgentGoalWiki | undefined;
-    readonly questions?: ContextAgentGoalQuestions | undefined;
+    readonly questions?: ContextAgentDomainQuestions | undefined;
     readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
   },
 ) {

@@ -18,7 +18,7 @@ const sampleBundle = {
     runtime: "node 22.12.0",
     provider: "anthropic",
     model: "claude-sonnet-4-5",
-    kanbanConcurrency: 2,
+    cardConcurrency: 2,
   },
   session: {
     ref: "ab12cd34",

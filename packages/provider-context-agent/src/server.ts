@@ -13,12 +13,12 @@ export {
   type ContextAgentCardAgentTarget,
 } from "./server/board/boardFeed.ts";
 export {
-  answerDecision,
+  answerDeveloperDecision,
   answerDomainQuestion,
   answerToolApproval,
-  changeKanban,
+  changeRunningBoard,
   changeWikiOverlay,
-  EngineKanbanCommand,
+  EngineRunningBoardCommand,
   sendAgentMessage,
   startGoalBoard,
 } from "./server/board/boardCommands.ts";
@@ -49,7 +49,7 @@ export {
 } from "./server/settings/engineSettings.ts";
 export { readImprovements, runImprovementScan } from "./server/settings/engineImprovements.ts";
 export {
-  answerProjectQuestion,
+  answerProjectDomainQuestion,
   editProjectVocabulary,
   readMemoryEvidence,
   readProjectKnowledgeJobs,

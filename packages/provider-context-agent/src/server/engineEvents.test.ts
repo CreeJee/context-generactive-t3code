@@ -15,7 +15,7 @@ describe("context-agent app events", () => {
         'event: ready\ndata: {"revision":3}\n\n',
         changed({ scope: "session", projectId: "p", sessionId: "s", topic: "all" }),
         changed({ scope: "project", projectId: "p", topic: "sessions" }),
-        changed({ scope: "global", topic: "kanban" }),
+        changed({ scope: "global", topic: "boardSettings" }),
         'event: heartbeat\ndata: {"at":1}\n\n',
         ": keep-alive\n\n",
         "event: changed\ndata: not json\n\n",
