@@ -704,7 +704,27 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
             },
           ],
         },
+        // A server up to v0.11.0 also sends what the Goal leaves as it is.
+        {
+          slug: "billing",
+          title: "Billing domain",
+          summary: "Not this Goal's",
+          fromOverlay: false,
+          rules: [],
+        },
       ],
+      knowledgeArticles: [
+        {
+          slug: "parser-history",
+          title: "Parser history",
+          summary: "How the parser came to be",
+          body: "It began as a regular expression.",
+          provenance: { source: "memory", quote: "It was one regex" },
+          relatedDomainSlugs: ["parser"],
+          fromOverlay: true,
+        },
+      ],
+      removedEntries: [{ kind: "domain_rule", name: "Skip trailing tokens" }],
       adrs: [
         {
           adrId: "ADR-002",
@@ -780,6 +800,13 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
 
   // Checkpoint ① approve spec in Waiting for you.
   const waiting = board.getByRole("region", { name: "Waiting for you" });
+  await expect
+    .element(
+      waiting.getByText(
+        "Domain pages: 1 · Background knowledge: 1 · ADRs: 1 · Vocabulary: 1 · Removed: 1",
+      ),
+    )
+    .toBeVisible();
   await waiting.getByRole("button", { name: "Approve spec" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
     ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
@@ -788,6 +815,10 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
   // Spec & wiki collapsible sections + Reopen spec button when approved.
   const wikiSection = board.getByRole("region", { name: "Spec & wiki" });
   await expect.element(wikiSection.getByText(/Reject trailing tokens/)).toBeVisible();
+  await expect.element(wikiSection.getByText("Domain rule Skip trailing tokens")).toBeVisible();
+  expect(wikiSection.getByText("Billing domain").all()).toHaveLength(0);
+  await wikiSection.getByRole("button", { name: /Background knowledge/ }).click();
+  await expect.element(wikiSection.getByText("It began as a regular expression.")).toBeVisible();
   await wikiSection.getByRole("button", { name: /ADRs/ }).click();
   await expect.element(wikiSection.getByText("Superseded by ADR-003")).toBeVisible();
   await wikiSection.getByRole("button", { name: /Vocabulary/ }).click();

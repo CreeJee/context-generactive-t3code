@@ -190,8 +190,10 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
     baseRevision: 1,
     hasSpec: true,
     domainPages: [],
+    knowledgeArticles: [],
     adrs: [],
     vocabularyTerms: [],
+    removedEntries: [],
     diffSummaryMarkdown: "",
     conflicts: [],
   };

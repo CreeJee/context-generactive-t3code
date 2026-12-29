@@ -435,6 +435,18 @@ export const ContextAgentWikiDomainPage = Schema.Struct({
 });
 export type ContextAgentWikiDomainPage = typeof ContextAgentWikiDomainPage.Type;
 
+/** Reusable background knowledge about the domain; it sets no rule. */
+export const ContextAgentWikiKnowledgeArticle = Schema.Struct({
+  slug: Schema.String,
+  title: Schema.String,
+  summary: Schema.String,
+  body: Schema.String,
+  provenance: ContextAgentWikiProvenance,
+  relatedDomainSlugs: Schema.Array(Schema.String),
+  fromOverlay: Schema.Boolean,
+});
+export type ContextAgentWikiKnowledgeArticle = typeof ContextAgentWikiKnowledgeArticle.Type;
+
 export const ContextAgentWikiRejectedAlternative = Schema.Struct({
   alternative: Schema.String,
   reason: Schema.String,
@@ -487,13 +499,31 @@ export const ContextAgentWikiConflict = Schema.TaggedUnion({
 });
 export type ContextAgentWikiConflict = typeof ContextAgentWikiConflict.Type;
 
+/** An entry the Goal's Overlay deletes, by its title or, for a rule, its text. */
+export const ContextAgentWikiRemovedEntry = Schema.Struct({
+  kind: ContextAgentWikiEntryKind,
+  name: Schema.String,
+});
+export type ContextAgentWikiRemovedEntry = typeof ContextAgentWikiRemovedEntry.Type;
+
+/**
+ * What a Goal's Overlay changes in the project's wiki: the entries it sets, a page with only the
+ * rules it sets, and the entries it deletes. Servers up to v0.11.0 send the project's other entries
+ * too, without `fromOverlay`, and neither `knowledgeArticles` nor `removedEntries`.
+ */
 export const ContextAgentGoalWiki = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   baseRevision: NonNegativeInt,
   hasSpec: Schema.Boolean,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
+  knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   adrs: Schema.Array(ContextAgentWikiAdr),
   vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
+  removedEntries: Schema.Array(ContextAgentWikiRemovedEntry).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
 }).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }));

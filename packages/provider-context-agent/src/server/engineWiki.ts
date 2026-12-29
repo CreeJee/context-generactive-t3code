@@ -14,16 +14,17 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
   ContextAgentWikiDomainRule,
+  ContextAgentWikiKnowledgeArticle,
   ContextAgentWikiProvenance,
   ContextAgentWikiRejectedAlternative,
+  ContextAgentWikiRemovedEntry,
   ContextAgentWikiSpecAnchor,
   ContextAgentWikiVocabularyTerm,
 } from "@t3tools/contracts/contextAgentBoard";
-import { ContextAgentWikiKnowledgeArticle } from "@t3tools/contracts/contextAgentSettings";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
-import { AbsentAsNull, CutText, ReadableItems, readAs } from "./engineSchema.ts";
+import { AbsentAsNull, CutText, cutTo, ReadableItems, readAs } from "./engineSchema.ts";
 import { engineUnionOf } from "./engineUnion.ts";
 
 export const TitleText = CutText(240);
@@ -110,6 +111,50 @@ export const EngineVocabularyTerm = listedEntry(
     provenance: Schema.optionalKey(EngineWikiProvenance),
   }),
 );
+
+/** The entries of one kind the Goal's Overlay deletes, each by the name `nameOf` makes of its fields. */
+const Removed = <const Fields extends { readonly [Field in string]: typeof Schema.String }>(
+  kind: typeof ContextAgentWikiRemovedEntry.Encoded.kind,
+  fields: Fields,
+  nameOf: (entry: Schema.Struct<Fields>["Type"]) => string,
+) =>
+  ReadableItems(
+    readAs(Schema.Struct(fields), ContextAgentWikiRemovedEntry, (entry) => ({
+      kind,
+      name: cutTo(1_200)(nameOf(entry)),
+    })),
+  );
+
+const RuleKeys = Schema.Array(Schema.Struct({ slug: Schema.String, ruleId: Schema.String }));
+
+/** The part of an Overlay's changes that the entries it sets do not say. */
+export const EngineWikiChanges = Schema.Struct({
+  domainPages: Schema.Struct({
+    removed: Removed("domain_page", { title: Schema.String }, ({ title }) => title),
+  }),
+  domainRules: Schema.Struct({
+    added: RuleKeys,
+    modified: RuleKeys,
+    removed: Removed("domain_rule", { body: Schema.String }, ({ body }) => body),
+  }),
+  knowledgeArticles: Schema.Struct({
+    removed: Removed("knowledge_article", { title: Schema.String }, ({ title }) => title),
+  }),
+  adrs: Schema.Struct({
+    removed: Removed(
+      "adr",
+      { adrId: Schema.String, title: Schema.String },
+      ({ adrId, title }) => `${adrId} ${title}`,
+    ),
+  }),
+  glossaryTerms: Schema.Struct({
+    removed: Removed(
+      "glossary_term",
+      { domainTerm: Schema.String, codeTerm: Schema.String },
+      ({ domainTerm, codeTerm }) => `${domainTerm} ↔ ${codeTerm}`,
+    ),
+  }),
+});
 
 export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 
