@@ -724,7 +724,13 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
           fromOverlay: true,
         },
       ],
-      removedEntries: [{ kind: "domain_rule", name: "Skip trailing tokens" }],
+      removedEntries: [
+        {
+          kind: "domain_rule",
+          key: "parser/parser.loose",
+          name: "parser/parser.loose Skip trailing tokens",
+        },
+      ],
       adrs: [
         {
           adrId: "ADR-002",
@@ -815,7 +821,9 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
   // Spec & wiki collapsible sections + Reopen spec button when approved.
   const wikiSection = board.getByRole("region", { name: "Spec & wiki" });
   await expect.element(wikiSection.getByText(/Reject trailing tokens/)).toBeVisible();
-  await expect.element(wikiSection.getByText("Domain rule Skip trailing tokens")).toBeVisible();
+  await expect
+    .element(wikiSection.getByText("Domain rule parser/parser.loose Skip trailing tokens"))
+    .toBeVisible();
   expect(wikiSection.getByText("Billing domain").all()).toHaveLength(0);
   await wikiSection.getByRole("button", { name: /Background knowledge/ }).click();
   await expect.element(wikiSection.getByText("It began as a regular expression.")).toBeVisible();

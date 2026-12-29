@@ -66,13 +66,14 @@ const planCard = (card: {
   ...card,
 });
 
-/** The app's account of an Overlay that changes nothing, in the parts the board reads. */
+const NO_CHANGES = { added: [], modified: [], removed: [] };
+/** The app's account of an Overlay that changes nothing. */
 const NO_WIKI_CHANGES = {
-  domainPages: { removed: [] },
-  domainRules: { added: [], modified: [], removed: [] },
-  knowledgeArticles: { removed: [] },
-  adrs: { removed: [] },
-  glossaryTerms: { removed: [] },
+  domainPages: NO_CHANGES,
+  domainRules: NO_CHANGES,
+  knowledgeArticles: NO_CHANGES,
+  adrs: { ...NO_CHANGES, superseded: [] },
+  glossaryTerms: NO_CHANGES,
 };
 
 const goalArtifact = (statement: string, status = "active") => ({
@@ -1098,6 +1099,10 @@ describe("context-agent board feed", () => {
                 value: { slug: "billing", title: "Billing", summary: "", rules: [] },
                 fromOverlay: false,
               },
+              {
+                value: { slug: "saved-again", title: "Saved again", summary: "", rules: [] },
+                fromOverlay: true,
+              },
             ],
             knowledgeArticles: [],
             adrs: [
@@ -1146,12 +1151,19 @@ describe("context-agent board feed", () => {
           diff: {
             ...NO_WIKI_CHANGES,
             domainRules: {
-              added: [{ slug: "parser", ruleId: "parser.strict" }],
-              modified: [{ slug: "parser", ruleId: "parser.future" }],
+              added: [{ slug: "parser", ruleId: "parser.strict", body: "Reject trailing tokens" }],
+              modified: [
+                { slug: "parser", ruleId: "parser.future", body: "Skip unknown provenance" },
+              ],
               removed: [{ slug: "parser", ruleId: "parser.loose", body: "Skip trailing tokens" }],
             },
+            adrs: {
+              ...NO_WIKI_CHANGES.adrs,
+              superseded: [{ adrId: "ADR-002", title: "Recursive descent" }],
+            },
             glossaryTerms: {
-              ...NO_WIKI_CHANGES.glossaryTerms,
+              ...NO_CHANGES,
+              added: [{ domainTerm: "토큰", codeTerm: "Token" }],
               removed: [{ domainTerm: "낱말", codeTerm: "Word" }],
             },
           },
@@ -1257,8 +1269,12 @@ describe("context-agent board feed", () => {
           [["parser", ["parser.strict"]]],
         );
         assert.deepEqual(opened?.wiki?.removedEntries, [
-          { kind: "domain_rule", name: "Skip trailing tokens" },
-          { kind: "vocabulary_term", name: "낱말 ↔ Word" },
+          {
+            kind: "domain_rule",
+            key: "parser/parser.loose",
+            name: "parser/parser.loose Skip trailing tokens",
+          },
+          { kind: "vocabulary_term", key: "낱말", name: "낱말 ↔ Word" },
         ]);
         assert.strictEqual(opened?.wiki?.adrs.length, 1);
         assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
@@ -1298,7 +1314,13 @@ describe("context-agent board feed", () => {
             adrs: [],
             glossaryTerms: [],
           },
-          diff: NO_WIKI_CHANGES,
+          diff: {
+            ...NO_WIKI_CHANGES,
+            knowledgeArticles: {
+              ...NO_CHANGES,
+              added: [{ slug: "parser-history", title: "Parser history" }],
+            },
+          },
           conflicts: [],
         };
         stream.send(changed("run-state"));
@@ -1306,12 +1328,22 @@ describe("context-agent board feed", () => {
         assert.isTrue(withArticle?.wiki?.hasSpec);
         assert.strictEqual(withArticle?.wiki?.knowledgeArticles[0]?.title, "Parser history");
 
+        // Set again just as Base has it, the article changes nothing, but the board still waits.
+        engine.state.wiki = { ...engine.state.wiki, diff: NO_WIKI_CHANGES };
+        stream.send(changed("run-state"));
+        const unchanged = yield* Queue.take(seen);
+        assert.isTrue(unchanged?.wiki?.hasSpec);
+        assert.deepEqual(unchanged?.wiki?.knowledgeArticles, []);
+
         // A spec can only delete, which leaves nothing of it in the wiki the Goal sees.
         engine.state.wiki = {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
           view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
-          diff: { ...NO_WIKI_CHANGES, domainPages: { removed: [{ title: "Billing" }] } },
+          diff: {
+            ...NO_WIKI_CHANGES,
+            domainPages: { ...NO_CHANGES, removed: [{ slug: "billing", title: "Billing" }] },
+          },
           conflicts: [],
         };
         stream.send(changed("run-state"));

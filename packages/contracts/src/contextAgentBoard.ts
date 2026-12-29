@@ -499,9 +499,10 @@ export const ContextAgentWikiConflict = Schema.TaggedUnion({
 });
 export type ContextAgentWikiConflict = typeof ContextAgentWikiConflict.Type;
 
-/** An entry the Goal's Overlay deletes, by its title or, for a rule, its text. */
+/** An entry the Goal's Overlay deletes: its key among its kind, and what a person knows it by. */
 export const ContextAgentWikiRemovedEntry = Schema.Struct({
   kind: ContextAgentWikiEntryKind,
+  key: Schema.String,
   name: Schema.String,
 });
 export type ContextAgentWikiRemovedEntry = typeof ContextAgentWikiRemovedEntry.Type;

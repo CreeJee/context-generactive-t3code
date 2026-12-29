@@ -60,6 +60,7 @@ import {
 } from "../engineTranscript.ts";
 import { CaseName, engineUnionOf } from "../engineUnion.ts";
 import {
+  domainRuleKey,
   EngineAdr,
   EngineAssumption,
   EngineDomainPage,
@@ -513,8 +514,8 @@ const EngineToolApproval = readAs(
 export const readToolApprovals = sessionReader(() => "approvals", OldestFirst(EngineToolApproval));
 
 const isFromOverlay = ({ fromOverlay }: { readonly fromOverlay: boolean }) => fromOverlay;
-const ruleKeyOf = ({ slug, ruleId }: { readonly slug: string; readonly ruleId: string }) =>
-  `${slug}/${ruleId}`;
+const keysOf = (...changes: ReadonlyArray<ReadonlyArray<{ readonly key: string }>>) =>
+  new Set(changes.flat().map(({ key }) => key));
 
 const EngineGoalWiki = readAs(
   Schema.Struct({
@@ -534,32 +535,39 @@ const EngineGoalWiki = readAs(
     wiki: Schema.toType(ContextAgentGoalWiki),
   }),
   ({ goalInstanceId, overlayStatus, view, diff, conflicts }) => {
-    const setRules = new Set(
-      [...diff.domainRules.added, ...diff.domainRules.modified].map(ruleKeyOf),
-    );
-    const spec = {
-      domainPages: view.domainPages.filter(isFromOverlay).map((page) => ({
-        ...page,
-        rules: page.rules.filter((rule) => setRules.has(ruleKeyOf(rule))),
-      })),
-      knowledgeArticles: view.knowledgeArticles.filter(isFromOverlay),
-      adrs: view.adrs.filter(isFromOverlay),
-    };
+    const { domainPages, domainRules, knowledgeArticles, adrs, glossaryTerms } = diff;
+    const setPages = keysOf(domainPages.added, domainPages.modified);
+    const setRules = keysOf(domainRules.added, domainRules.modified);
+    const setArticles = keysOf(knowledgeArticles.added, knowledgeArticles.modified);
+    const setAdrs = keysOf(adrs.added, adrs.modified, adrs.superseded);
+    const setTerms = keysOf(glossaryTerms.added, glossaryTerms.modified);
     const removedFromSpec = [
-      ...diff.domainPages.removed,
-      ...diff.domainRules.removed,
-      ...diff.knowledgeArticles.removed,
-      ...diff.adrs.removed,
+      ...domainPages.removed,
+      ...domainRules.removed,
+      ...knowledgeArticles.removed,
+      ...adrs.removed,
     ];
     return {
       goalInstanceId,
       wiki: {
         overlayStatus,
-        // The app lets a person approve every kind of entry but Vocabulary.
-        hasSpec: [...Object.values(spec), removedFromSpec].some(({ length }) => length > 0),
-        ...spec,
-        vocabularyTerms: view.glossaryTerms.filter(isFromOverlay),
-        removedEntries: [...removedFromSpec, ...diff.glossaryTerms.removed],
+        // The app has a person approve every kind of entry but Vocabulary, and entries set just as
+        // Base has them too: its board waits for that approval all the same.
+        hasSpec:
+          removedFromSpec.length > 0 ||
+          [view.domainPages, view.knowledgeArticles, view.adrs].some((entries) =>
+            entries.some(isFromOverlay),
+          ),
+        domainPages: view.domainPages
+          .map((page) => ({
+            ...page,
+            rules: page.rules.filter((rule) => setRules.has(domainRuleKey(rule))),
+          }))
+          .filter(({ slug, rules }) => setPages.has(slug) || rules.length > 0),
+        knowledgeArticles: view.knowledgeArticles.filter(({ slug }) => setArticles.has(slug)),
+        adrs: view.adrs.filter(({ adrId }) => setAdrs.has(adrId)),
+        vocabularyTerms: view.glossaryTerms.filter(({ domainTerm }) => setTerms.has(domainTerm)),
+        removedEntries: [...removedFromSpec, ...glossaryTerms.removed],
         conflicts,
         // No client shows these two, but v0.11.0 reads no wiki without them.
         baseRevision: 0,

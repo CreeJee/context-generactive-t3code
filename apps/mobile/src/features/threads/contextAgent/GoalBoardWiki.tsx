@@ -111,8 +111,8 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
             startsOpen={wiki.overlayStatus === "draft"}
           >
             <View className="gap-1 pl-4">
-              {removedEntries.map(({ kind, name }) => (
-                <Text key={`${kind}-${name}`} className="text-xs text-foreground">
+              {removedEntries.map(({ kind, key, name }) => (
+                <Text key={`${kind}-${key}`} className="text-xs text-foreground">
                   <Text className="text-foreground-muted">{m(WIKI_ENTRY_KIND_LABELS[kind])} </Text>
                   {name}
                 </Text>

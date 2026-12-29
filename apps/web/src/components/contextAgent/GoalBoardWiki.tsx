@@ -125,8 +125,8 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
               rowClassName="px-1"
             >
               <ul className="flex flex-col gap-1 ps-5 pt-1 text-xs">
-                {removedEntries.map(({ kind, name }) => (
-                  <li key={`${kind}-${name}`} className="wrap-anywhere text-foreground/85">
+                {removedEntries.map(({ kind, key, name }) => (
+                  <li key={`${kind}-${key}`} className="wrap-anywhere text-foreground/85">
                     <span className="me-1 text-muted-foreground">
                       {m(WIKI_ENTRY_KIND_LABELS[kind])}
                     </span>{" "}

@@ -112,48 +112,74 @@ export const EngineVocabularyTerm = listedEntry(
   }),
 );
 
-/** The entries of one kind the Goal's Overlay deletes, each by the name `nameOf` makes of its fields. */
-const Removed = <const Fields extends { readonly [Field in string]: typeof Schema.String }>(
+/** A domain rule's key in the wiki; its id alone names it only within its page. */
+export const domainRuleKey = ({
+  slug,
+  ruleId,
+}: {
+  readonly slug: string;
+  readonly ruleId: string;
+}) => `${slug}/${ruleId}`;
+
+/** Changed entries of one kind, each by its key and the name `identify` makes of its fields. */
+const ChangedEntries = <const Fields extends { readonly [Field in string]: typeof Schema.String }>(
   kind: typeof ContextAgentWikiRemovedEntry.Encoded.kind,
   fields: Fields,
-  nameOf: (entry: Schema.Struct<Fields>["Type"]) => string,
+  identify: (entry: Schema.Struct<Fields>["Type"]) => {
+    readonly key: string;
+    readonly name: string;
+  },
 ) =>
   ReadableItems(
-    readAs(Schema.Struct(fields), ContextAgentWikiRemovedEntry, (entry) => ({
-      kind,
-      name: cutTo(1_200)(nameOf(entry)),
-    })),
+    readAs(Schema.Struct(fields), ContextAgentWikiRemovedEntry, (entry) => {
+      const { key, name } = identify(entry);
+      return { kind, key, name: cutTo(1_200)(name) };
+    }),
   );
 
-const RuleKeys = Schema.Array(Schema.Struct({ slug: Schema.String, ruleId: Schema.String }));
+const Changes = <Entries extends Schema.Top>(entries: Entries) =>
+  Schema.Struct({ added: entries, modified: entries, removed: entries });
 
-/** The part of an Overlay's changes that the entries it sets do not say. */
+const ChangedAdrs = ChangedEntries(
+  "adr",
+  { adrId: Schema.String, title: Schema.String },
+  ({ adrId, title }) => ({ key: adrId, name: `${adrId} ${title}` }),
+);
+
+/** What an Overlay changes against Base: an entry it sets just as Base has it is in none of these. */
 export const EngineWikiChanges = Schema.Struct({
-  domainPages: Schema.Struct({
-    removed: Removed("domain_page", { title: Schema.String }, ({ title }) => title),
-  }),
-  domainRules: Schema.Struct({
-    added: RuleKeys,
-    modified: RuleKeys,
-    removed: Removed("domain_rule", { body: Schema.String }, ({ body }) => body),
-  }),
-  knowledgeArticles: Schema.Struct({
-    removed: Removed("knowledge_article", { title: Schema.String }, ({ title }) => title),
-  }),
-  adrs: Schema.Struct({
-    removed: Removed(
-      "adr",
-      { adrId: Schema.String, title: Schema.String },
-      ({ adrId, title }) => `${adrId} ${title}`,
+  domainPages: Changes(
+    ChangedEntries(
+      "domain_page",
+      { slug: Schema.String, title: Schema.String },
+      ({ slug, title }) => ({ key: slug, name: title }),
     ),
-  }),
-  glossaryTerms: Schema.Struct({
-    removed: Removed(
+  ),
+  domainRules: Changes(
+    ChangedEntries(
+      "domain_rule",
+      { slug: Schema.String, ruleId: Schema.String, body: Schema.String },
+      ({ body, ...rule }) => ({
+        key: domainRuleKey(rule),
+        name: `${domainRuleKey(rule)} ${body}`,
+      }),
+    ),
+  ),
+  knowledgeArticles: Changes(
+    ChangedEntries(
+      "knowledge_article",
+      { slug: Schema.String, title: Schema.String },
+      ({ slug, title }) => ({ key: slug, name: title }),
+    ),
+  ),
+  adrs: Schema.Struct({ ...Changes(ChangedAdrs).fields, superseded: ChangedAdrs }),
+  glossaryTerms: Changes(
+    ChangedEntries(
       "glossary_term",
       { domainTerm: Schema.String, codeTerm: Schema.String },
-      ({ domainTerm, codeTerm }) => `${domainTerm} ↔ ${codeTerm}`,
+      ({ domainTerm, codeTerm }) => ({ key: domainTerm, name: `${domainTerm} ↔ ${codeTerm}` }),
     ),
-  }),
+  ),
 });
 
 export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
