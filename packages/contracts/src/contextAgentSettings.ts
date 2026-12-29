@@ -16,7 +16,6 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
   ContextAgentWikiKnowledgeArticle,
-  ContextAgentWikiVocabularyTerm,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
 } from "./contextAgentBoard.ts";
@@ -823,9 +822,8 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
-  /** The wiki's terms and the saved ones as one list; null from an app that cannot change them. */
-  vocabulary: Schema.NullOr(Schema.Array(ContextAgentProjectVocabularyEntry)),
+  /** The wiki's terms and the saved ones as one list. */
+  vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
   overlays: Schema.Array(ContextAgentProjectOverlaySummary),

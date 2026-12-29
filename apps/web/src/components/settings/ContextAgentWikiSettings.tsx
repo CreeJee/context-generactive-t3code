@@ -786,7 +786,6 @@ function ProjectWiki(props: {
                   target={props.target}
                   vocabulary={content.vocabulary}
                   entries={content.shownVocabulary}
-                  editable={wikiData.vocabulary !== null}
                   openTerms={openVocabularyTerms}
                   setOpenTerms={setOpenVocabularyTerms}
                   onChanged={wikiQuery.refresh}

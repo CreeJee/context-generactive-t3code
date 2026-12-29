@@ -96,11 +96,10 @@ export const EngineAdr = listedEntry(
   ),
 );
 
+/** Its names stay whole: a Goal's changes tell which term they are about by its name. */
 export const EngineVocabularyTerm = listedEntry(
   Schema.Struct({
     ...ContextAgentWikiVocabularyTerm.fields,
-    domainTerm: TitleText,
-    codeTerm: TitleText,
     meaning: NoteText,
     provenance: Schema.optionalKey(EngineWikiProvenance),
   }),

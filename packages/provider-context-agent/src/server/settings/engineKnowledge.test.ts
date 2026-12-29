@@ -93,8 +93,8 @@ describe("context-agent project wiki & knowledge base", () => {
               },
             ],
             adrs: [],
-            vocabularyTerms: [],
           },
+          vocabulary: [],
           diff: null,
           conflicts: [],
           overlays: [
@@ -150,7 +150,6 @@ describe("context-agent project wiki & knowledge base", () => {
             "wiki_proposal",
             "a change still open comes before a long history",
           );
-          assert.isNull(result.wiki.vocabulary, "an engine that cannot edit terms gives no list");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
       }),

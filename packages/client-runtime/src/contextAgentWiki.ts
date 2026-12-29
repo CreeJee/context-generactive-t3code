@@ -132,18 +132,6 @@ export const wikiConflictKey = (conflict: ContextAgentWikiConflict): string =>
     BaseChanged: (c) => `${c.kind}:${c.key}:base:${c.changedRevision}`,
   });
 
-/** The vocabulary to show: an app that cannot change it gives only the wiki's own terms. */
-const vocabularyEntries = (
-  wiki: ContextAgentProjectWikiData,
-): ReadonlyArray<ContextAgentProjectVocabularyEntry> =>
-  wiki.vocabulary ??
-  wiki.vocabularyTerms.map(({ domainTerm, codeTerm, meaning, forbiddenSynonyms }) => ({
-    term: domainTerm,
-    codeTerm,
-    meaning,
-    forbiddenSynonyms,
-  }));
-
 export type WikiTab = "documents" | "decisions" | "vocabulary" | "questions";
 
 /** What the wiki page shows: a part of the wiki, what narrows it, and the entry a link led to. */
@@ -194,7 +182,7 @@ export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
   const needle = view.filter.trim().toLowerCase();
   const isShown = (fields: ReadonlyArray<string>) =>
     fields.some((field) => field.toLowerCase().includes(needle));
-  const vocabulary = vocabularyEntries(wiki);
+  const { vocabulary } = wiki;
   const openQuestions = wiki.questions.filter(questionNeedsAttention);
   const challengedByNode = new Map(wiki.challengedProvenance.map((entry) => [entry.nodeId, entry]));
   const challengedOf = ({ nodeId }: ContextAgentWikiProvenance) =>

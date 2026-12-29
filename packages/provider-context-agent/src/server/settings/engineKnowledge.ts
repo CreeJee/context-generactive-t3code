@@ -59,7 +59,6 @@ import {
   EngineKnowledgeArticle,
   EngineQuestionBundle,
   EngineSuggestedGoal,
-  EngineVocabularyTerm,
   EngineWikiConflict,
   MarkdownText,
   NoteText,
@@ -83,10 +82,9 @@ const EngineProjectWiki = Schema.Struct({
     domainPages: ReadableItems(EngineDomainPage),
     knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
     adrs: ReadableItems(EngineAdr),
-    vocabularyTerms: ReadableItems(EngineVocabularyTerm),
   }),
   // Whole terms: a change names the term as it was read, and saving writes all of it back.
-  vocabulary: AbsentAsNull(Schema.Array(ContextAgentProjectVocabularyEntry)),
+  vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: MarkdownText })),
   conflicts: ReadableItems(EngineWikiConflict),
   overlays: ReadableItems(
@@ -134,7 +132,7 @@ const shownOverlays = (overlays: ReadonlyArray<ContextAgentProjectOverlaySummary
   Arr.sort(overlays, openOverlaysFirst).slice(0, 50);
 
 const projectWiki = ({
-  view: { domainPages, knowledgeArticles, adrs, vocabularyTerms },
+  view: { domainPages, knowledgeArticles, adrs },
   diff,
   overlays,
   ...wiki
@@ -143,7 +141,6 @@ const projectWiki = ({
   domainPages: domainPages.map(({ value }) => value),
   knowledgeArticles: knowledgeArticles.map(({ value }) => value),
   adrs: adrs.map(({ value }) => value),
-  vocabularyTerms: vocabularyTerms.map(({ value }) => value),
   diffSummaryMarkdown: diff?.summaryMarkdown ?? "",
   overlays: shownOverlays(overlays),
 });

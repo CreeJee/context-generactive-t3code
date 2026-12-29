@@ -1069,6 +1069,7 @@ describe("context-agent board feed", () => {
             state: { type: "Pending" },
           },
         ];
+        const longTerm = "토큰".repeat(150);
         engine.state.wiki = {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
@@ -1145,7 +1146,7 @@ describe("context-agent board feed", () => {
             vocabularyTerms: [
               {
                 value: {
-                  domainTerm: "토큰",
+                  domainTerm: longTerm,
                   codeTerm: "Token",
                   meaning: "Lexical unit",
                   forbiddenSynonyms: ["Lexeme"],
@@ -1171,7 +1172,7 @@ describe("context-agent board feed", () => {
             },
             vocabularyTerms: {
               ...NO_CHANGES,
-              added: [{ domainTerm: "토큰", codeTerm: "Token" }],
+              added: [{ domainTerm: longTerm, codeTerm: "Token" }],
               removed: [{ domainTerm: "낱말", codeTerm: "Word" }],
             },
           },
@@ -1286,7 +1287,10 @@ describe("context-agent board feed", () => {
         ]);
         assert.strictEqual(opened?.wiki?.adrs.length, 1);
         assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
-        assert.strictEqual(opened?.wiki?.vocabularyTerms.length, 1);
+        assert.deepEqual(
+          opened?.wiki?.vocabularyTerms.map(({ domainTerm }) => domainTerm),
+          [longTerm],
+        );
         assert.deepEqual(opened?.wiki?.conflicts, [
           ContextAgentWikiConflict.cases.OverlayOverlap.make({
             kind: "domain_rule",

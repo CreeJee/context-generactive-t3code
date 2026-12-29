@@ -134,6 +134,7 @@ export const ContextAgentPlanStatus = Schema.Literals([
   "ready",
   "executing",
   "completed",
+  "blocked",
   "closed",
 ]);
 export type ContextAgentPlanStatus = typeof ContextAgentPlanStatus.Type;

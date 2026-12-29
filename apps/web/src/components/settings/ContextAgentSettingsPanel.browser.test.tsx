@@ -809,14 +809,6 @@ describe("ContextAgentSettingsPanel", () => {
             modulePaths: ["packages/memory-agent/src/wiki/wiki.ts"],
           },
         ],
-        vocabularyTerms: [
-          {
-            domainTerm: "주문",
-            codeTerm: "Order",
-            meaning: "Confirmed purchase",
-            forbiddenSynonyms: ["Purchase"],
-          },
-        ],
         vocabulary: [
           { term: "주문", codeTerm: "Order", meaning: "Confirmed purchase", forbiddenSynonyms: [] },
         ],

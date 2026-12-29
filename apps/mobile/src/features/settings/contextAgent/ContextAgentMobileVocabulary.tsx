@@ -31,15 +31,13 @@ import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
 
 /**
  * The project's vocabulary, which every agent in the project reads. The user's changes are saved
- * at once; `editable` is false for an app that cannot take them. The caller keeps the open terms,
- * so what the user typed outlives this list.
+ * at once. The caller keeps the open terms, so what the user typed outlives this list.
  */
 export function ContextAgentMobileVocabulary(props: {
   readonly target: ContextAgentProjectTarget;
   readonly vocabulary: ReadonlyArray<ContextAgentProjectVocabularyEntry>;
   /** The terms of the vocabulary that the filter leaves. */
   readonly entries: ReadonlyArray<ContextAgentProjectVocabularyEntry>;
-  readonly editable: boolean;
   readonly openTerms: ReadonlyArray<OpenVocabularyTerm>;
   readonly setOpenTerms: Dispatch<SetStateAction<ReadonlyArray<OpenVocabularyTerm>>>;
   /** Reads the vocabulary again. */
@@ -114,20 +112,16 @@ export function ContextAgentMobileVocabulary(props: {
   return (
     <View className="gap-3">
       <Text textRole="footnote" className="text-foreground-muted">
-        {props.editable
-          ? gt`Words and phrases every agent in this project uses. Your changes are saved at once.`
-          : gt`Update and restart the context-agent app to change the vocabulary.`}
+        {gt`Words and phrases every agent in this project uses. Your changes are saved at once.`}
       </Text>
 
-      {props.editable ? (
-        <Button
-          size="compact"
-          icon="plus"
-          label={gt`Add term`}
-          disabled={saving || openTerms.some(({ asRead }) => asRead === null)}
-          onPress={() => change(openVocabularyTerm(null))}
-        />
-      ) : null}
+      <Button
+        size="compact"
+        icon="plus"
+        label={gt`Add term`}
+        disabled={saving || openTerms.some(({ asRead }) => asRead === null)}
+        onPress={() => change(openVocabularyTerm(null))}
+      />
 
       {openAboveList.map(form)}
 
@@ -163,16 +157,14 @@ export function ContextAgentMobileVocabulary(props: {
                   {gt`Expressions to avoid`}: {entry.forbiddenSynonyms.join(", ")}
                 </Text>
               ) : null}
-              {props.editable ? (
-                <Button
-                  size="compact"
-                  icon="pencil"
-                  label={gt`Edit`}
-                  accessibilityLabel={gt`Edit “${{ term: entry.term }}”`}
-                  disabled={saving}
-                  onPress={() => change(openVocabularyTerm(entry))}
-                />
-              ) : null}
+              <Button
+                size="compact"
+                icon="pencil"
+                label={gt`Edit`}
+                accessibilityLabel={gt`Edit “${{ term: entry.term }}”`}
+                disabled={saving}
+                onPress={() => change(openVocabularyTerm(entry))}
+              />
             </View>
           );
         })

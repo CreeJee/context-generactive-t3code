@@ -34,15 +34,13 @@ import { toastCommandFailure } from "./contextAgentSettingsControls";
 
 /**
  * The project's vocabulary, which every agent in the project reads. The user's changes are saved
- * at once; `editable` is false for an app that cannot take them. The caller keeps the open terms,
- * so what the user typed outlives this list.
+ * at once. The caller keeps the open terms, so what the user typed outlives this list.
  */
 export function ContextAgentVocabulary(props: {
   readonly target: ContextAgentProjectTarget;
   readonly vocabulary: ReadonlyArray<ContextAgentProjectVocabularyEntry>;
   /** The terms of the vocabulary that the filter leaves. */
   readonly entries: ReadonlyArray<ContextAgentProjectVocabularyEntry>;
-  readonly editable: boolean;
   readonly openTerms: ReadonlyArray<OpenVocabularyTerm>;
   readonly setOpenTerms: Dispatch<SetStateAction<ReadonlyArray<OpenVocabularyTerm>>>;
   /** Reads the vocabulary again. */
@@ -114,20 +112,16 @@ export function ContextAgentVocabulary(props: {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {props.editable
-            ? gt`Words and phrases every agent in this project uses. Your changes are saved at once.`
-            : gt`Update and restart the context-agent app to change the vocabulary.`}
+          {gt`Words and phrases every agent in this project uses. Your changes are saved at once.`}
         </p>
-        {props.editable ? (
-          <Button
-            size="xs"
-            disabled={saving || openTerms.some(({ asRead }) => asRead === null)}
-            onClick={() => change(openVocabularyTerm(null))}
-          >
-            <PlusIcon aria-hidden />
-            {gt`Add term`}
-          </Button>
-        ) : null}
+        <Button
+          size="xs"
+          disabled={saving || openTerms.some(({ asRead }) => asRead === null)}
+          onClick={() => change(openVocabularyTerm(null))}
+        >
+          <PlusIcon aria-hidden />
+          {gt`Add term`}
+        </Button>
       </div>
 
       {openAboveList.map(form)}
@@ -171,18 +165,16 @@ export function ContextAgentVocabulary(props: {
                     </span>
                   </TableCell>
                   <TableCell className="text-right">
-                    {props.editable ? (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        disabled={saving}
-                        aria-label={gt`Edit “${{ term: entry.term }}”`}
-                        onClick={() => change(openVocabularyTerm(entry))}
-                      >
-                        <PencilIcon aria-hidden />
-                        {gt`Edit`}
-                      </Button>
-                    ) : null}
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      disabled={saving}
+                      aria-label={gt`Edit “${{ term: entry.term }}”`}
+                      onClick={() => change(openVocabularyTerm(entry))}
+                    >
+                      <PencilIcon aria-hidden />
+                      {gt`Edit`}
+                    </Button>
                   </TableCell>
                 </TableRow>
               );
