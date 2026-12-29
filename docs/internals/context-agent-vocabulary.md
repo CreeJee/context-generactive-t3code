@@ -27,7 +27,8 @@ Linked Git worktree dev servers stay isolated in `<worktree>/.t3/userdata` (outr
 ## Goal words, in Korean and English
 
 Each meaning has one Korean and one English word. Screens in either language show that word, and
-code names follow the English one.
+code names follow the English one. `vp run i18n:check` fails on a Korean and English pair that does
+not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.ts).
 
 | Korean    | English               | Code                 | Avoid                            | Meaning                                                       |
 | --------- | --------------------- | -------------------- | -------------------------------- | ------------------------------------------------------------- |
