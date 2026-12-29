@@ -347,13 +347,13 @@ describe("CodexAdapter runtime policy", () => {
   it.effect("sends a vocabulary longer than one Codex context entry whole", () =>
     Effect.gen(function* () {
       const projectVocabulary = [
-        "[Project glossary]",
+        "[Project vocabulary]",
         ...Array.from({ length: 30 }, (_, index) => `- 낱말 ${index}: ${"뜻".repeat(120)}`),
         `- 긴 낱말: ${"뜻".repeat(2_000)}`,
         "- 끝",
       ].join("\n");
       const params = yield* CodexAdapter.buildCodexTurnStartParams({
-        nativeThreadId: "native-glossary",
+        nativeThreadId: "native-vocabulary",
         codexInput: [{ type: "text", text: "test" }],
         runtimePolicy: {
           runtimeMode: "full-access",

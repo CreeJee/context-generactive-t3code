@@ -714,14 +714,14 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
   it("puts the project's vocabulary in the system prompt", () => {
     const options = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
-      nativeThreadId: "native-glossary",
+      nativeThreadId: "native-vocabulary",
       resume: false,
       cwd: "/workspace",
-      projectVocabulary: "[Project glossary]\n- 주문: what a customer asked for",
+      projectVocabulary: "[Project vocabulary]\n- 주문: what a customer asked for",
     });
     assert.include(
       (options.systemPrompt as { readonly append?: string }).append,
-      "\n\n[Project glossary]\n- 주문: what a customer asked for",
+      "\n\n[Project vocabulary]\n- 주문: what a customer asked for",
     );
   });
 
@@ -7245,7 +7245,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
   it.effect("reopens an idle Claude process that started without the project's vocabulary", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();
-      const projectVocabulary = "[Project glossary]\n- 주문: what a customer asked for";
+      const projectVocabulary = "[Project vocabulary]\n- 주문: what a customer asked for";
       yield* h.startTurn("Review this change.");
       yield* h.finishTurn();
       const without = h.claude.latestOptions();
@@ -7254,7 +7254,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       const reopened = h.claude.latestOptions();
       assert.notStrictEqual(reopened, without);
       assert.equal(reopened?.resume, NATIVE_SESSION);
-      assert.include(JSON.stringify(reopened?.systemPrompt), "[Project glossary]");
+      assert.include(JSON.stringify(reopened?.systemPrompt), "[Project vocabulary]");
       yield* h.finishTurn();
 
       // Neither an engine that stops answering nor other words reopen it: that costs its cache.
