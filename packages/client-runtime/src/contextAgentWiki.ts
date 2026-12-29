@@ -7,10 +7,10 @@ import {
   type ContextAgentAppSettings,
   type ContextAgentChallengedProvenance,
   ContextAgentProjectVocabularyCommand,
-  type ContextAgentProjectVocabularyEntry,
   type ContextAgentProjectOverlaySummary,
   type ContextAgentProjectQuestion,
   type ContextAgentProjectWikiData,
+  type ContextAgentVocabularyEntry,
   ContextAgentWikiCompileState,
   type ContextAgentWikiProposal,
 } from "@t3tools/contracts/contextAgentSettings";
@@ -251,8 +251,8 @@ export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
         supersedes: (supersededAdrs[adr.adrId] ?? []).map(({ adrId }) => adrId),
       })),
     vocabulary,
-    shownVocabulary: vocabulary.filter(({ term, codeTerm, meaning, forbiddenSynonyms }) =>
-      isShown([term, codeTerm ?? "", meaning, ...forbiddenSynonyms]),
+    shownVocabulary: vocabulary.filter(({ koreanName, englishName, meaning, forbiddenSynonyms }) =>
+      isShown([koreanName, englishName ?? "", meaning, ...forbiddenSynonyms]),
     ),
     questions: wiki.questions.filter(
       (entry) =>
@@ -299,7 +299,7 @@ export const wikiCompileLabel = (state: ContextAgentWikiCompileState): string | 
         added.domainRules +
         added.knowledgeArticles +
         added.adrs +
-        added.vocabularyTerms;
+        added.vocabularyEntries;
       return proposed === 0
         ? msg`Read ${{ total: clustersProcessed.toLocaleString() }} topics and found nothing new.`
         : msg`Read ${{ total: clustersProcessed.toLocaleString() }} topics and proposed ${{ count: proposed.toLocaleString() }} entries.`;
@@ -321,88 +321,88 @@ const VOCABULARY_NAME_LIMIT = 80;
 const VOCABULARY_MEANING_LIMIT = 400;
 export const VOCABULARY_SYNONYM_LIMIT = 10;
 
-/** A vocabulary term as its form holds it, with one expression to avoid on each line. */
+/** A vocabulary entry as its form holds it, with one expression to avoid on each line. */
 export interface VocabularyDraft {
-  readonly term: string;
-  readonly codeTerm: string;
+  readonly koreanName: string;
+  readonly englishName: string;
   readonly meaning: string;
   readonly forbiddenSynonyms: string;
 }
 
-/** A term open in a form: how it was when the user opened it, and what the form holds now. */
-export interface OpenVocabularyTerm {
-  /** Null for a term the vocabulary does not have yet. */
-  readonly asRead: ContextAgentProjectVocabularyEntry | null;
+/** An entry open in a form: how it was when the user opened it, and what the form holds now. */
+export interface OpenVocabularyEntry {
+  /** Null for an entry the vocabulary does not have yet. */
+  readonly asRead: ContextAgentVocabularyEntry | null;
   readonly draft: VocabularyDraft;
 }
 
-export const openVocabularyTerm = (
-  entry: ContextAgentProjectVocabularyEntry | null,
-): OpenVocabularyTerm => ({
+export const openVocabularyEntry = (
+  entry: ContextAgentVocabularyEntry | null,
+): OpenVocabularyEntry => ({
   asRead: entry,
   draft: {
-    term: entry?.term ?? "",
-    codeTerm: entry?.codeTerm ?? "",
+    koreanName: entry?.koreanName ?? "",
+    englishName: entry?.englishName ?? "",
     meaning: entry?.meaning ?? "",
     forbiddenSynonyms: entry?.forbiddenSynonyms.join("\n") ?? "",
   },
 });
 
-const sameOpenTerm = (a: OpenVocabularyTerm, b: OpenVocabularyTerm) =>
-  a.asRead?.term === b.asRead?.term;
+const sameOpenEntry = (a: OpenVocabularyEntry, b: OpenVocabularyEntry) =>
+  a.asRead?.koreanName === b.asRead?.koreanName;
 
-/** The open terms with `entry` as it is now, opened when it was not. */
-export const withOpenVocabularyTerm = (
-  openTerms: ReadonlyArray<OpenVocabularyTerm>,
-  entry: OpenVocabularyTerm,
-): ReadonlyArray<OpenVocabularyTerm> =>
-  openTerms.some((open) => sameOpenTerm(open, entry))
-    ? openTerms.map((open) => (sameOpenTerm(open, entry) ? entry : open))
-    : [...openTerms, entry];
+/** The open entries with `entry` as it is now, opened when it was not. */
+export const withOpenVocabularyEntry = (
+  openEntries: ReadonlyArray<OpenVocabularyEntry>,
+  entry: OpenVocabularyEntry,
+): ReadonlyArray<OpenVocabularyEntry> =>
+  openEntries.some((open) => sameOpenEntry(open, entry))
+    ? openEntries.map((open) => (sameOpenEntry(open, entry) ? entry : open))
+    : [...openEntries, entry];
 
-export const withoutOpenVocabularyTerm = (
-  openTerms: ReadonlyArray<OpenVocabularyTerm>,
-  entry: OpenVocabularyTerm,
-): ReadonlyArray<OpenVocabularyTerm> => openTerms.filter((open) => !sameOpenTerm(open, entry));
+export const withoutOpenVocabularyEntry = (
+  openEntries: ReadonlyArray<OpenVocabularyEntry>,
+  entry: OpenVocabularyEntry,
+): ReadonlyArray<OpenVocabularyEntry> => openEntries.filter((open) => !sameOpenEntry(open, entry));
 
-/** What became of an open term that someone else changed after the user opened it. */
-export interface VocabularyTermConflict {
-  /** The term as it is now; null when the vocabulary no longer has it. */
-  readonly current: ContextAgentProjectVocabularyEntry | null;
+/** What became of an open entry that someone else changed after the user opened it. */
+export interface VocabularyEntryConflict {
+  /** The entry as it is now; null when the vocabulary no longer has it. */
+  readonly current: ContextAgentVocabularyEntry | null;
 }
 
-/** Null while nobody else touched the term. */
-export function vocabularyTermConflict(
-  { asRead }: OpenVocabularyTerm,
-  vocabulary: ReadonlyArray<ContextAgentProjectVocabularyEntry>,
-): VocabularyTermConflict | null {
+/** Null while nobody else touched the entry. */
+export function vocabularyEntryConflict(
+  { asRead }: OpenVocabularyEntry,
+  vocabulary: ReadonlyArray<ContextAgentVocabularyEntry>,
+): VocabularyEntryConflict | null {
   if (asRead === null) return null;
-  const current = vocabulary.find(({ term }) => term === asRead.term) ?? null;
+  const current = vocabulary.find(({ koreanName }) => koreanName === asRead.koreanName) ?? null;
   return Equal.equals(current, asRead) ? null : { current };
 }
 
-/** A whole term on one line, to show beside a form that holds another text of it. */
-export const vocabularyTermLine = (entry: ContextAgentProjectVocabularyEntry): string =>
-  [entry.term, entry.codeTerm, entry.meaning, entry.forbiddenSynonyms.join(" / ")]
+/** A whole entry on one line, to show beside a form that holds another text of it. */
+export const vocabularyEntryLine = (entry: ContextAgentVocabularyEntry): string =>
+  [entry.koreanName, entry.englishName, entry.meaning, entry.forbiddenSynonyms.join(" / ")]
     .filter(Boolean)
     .join(" · ");
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-const vocabularyEntryOf = (draft: VocabularyDraft): ContextAgentProjectVocabularyEntry => ({
-  term: oneLine(draft.term),
-  codeTerm: oneLine(draft.codeTerm) || null,
+const vocabularyEntryOf = (draft: VocabularyDraft): ContextAgentVocabularyEntry => ({
+  koreanName: oneLine(draft.koreanName),
+  englishName: oneLine(draft.englishName) || null,
   meaning: oneLine(draft.meaning),
   forbiddenSynonyms: [...new Set(draft.forbiddenSynonyms.split("\n").map(oneLine).filter(Boolean))],
 });
 
 /** The limit of the app the form goes over, in words for the user; null when it goes over none. */
 export function vocabularyDraftProblem(draft: VocabularyDraft): string | Msg | null {
-  const { term, codeTerm, meaning, forbiddenSynonyms } = vocabularyEntryOf(draft);
+  const { koreanName, englishName, meaning, forbiddenSynonyms } = vocabularyEntryOf(draft);
   const longSynonym = forbiddenSynonyms.find((name) => name.length > VOCABULARY_NAME_LIMIT);
-  if (term.length > VOCABULARY_NAME_LIMIT)
-    return msg`The term can be at most ${{ limit: VOCABULARY_NAME_LIMIT }} characters long.`;
-  if ((codeTerm ?? "").length > VOCABULARY_NAME_LIMIT)
+  if (koreanName.length > VOCABULARY_NAME_LIMIT)
+    return msg`The Korean name can be at most ${{ limit: VOCABULARY_NAME_LIMIT }} characters long.`;
+  if ((englishName ?? "").length > VOCABULARY_NAME_LIMIT)
     return msg`The English name can be at most ${{ limit: VOCABULARY_NAME_LIMIT }} characters long.`;
   if (meaning.length > VOCABULARY_MEANING_LIMIT)
     return msg`The meaning can be at most ${{ limit: VOCABULARY_MEANING_LIMIT }} characters long. It has ${{ length: meaning.length }}.`;
@@ -413,15 +413,15 @@ export function vocabularyDraftProblem(draft: VocabularyDraft): string | Msg | n
     : null;
 }
 
-/** The change that saves an open term, or null while it lacks a name or a meaning, or is too long. */
-export function vocabularyPutOf({ asRead, draft }: OpenVocabularyTerm) {
+/** The change that saves an open entry; null while it lacks a Korean name or a meaning, or is too long. */
+export function vocabularyPutOf({ asRead, draft }: OpenVocabularyEntry) {
   const entry = vocabularyEntryOf(draft);
-  return entry.term.length === 0 ||
+  return entry.koreanName.length === 0 ||
     entry.meaning.length === 0 ||
     vocabularyDraftProblem(draft) !== null
     ? null
     : ContextAgentProjectVocabularyCommand.cases.Put.make({
         ...entry,
-        ...(asRead === null ? {} : { replaces: asRead.term, asRead }),
+        ...(asRead === null ? {} : { replaces: asRead.koreanName, asRead }),
       });
 }

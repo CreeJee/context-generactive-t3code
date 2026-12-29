@@ -27,7 +27,6 @@ import {
   ContextAgentProjectOverlaySummary,
   ContextAgentProjectQuestion,
   ContextAgentProjectVocabularyCommand,
-  ContextAgentProjectVocabularyEntry,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
   type ContextAgentReadMemoryEvidenceInput,
@@ -36,6 +35,7 @@ import {
   type ContextAgentRunProjectKnowledgeJobInput,
   type ContextAgentSearchProjectMemoryInput,
   ContextAgentTopicSummary,
+  ContextAgentVocabularyEntry,
   ContextAgentWikiCompileState,
 } from "@t3tools/contracts/contextAgentSettings";
 import * as Arr from "effect/Array";
@@ -83,8 +83,8 @@ const EngineProjectWiki = Schema.Struct({
     knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
     adrs: ReadableItems(EngineAdr),
   }),
-  // Whole terms: a change names the term as it was read, and saving writes all of it back.
-  vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
+  // Whole entries: a change gives the entry as it was read, and saving writes all of it back.
+  vocabulary: Schema.Array(ContextAgentVocabularyEntry),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: MarkdownText })),
   conflicts: ReadableItems(EngineWikiConflict),
   overlays: ReadableItems(
@@ -181,9 +181,7 @@ export const editProjectVocabulary = Effect.fn("EngineKnowledge.editProjectVocab
       "Update and restart the context-agent app to change the vocabulary.",
     );
   }
-  const vocabulary = yield* readAppSettingAnswer(Schema.Array(ContextAgentProjectVocabularyEntry))(
-    answer,
-  );
+  const vocabulary = yield* readAppSettingAnswer(Schema.Array(ContextAgentVocabularyEntry))(answer);
   return { vocabulary };
 });
 

@@ -532,7 +532,7 @@ function providerThreadLoadKey(input: {
   return JSON.stringify({
     providerThread: providerThreadRuntimeKey(input.providerThread),
     modelSelection: modelSelection ?? null,
-    // A term saved to the vocabulary reaches the agent with its next turn or process; the loaded
+    // An entry saved to the vocabulary reaches the agent with its next turn or process; the loaded
     // conversation stays as it is.
     runtimePolicy:
       input.runtimePolicy === undefined

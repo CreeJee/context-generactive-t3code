@@ -735,10 +735,10 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
           modulePaths: ["src/parser.ts"],
         },
       ],
-      vocabularyTerms: [
+      vocabularyEntries: [
         {
-          domainTerm: "토큰",
-          codeTerm: "Token",
+          koreanName: "토큰",
+          englishName: "Token",
           meaning: "Lexical token unit",
           forbiddenSynonyms: ["Lexeme"],
         },

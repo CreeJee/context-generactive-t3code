@@ -161,7 +161,7 @@ describe("context-agent Goal waits", () => {
       domainPages: [],
       knowledgeArticles: [],
       adrs: [],
-      vocabularyTerms: [],
+      vocabularyEntries: [],
       removedEntries: [],
       conflicts: [],
     };

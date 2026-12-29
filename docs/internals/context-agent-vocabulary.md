@@ -46,16 +46,17 @@ a command, an attempt or a message ended is its `Result`.
 The project wiki separates product behavior (no repository paths, file extensions, or commit hashes)
 from developer architecture decisions, and bridges the two with a shared vocabulary.
 
-| Layer     | Term                 | Avoid                      | Meaning                                                                                                                                       |
-| --------- | -------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain    | `Domain Page`        | —                          | A code-free topic page holding a Korean concept summary and its `Domain Rule` entries.                                                        |
-| Domain    | `Domain Rule`        | —                          | A normative product or business rule on a `Domain Page`, backed by provenance.                                                                |
-| Domain    | `Knowledge Article`  | —                          | Reusable, non-normative background context. Distinct from normative `Domain Rule` entries and technical `ADR` records.                        |
-| Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.               |
-| Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a card agent instead of blocking on a `Domain Question`.                                        |
-| Developer | `ADR`                | —                          | An architecture decision record with module paths, invariants, and rejected alternatives.                                                     |
-| Developer | `Developer Decision` | `HumanDecision`            | A Goal-board choice a developer resolves when execution hits a runtime, conflict, spec verification, retry, or protected-branch gate.         |
-| Bridge    | `Vocabulary`         | `Glossary`, `ProjectTerms` | Shared terms and phrases (`term`, optional `codeTerm`, `meaning`, `forbiddenSynonyms`) read by engine runs and Claude/Codex threads with MCP. |
+| Layer     | Term                 | Avoid                      | Meaning                                                                                                                               |
+| --------- | -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain    | `Domain Page`        | —                          | A code-free topic page holding a Korean concept summary and its `Domain Rule` entries.                                                |
+| Domain    | `Domain Rule`        | —                          | A normative product or business rule on a `Domain Page`, backed by provenance.                                                        |
+| Domain    | `Knowledge Article`  | —                          | Reusable, non-normative background context. Distinct from normative `Domain Rule` entries and technical `ADR` records.                |
+| Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.       |
+| Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a card agent instead of blocking on a `Domain Question`.                                |
+| Developer | `ADR`                | —                          | An architecture decision record with module paths, invariants, and rejected alternatives.                                             |
+| Developer | `Developer Decision` | `HumanDecision`            | A Goal-board choice a developer resolves when execution hits a runtime, conflict, spec verification, retry, or protected-branch gate. |
+| Bridge    | `Vocabulary`         | `Glossary`, `ProjectTerms` | The project's list of `Vocabulary entry` records, read by engine runs and Claude/Codex threads with MCP.                              |
+| Bridge    | `Vocabulary entry`   | `Term`, `ProjectTerm`      | One word or phrase: its `koreanName`, the optional `englishName` code uses, its `meaning` and `forbiddenSynonyms`.                    |
 
 ### Wiki lifecycle
 

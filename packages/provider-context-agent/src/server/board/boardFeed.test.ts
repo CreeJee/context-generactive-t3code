@@ -73,7 +73,7 @@ const NO_WIKI_CHANGES = {
   domainRules: NO_CHANGES,
   knowledgeArticles: NO_CHANGES,
   adrs: { ...NO_CHANGES, superseded: [] },
-  vocabularyTerms: NO_CHANGES,
+  vocabularyEntries: NO_CHANGES,
 };
 
 const goalArtifact = (statement: string, status = "active") => ({
@@ -1069,7 +1069,7 @@ describe("context-agent board feed", () => {
             state: { type: "Pending" },
           },
         ];
-        const longTerm = "토큰".repeat(150);
+        const longName = "토큰".repeat(150);
         engine.state.wiki = {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
@@ -1143,18 +1143,18 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
-            vocabularyTerms: [
+            vocabularyEntries: [
               {
                 value: {
-                  domainTerm: longTerm,
-                  codeTerm: "Token",
+                  koreanName: longName,
+                  englishName: "Token",
                   meaning: "Lexical unit",
                   forbiddenSynonyms: ["Lexeme"],
                   provenance: { source: "user", quote: "Use Token" },
                 },
                 fromOverlay: true,
               },
-              { value: { domainTerm: "broken" }, fromOverlay: true },
+              { value: { koreanName: "broken" }, fromOverlay: true },
             ],
           },
           diff: {
@@ -1170,10 +1170,10 @@ describe("context-agent board feed", () => {
               ...NO_WIKI_CHANGES.adrs,
               superseded: [{ adrId: "ADR-002", title: "Recursive descent" }],
             },
-            vocabularyTerms: {
+            vocabularyEntries: {
               ...NO_CHANGES,
-              added: [{ domainTerm: longTerm, codeTerm: "Token" }],
-              removed: [{ domainTerm: "낱말", codeTerm: "Word" }],
+              added: [{ koreanName: longName, englishName: "Token" }],
+              removed: [{ koreanName: "낱말", englishName: "Word" }],
             },
           },
           conflicts: [
@@ -1283,13 +1283,13 @@ describe("context-agent board feed", () => {
             key: "parser/parser.loose",
             name: "parser/parser.loose Skip trailing tokens",
           },
-          { kind: "vocabulary_term", key: "낱말", name: "낱말 ↔ Word" },
+          { kind: "vocabulary_entry", key: "낱말", name: "낱말 ↔ Word" },
         ]);
         assert.strictEqual(opened?.wiki?.adrs.length, 1);
         assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
         assert.deepEqual(
-          opened?.wiki?.vocabularyTerms.map(({ domainTerm }) => domainTerm),
-          [longTerm],
+          opened?.wiki?.vocabularyEntries.map(({ koreanName }) => koreanName),
+          [longName],
         );
         assert.deepEqual(opened?.wiki?.conflicts, [
           ContextAgentWikiConflict.cases.OverlayOverlap.make({
@@ -1324,7 +1324,7 @@ describe("context-agent board feed", () => {
               },
             ],
             adrs: [],
-            vocabularyTerms: [],
+            vocabularyEntries: [],
           },
           diff: {
             ...NO_WIKI_CHANGES,
@@ -1351,7 +1351,7 @@ describe("context-agent board feed", () => {
         engine.state.wiki = {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
-          view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyTerms: [] },
+          view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyEntries: [] },
           diff: {
             ...NO_WIKI_CHANGES,
             domainPages: { ...NO_CHANGES, removed: [{ slug: "billing", title: "Billing" }] },
@@ -1502,7 +1502,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyTerms: [] },
+        view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyEntries: [] },
         diff: NO_WIKI_CHANGES,
         conflicts: [],
       };

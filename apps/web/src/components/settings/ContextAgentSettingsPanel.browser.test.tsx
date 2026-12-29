@@ -810,7 +810,12 @@ describe("ContextAgentSettingsPanel", () => {
           },
         ],
         vocabulary: [
-          { term: "주문", codeTerm: "Order", meaning: "Confirmed purchase", forbiddenSynonyms: [] },
+          {
+            koreanName: "주문",
+            englishName: "Order",
+            meaning: "Confirmed purchase",
+            forbiddenSynonyms: [],
+          },
         ],
         diffSummaryMarkdown: "+ rule refund/r2",
         conflicts: [],
@@ -964,7 +969,7 @@ describe("ContextAgentSettingsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Vocabulary 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Edit “주문”" }));
     await userEvent.fill(screen.getByLabelText("Expressions to avoid"), "Purchase\nBuy");
-    // What was typed is still there after a look at another part and a filter that hides the term.
+    // What was typed is still there after a look at another part and a filter that hides the entry.
     await userEvent.click(screen.getByRole("button", { name: "Questions 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Vocabulary 1" }));
     await userEvent.fill(screen.getByLabelText("Filter the wiki"), "no such word");
@@ -978,14 +983,14 @@ describe("ContextAgentSettingsPanel", () => {
         input: expect.objectContaining({
           projectId: "web",
           command: ContextAgentProjectVocabularyCommand.cases.Put.make({
-            term: "주문",
-            codeTerm: "Order",
+            koreanName: "주문",
+            englishName: "Order",
             meaning: "Confirmed purchase",
             forbiddenSynonyms: ["Purchase", "Buy"],
             replaces: "주문",
             asRead: {
-              term: "주문",
-              codeTerm: "Order",
+              koreanName: "주문",
+              englishName: "Order",
               meaning: "Confirmed purchase",
               forbiddenSynonyms: [],
             },

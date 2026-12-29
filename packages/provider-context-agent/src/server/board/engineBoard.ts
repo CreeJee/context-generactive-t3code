@@ -68,7 +68,7 @@ import {
   EngineDomainQuestion,
   EngineKnowledgeArticle,
   EngineQuestionBundle,
-  EngineVocabularyTerm,
+  EngineVocabularyEntry,
   EngineWikiChanges,
   EngineWikiConflict,
   MarkdownText,
@@ -528,7 +528,7 @@ const EngineGoalWiki = readAs(
       domainPages: ReadableItems(EngineDomainPage),
       knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
       adrs: ReadableItems(EngineAdr),
-      vocabularyTerms: ReadableItems(EngineVocabularyTerm),
+      vocabularyEntries: ReadableItems(EngineVocabularyEntry),
     }),
     diff: EngineWikiChanges,
     conflicts: ReadableItems(EngineWikiConflict),
@@ -538,12 +538,12 @@ const EngineGoalWiki = readAs(
     wiki: Schema.toType(ContextAgentGoalWiki),
   }),
   ({ goalInstanceId, overlayStatus, view, diff, conflicts }) => {
-    const { domainPages, domainRules, knowledgeArticles, adrs, vocabularyTerms } = diff;
+    const { domainPages, domainRules, knowledgeArticles, adrs, vocabularyEntries } = diff;
     const setPages = keysOf(domainPages.added, domainPages.modified);
     const setRules = keysOf(domainRules.added, domainRules.modified);
     const setArticles = keysOf(knowledgeArticles.added, knowledgeArticles.modified);
     const setAdrs = keysOf(adrs.added, adrs.modified, adrs.superseded);
-    const setTerms = keysOf(vocabularyTerms.added, vocabularyTerms.modified);
+    const setVocabularyEntries = keysOf(vocabularyEntries.added, vocabularyEntries.modified);
     const removedFromSpec = [
       ...domainPages.removed,
       ...domainRules.removed,
@@ -571,10 +571,10 @@ const EngineGoalWiki = readAs(
           .map(({ value }) => value)
           .filter(({ slug }) => setArticles.has(slug)),
         adrs: view.adrs.map(({ value }) => value).filter(({ adrId }) => setAdrs.has(adrId)),
-        vocabularyTerms: view.vocabularyTerms
+        vocabularyEntries: view.vocabularyEntries
           .map(({ value }) => value)
-          .filter(({ domainTerm }) => setTerms.has(domainTerm)),
-        removedEntries: [...removedFromSpec, ...vocabularyTerms.removed],
+          .filter(({ koreanName }) => setVocabularyEntries.has(koreanName)),
+        removedEntries: [...removedFromSpec, ...vocabularyEntries.removed],
         conflicts,
       },
     };

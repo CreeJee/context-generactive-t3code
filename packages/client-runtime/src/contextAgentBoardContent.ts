@@ -312,7 +312,7 @@ export const toolApprovalReasonText = (
 
 /** How much the Goal's draft spec changes, for the person approving it. */
 export function wikiSpecDraftText(
-  { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries }: ContextAgentGoalWiki,
+  { domainPages, knowledgeArticles, adrs, vocabularyEntries, removedEntries }: ContextAgentGoalWiki,
   resolve: M = mSource,
 ): string {
   const counts = [
@@ -322,7 +322,10 @@ export function wikiSpecDraftText(
       text: msg`Background knowledge: ${{ count: knowledgeArticles.length }}`,
     },
     { count: adrs.length, text: msg`ADRs: ${{ count: adrs.length }}` },
-    { count: vocabularyTerms.length, text: msg`Vocabulary: ${{ count: vocabularyTerms.length }}` },
+    {
+      count: vocabularyEntries.length,
+      text: msg`Vocabulary: ${{ count: vocabularyEntries.length }}`,
+    },
     { count: removedEntries.length, text: msg`Removed: ${{ count: removedEntries.length }}` },
   ];
   return counts

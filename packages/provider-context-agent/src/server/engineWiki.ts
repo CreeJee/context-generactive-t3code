@@ -20,7 +20,7 @@ import {
   ContextAgentWikiRejectedAlternative,
   ContextAgentWikiRemovedEntry,
   ContextAgentWikiSpecAnchor,
-  ContextAgentWikiVocabularyTerm,
+  ContextAgentWikiVocabularyEntry,
 } from "@t3tools/contracts/contextAgentBoard";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
@@ -96,10 +96,10 @@ export const EngineAdr = listedEntry(
   ),
 );
 
-/** Its names stay whole: a Goal's changes tell which term they are about by its name. */
-export const EngineVocabularyTerm = listedEntry(
+/** Its names stay whole: a Goal's changes tell which entry they are about by its koreanName. */
+export const EngineVocabularyEntry = listedEntry(
   Schema.Struct({
-    ...ContextAgentWikiVocabularyTerm.fields,
+    ...ContextAgentWikiVocabularyEntry.fields,
     meaning: NoteText,
     provenance: Schema.optionalKey(EngineWikiProvenance),
   }),
@@ -166,11 +166,14 @@ export const EngineWikiChanges = Schema.Struct({
     ),
   ),
   adrs: Schema.Struct({ ...Changes(ChangedAdrs).fields, superseded: ChangedAdrs }),
-  vocabularyTerms: Changes(
+  vocabularyEntries: Changes(
     ChangedEntries(
-      "vocabulary_term",
-      { domainTerm: Schema.String, codeTerm: Schema.String },
-      ({ domainTerm, codeTerm }) => ({ key: domainTerm, name: `${domainTerm} ↔ ${codeTerm}` }),
+      "vocabulary_entry",
+      { koreanName: Schema.String, englishName: Schema.String },
+      ({ koreanName, englishName }) => ({
+        key: koreanName,
+        name: `${koreanName} ↔ ${englishName}`,
+      }),
     ),
   ),
 });

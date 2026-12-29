@@ -47,11 +47,12 @@ const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
     "The context-agent app cannot run this model. Check that its provider is signed in and that the model and effort are right.",
   project_not_found: "The context-agent app no longer has this project.",
   wiki_proposal_not_pending: "These proposed wiki entries are no longer waiting for approval.",
-  vocabulary_term_not_found: "The vocabulary no longer has this term.",
-  vocabulary_term_taken: "The vocabulary already has a term with this name or English name.",
-  vocabulary_term_changed:
-    "This term was changed elsewhere since you opened it. Your list has been refreshed.",
-  vocabulary_full: "The vocabulary is full. Remove a term first.",
+  vocabulary_entry_not_found: "The vocabulary no longer has this entry.",
+  vocabulary_name_taken:
+    "The vocabulary already has an entry with this Korean name or English name.",
+  vocabulary_entry_changed:
+    "This entry was changed elsewhere since you opened it. Your list has been refreshed.",
+  vocabulary_full: "The vocabulary is full. Remove an entry first.",
   settings_failed: "The context-agent app could not save the setting. Try again in a moment.",
   storage_failed: "The context-agent app could not save the setting. Try again in a moment.",
   schedule_storage_failed:
