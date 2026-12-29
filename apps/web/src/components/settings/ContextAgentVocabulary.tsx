@@ -143,7 +143,7 @@ export function ContextAgentVocabulary(props: {
               <TableHead>
                 {gt({ context: "a word or phrase in the project's vocabulary" })`Term`}
               </TableHead>
-              <TableHead>{gt`Code name`}</TableHead>
+              <TableHead>{gt`English name`}</TableHead>
               <TableHead className="min-w-56">{gt`Meaning`}</TableHead>
               <TableHead>{gt`Expressions to avoid`}</TableHead>
               <TableHead />
@@ -236,7 +236,7 @@ function VocabularyForm(props: {
       )}
       <div className="grid gap-2.5 sm:grid-cols-2">
         {field("term", gt({ context: "a word or phrase in the project's vocabulary" })`Term`)}
-        {field("codeTerm", gt`Code name`, gt`Leave empty when the code has none`)}
+        {field("codeTerm", gt`English name`, gt`Names in code follow it. Optional`)}
       </div>
       {field("meaning", gt`Meaning`)}
       <div className="flex flex-col gap-1">
