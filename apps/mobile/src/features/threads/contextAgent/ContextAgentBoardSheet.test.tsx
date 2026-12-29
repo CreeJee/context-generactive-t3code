@@ -511,9 +511,9 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       "All remaining cards are on hold: release a card to continue.",
     );
     expect(heldSheet.container.textContent).toContain(
-      "2 checks ended without a verdict and wait to run again.",
+      "2 verifications ended without a verdict and wait to run again.",
     );
-    await heldSheet.press("Check again");
+    await heldSheet.press("Verify again");
     expect(board.sent).toEqual([
       {
         environmentId,

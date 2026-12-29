@@ -277,7 +277,7 @@ function CardTask(props: BoardContext & { readonly cardId: string }) {
       )}
       {details.acceptanceCriteria.length === 0 ? null : (
         <div>
-          <p className="font-medium text-muted-foreground">{gt`Done when`}</p>
+          <p className="font-medium text-muted-foreground">{gt`Acceptance criteria`}</p>
           <ul className="ms-4 list-disc text-foreground/85">
             {details.acceptanceCriteria.map((criterion, index) => (
               // oxlint-disable-next-line react/no-array-index-key -- criteria have no identity besides position
@@ -517,7 +517,7 @@ export function GoalBoardView(props: {
         {board.outcomes.length === 0 ? null : (
           <section aria-labelledby="context-agent-board-outcomes" className="pt-2.5">
             <SectionHeading id="context-agent-board-outcomes">
-              <T context="heading of a context-agent Goal's outcomes">Outcomes</T>
+              <T context="heading of a Goal's expected results">Expected results</T>
             </SectionHeading>
             <ul className="flex flex-col gap-2 px-3">
               {board.outcomes.map((outcome) => (

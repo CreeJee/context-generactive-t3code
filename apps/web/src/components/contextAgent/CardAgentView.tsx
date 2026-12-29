@@ -170,7 +170,7 @@ function CardAgentComposer(props: {
           )}
         >
           {closed
-            ? gt`Checks and merges take no messages after they end.`
+            ? gt`Verification and merge agents take no messages after they end.`
             : outcome === null
               ? null
               : cardAgentMessageOutcomeText(outcome, m)}

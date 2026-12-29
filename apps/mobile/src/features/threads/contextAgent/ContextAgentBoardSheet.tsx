@@ -350,7 +350,9 @@ function CardTask(props: BoardContext & { readonly cardId: string }) {
       )}
       {details.acceptanceCriteria.length === 0 ? null : (
         <View className="gap-0.5">
-          <Text className="font-t3-medium text-xs text-foreground-secondary">{gt`Done when`}</Text>
+          <Text className="font-t3-medium text-xs text-foreground-secondary">
+            {gt`Acceptance criteria`}
+          </Text>
           {details.acceptanceCriteria.map((criterion, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- criteria have no identity besides position
             <Text key={index} selectable className="text-xs leading-normal text-foreground">
@@ -543,7 +545,7 @@ function GoalBoard(
       {board.outcomes.length === 0 ? null : (
         <View className="gap-2">
           <GoalBoardHeading>
-            <T context="heading of a context-agent Goal's outcomes">Outcomes</T>
+            <T context="heading of a Goal's expected results">Expected results</T>
           </GoalBoardHeading>
           {board.outcomes.map((outcome) => (
             <OutcomeRow key={outcome.id} outcome={outcome} />

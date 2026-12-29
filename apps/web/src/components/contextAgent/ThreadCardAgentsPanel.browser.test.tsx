@@ -329,15 +329,15 @@ it("lists a context-agent thread's card agents, running ones apart from finished
 
   await expect.element(screen.getByText("Card agents · 2 running")).toBeVisible();
   const running = screen.getByRole("listitem");
-  // The card's own agent comes before the one checking it.
+  // The card's own agent comes before the one verifying it.
   await expect.element(running.nth(0)).toMatchTextContent(/^Write the parser/);
-  await expect.element(running.nth(1)).toMatchTextContent(/^Check Write the parser/);
+  await expect.element(running.nth(1)).toMatchTextContent(/^Verify Write the parser/);
   expect(running.all()).toHaveLength(2);
 
   const finished = screen.getByRole("button", { name: /Finished card agents/ });
   await expect.element(finished).toMatchTextContent("1 failed");
   await finished.click();
-  await expect.element(screen.getByText("Goal check")).toBeVisible();
+  await expect.element(screen.getByText("Goal verification")).toBeVisible();
   expect(screen.getByRole("listitem").all()).toHaveLength(4);
 });
 
@@ -382,14 +382,16 @@ it("opens an agent's conversation from its row and sends the agent a message", a
     .toBeVisible();
   await expect.element(view.getByRole("textbox")).toHaveValue("");
 
-  // A check that has ended takes no messages.
+  // A verification that has ended takes no messages.
   await screen.getByRole("button", { name: /Finished card agents/ }).click();
-  await screen.getByRole("button", { name: /^Goal check/ }).click();
-  const check = screen.getByRole("region", { name: "Goal check" });
+  await screen.getByRole("button", { name: /^Goal verification/ }).click();
+  const verification = screen.getByRole("region", { name: "Goal verification" });
   await expect
-    .element(check.getByText("Checks and merges take no messages after they end."))
+    .element(
+      verification.getByText("Verification and merge agents take no messages after they end."),
+    )
     .toBeVisible();
-  await expect.element(check.getByRole("textbox")).toBeDisabled();
+  await expect.element(verification.getByRole("textbox")).toBeDisabled();
 });
 
 it("lets a read-only client read an agent's conversation and older messages, not write", async () => {
@@ -456,7 +458,7 @@ it("opens the board from the Goal line, and a card to its details, task and agen
 
   await board.getByRole("button", { name: /Port the old tests/ }).click();
   await expect
-    .element(board.getByText("Failed repeatedly · Its check did not pass."))
+    .element(board.getByText("Failed repeatedly · It did not pass verification."))
     .toBeVisible();
   await expect.element(board.getByText("Two tests fail.")).toBeVisible();
   await expect.element(board.getByText("Failed attempts: 3")).toBeVisible();
@@ -465,7 +467,7 @@ it("opens the board from the Goal line, and a card to its details, task and agen
   await expect.element(board.getByText("/work/.worktrees/goal-1/c2")).toBeVisible();
 
   await board.getByRole("button", { name: /Write the parser/ }).click();
-  await expect.element(board.getByText("Serves O1")).toBeVisible();
+  await expect.element(board.getByText("Expected results: O1")).toBeVisible();
   await expect.element(board.getByText("After #1")).toBeVisible();
   await board.getByRole("button", { name: "Open agent" }).click();
   expect(
@@ -949,9 +951,9 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
     .element(heldBoard.getByText("All remaining cards are on hold: release a card to continue."))
     .toBeVisible();
   await expect
-    .element(heldBoard.getByText("2 checks ended without a verdict and wait to run again."))
+    .element(heldBoard.getByText("2 verifications ended without a verdict and wait to run again."))
     .toBeVisible();
-  await heldBoard.getByRole("button", { name: "Check again" }).click();
+  await heldBoard.getByRole("button", { name: "Verify again" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
     ContextAgentCommand.cases.RerunUnjudgedChecks.make({}),
   );

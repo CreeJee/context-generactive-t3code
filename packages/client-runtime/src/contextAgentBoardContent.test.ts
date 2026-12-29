@@ -166,7 +166,7 @@ it("words a card's place in the Plan and why it stopped", () => {
   const plan = board({ cards: [first, second] });
   expect(cardPlanLines(plan, first)).toEqual([]);
   expect(cardPlanLines(plan, second)).toEqual([
-    "Serves O1, O2",
+    "Expected results: O1, O2",
     "After #7, gone",
     "Commit 01234567",
   ]);

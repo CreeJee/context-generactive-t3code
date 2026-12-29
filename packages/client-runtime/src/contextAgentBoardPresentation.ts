@@ -89,7 +89,7 @@ export const BOARD_CARD_GROUP_LABELS = {
   approval: msg({ context: "group of context-agent board cards" })`Waiting for approval`,
   blocked: msg({ context: "group of context-agent board cards" })`Blocked`,
   in_progress: msg({ context: "group of context-agent board cards" })`In progress`,
-  verify: msg({ context: "group of context-agent board cards" })`Being checked`,
+  verify: msg({ context: "group of context-agent board cards" })`Being verified`,
   ready: msg({ context: "group of context-agent board cards" })`Ready`,
   backlog: msg({ context: "group of context-agent board cards" })`Backlog`,
   done: msg({ context: "group of context-agent board cards" })`Done`,
@@ -114,11 +114,11 @@ export const GOAL_BOARD_STATE_LABELS = {
 } satisfies Record<GoalBoardState, string | Msg>;
 
 export const OUTCOME_STATE_LABELS = {
-  unplanned: msg({ context: "state of a context-agent Goal outcome" })`No card serves it yet`,
-  in_progress: msg({ context: "state of a context-agent Goal outcome" })`Its cards are not done`,
-  awaiting_check: msg({ context: "state of a context-agent Goal outcome" })`Waiting for a check`,
-  met: msg({ context: "state of a context-agent Goal outcome" })`Met`,
-  not_met: msg({ context: "state of a context-agent Goal outcome" })`Not met`,
+  unplanned: msg({ context: "state of a Goal's expected result" })`No card serves it yet`,
+  in_progress: msg({ context: "state of a Goal's expected result" })`Its cards are not done`,
+  awaiting_check: msg({ context: "state of a Goal's expected result" })`Waiting for verification`,
+  met: msg({ context: "state of a Goal's expected result" })`Met`,
+  not_met: msg({ context: "state of a Goal's expected result" })`Not met`,
 } satisfies Record<ContextAgentOutcomeState, string | Msg>;
 
 export const CARD_STOP_LABELS = {
@@ -139,15 +139,15 @@ export const CARD_FAILURE_LABELS = {
   agent: msg("The agent's run failed."),
   cut_off: msg("The agent's run was cut off."),
   worktree: msg("Its worktree could not be prepared."),
-  verification: msg("Its check did not pass."),
-  goal_branch_kept_moving: msg("The Goal branch kept moving during its check."),
+  verification: msg("It did not pass verification."),
+  goal_branch_kept_moving: msg("The Goal branch kept moving during verification."),
   defect: msg("A bug stopped it."),
 } satisfies Record<ContextAgentCardFailure, string | Msg>;
 
 export const MERGE_STATE_LABELS = {
   resolving_conflict: msg("Resolving merge conflicts"),
-  verifying: msg("Checking the Goal branch"),
-  verify_failed: msg("The Goal branch check failed"),
+  verifying: msg("Verifying the Goal branch"),
+  verify_failed: msg("The Goal branch did not pass verification"),
   waiting_worktree: msg("Waiting for uncommitted changes in the target branch"),
   target_moving: msg("The target branch kept moving; trying again"),
   awaiting_decision: msg("Waiting for your decision to merge"),
@@ -299,7 +299,7 @@ const DECISION_TITLES = {
   ProtectedBranchMerge: msg("The Goal would merge into a protected branch"),
   MergeConflict: msg("Merging your branch into the Goal branch conflicted"),
   FileOverlap: msg("Another Goal changed the same files"),
-  SpecCheckRejected: msg("The blind spec check rejected the Goal branch twice."),
+  SpecCheckRejected: msg("The blind spec verification rejected the Goal branch twice."),
   PreReleaseReview: msg("Review the pre-release briefing before merging."),
 } satisfies Record<ContextAgentDecisionKind, string | Msg>;
 
@@ -311,7 +311,7 @@ export function decisionTitle(
   if (ContextAgentDecisionQuestion.guards.SpecCheckRejected(question)) {
     return question.check === "interface"
       ? resolve(msg("The blind interface review rejected the Goal branch twice."))
-      : resolve(msg("The behavioral spec check rejected the Goal branch twice."));
+      : resolve(msg("The behavioral spec verification rejected the Goal branch twice."));
   }
   if (ContextAgentDecisionQuestion.guards.PreReleaseReview(question)) {
     return resolve(
@@ -351,7 +351,7 @@ const KIND_CHOICE_LABELS: Partial<
   IntegrationConflict: {
     resolved: msg({
       context: "answer: the person resolved the card's conflict",
-    })`I resolved it; check again`,
+    })`I resolved it; verify again`,
   },
   MergeConflict: {
     resolved: msg({
@@ -408,7 +408,7 @@ export function decisionDetailText(
       ),
     SpecCheckRejected: ({ rejections, rejectionReason }) =>
       resolve(
-        msg`Rejected ${{ rejections }} times without passing the spec check: ${{ reason: rejectionReason }}`,
+        msg`Rejected ${{ rejections }} times without passing spec verification: ${{ reason: rejectionReason }}`,
       ),
     PreReleaseReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
       protectedBranch
@@ -490,7 +490,7 @@ export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mSour
   return Match.value(agent.role).pipe(
     Match.when("card", () => card),
     Match.when("card_verify", () =>
-      resolve(msg({ context: "a context-agent agent checking a card" })`Check ${{ card }}`),
+      resolve(msg({ context: "a context-agent agent verifying a card" })`Verify ${{ card }}`),
     ),
     Match.whenOr("outcome_verify", "goal_verify", "goal_merge", (role) =>
       cardAgentRoleLabel(role, resolve),
@@ -506,13 +506,19 @@ export function cardAgentRoleLabel(role: ContextAgentBoardAgentRole, resolve: M 
       resolve(msg({ context: "a context-agent agent doing a card's work" })`Card agent`),
     ),
     Match.when("card_verify", () =>
-      resolve(msg({ context: "a context-agent agent checking a card" })`Card check`),
+      resolve(msg({ context: "a context-agent agent verifying a card" })`Card verification`),
     ),
     Match.when("outcome_verify", () =>
-      resolve(msg({ context: "a context-agent agent checking a Goal outcome" })`Outcome check`),
+      resolve(
+        msg({
+          context: "a context-agent agent verifying a Goal's expected result",
+        })`Expected result verification`,
+      ),
     ),
     Match.when("goal_verify", () =>
-      resolve(msg({ context: "a context-agent agent checking the Goal branch" })`Goal check`),
+      resolve(
+        msg({ context: "a context-agent agent verifying the Goal branch" })`Goal verification`,
+      ),
     ),
     Match.when("goal_merge", () =>
       resolve(

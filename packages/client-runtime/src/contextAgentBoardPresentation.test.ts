@@ -173,7 +173,7 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
 
 it("words an answer by what it does for its kind of decision", () => {
   expect(m(decisionChoiceLabel("IntegrationConflict", "resolved"))).toBe(
-    "I resolved it; check again",
+    "I resolved it; verify again",
   );
   expect(m(decisionChoiceLabel("MergeConflict", "resolved"))).toBe("I resolved it; merge again");
   expect(m(decisionChoiceLabel("MergeConflict", "stop"))).toBe("Stop merging by itself");
