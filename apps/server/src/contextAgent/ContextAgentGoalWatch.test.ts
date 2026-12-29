@@ -57,7 +57,7 @@ const board = (
   goal: { statement: "Ship the parser", status },
   running: status === "active",
   paused: false,
-  loop: "healthy" as const,
+  orchestration: "healthy" as const,
   plannerStalled: false,
   targetBranch: null,
   merge: null,

@@ -221,21 +221,21 @@ export const ContextAgentGoalMerge = Schema.Struct({
 export type ContextAgentGoalMerge = typeof ContextAgentGoalMerge.Type;
 
 /**
- * Whether the board's loop runs well, retries after errors, or stopped after them and waits for a
+ * Whether the Goal's orchestration runs well, retries after errors, or stopped after them and waits for a
  * person to restart it.
  */
-export const ContextAgentBoardLoop = Schema.Literals(["healthy", "retrying", "stopped"]);
-export type ContextAgentBoardLoop = typeof ContextAgentBoardLoop.Type;
+export const ContextAgentGoalOrchestration = Schema.Literals(["healthy", "retrying", "stopped"]);
+export type ContextAgentGoalOrchestration = typeof ContextAgentGoalOrchestration.Type;
 
 /** The conversation's Goal and its Plan as a board. Long texts are cut short. */
 export const ContextAgentGoalBoard = Schema.Struct({
   /** Null while the conversation has no Goal, or its Goal could not be read. */
   goal: Schema.NullOr(Schema.Struct({ statement: Schema.String, status: ContextAgentGoalStatus })),
-  /** The Goal runs as a Goal board: its loop starts and verifies cards. */
+  /** The Goal runs as a Goal board: its orchestration starts and verifies cards. */
   running: Schema.Boolean,
   /** The user paused the Goal: no new card starts; cards already running finish. */
   paused: Schema.Boolean,
-  loop: ContextAgentBoardLoop,
+  orchestration: ContextAgentGoalOrchestration,
   /** The board stopped waking its planner, which met no new expected result several times in a row. */
   plannerStalled: Schema.Boolean,
   /** Every unfinished card is held or waits on a held dependency; nothing can run until released. */
@@ -737,8 +737,8 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("CancelCard", { cardId: Schema.String }),
   /** Answers a board agent's tool call that waits for a person. */
   Schema.TaggedStruct("AnswerApproval", { approvalId: Schema.String, approved: Schema.Boolean }),
-  /** Runs the board's loop again after it stopped on repeated errors. */
-  Schema.TaggedStruct("RestartLoop", {}),
+  /** Runs Goal orchestration again after it stopped on repeated errors. */
+  Schema.TaggedStruct("RestartOrchestration", {}),
   /** Runs again the verifications that ended without a verdict. */
   Schema.TaggedStruct("RerunUnjudgedVerifications", {}),
   /** Puts a backlog or ready card on hold so nothing starts it until released. */
@@ -785,7 +785,7 @@ export const ContextAgentCommandResult = Schema.Union([
   /** `requested`: the card was running, so its cancel waits for the Goal's planner. */
   Schema.TaggedStruct("CardCancelled", { requested: Schema.Boolean }),
   Schema.TaggedStruct("ApprovalAnswered", {}),
-  Schema.TaggedStruct("LoopRestarted", {}),
+  Schema.TaggedStruct("OrchestrationRestarted", {}),
   Schema.TaggedStruct("UnjudgedVerificationsRerun", {}),
   Schema.TaggedStruct("CardHoldChanged", { held: Schema.Boolean }),
   Schema.TaggedStruct("BoardStarted", {}),

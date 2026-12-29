@@ -222,112 +222,118 @@ describe("context-agent decisions and approvals", () => {
     }),
   );
 
-  it.effect("approves and cancels a card and restarts the loop through the running board", () =>
-    Effect.gen(function* () {
-      const approved = app(200, { type: "Applied", state: {} });
-      assert.strictEqual(
-        yield* changeRunningBoard(
-          approved.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
-        ),
-        "applied",
-      );
-      // A running card's cancel waits for the Goal's planner.
-      const requested = app(202, { type: "Requested", request: { id: 3 } });
-      assert.strictEqual(
-        yield* changeRunningBoard(
-          requested.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.Cancel.make({ cardId: "c9" }),
-        ),
-        "requested",
-      );
-      const restarted = app(200, { restarted: true });
-      assert.strictEqual(
-        yield* changeRunningBoard(
-          restarted.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.RestartLoop.make({}),
-        ),
-        "applied",
-      );
-      const held = app(200, { type: "Applied", state: {} });
-      assert.strictEqual(
-        yield* changeRunningBoard(
-          held.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
-        ),
-        "applied",
-      );
-      const released = app(200, { type: "Applied", state: {} });
-      assert.strictEqual(
-        yield* changeRunningBoard(
-          released.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.Release.make({ cardId: "c9" }),
-        ),
-        "applied",
-      );
-      assert.deepEqual(
-        [
-          ...approved.asked,
-          ...requested.asked,
-          ...restarted.asked,
-          ...held.asked,
-          ...released.asked,
-        ],
-        [
-          {
-            method: "POST",
-            url: `${SESSION_URL}/running-board`,
-            body: { type: "Approve", cardId: "c9" },
-          },
-          {
-            method: "POST",
-            url: `${SESSION_URL}/running-board`,
-            body: { type: "Cancel", cardId: "c9" },
-          },
-          { method: "POST", url: `${SESSION_URL}/running-board`, body: { type: "RestartLoop" } },
-          {
-            method: "POST",
-            url: `${SESSION_URL}/running-board`,
-            body: { type: "Hold", cardId: "c9" },
-          },
-          {
-            method: "POST",
-            url: `${SESSION_URL}/running-board`,
-            body: { type: "Release", cardId: "c9" },
-          },
-        ],
-      );
-      const gone = app(409, { error: "card_not_pending" });
-      const refused = yield* Effect.flip(
-        changeRunningBoard(
-          gone.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
-        ),
-      );
-      assert.strictEqual(refused.reason, "not_waiting");
-      const alreadyHeld = app(409, { error: "card_held" });
-      const holdRefused = yield* Effect.flip(
-        changeRunningBoard(
-          alreadyHeld.client,
-          "http://engine.test",
-          "session 1",
-          EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
-        ),
-      );
-      assert.strictEqual(holdRefused.reason, "not_waiting");
-    }),
+  it.effect(
+    "approves and cancels a card and restarts Goal orchestration through the running board",
+    () =>
+      Effect.gen(function* () {
+        const approved = app(200, { type: "Applied", state: {} });
+        assert.strictEqual(
+          yield* changeRunningBoard(
+            approved.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
+          ),
+          "applied",
+        );
+        // A running card's cancel waits for the Goal's planner.
+        const requested = app(202, { type: "Requested", request: { id: 3 } });
+        assert.strictEqual(
+          yield* changeRunningBoard(
+            requested.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.Cancel.make({ cardId: "c9" }),
+          ),
+          "requested",
+        );
+        const restarted = app(200, { restarted: true });
+        assert.strictEqual(
+          yield* changeRunningBoard(
+            restarted.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.RestartOrchestration.make({}),
+          ),
+          "applied",
+        );
+        const held = app(200, { type: "Applied", state: {} });
+        assert.strictEqual(
+          yield* changeRunningBoard(
+            held.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
+          ),
+          "applied",
+        );
+        const released = app(200, { type: "Applied", state: {} });
+        assert.strictEqual(
+          yield* changeRunningBoard(
+            released.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.Release.make({ cardId: "c9" }),
+          ),
+          "applied",
+        );
+        assert.deepEqual(
+          [
+            ...approved.asked,
+            ...requested.asked,
+            ...restarted.asked,
+            ...held.asked,
+            ...released.asked,
+          ],
+          [
+            {
+              method: "POST",
+              url: `${SESSION_URL}/running-board`,
+              body: { type: "Approve", cardId: "c9" },
+            },
+            {
+              method: "POST",
+              url: `${SESSION_URL}/running-board`,
+              body: { type: "Cancel", cardId: "c9" },
+            },
+            {
+              method: "POST",
+              url: `${SESSION_URL}/running-board`,
+              body: { type: "RestartOrchestration" },
+            },
+            {
+              method: "POST",
+              url: `${SESSION_URL}/running-board`,
+              body: { type: "Hold", cardId: "c9" },
+            },
+            {
+              method: "POST",
+              url: `${SESSION_URL}/running-board`,
+              body: { type: "Release", cardId: "c9" },
+            },
+          ],
+        );
+        const gone = app(409, { error: "card_not_pending" });
+        const refused = yield* Effect.flip(
+          changeRunningBoard(
+            gone.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
+          ),
+        );
+        assert.strictEqual(refused.reason, "not_waiting");
+        const alreadyHeld = app(409, { error: "card_held" });
+        const holdRefused = yield* Effect.flip(
+          changeRunningBoard(
+            alreadyHeld.client,
+            "http://engine.test",
+            "session 1",
+            EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
+          ),
+        );
+        assert.strictEqual(holdRefused.reason, "not_waiting");
+      }),
   );
 
   it.effect("reads stageOnly, planStatus, allHeld, commitSha and starts staged boards", () =>

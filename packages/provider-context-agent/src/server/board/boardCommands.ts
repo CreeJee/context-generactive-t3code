@@ -1,6 +1,6 @@
 /**
  * What a person does to a conversation's board, as commands to the context-agent app: messages to
- * its agents, answers it waits for, and changes of its cards, its loop and its spec.
+ * its agents, answers it waits for, and changes of its cards, its orchestration and its spec.
  *
  * @module provider-context-agent/server/board/boardCommands
  */
@@ -161,13 +161,13 @@ export const answerToolApproval = (
     }),
   );
 
-/** What a person does to a card or the board's loop, as `POST …/running-board` takes it. */
+/** What a person does to a card or Goal orchestration, as `POST …/running-board` takes it. */
 export const EngineRunningBoardCommand = JsonTaggedUnion({
   Approve: { cardId: Schema.String },
   Cancel: { cardId: Schema.String },
   Hold: { cardId: Schema.String },
   Release: { cardId: Schema.String },
-  RestartLoop: {},
+  RestartOrchestration: {},
   RerunUnjudgedVerifications: {},
 });
 export type EngineRunningBoardCommand = typeof EngineRunningBoardCommand.Type;
@@ -178,11 +178,11 @@ const nameOfRunningBoardCommand = EngineRunningBoardCommand.match({
   Cancel: cardChange,
   Hold: cardChange,
   Release: cardChange,
-  RestartLoop: () => "the restart",
+  RestartOrchestration: () => "the restart",
   RerunUnjudgedVerifications: () => "the rerun of the unjudged verifications",
 });
 
-/** A change was applied, or stored for the Goal's planner; what runs the loop always applies. */
+/** A change was applied, or stored for the Goal's planner; what restarts Goal orchestration always applies. */
 const RunningBoardChange = Schema.Literals(["applied", "requested"]);
 const applied = () => "applied" as const;
 const readRunningBoardChange = readCommandAnswer(
@@ -198,7 +198,7 @@ const readRunningBoardChange = readCommandAnswer(
 );
 
 /**
- * Approves, cancels, holds or releases a card, restarts the board's loop, or reruns verifications
+ * Approves, cancels, holds or releases a card, restarts Goal orchestration, or reruns verifications
  * that ended without a verdict. The Goal's planner reconciles a change to a running card, which is
  * only `requested` until then.
  */

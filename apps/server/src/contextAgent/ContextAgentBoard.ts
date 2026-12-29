@@ -211,8 +211,11 @@ const make = Effect.gen(function* () {
           answerToolApproval(httpClient, appUrl, sessionId, answer),
           results.ApprovalAnswered.make({}),
         ),
-      RestartLoop: () =>
-        Effect.as(change(runningBoard.RestartLoop.make({})), results.LoopRestarted.make({})),
+      RestartOrchestration: () =>
+        Effect.as(
+          change(runningBoard.RestartOrchestration.make({})),
+          results.OrchestrationRestarted.make({}),
+        ),
       RerunUnjudgedVerifications: () =>
         Effect.as(
           change(runningBoard.RerunUnjudgedVerifications.make({})),

@@ -137,7 +137,7 @@
     "upstreamPending": false,
     "otherGoals": []
   },
-  "loop": {
+  "orchestration": {
     "type": "Healthy"
   },
   "plannerStalled": false,

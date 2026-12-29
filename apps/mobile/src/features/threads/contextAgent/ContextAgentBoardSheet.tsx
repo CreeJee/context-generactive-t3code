@@ -86,7 +86,7 @@ const EXPECTED_RESULT_STATE_SYMBOLS = {
 
 const NOTICE_SYMBOLS = {
   paused: "pause",
-  loop: "exclamationmark.triangle",
+  orchestration: "exclamationmark.triangle",
   planner: "exclamationmark.triangle",
   all_held: "exclamationmark.triangle",
   unjudged: "exclamationmark.triangle",
@@ -198,7 +198,7 @@ function BoardNoticeRow(props: BoardContext & { readonly notice: BoardNotice }) 
   );
 }
 
-/** What the board's loop, its planner and the Goal's merge need a person to know. */
+/** What the Goal's orchestration, its planner and the Goal's merge need a person to know. */
 function BoardNotices(props: BoardContext) {
   const notices = boardNotices(props.board);
   if (notices.length === 0) return null;

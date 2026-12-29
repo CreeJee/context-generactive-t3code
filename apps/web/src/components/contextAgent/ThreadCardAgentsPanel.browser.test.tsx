@@ -107,7 +107,7 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         ApproveCard: () => results.CardApproved.make({}),
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
-        RestartLoop: () => results.LoopRestarted.make({}),
+        RestartOrchestration: () => results.OrchestrationRestarted.make({}),
         RerunUnjudgedVerifications: () => results.UnjudgedVerificationsRerun.make({}),
         HoldCard: () => results.CardHoldChanged.make({ held: true }),
         ReleaseCard: () => results.CardHoldChanged.make({ held: false }),
@@ -191,7 +191,7 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
       goal: { statement: "Ship the new parser", status: "active" },
       running: true,
       paused: false,
-      loop: "healthy",
+      orchestration: "healthy",
       plannerStalled: false,
       targetBranch: "main",
       merge: null,
@@ -585,11 +585,11 @@ it("answers a card's decision on its row and asks again when the facts changed",
   expect(answered).toMatchObject({ requestId: "r-merge", factsSeq: 2, choice: "create_pr" });
 });
 
-it("approves and cancels a card, answers a tool call and restarts a stopped loop", async () => {
+it("approves and cancels a card, answers a tool call and restarts a stopped orchestration", async () => {
   setup("contextAgent");
   withWaits();
   if (state.board?.board != null) {
-    state.board = { ...state.board, board: { ...state.board.board, loop: "stopped" } };
+    state.board = { ...state.board, board: { ...state.board.board, orchestration: "stopped" } };
   }
   await using screen = await render(<ThreadWithPanel />);
 
@@ -623,7 +623,7 @@ it("approves and cancels a card, answers a tool call and restarts a stopped loop
     ContextAgentCommand.cases.ApproveCard.make({ cardId: "c3" }),
     ContextAgentCommand.cases.CancelCard.make({ cardId: "c3" }),
     ContextAgentCommand.cases.AnswerApproval.make({ approvalId: "call-1", approved: false }),
-    ContextAgentCommand.cases.RestartLoop.make({}),
+    ContextAgentCommand.cases.RestartOrchestration.make({}),
   ]);
 });
 
@@ -631,7 +631,7 @@ it("shows a read-only client what waits, without the answers", async () => {
   setup("contextAgent", { canOperate: false });
   withWaits();
   if (state.board?.board != null) {
-    state.board = { ...state.board, board: { ...state.board.board, loop: "stopped" } };
+    state.board = { ...state.board, board: { ...state.board.board, orchestration: "stopped" } };
   }
   await using screen = await render(<ThreadWithPanel />);
 

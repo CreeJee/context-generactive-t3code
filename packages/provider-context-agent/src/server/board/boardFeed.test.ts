@@ -93,7 +93,7 @@ const parserBoard: ContextAgentGoalBoard = {
   goal: { statement: "Ship the parser", status: "active" },
   running: true,
   paused: false,
-  loop: "healthy",
+  orchestration: "healthy",
   plannerStalled: false,
   allHeld: false,
   unjudgedVerifications: 0,
@@ -695,7 +695,7 @@ describe("context-agent board feed", () => {
         {
           running: board.running,
           paused: board.paused,
-          loop: board.loop,
+          orchestration: board.orchestration,
           plannerStalled: board.plannerStalled,
           targetBranch: board.targetBranch,
           merge: board.merge,
@@ -703,7 +703,7 @@ describe("context-agent board feed", () => {
         {
           running: true,
           paused: false,
-          loop: "healthy",
+          orchestration: "healthy",
           plannerStalled: false,
           targetBranch: "main",
           merge: null,
@@ -763,158 +763,162 @@ describe("context-agent board feed", () => {
     }),
   );
 
-  it.effect("reads holds, approvals, the merge and a stopped loop, and skips unknown cards", () =>
-    Effect.gen(function* () {
-      const engine = yield* makeEngine;
-      engine.state.board = {
-        plan: { version: 3, status: "executing", summary: "Parse it" },
-        cards: [
-          {
-            card: planCard({
-              id: "a",
-              title: "Write the lexer",
+  it.effect(
+    "reads holds, approvals, the merge and a stopped orchestration, and skips unknown cards",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* makeEngine;
+        engine.state.board = {
+          plan: { version: 3, status: "executing", summary: "Parse it" },
+          cards: [
+            {
+              card: planCard({
+                id: "a",
+                title: "Write the lexer",
+                status: "backlog",
+                hold: { by: { type: "User" }, at: "2026-12-06T10:00:00.000Z" },
+              }),
+            },
+            { card: planCard({ id: "b", title: "A newer column", status: "archived" }) },
+            { card: null },
+            {
+              card: planCard({
+                id: "c",
+                title: "Rewrite billing",
+                status: "backlog",
+                approval: {
+                  requestedBy: { type: "Run", runId: "run-1" },
+                  at: "2026-12-06T10:00:00.000Z",
+                  review: { decision: "block", reason: "It touches billing." },
+                },
+              }),
+            },
+          ],
+          expectedResults: [
+            { id: "O1", text: "The parser ships", status: { type: "Met", summary: "Tests pass." } },
+            { id: "O2", text: "A newer state", status: { type: "Reverifying" } },
+          ],
+          history: [],
+          pendingChanges: [],
+        };
+        engine.state.runningBoard = {
+          active: true,
+          goalInstanceId: "goal-1",
+          mode: "worktree",
+          goalChange: null,
+          cards: [
+            {
+              cardId: "a",
               status: "backlog",
-              hold: { by: { type: "User" }, at: "2026-12-06T10:00:00.000Z" },
-            }),
+              reason: { type: "MergeConflict", files: ["src/lexer.ts", "src/token.ts"] },
+              failures: 1,
+              replans: 0,
+              conflictRounds: 1,
+            },
+          ],
+          schedule: {
+            targetBranch: "main",
+            dependsOn: [],
+            waitingOn: [],
+            merge: { type: "PullRequestCreated", url: "https://forge.test/pr/7" },
+            upstreamPending: false,
+            otherGoals: [],
           },
-          { card: planCard({ id: "b", title: "A newer column", status: "archived" }) },
-          { card: null },
-          {
-            card: planCard({
-              id: "c",
-              title: "Rewrite billing",
-              status: "backlog",
-              approval: {
-                requestedBy: { type: "Run", runId: "run-1" },
-                at: "2026-12-06T10:00:00.000Z",
-                review: { decision: "block", reason: "It touches billing." },
-              },
-            }),
-          },
-        ],
-        expectedResults: [
-          { id: "O1", text: "The parser ships", status: { type: "Met", summary: "Tests pass." } },
-          { id: "O2", text: "A newer state", status: { type: "Reverifying" } },
-        ],
-        history: [],
-        pendingChanges: [],
-      };
-      engine.state.runningBoard = {
-        active: true,
-        goalInstanceId: "goal-1",
-        mode: "worktree",
-        goalChange: null,
-        cards: [
-          {
-            cardId: "a",
-            status: "backlog",
-            reason: { type: "MergeConflict", files: ["src/lexer.ts", "src/token.ts"] },
-            failures: 1,
-            replans: 0,
-            conflictRounds: 1,
-          },
-        ],
-        schedule: {
-          targetBranch: "main",
-          dependsOn: [],
-          waitingOn: [],
-          merge: { type: "PullRequestCreated", url: "https://forge.test/pr/7" },
-          upstreamPending: false,
-          otherGoals: [],
-        },
-        loop: { type: "Exhausted", error: "BoardStorageFailed" },
-        plannerStalled: true,
-        goalPaused: true,
-        unjudgedExpectedResults: [],
-      };
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
-      const scope = yield* Scope.make();
-      const seen = yield* watch(feeds.subscribe(target), scope);
-      (yield* Queue.take(engine.streams)).send(ready);
-      const board = (yield* Queue.take(seen))?.board;
+          orchestration: { type: "Exhausted", error: "BoardStorageFailed" },
+          plannerStalled: true,
+          goalPaused: true,
+          unjudgedExpectedResults: [],
+        };
+        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const scope = yield* Scope.make();
+        const seen = yield* watch(feeds.subscribe(target), scope);
+        (yield* Queue.take(engine.streams)).send(ready);
+        const board = (yield* Queue.take(seen))?.board;
 
-      assert.deepEqual(board?.cards, [
-        {
-          id: "a",
-          number: 1,
-          title: "Write the lexer",
-          status: "backlog",
-          held: true,
-          approval: null,
-          commitSha: null,
-          expectedResults: [],
-          dependsOn: [],
-          failures: 1,
-          stop: { reason: "merge_conflict", failure: null, note: "src/lexer.ts, src/token.ts" },
-        },
-        {
-          id: "c",
-          number: 4,
-          title: "Rewrite billing",
-          status: "backlog",
-          held: false,
-          approval: { review: { decision: "block", reason: "It touches billing." } },
-          commitSha: null,
-          expectedResults: [],
-          dependsOn: [],
-          failures: 0,
-          stop: null,
-        },
-      ]);
-      assert.deepEqual(board?.expectedResults, [
-        { id: "O1", text: "The parser ships", state: "met", summary: "Tests pass." },
-      ]);
-      assert.deepEqual(board?.merge, {
-        state: "pull_request_created",
-        url: "https://forge.test/pr/7",
-        note: null,
-      });
-      assert.strictEqual(board?.loop, "stopped");
-      assert.isTrue(board?.paused);
-      assert.isTrue(board?.plannerStalled);
-      yield* Scope.close(scope, Exit.void);
-    }),
+        assert.deepEqual(board?.cards, [
+          {
+            id: "a",
+            number: 1,
+            title: "Write the lexer",
+            status: "backlog",
+            held: true,
+            approval: null,
+            commitSha: null,
+            expectedResults: [],
+            dependsOn: [],
+            failures: 1,
+            stop: { reason: "merge_conflict", failure: null, note: "src/lexer.ts, src/token.ts" },
+          },
+          {
+            id: "c",
+            number: 4,
+            title: "Rewrite billing",
+            status: "backlog",
+            held: false,
+            approval: { review: { decision: "block", reason: "It touches billing." } },
+            commitSha: null,
+            expectedResults: [],
+            dependsOn: [],
+            failures: 0,
+            stop: null,
+          },
+        ]);
+        assert.deepEqual(board?.expectedResults, [
+          { id: "O1", text: "The parser ships", state: "met", summary: "Tests pass." },
+        ]);
+        assert.deepEqual(board?.merge, {
+          state: "pull_request_created",
+          url: "https://forge.test/pr/7",
+          note: null,
+        });
+        assert.strictEqual(board?.orchestration, "stopped");
+        assert.isTrue(board?.paused);
+        assert.isTrue(board?.plannerStalled);
+        yield* Scope.close(scope, Exit.void);
+      }),
   );
 
-  it.effect("has no board in Chat mode without a Plan, and none running without a loop", () =>
-    Effect.gen(function* () {
-      const engine = yield* makeEngine;
-      engine.state.board = {
-        plan: null,
-        cards: [],
-        expectedResults: [],
-        history: [],
-        pendingChanges: [],
-      };
-      engine.state.runningBoard = { active: false };
-      engine.state.session = { workflow: { phase: "chat", goal: goalArtifact("Old Goal") } };
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
-      const scope = yield* Scope.make();
-      const seen = yield* watch(feeds.subscribe(target), scope);
-      const stream = yield* Queue.take(engine.streams);
-      stream.send(ready);
-      assert.isNull((yield* Queue.take(seen))?.board);
+  it.effect(
+    "has no board in Chat mode without a Plan, and none running without an orchestration",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* makeEngine;
+        engine.state.board = {
+          plan: null,
+          cards: [],
+          expectedResults: [],
+          history: [],
+          pendingChanges: [],
+        };
+        engine.state.runningBoard = { active: false };
+        engine.state.session = { workflow: { phase: "chat", goal: goalArtifact("Old Goal") } };
+        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const scope = yield* Scope.make();
+        const seen = yield* watch(feeds.subscribe(target), scope);
+        const stream = yield* Queue.take(engine.streams);
+        stream.send(ready);
+        assert.isNull((yield* Queue.take(seen))?.board);
 
-      // A Goal being shaped has a board before it has cards.
-      engine.state.session = { workflow: { phase: "shaping", goal: goalArtifact("New Goal") } };
-      stream.send(changed("run-state"));
-      assert.deepEqual((yield* Queue.take(seen))?.board, {
-        goal: { statement: "New Goal", status: "active" },
-        running: false,
-        paused: false,
-        loop: "healthy",
-        plannerStalled: false,
-        allHeld: false,
-        unjudgedVerifications: 0,
-        stageOnly: false,
-        planStatus: null,
-        targetBranch: null,
-        merge: null,
-        expectedResults: [],
-        cards: [],
-      });
-      yield* Scope.close(scope, Exit.void);
-    }),
+        // A Goal being shaped has a board before it has cards.
+        engine.state.session = { workflow: { phase: "shaping", goal: goalArtifact("New Goal") } };
+        stream.send(changed("run-state"));
+        assert.deepEqual((yield* Queue.take(seen))?.board, {
+          goal: { statement: "New Goal", status: "active" },
+          running: false,
+          paused: false,
+          orchestration: "healthy",
+          plannerStalled: false,
+          allHeld: false,
+          unjudgedVerifications: 0,
+          stageOnly: false,
+          planStatus: null,
+          targetBranch: null,
+          merge: null,
+          expectedResults: [],
+          cards: [],
+        });
+        yield* Scope.close(scope, Exit.void);
+      }),
   );
 
   it.effect("projects stageOnly, planStatus, allHeld and card commitSha onto the board", () =>
@@ -1023,7 +1027,7 @@ describe("context-agent board feed", () => {
             },
           ],
           schedule: null,
-          loop: { type: "Healthy" },
+          orchestration: { type: "Healthy" },
           plannerStalled: false,
           goalPaused: false,
           unjudgedExpectedResults: [],
