@@ -121,7 +121,7 @@ function CardAgentComposer(props: {
   const m = useMessages();
   const { run, busy: sending, outcome } = useBoardCommand(props);
   const [draft, setDraft] = useState("");
-  // A card's agent wakes on a message after it ends; a check or a merge does not.
+  // A card's agent wakes on a message after it ends; a verification or a merge does not.
   const closed = !cardAgentTakesMessages(agent);
   const text = draft.trim();
 

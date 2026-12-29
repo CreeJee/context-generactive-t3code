@@ -213,8 +213,11 @@ const make = Effect.gen(function* () {
         ),
       RestartLoop: () =>
         Effect.as(change(kanban.RestartLoop.make({})), results.LoopRestarted.make({})),
-      RerunUnjudgedChecks: () =>
-        Effect.as(change(kanban.RecheckOutcomes.make({})), results.UnjudgedChecksRerun.make({})),
+      RerunUnjudgedVerifications: () =>
+        Effect.as(
+          change(kanban.RecheckOutcomes.make({})),
+          results.UnjudgedVerificationsRerun.make({}),
+        ),
       HoldCard: ({ cardId }) =>
         Effect.as(
           change(kanban.Hold.make({ cardId })),

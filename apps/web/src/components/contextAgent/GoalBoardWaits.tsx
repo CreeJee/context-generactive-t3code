@@ -13,7 +13,7 @@ import {
   isStagedPlanWaiting,
   isWikiSpecWaiting,
   preReleaseReviewQuestion,
-  specCheckQuestion,
+  specVerificationQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentBoardAgent,
@@ -32,7 +32,7 @@ import { BoardAnswers, type GoalBoardAccess } from "./GoalBoardAnswers";
 import { PreReleaseBriefingBlock } from "./GoalBoardBriefing";
 import { WikiSpecPrompt } from "./GoalBoardWiki";
 
-/** What the decision asks, from the facts the board read, plus Checkpoint ② / spec-check details. */
+/** What the decision asks, plus the details of Checkpoint ② or of the spec verification. */
 function DecisionDetail({
   decision,
   questions,
@@ -45,23 +45,23 @@ function DecisionDetail({
   const gt = useGT();
   const m = useMessages();
   const { question } = decision;
-  const specCheck = specCheckQuestion(question);
+  const specVerification = specVerificationQuestion(question);
   const preRelease = preReleaseReviewQuestion(question);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
         {decisionDetailText(question, m)}
       </p>
-      {specCheck === null ? null : (
+      {specVerification === null ? null : (
         <div className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/60 p-2 text-xs">
-          {specCheck.specSummary === "" ? null : (
+          {specVerification.specSummary === "" ? null : (
             <p className="wrap-anywhere text-foreground/85">
-              <span className="font-medium">{gt`Spec:`}</span> {specCheck.specSummary}
+              <span className="font-medium">{gt`Spec:`}</span> {specVerification.specSummary}
             </p>
           )}
-          {specCheck.extractedSignature === "" ? null : (
+          {specVerification.extractedSignature === "" ? null : (
             <pre className="overflow-x-auto rounded-md bg-muted/60 px-2 py-1 font-mono text-2xs text-foreground">
-              {specCheck.extractedSignature}
+              {specVerification.extractedSignature}
             </pre>
           )}
         </div>

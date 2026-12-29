@@ -28,15 +28,14 @@ export const ContextAgentSubscribeBoardInput = Schema.Struct({ threadId: ThreadI
 export type ContextAgentSubscribeBoardInput = typeof ContextAgentSubscribeBoardInput.Type;
 
 /**
- * What a board agent does for the Goal: work on a card, check a card, check the Goal branch, check
- * one Goal outcome, or resolve the Goal branch's conflicts with the user's branch.
+ * What a board agent does for the Goal: work on a card, verify a card, verify the Goal branch,
+ * verify one expected result, or resolve the Goal branch's conflicts with the user's branch. A name
+ * that changed after v0.11.0, here and below, still goes over the wire as v0.11.0 knows it, so a
+ * client and a server of different releases read each other.
  */
-export const ContextAgentBoardAgentRole = Schema.Literals([
-  "card",
-  "card_verify",
-  "goal_verify",
-  "outcome_verify",
-  "goal_merge",
+export const ContextAgentBoardAgentRole = Schema.Union([
+  Schema.Literals(["card", "card_verify", "goal_verify", "goal_merge"]),
+  Schema.Literal("outcome_verify").transform("expected_result_verify"),
 ]);
 export type ContextAgentBoardAgentRole = typeof ContextAgentBoardAgentRole.Type;
 
@@ -55,7 +54,7 @@ export const ContextAgentBoardAgent = Schema.Struct({
   /** The engine's name for the agent, such as `card-s1-g2`. */
   name: Schema.String,
   role: ContextAgentBoardAgentRole,
-  /** The card it works on or checks; null for the Goal's own agents. */
+  /** The card it works on or verifies; null for the Goal's own agents. */
   cardId: Schema.NullOr(Schema.String),
   /** Null when the card is no longer on the Goal's Plan. */
   cardTitle: Schema.NullOr(Schema.String),
@@ -66,11 +65,7 @@ export const ContextAgentBoardAgent = Schema.Struct({
 });
 export type ContextAgentBoardAgent = typeof ContextAgentBoardAgent.Type;
 
-/**
- * A card's column on the Goal's board, in the engine's words. A name that changed after v0.11.0,
- * here and below, still goes over the wire as v0.11.0 knows it, so a client and a server of
- * different releases read each other.
- */
+/** A card's column on the Goal's board, in the engine's words. */
 export const ContextAgentCardStatus = Schema.Union([
   Schema.Literals(["backlog", "ready", "in_progress", "verify", "done", "blocked"]),
   Schema.Literal("human_decision").transform("developer_decision"),
@@ -97,7 +92,7 @@ const releasedCase = <
 /**
  * Why the board stopped or delayed a card: it waits to try again after a failure, the planner
  * replaces it, it failed too often, its work conflicts with the Goal branch, its queue item could
- * not be read, the Goal changed under it, or a later check found its finished work broken.
+ * not be read, the Goal changed under it, or a later verification found its finished work broken.
  */
 export const ContextAgentCardStopReason = Schema.Literals([
   "retry_backoff",
@@ -114,7 +109,7 @@ export type ContextAgentCardStopReason = typeof ContextAgentCardStopReason.Type;
 
 /**
  * How the card's last attempt failed: its agent's run, a cut from outside the run, its worktree,
- * its check, a Goal branch that kept moving, or a bug.
+ * its verification, a Goal branch that kept moving, or a bug.
  */
 export const ContextAgentCardFailure = Schema.Literals([
   "agent",
@@ -129,7 +124,7 @@ export type ContextAgentCardFailure = typeof ContextAgentCardFailure.Type;
 export const ContextAgentCardStop = Schema.Struct({
   reason: ContextAgentCardStopReason,
   failure: ForwardCompatibleNullable(ContextAgentCardFailure),
-  /** Words to show with it: a checker's or the planner's note, or the conflicting files. */
+  /** Words to show with it: a verifier's or the planner's note, or the conflicting files. */
   note: Schema.NullOr(Schema.String),
 });
 export type ContextAgentCardStop = typeof ContextAgentCardStop.Type;
@@ -171,34 +166,31 @@ export const ContextAgentBoardCard = Schema.Struct({
   stop: ForwardCompatibleNullable(ContextAgentCardStop),
   /** The commit the card landed on the Goal branch as; null before integration or on older servers. */
   commitSha: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  /** The Goal outcomes it serves, by id. */
-  outcomes: Schema.Array(Schema.String),
+  /** The Goal's expected results it serves, by id. */
+  expectedResults: Schema.Array(Schema.String),
   /** The cards it waits for, by id. */
   dependsOn: Schema.Array(Schema.String),
-});
+}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
 export type ContextAgentBoardCard = typeof ContextAgentBoardCard.Type;
 
 /**
- * Where a Goal outcome stands: no card serves it, its cards are not done, it waits for a check, or
- * the check judged it met or not.
+ * Where one of the Goal's expected results stands: no card serves it, its cards are not done, it
+ * waits for verification, or verification judged it met or not.
  */
-export const ContextAgentOutcomeState = Schema.Literals([
-  "unplanned",
-  "in_progress",
-  "awaiting_check",
-  "met",
-  "not_met",
+export const ContextAgentExpectedResultState = Schema.Union([
+  Schema.Literals(["unplanned", "in_progress", "met", "not_met"]),
+  Schema.Literal("awaiting_check").transform("awaiting_verification"),
 ]);
-export type ContextAgentOutcomeState = typeof ContextAgentOutcomeState.Type;
+export type ContextAgentExpectedResultState = typeof ContextAgentExpectedResultState.Type;
 
-export const ContextAgentBoardOutcome = Schema.Struct({
+export const ContextAgentBoardExpectedResult = Schema.Struct({
   id: Schema.String,
   text: Schema.String,
-  state: ContextAgentOutcomeState,
-  /** What the check said, once it judged the outcome met or not. */
+  state: ContextAgentExpectedResultState,
+  /** What the verifier said, once it judged the result met or not. */
   summary: Schema.NullOr(Schema.String),
 });
-export type ContextAgentBoardOutcome = typeof ContextAgentBoardOutcome.Type;
+export type ContextAgentBoardExpectedResult = typeof ContextAgentBoardExpectedResult.Type;
 
 export const ContextAgentGoalStatus = Schema.Literals([
   "draft",
@@ -231,7 +223,7 @@ export const ContextAgentGoalMerge = Schema.Struct({
   state: ContextAgentGoalMergeState,
   /** The pull request, once one was created. */
   url: Schema.NullOr(Schema.String),
-  /** The Goal check's note when it failed, or the files in conflict. */
+  /** The verifier's note when the Goal did not pass, or the files in conflict. */
   note: Schema.NullOr(Schema.String),
 });
 export type ContextAgentGoalMerge = typeof ContextAgentGoalMerge.Type;
@@ -247,17 +239,17 @@ export type ContextAgentBoardLoop = typeof ContextAgentBoardLoop.Type;
 export const ContextAgentGoalBoard = Schema.Struct({
   /** Null while the conversation has no Goal, or its Goal could not be read. */
   goal: Schema.NullOr(Schema.Struct({ statement: Schema.String, status: ContextAgentGoalStatus })),
-  /** The Goal runs as a kanban board: its loop starts and checks cards. */
+  /** The Goal runs as a kanban board: its loop starts and verifies cards. */
   running: Schema.Boolean,
   /** The user paused the Goal: no new card starts; cards already running finish. */
   paused: Schema.Boolean,
   loop: ContextAgentBoardLoop,
-  /** The board stopped waking its planner, which met no new outcome several times in a row. */
+  /** The board stopped waking its planner, which met no new expected result several times in a row. */
   plannerStalled: Schema.Boolean,
   /** Every unfinished card is held or waits on a held dependency; nothing can run until released. */
   allHeld: Schema.optionalKey(Schema.Boolean),
-  /** Card, outcome, or Goal checks that ended without a verdict and wait to run again. */
-  unjudgedChecks: Schema.optionalKey(NonNegativeInt),
+  /** Verifications of cards, expected results, or the Goal that ended without a verdict and wait. */
+  unjudgedVerifications: Schema.optionalKey(NonNegativeInt),
   /** The Plan stopped at `ready` (`/goal --stage`) and waits for a person to start the board. */
   stageOnly: Schema.optionalKey(Schema.Boolean),
   /** Status of the current Plan; null before one or on older servers. */
@@ -265,22 +257,24 @@ export const ContextAgentGoalBoard = Schema.Struct({
   /** The branch the Goal merges into; null when it has none. */
   targetBranch: Schema.NullOr(Schema.String),
   merge: ForwardCompatibleNullable(ContextAgentGoalMerge),
-  outcomes: ForwardCompatibleArray(ContextAgentBoardOutcome),
+  expectedResults: ForwardCompatibleArray(ContextAgentBoardExpectedResult),
   /** In Plan order. */
   cards: ForwardCompatibleArray(ContextAgentBoardCard),
-});
+}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
 export type ContextAgentGoalBoard = typeof ContextAgentGoalBoard.Type;
 
 /** What a card's decision asks a person about, by the engine's kinds. */
-export const ContextAgentDecisionKind = Schema.Literals([
-  "IntegrationConflict",
-  "ImpactUnclear",
-  "RetryExhausted",
-  "ProtectedBranchMerge",
-  "MergeConflict",
-  "FileOverlap",
-  "SpecCheckRejected",
-  "PreReleaseReview",
+export const ContextAgentDecisionKind = Schema.Union([
+  Schema.Literals([
+    "IntegrationConflict",
+    "ImpactUnclear",
+    "RetryExhausted",
+    "ProtectedBranchMerge",
+    "MergeConflict",
+    "FileOverlap",
+    "PreReleaseReview",
+  ]),
+  Schema.Literal("SpecCheckRejected").transform("SpecVerificationRejected"),
 ]);
 export type ContextAgentDecisionKind = typeof ContextAgentDecisionKind.Type;
 
@@ -307,14 +301,14 @@ export const ContextAgentDecisionQuestion = Schema.Union([
     otherCardId: Schema.String,
     files: Schema.Array(Schema.String),
   }),
-  /** Goal-level blind interface or behavioral spec check rejected the Goal branch twice. */
-  Schema.TaggedStruct("SpecCheckRejected", {
-    check: Schema.Literals(["interface", "behavioral_spec"]),
+  /** Goal-level blind interface or behavioral spec verification rejected the Goal branch twice. */
+  releasedCase("SpecCheckRejected", "SpecVerificationRejected", {
+    verification: Schema.Literals(["interface", "behavioral_spec"]),
     rejections: NonNegativeInt,
     specSummary: Schema.String,
     extractedSignature: Schema.String,
     rejectionReason: Schema.String,
-  }),
+  }).pipe(Schema.encodeKeys({ verification: "check" })),
   /** Checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
   Schema.TaggedStruct("PreReleaseReview", {
     targetBranch: Schema.String,
@@ -761,8 +755,8 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("AnswerApproval", { approvalId: Schema.String, approved: Schema.Boolean }),
   /** Runs the board's loop again after it stopped on repeated errors. */
   Schema.TaggedStruct("RestartLoop", {}),
-  /** Runs again the card, outcome, and Goal checks that ended without a verdict. */
-  Schema.TaggedStruct("RerunUnjudgedChecks", {}),
+  /** Runs again the verifications that ended without a verdict. */
+  Schema.TaggedStruct("RerunUnjudgedVerifications", {}),
   /** Puts a backlog or ready card on hold so nothing starts it until released. */
   Schema.TaggedStruct("HoldCard", { cardId: Schema.String }),
   /** Releases a held card so the board can run it again. */
@@ -808,7 +802,7 @@ export const ContextAgentCommandResult = Schema.Union([
   Schema.TaggedStruct("CardCancelled", { requested: Schema.Boolean }),
   Schema.TaggedStruct("ApprovalAnswered", {}),
   Schema.TaggedStruct("LoopRestarted", {}),
-  Schema.TaggedStruct("UnjudgedChecksRerun", {}),
+  Schema.TaggedStruct("UnjudgedVerificationsRerun", {}),
   Schema.TaggedStruct("CardHoldChanged", { held: Schema.Boolean }),
   Schema.TaggedStruct("BoardStarted", {}),
   Schema.TaggedStruct("WikiOverlayChanged", {
@@ -832,7 +826,7 @@ export class ContextAgentCommandError extends Schema.TaggedError<ContextAgentCom
       "unknown_thread",
       "unreachable",
       "agent_not_found",
-      // A check or merge that ended, which a message does not wake.
+      // A verification or merge that ended, which a message does not wake.
       "agent_finished",
       "empty_message",
       // The decision has newer facts, which the board has read again; the person answers again.

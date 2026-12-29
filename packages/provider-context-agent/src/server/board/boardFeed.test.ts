@@ -96,12 +96,12 @@ const parserBoard: ContextAgentGoalBoard = {
   loop: "healthy",
   plannerStalled: false,
   allHeld: false,
-  unjudgedChecks: 0,
+  unjudgedVerifications: 0,
   stageOnly: false,
   planStatus: "executing",
   targetBranch: null,
   merge: null,
-  outcomes: [],
+  expectedResults: [],
   cards: [
     {
       id: "c1",
@@ -111,7 +111,7 @@ const parserBoard: ContextAgentGoalBoard = {
       held: false,
       approval: null,
       commitSha: null,
-      outcomes: [],
+      expectedResults: [],
       dependsOn: [],
       failures: 0,
       stop: null,
@@ -710,7 +710,7 @@ describe("context-agent board feed", () => {
         },
       );
       assert.deepEqual(
-        board.outcomes.map((outcome) => [outcome.id, outcome.state, outcome.summary]),
+        board.expectedResults.map(({ id, state, summary }) => [id, state, summary]),
         [
           ["o1", "in_progress", null],
           ["o2", "in_progress", null],
@@ -746,12 +746,12 @@ describe("context-agent board feed", () => {
         held: false,
         approval: null,
         commitSha: null,
-        outcomes: ["o1", "o2", "o3", "o4"],
+        expectedResults: ["o1", "o2", "o3", "o4"],
         dependsOn: ["s0", "s1", "card-8b19f9c6", "card-1cd9f793", "sheet-redo"],
         failures: 3,
         stop: { reason: "repeated_failure", failure: "agent", note: null },
       });
-      // The checker's own words come along, cut short.
+      // The verifier's own words come along, cut short.
       const regressed = board.cards[2]?.stop;
       assert.strictEqual(regressed?.reason, "upstream_regressed");
       assert.match(regressed?.note ?? "", /^Two things must be fixed in the card's own files\./);
@@ -842,7 +842,7 @@ describe("context-agent board feed", () => {
           held: true,
           approval: null,
           commitSha: null,
-          outcomes: [],
+          expectedResults: [],
           dependsOn: [],
           failures: 1,
           stop: { reason: "merge_conflict", failure: null, note: "src/lexer.ts, src/token.ts" },
@@ -855,13 +855,13 @@ describe("context-agent board feed", () => {
           held: false,
           approval: { review: { decision: "block", reason: "It touches billing." } },
           commitSha: null,
-          outcomes: [],
+          expectedResults: [],
           dependsOn: [],
           failures: 0,
           stop: null,
         },
       ]);
-      assert.deepEqual(board?.outcomes, [
+      assert.deepEqual(board?.expectedResults, [
         { id: "O1", text: "The parser ships", state: "met", summary: "Tests pass." },
       ]);
       assert.deepEqual(board?.merge, {
@@ -899,12 +899,12 @@ describe("context-agent board feed", () => {
         loop: "healthy",
         plannerStalled: false,
         allHeld: false,
-        unjudgedChecks: 0,
+        unjudgedVerifications: 0,
         stageOnly: false,
         planStatus: null,
         targetBranch: null,
         merge: null,
-        outcomes: [],
+        expectedResults: [],
         cards: [],
       });
       yield* Scope.close(scope, Exit.void);
@@ -954,7 +954,7 @@ describe("context-agent board feed", () => {
       assert.strictEqual(board?.stageOnly, true);
       assert.strictEqual(board?.planStatus, "ready");
       assert.strictEqual(board?.allHeld, true);
-      assert.strictEqual(board?.unjudgedChecks, 3);
+      assert.strictEqual(board?.unjudgedVerifications, 3);
       assert.strictEqual(board?.cards[0]?.commitSha, "abcdef1234567890");
       yield* Scope.close(scope, Exit.void);
     }),
@@ -1435,7 +1435,7 @@ describe("context-agent board feed", () => {
           goalInstanceId: "goal-1",
           cardId: "@goal",
           factsSeq: 1,
-          kind: "SpecCheckRejected",
+          kind: "SpecVerificationRejected",
           choice: "redesign",
         }),
       );

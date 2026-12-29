@@ -19,19 +19,19 @@ import {
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
   groupBoardCards,
-  OUTCOME_STATE_LABELS,
+  EXPECTED_RESULT_STATE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
   ContextAgentBoardAgent,
   ContextAgentBoardCard,
-  ContextAgentBoardOutcome,
+  ContextAgentBoardExpectedResult,
   ContextAgentCardStatus,
   ContextAgentDecision,
   ContextAgentGoalBoard,
   ContextAgentGoalQuestions,
   ContextAgentGoalWiki,
-  ContextAgentOutcomeState,
+  ContextAgentExpectedResultState,
   ContextAgentPreReleaseBriefing,
   ContextAgentToolApproval,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -76,13 +76,13 @@ const CARD_STATUS_SYMBOLS = {
   blocked: "slash.circle",
 } satisfies Record<ContextAgentCardStatus, AppSymbolName>;
 
-const OUTCOME_STATE_SYMBOLS = {
+const EXPECTED_RESULT_STATE_SYMBOLS = {
   unplanned: "circle.dashed",
   in_progress: "circle.inset.filled",
-  awaiting_check: "clock",
+  awaiting_verification: "clock",
   met: "checkmark.circle",
   not_met: "xmark.circle.fill",
-} satisfies Record<ContextAgentOutcomeState, AppSymbolName>;
+} satisfies Record<ContextAgentExpectedResultState, AppSymbolName>;
 
 const NOTICE_SYMBOLS = {
   paused: "pause",
@@ -287,29 +287,33 @@ function CardAgentsSection(props: {
   );
 }
 
-function OutcomeRow({ outcome }: { readonly outcome: ContextAgentBoardOutcome }) {
+function ExpectedResultRow({
+  expectedResult,
+}: {
+  readonly expectedResult: ContextAgentBoardExpectedResult;
+}) {
   const m = useMessages();
   return (
     <View className="flex-row gap-2">
       <SymbolView
-        name={OUTCOME_STATE_SYMBOLS[outcome.state]}
+        name={EXPECTED_RESULT_STATE_SYMBOLS[expectedResult.state]}
         size={13}
         tintColorClassName={
-          outcome.state === "met"
+          expectedResult.state === "met"
             ? "accent-adaptive-emerald-600-400"
-            : outcome.state === "not_met"
+            : expectedResult.state === "not_met"
               ? "accent-danger-foreground"
               : "accent-foreground-muted"
         }
       />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text selectable className="text-sm text-foreground">
-          <Text className="font-mono text-2xs text-foreground-muted">{outcome.id} </Text>
-          {outcome.text}
+          <Text className="font-mono text-2xs text-foreground-muted">{expectedResult.id} </Text>
+          {expectedResult.text}
         </Text>
         <Text className="text-xs text-foreground-muted">
-          {m(OUTCOME_STATE_LABELS[outcome.state])}
-          {outcome.summary === null ? null : `: ${outcome.summary}`}
+          {m(EXPECTED_RESULT_STATE_LABELS[expectedResult.state])}
+          {expectedResult.summary === null ? null : `: ${expectedResult.summary}`}
         </Text>
       </View>
     </View>
@@ -518,7 +522,7 @@ function CardGroupSection(props: BoardContext & { readonly group: BoardCardGroup
   );
 }
 
-/** The Goal, its outcomes and the Plan's cards, with what waits for a person on them. */
+/** The Goal, its expected results and the Plan's cards, with what waits for a person on them. */
 function GoalBoard(
   props: BoardContext & {
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
@@ -542,13 +546,13 @@ function GoalBoard(
         <PreReleaseBriefingSection briefing={props.briefing} questions={props.questions} />
       )}
       <CardAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />
-      {board.outcomes.length === 0 ? null : (
+      {board.expectedResults.length === 0 ? null : (
         <View className="gap-2">
           <GoalBoardHeading>
             <T context="heading of a Goal's expected results">Expected results</T>
           </GoalBoardHeading>
-          {board.outcomes.map((outcome) => (
-            <OutcomeRow key={outcome.id} outcome={outcome} />
+          {board.expectedResults.map((expectedResult) => (
+            <ExpectedResultRow key={expectedResult.id} expectedResult={expectedResult} />
           ))}
         </View>
       )}
@@ -570,8 +574,8 @@ function GoalBoard(
 
 /**
  * A context-agent thread's Goal board and card agents: the Goal and how it stands, what waits for
- * the user, the agents the board runs, the outcomes and the Plan's cards. An agent opens as a sheet
- * of its own; a client that can operate the thread answers what waits here.
+ * the user, the agents the board runs, the expected results and the Plan's cards. An agent opens as
+ * a sheet of its own; a client that can operate the thread answers what waits here.
  */
 export function ContextAgentBoardSheet({ route }: StaticScreenProps<GoalBoardTarget>) {
   const target = route.params;

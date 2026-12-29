@@ -38,7 +38,7 @@ const card = (overrides: Partial<ContextAgentBoardCard>): ContextAgentBoardCard 
   approval: null,
   failures: 0,
   stop: null,
-  outcomes: [],
+  expectedResults: [],
   dependsOn: [],
   ...overrides,
 });
@@ -51,7 +51,7 @@ const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard
   plannerStalled: false,
   targetBranch: null,
   merge: null,
-  outcomes: [],
+  expectedResults: [],
   cards: [],
   ...overrides,
 });
@@ -108,7 +108,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
       paused: true,
       loop: "stopped",
       plannerStalled: true,
-      unjudgedChecks: 2,
+      unjudgedVerifications: 2,
       merge: { state: "verify_failed", note: "Tests fail", url: "https://example.com/pr/1" },
     }),
   );
@@ -118,7 +118,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
     ["paused", false, null],
     ["loop", true, "RestartLoop"],
     ["planner", true, null],
-    ["unjudged", true, "RerunUnjudgedChecks"],
+    ["unjudged", true, "RerunUnjudgedVerifications"],
     ["merge", false, null],
   ]);
   expect(notices.at(-1)).toMatchObject({
@@ -159,7 +159,7 @@ it("words a card's place in the Plan and why it stopped", () => {
   const first = card({ id: "c1", number: 7 });
   const second = card({
     id: "c2",
-    outcomes: ["O1", "O2"],
+    expectedResults: ["O1", "O2"],
     dependsOn: ["c1", "gone"],
     commitSha: "0123456789abcdef",
   });

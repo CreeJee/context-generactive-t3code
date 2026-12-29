@@ -23,7 +23,7 @@ import {
   type ContextAgentGoalBoard,
   type ContextAgentGoalMergeState,
   type ContextAgentGoalWiki,
-  type ContextAgentOutcomeState,
+  type ContextAgentExpectedResultState,
   type ContextAgentQuestionOrigin,
   type ContextAgentQuestionResolution,
   type ContextAgentTranscriptTool,
@@ -113,13 +113,15 @@ export const GOAL_BOARD_STATE_LABELS = {
   not_running: msg({ context: "state of a context-agent Goal" })`Not running`,
 } satisfies Record<GoalBoardState, string | Msg>;
 
-export const OUTCOME_STATE_LABELS = {
+export const EXPECTED_RESULT_STATE_LABELS = {
   unplanned: msg({ context: "state of a Goal's expected result" })`No card serves it yet`,
   in_progress: msg({ context: "state of a Goal's expected result" })`Its cards are not done`,
-  awaiting_check: msg({ context: "state of a Goal's expected result" })`Waiting for verification`,
+  awaiting_verification: msg({
+    context: "state of a Goal's expected result",
+  })`Waiting for verification`,
   met: msg({ context: "state of a Goal's expected result" })`Met`,
   not_met: msg({ context: "state of a Goal's expected result" })`Not met`,
-} satisfies Record<ContextAgentOutcomeState, string | Msg>;
+} satisfies Record<ContextAgentExpectedResultState, string | Msg>;
 
 export const CARD_STOP_LABELS = {
   retry_backoff: msg({ context: "why a context-agent card stopped" })`Trying again soon`,
@@ -161,8 +163,8 @@ export const MERGE_STATE_LABELS = {
 } satisfies Record<ContextAgentGoalMergeState, string | Msg>;
 
 /**
- * The agent working on or checking the card now, or else the last one that did; null before any.
- * The Goal's own checks and merges belong to no card.
+ * The agent working on or verifying the card now, or else the last one that did; null before any.
+ * The Goal's own verifications and merges belong to no card.
  */
 export function cardCurrentAgent(
   card: ContextAgentBoardCard,
@@ -235,9 +237,9 @@ export function isAllHeldWaiting(board: ContextAgentGoalBoard | null | undefined
   return board?.running === true && board.allHeld === true;
 }
 
-/** How many checks ended without a verdict on a running board and wait to run again. */
-export function unjudgedCheckCount(board: ContextAgentGoalBoard | null | undefined): number {
-  return board?.running === true ? Math.max(0, board.unjudgedChecks ?? 0) : 0;
+/** How many verifications ended without a verdict on a running board and wait to run again. */
+export function unjudgedVerificationCount(board: ContextAgentGoalBoard | null | undefined): number {
+  return board?.running === true ? Math.max(0, board.unjudgedVerifications ?? 0) : 0;
 }
 
 /** Whether a person can put this card on hold or release its hold from the board. */
@@ -276,7 +278,7 @@ const DECISION_KINDS = {
   ProtectedBranchMerge: () => "ProtectedBranchMerge",
   MergeConflict: () => "MergeConflict",
   FileOverlap: () => "FileOverlap",
-  SpecCheckRejected: () => "SpecCheckRejected",
+  SpecVerificationRejected: () => "SpecVerificationRejected",
   PreReleaseReview: () => "PreReleaseReview",
 } satisfies { readonly [Kind in ContextAgentDecisionKind]: () => Kind };
 
@@ -284,9 +286,9 @@ const DECISION_KINDS = {
 export const decisionKind = (question: ContextAgentDecisionQuestion): ContextAgentDecisionKind =>
   ContextAgentDecisionQuestion.match(question, DECISION_KINDS);
 
-/** Narrows a decision question to `SpecCheckRejected` without React Compiler uppercase-guard warnings. */
-export const specCheckQuestion = (question: ContextAgentDecisionQuestion) =>
-  ContextAgentDecisionQuestion.guards.SpecCheckRejected(question) ? question : null;
+/** Narrows to `SpecVerificationRejected` without React Compiler uppercase-guard warnings. */
+export const specVerificationQuestion = (question: ContextAgentDecisionQuestion) =>
+  ContextAgentDecisionQuestion.guards.SpecVerificationRejected(question) ? question : null;
 
 /** Narrows a decision question to `PreReleaseReview` without React Compiler uppercase-guard warnings. */
 export const preReleaseReviewQuestion = (question: ContextAgentDecisionQuestion) =>
@@ -299,18 +301,18 @@ const DECISION_TITLES = {
   ProtectedBranchMerge: msg("The Goal would merge into a protected branch"),
   MergeConflict: msg("Merging your branch into the Goal branch conflicted"),
   FileOverlap: msg("Another Goal changed the same files"),
-  SpecCheckRejected: msg("The blind spec verification rejected the Goal branch twice."),
+  SpecVerificationRejected: msg("The blind spec verification rejected the Goal branch twice."),
   PreReleaseReview: msg("Review the pre-release briefing before merging."),
 } satisfies Record<ContextAgentDecisionKind, string | Msg>;
 
-/** Heading of a developer decision, tailored to check kind or target branch when present. */
+/** Heading of a developer decision, naming what was verified or the target branch when present. */
 export function decisionTitle(
   question: ContextAgentDecisionQuestion,
   resolve: M = mSource,
 ): string {
-  if (ContextAgentDecisionQuestion.guards.SpecCheckRejected(question)) {
-    return question.check === "interface"
-      ? resolve(msg("The blind interface review rejected the Goal branch twice."))
+  if (ContextAgentDecisionQuestion.guards.SpecVerificationRejected(question)) {
+    return question.verification === "interface"
+      ? resolve(msg("The blind interface verification rejected the Goal branch twice."))
       : resolve(msg("The behavioral spec verification rejected the Goal branch twice."));
   }
   if (ContextAgentDecisionQuestion.guards.PreReleaseReview(question)) {
@@ -337,9 +339,11 @@ const DECISION_CHOICE_LABELS = {
     context: "answer: run the card after the other Goal merges",
   })`Wait for the other Goal`,
   proceed: msg({ context: "answer: run the card despite the overlap" })`Go ahead now`,
-  redesign: msg({ context: "answer to a context-agent spec check decision" })`Redesign the code`,
+  redesign: msg({
+    context: "answer to a context-agent spec verification decision",
+  })`Redesign the code`,
   update_wiki: msg({
-    context: "answer to a context-agent spec check decision",
+    context: "answer to a context-agent spec verification decision",
   })`Update the wiki spec`,
   merge: msg({ context: "answer to a context-agent pre-release review" })`Merge now`,
 } satisfies Record<ContextAgentDecisionChoice, string | Msg>;
@@ -406,7 +410,7 @@ export function decisionDetailText(
       resolve(
         msg`Card ${{ card: otherCardId }} of another Goal changed ${{ files: fileList(files) }} and has not merged yet. Choose which goes first.`,
       ),
-    SpecCheckRejected: ({ rejections, rejectionReason }) =>
+    SpecVerificationRejected: ({ rejections, rejectionReason }) =>
       resolve(
         msg`Rejected ${{ rejections }} times without passing spec verification: ${{ reason: rejectionReason }}`,
       ),
@@ -484,7 +488,7 @@ export function boardCommandOutcomeText(
   });
 }
 
-/** What the agent is for: the card it works on, or what it checks or resolves. */
+/** What the agent is for: the card it works on, or what it verifies or resolves. */
 export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mSource): string {
   const card = agent.cardTitle ?? agent.cardId ?? agent.name;
   return Match.value(agent.role).pipe(
@@ -492,7 +496,7 @@ export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mSour
     Match.when("card_verify", () =>
       resolve(msg({ context: "a context-agent agent verifying a card" })`Verify ${{ card }}`),
     ),
-    Match.whenOr("outcome_verify", "goal_verify", "goal_merge", (role) =>
+    Match.whenOr("expected_result_verify", "goal_verify", "goal_merge", (role) =>
       cardAgentRoleLabel(role, resolve),
     ),
     Match.exhaustive,
@@ -508,7 +512,7 @@ export function cardAgentRoleLabel(role: ContextAgentBoardAgentRole, resolve: M 
     Match.when("card_verify", () =>
       resolve(msg({ context: "a context-agent agent verifying a card" })`Card verification`),
     ),
-    Match.when("outcome_verify", () =>
+    Match.when("expected_result_verify", () =>
       resolve(
         msg({
           context: "a context-agent agent verifying a Goal's expected result",
@@ -535,7 +539,7 @@ export function cardAgentRoleLabel(role: ContextAgentBoardAgentRole, resolve: M 
 const ROLE_ORDER = {
   card: 0,
   card_verify: 1,
-  outcome_verify: 2,
+  expected_result_verify: 2,
   goal_verify: 3,
   goal_merge: 4,
 } satisfies Record<ContextAgentBoardAgentRole, number>;
@@ -555,7 +559,7 @@ export function cardAgentsByState(agents: ReadonlyArray<ContextAgentBoardAgent>)
   return { running, finished };
 }
 
-/** A card's agent wakes on a message after it ends; a check or a merge does not. */
+/** A card's agent wakes on a message after it ends; a verification or a merge does not. */
 export function cardAgentTakesMessages(agent: ContextAgentBoardAgent): boolean {
   return agent.role === "card" || agent.status === "running";
 }

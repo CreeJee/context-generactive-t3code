@@ -108,7 +108,7 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartLoop: () => results.LoopRestarted.make({}),
-        RerunUnjudgedChecks: () => results.UnjudgedChecksRerun.make({}),
+        RerunUnjudgedVerifications: () => results.UnjudgedVerificationsRerun.make({}),
         HoldCard: () => results.CardHoldChanged.make({ held: true }),
         ReleaseCard: () => results.CardHoldChanged.make({ held: false }),
         StartBoard: () => results.BoardStarted.make({}),
@@ -166,7 +166,7 @@ const boardCard = (
   approval: null,
   failures: 0,
   stop: null,
-  outcomes: [],
+  expectedResults: [],
   dependsOn: [],
   ...card,
 });
@@ -184,7 +184,7 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
     agents: [
       agent("verify", "card_verify", "running"),
       agent("worker", "card", "running"),
-      agent("goal-check", "goal_verify", "completed"),
+      agent("goal-verification", "goal_verify", "completed"),
       agent("earlier", "card", "failed"),
     ],
     board: {
@@ -195,7 +195,7 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
       plannerStalled: false,
       targetBranch: "main",
       merge: null,
-      outcomes: [
+      expectedResults: [
         { id: "O1", text: "The parser reads every fixture", state: "in_progress", summary: null },
         { id: "O2", text: "Errors name their line", state: "met", summary: "Checked 40 errors." },
       ],
@@ -206,7 +206,7 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
           number: 2,
           title: "Write the parser",
           status: "in_progress",
-          outcomes: ["O1"],
+          expectedResults: ["O1"],
           dependsOn: ["c0"],
         }),
         boardCard({
@@ -644,7 +644,7 @@ it("shows a read-only client what waits, without the answers", async () => {
   }
 });
 
-it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Checkpoint 2 briefing", async () => {
+it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, and Checkpoint 2 briefing", async () => {
   setup("contextAgent");
   if (state.board === null) throw new Error("set up the board first");
   state.board = {
@@ -656,8 +656,8 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
         cardId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
-          check: "interface",
+        question: ContextAgentDecisionQuestion.cases.SpecVerificationRejected.make({
+          verification: "interface",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
           extractedSignature: "export function parse(input: string): void",
@@ -850,9 +850,9 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec checks, and Ch
     }),
   );
 
-  // SpecCheckRejected shows signature without any skip/bypass button.
+  // A spec verification decision shows the signature without any skip/bypass button.
   const specDecision = waiting.getByRole("group", {
-    name: "The blind interface review rejected the Goal branch twice.",
+    name: "The blind interface verification rejected the Goal branch twice.",
   });
   await expect
     .element(specDecision.getByText("export function parse(input: string): void"))
@@ -942,7 +942,7 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
       stageOnly: false,
       planStatus: "executing",
       allHeld: true,
-      unjudgedChecks: 2,
+      unjudgedVerifications: 2,
     },
   };
   await using heldScreen = await render(<ThreadWithPanel />);
@@ -955,6 +955,6 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
     .toBeVisible();
   await heldBoard.getByRole("button", { name: "Verify again" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.RerunUnjudgedChecks.make({}),
+    ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
   );
 });

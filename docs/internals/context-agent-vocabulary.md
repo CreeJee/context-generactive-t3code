@@ -24,6 +24,21 @@ Linked Git worktree dev servers stay isolated in `<worktree>/.t3/userdata` (outr
 
 `Turn` stays only at upstream T3 Code and `ProviderAdapter` protocol boundaries.
 
+## Goal words, in Korean and English
+
+Each meaning has one Korean and one English word. Screens in either language show that word, and
+code names follow the English one.
+
+| Korean    | English               | Code                 | Avoid                            | Meaning                                                       |
+| --------- | --------------------- | -------------------- | -------------------------------- | ------------------------------------------------------------- |
+| Goal      | `Goal`                | `goal`               | 목표                             | The whole job one engine conversation has taken on.           |
+| 플래너    | `Planner`             | `planner`            | 오케스트레이터, `Orchestrator`   | The agent that writes and changes the `Plan`.                 |
+| 기대 결과 | `Expected result`     | `expectedResult`     | 결과, `Outcome`                  | What must be true once the `Goal` is done.                    |
+| 완료 조건 | `Acceptance criteria` | `acceptanceCriteria` | `Done when`                      | What must hold for one card to pass its verification.         |
+| 검증      | `Verification`        | `verification`       | 확인, `Check` (for this meaning) | Seeing whether a card, an expected result or the Goal is met. |
+
+`Outcome` stays free for how a command, an attempt or a message ended.
+
 ## Two-layer wiki, questions, and decisions
 
 The project wiki separates product behavior (no repository paths, file extensions, or commit hashes)
@@ -37,7 +52,7 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 | Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.               |
 | Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a card agent instead of blocking on a `Domain Question`.                                        |
 | Developer | `ADR`                | —                          | An architecture decision record with module paths, invariants, and rejected alternatives.                                                     |
-| Developer | `Developer Decision` | `HumanDecision`            | A Goal-board choice a developer resolves when execution hits a runtime, conflict, spec-check, retry, or protected-branch gate.                |
+| Developer | `Developer Decision` | `HumanDecision`            | A Goal-board choice a developer resolves when execution hits a runtime, conflict, spec verification, retry, or protected-branch gate.         |
 | Bridge    | `Vocabulary`         | `Glossary`, `ProjectTerms` | Shared terms and phrases (`term`, optional `codeTerm`, `meaning`, `forbiddenSynonyms`) read by engine runs and Claude/Codex threads with MCP. |
 
 ### Wiki lifecycle
