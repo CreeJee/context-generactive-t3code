@@ -45,10 +45,10 @@ const itemFields = Struct.omit(ContextAgentImprovementItem.fields, ["reading"]);
 const EngineImprovementItem = readAs(
   Schema.Struct({
     ...itemFields,
-    source: Schema.Literals(["correction", "tool_failure", "card_failure"]).transform([
+    source: Schema.Literals(["correction", "tool_failure", "goal_task_failure"]).transform([
       "correction",
       "toolFailure",
-      "cardFailure",
+      "goalTaskFailure",
     ]),
     interpretation: EngineInterpretation,
   }),

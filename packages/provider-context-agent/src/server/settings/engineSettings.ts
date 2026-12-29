@@ -45,7 +45,7 @@ import {
 /** The parts of the app's settings, each read on its own when the app announces its change. */
 export type ContextAgentAppSettingsPart = keyof ContextAgentAppSettings;
 
-/** The app's `cardConcurrencyLimit`: the most cards it runs at once. */
+/** The app's `goalTaskConcurrencyLimit`: the most Goal tasks it runs at once. */
 const CONCURRENCY_LIMIT = 32;
 
 /** A model choice the app stores, null when the user made none. */
@@ -87,7 +87,7 @@ const selectionToSend = (
     : Effect.succeed(rest);
 };
 
-/** How the app runs Goals: card concurrency, project order, and its role and helper models. */
+/** How the app runs Goals: Goal task concurrency, project order, and its role and helper models. */
 export const readContextAgentGoalSettings = Effect.fn("contextAgent.readGoalSettings")(function* (
   httpClient: HttpClient.HttpClient,
   appUrl: string,

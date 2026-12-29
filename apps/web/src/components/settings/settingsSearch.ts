@@ -1815,9 +1815,9 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-concurrency",
-    title: msg("Cards at once"),
+    title: msg("Goal tasks at once"),
     to: "/settings/context-agent/goals",
-    searchTerms: [msg("context-agent goal board cards concurrency parallel slots")],
+    searchTerms: [msg("context-agent goal board tasks concurrency parallel slots")],
     contextAgentOnly: true,
   },
   {

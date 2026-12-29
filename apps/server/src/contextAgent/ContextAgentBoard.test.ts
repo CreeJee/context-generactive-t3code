@@ -140,7 +140,7 @@ const factsMovingApp = Effect.gen(function* () {
             requestId: "r1",
             sessionId: "session-1",
             goalInstanceId: "goal-1",
-            cardId: "c1",
+            goalTaskId: "c1",
             kind: { type: "RetryExhausted", attempts: 3 },
             factsSeq: state.factsSeq,
             factsChanged: state.factsSeq > 1,
@@ -201,7 +201,7 @@ it.live("reads a decision again when its answer was refused for older facts", ()
           command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
             requestId: "r1",
             goalInstanceId: "goal-1",
-            cardId: "c1",
+            goalTaskId: "c1",
             factsSeq: 1,
             kind: "RetryExhausted",
             choice: "requeue",
@@ -212,7 +212,7 @@ it.live("reads a decision again when its answer was refused for older facts", ()
       assert.deepEqual(engine.state.answers, [
         {
           goalInstanceId: "goal-1",
-          cardId: "c1",
+          goalTaskId: "c1",
           factsSeq: 1,
           answer: { type: "RetryExhausted", choice: "requeue" },
         },
@@ -248,7 +248,7 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
             answeredAt: "2026-12-06T12:00:00.000Z",
           });
         }
-        if (path === "/running-board" && (raw?.type === "Hold" || raw?.type === "Release")) {
+        if (path === "/running-board" && (raw?.type === "Suspend" || raw?.type === "Resume")) {
           return answer({ type: "Applied", state: {} });
         }
         if (path === "/running-board" && raw?.type === "RerunUnjudgedVerifications") {
@@ -258,7 +258,7 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
           return answer({ phase: "running", plan: { status: "executing" } });
         }
         if (path === "/running-board" && raw === null) {
-          return answer({ active: true, goalInstanceId: "goal-1", cards: [] });
+          return answer({ active: true, goalInstanceId: "goal-1", goalTasks: [] });
         }
         return answer({ error: "not_found" }, 404);
       }),
@@ -316,16 +316,16 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.HoldCard.make({ cardId: "c1" }),
+          command: ContextAgentCommand.cases.SuspendGoalTask.make({ goalTaskId: "c1" }),
         }),
-        results.CardHoldChanged.make({ held: true }),
+        results.GoalTaskSuspensionChanged.make({ suspended: true }),
       );
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.ReleaseCard.make({ cardId: "c1" }),
+          command: ContextAgentCommand.cases.ResumeGoalTask.make({ goalTaskId: "c1" }),
         }),
-        results.CardHoldChanged.make({ held: false }),
+        results.GoalTaskSuspensionChanged.make({ suspended: false }),
       );
       assert.deepEqual(
         yield* board.command({
@@ -345,8 +345,8 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
         { path: "/wiki", body: { type: "ApproveOverlay" } },
         { path: "/wiki", body: { type: "ReopenOverlay" } },
         { path: "/questions/q1", body: { choiceId: "c1", note: "Ship before beta" } },
-        { path: "/running-board", body: { type: "Hold", cardId: "c1" } },
-        { path: "/running-board", body: { type: "Release", cardId: "c1" } },
+        { path: "/running-board", body: { type: "Suspend", goalTaskId: "c1" } },
+        { path: "/running-board", body: { type: "Resume", goalTaskId: "c1" } },
         { path: "", body: { type: "Move", move: "run" } },
         { path: "/running-board", body: null },
         { path: "/running-board", body: { type: "RerunUnjudgedVerifications" } },

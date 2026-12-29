@@ -193,7 +193,7 @@ export function QuestionsSection(
       </View>
       {questions.reconcilingCount === 0 ? null : (
         <Text className="text-xs text-warning-foreground">
-          {gt`${{ count: questions.reconcilingCount }} answers are still reconciling against cards.`}
+          {gt`${{ count: questions.reconcilingCount }} answers are still reconciling against Goal tasks.`}
         </Text>
       )}
       {questions.questions.map((question) => (

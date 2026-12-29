@@ -46,15 +46,19 @@ const agent = (id: string, status: string, board: object | null) => ({
   updatedAt: Date.UTC(2026, 11, 6, 11),
   board,
 });
-const cardAgent = (status: string) =>
-  agent("card-c1-g1", status, { goalInstanceId: "goal-1", cardId: "c1", role: "card" });
+const goalTaskAgent = (status: string) =>
+  agent("goal-task-c1-g1", status, {
+    goalInstanceId: "goal-1",
+    goalTaskId: "c1",
+    role: "goal_task",
+  });
 
-/** A Plan step as the board reads it, with the fields a card always has. */
-const planCard = (card: {
+/** A Plan step as the board reads it, with the fields a Goal task always has. */
+const planGoalTask = (goalTask: {
   readonly id: string;
   readonly title: string;
   readonly status: string;
-  readonly hold?: object;
+  readonly suspended?: object;
   readonly approval?: object;
 }) => ({
   description: "",
@@ -63,7 +67,7 @@ const planCard = (card: {
   ruleRefs: [],
   expectedResults: [],
   evidence: [],
-  ...card,
+  ...goalTask,
 });
 
 const NO_CHANGES = { added: [], modified: [], removed: [] };
@@ -88,33 +92,33 @@ const goalArtifact = (statement: string, status = "active") => ({
   updatedAt: "2026-12-06T10:00:00.000Z",
 });
 
-/** The board part the default app answers: one card in progress, the Goal running. */
+/** The board part the default app answers: one Goal task in progress, the Goal running. */
 const parserBoard: ContextAgentGoalBoard = {
   goal: { statement: "Ship the parser", status: "active" },
   running: true,
   paused: false,
   orchestration: "healthy",
   plannerStalled: false,
-  allHeld: false,
+  allGoalTasksSuspended: false,
   unjudgedVerifications: 0,
   stageOnly: false,
   planStatus: "executing",
   targetBranch: null,
   merge: null,
   expectedResults: [],
-  cards: [
+  goalTasks: [
     {
       id: "c1",
       number: 1,
       title: "Write the parser",
       status: "in_progress",
-      held: false,
+      suspended: false,
       approval: null,
       commitSha: null,
       expectedResults: [],
       dependsOn: [],
       failures: 0,
-      stop: null,
+      pendingReason: null,
     },
   ],
 };
@@ -122,7 +126,7 @@ const parserBoard: ContextAgentGoalBoard = {
 const taskMessage = {
   id: "u1",
   role: "user",
-  parts: [{ type: "text", content: "Card c1: Write the parser" }],
+  parts: [{ type: "text", content: "Goal task c1: Write the parser" }],
 };
 /** A step of the agent: its words, a tool call that returned and one that failed. */
 const stepMessage = {
@@ -151,21 +155,23 @@ interface EventStream {
 /** An app with one conversation; each read is counted, each event stream handed to the test. */
 const makeEngine = Effect.gen(function* () {
   const state = {
-    agents: [cardAgent("running"), agent("helper", "completed", null)] as ReadonlyArray<object>,
+    agents: [goalTaskAgent("running"), agent("helper", "completed", null)] as ReadonlyArray<object>,
     known: true,
-    /** The card agent's conversation, as its transcript page answers it. */
+    /** The Goal task agent's conversation, as its transcript page answers it. */
     messages: [taskMessage] as ReadonlyArray<object>,
-    /** The card agent's run still going; left out, the app answers as one older than runs. */
+    /** The Goal task agent's run still going; left out, the app answers as one older than runs. */
     activeRun: undefined as { readonly runId: string } | null | undefined,
     /** What the board, running board and conversation reads answer. */
     board: {
       plan: { version: 1, status: "executing", summary: "Parse it" },
-      cards: [{ card: planCard({ id: "c1", title: "Write the parser", status: "in_progress" }) }],
+      goalTasks: [
+        { goalTask: planGoalTask({ id: "c1", title: "Write the parser", status: "in_progress" }) },
+      ],
       expectedResults: [],
       history: [],
       pendingChanges: [],
     } as object,
-    runningBoard: { active: true, goalInstanceId: "goal-1", cards: [] } as object,
+    runningBoard: { active: true, goalInstanceId: "goal-1", goalTasks: [] } as object,
     session: { workflow: { phase: "running", goal: goalArtifact("Ship the parser") } } as object,
     /** Left out, the app answers as one older than decisions and approvals on the board. */
     decisions: undefined as ReadonlyArray<object> | undefined,
@@ -210,7 +216,7 @@ const makeEngine = Effect.gen(function* () {
         new URL(request.url).pathname.replace(`/api/sessions/${SESSION}`, "").slice(1) || "session";
       yield* Ref.update(reads, (counts) => ({ ...counts, [path]: (counts[path] ?? 0) + 1 }));
       if (path === "events") return yield* eventStream(request, streams);
-      if (path === "subagents/card-c1-g1/runs/run-1/events") {
+      if (path === "subagents/goal-task-c1-g1/runs/run-1/events") {
         return yield* eventStream(request, runStreams);
       }
       const answer = (body: object, status = 200) =>
@@ -240,7 +246,7 @@ const makeEngine = Effect.gen(function* () {
         Match.when("wiki", () => goalResource(state.wiki)),
         Match.when("questions", () => goalResource(state.questions)),
         Match.when("briefing", () => goalResource(state.briefing)),
-        Match.when("subagents/card-c1-g1", () =>
+        Match.when("subagents/goal-task-c1-g1", () =>
           answer({
             subagent: state.agents[0],
             messages: state.messages,
@@ -302,11 +308,11 @@ describe("context-agent board feed", () => {
         goalInstanceId: "goal-1",
         agents: [
           {
-            id: "card-c1-g1",
-            name: "card-c1-g1",
-            role: "card",
-            cardId: "c1",
-            cardTitle: "Write the parser",
+            id: "goal-task-c1-g1",
+            name: "goal-task-c1-g1",
+            role: "goal_task",
+            goalTaskId: "c1",
+            goalTaskTitle: "Write the parser",
             status: "running",
             startedAt: "2026-12-06T10:00:00.000Z",
             endedAt: null,
@@ -316,7 +322,7 @@ describe("context-agent board feed", () => {
       });
       assert.deepEqual(yield* Queue.take(second), opened);
 
-      engine.state.agents = [cardAgent("completed")];
+      engine.state.agents = [goalTaskAgent("completed")];
       stream.send(changed("subagents"));
       assert.strictEqual(
         (yield* Queue.take(first))?.agents[0]?.endedAt,
@@ -326,7 +332,7 @@ describe("context-agent board feed", () => {
       // The board's own change reads the same snapshot, which no viewer is sent again.
       stream.send(changed("run-state"));
       stream.send(changed("relayed-approvals"));
-      engine.state.agents = [cardAgent("failed")];
+      engine.state.agents = [goalTaskAgent("failed")];
       stream.send(changed("subagents"));
       assert.strictEqual((yield* Queue.take(first))?.agents[0]?.status, "failed");
       assert.deepEqual(yield* Ref.get(engine.reads), {
@@ -358,7 +364,7 @@ describe("context-agent board feed", () => {
       yield* Queue.take(seen);
       yield* Queue.take(staying);
 
-      engine.state.agents = [cardAgent("completed")];
+      engine.state.agents = [goalTaskAgent("completed")];
       stream.end();
       const reconnected = yield* Queue.take(engine.streams);
       reconnected.send(ready);
@@ -379,7 +385,7 @@ describe("context-agent board feed", () => {
 
       // One viewer leaving keeps the stream for the other.
       yield* Scope.close(firstViewer, Exit.void);
-      engine.state.agents = [cardAgent("failed")];
+      engine.state.agents = [goalTaskAgent("failed")];
       reconnected.send(changed("subagents"));
       assert.strictEqual((yield* Queue.take(staying))?.agents[0]?.status, "failed");
       yield* Scope.close(secondViewer, Exit.void);
@@ -399,23 +405,23 @@ describe("context-agent board feed", () => {
 
       // The stream was open before this view: it reads at once, on the same stream.
       const opened = yield* watch(
-        feeds.subscribeAgent({ ...target, subagentId: "card-c1-g1", limit: 50 }),
+        feeds.subscribeAgent({ ...target, subagentId: "goal-task-c1-g1", limit: 50 }),
         scope,
       );
       const first = yield* Queue.take(opened);
       assert.deepEqual(first, {
         sessionId: SESSION,
         agent: {
-          id: "card-c1-g1",
-          name: "card-c1-g1",
-          role: "card",
-          cardId: "c1",
-          cardTitle: "Write the parser",
+          id: "goal-task-c1-g1",
+          name: "goal-task-c1-g1",
+          role: "goal_task",
+          goalTaskId: "c1",
+          goalTaskTitle: "Write the parser",
           status: "running",
           startedAt: "2026-12-06T10:00:00.000Z",
           endedAt: null,
         },
-        messages: [{ id: "u1", role: "user", text: "Card c1: Write the parser", tools: [] }],
+        messages: [{ id: "u1", role: "user", text: "Goal task c1: Write the parser", tools: [] }],
         hasOlder: false,
       });
 
@@ -444,7 +450,7 @@ describe("context-agent board feed", () => {
         wiki: 1,
         questions: 1,
         briefing: 1,
-        "subagents/card-c1-g1": 2,
+        "subagents/goal-task-c1-g1": 2,
       });
       yield* Scope.close(scope, Exit.void);
     }),
@@ -458,13 +464,13 @@ describe("context-agent board feed", () => {
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
       const scope = yield* Scope.make();
       const opened = yield* watch(
-        feeds.subscribeAgent({ ...target, subagentId: "card-c1-g1", limit: 50 }),
+        feeds.subscribeAgent({ ...target, subagentId: "goal-task-c1-g1", limit: 50 }),
         scope,
       );
       const stream = yield* Queue.take(engine.streams);
       stream.send(ready);
       assert.deepEqual((yield* Queue.take(opened))?.messages, [
-        { id: "u1", role: "user", text: "Card c1: Write the parser", tools: [] },
+        { id: "u1", role: "user", text: "Goal task c1: Write the parser", tools: [] },
       ]);
 
       // The run is read from its start; its step shows with its call running.
@@ -541,108 +547,110 @@ describe("context-agent board feed", () => {
     }),
   );
 
-  it.effect("shows the cards' decisions and the Goal's agents' calls, each read on its topic", () =>
-    Effect.gen(function* () {
-      const engine = yield* makeEngine;
-      const decision = (factsSeq: number) => ({
-        requestId: "r1",
-        sessionId: SESSION,
-        goalInstanceId: "goal-1",
-        cardId: "c1",
-        kind: { type: "IntegrationConflict", files: ["src/parser.ts"] },
-        factsSeq,
-        factsChanged: factsSeq > 1,
-        createdAt: Date.UTC(2026, 11, 6, 12),
-        state: { type: "Pending" },
-      });
-      const call = (id: string, subagentId: string) => ({
-        id,
-        requester: { type: "subagent", subagentId, name: subagentId },
-        toolName: "run_command",
-        argumentsJson: JSON.stringify({ command: "rm -rf dist" }),
-        reason: "Deletes files.",
-        askedBy: "review",
-        createdAt: Date.UTC(2026, 11, 6, 12),
-      });
-      engine.state.decisions = [decision(1)];
-      // The helper is a chat's subagent: the prompt that runs it asks for its calls.
-      engine.state.approvals = [call("a1", "card-c1-g1"), call("a2", "helper")];
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
-      // Nobody views the board yet: there is nothing to read again.
-      yield* feeds.refreshDecisions(target);
-      assert.deepEqual(yield* Ref.get(engine.reads), {});
-
-      const scope = yield* Scope.make();
-      const seen = yield* watch(feeds.subscribe(target), scope);
-      const stream = yield* Queue.take(engine.streams);
-      stream.send(ready);
-      const opened = yield* Queue.take(seen);
-      assert.deepEqual(opened?.decisions, [
-        {
+  it.effect(
+    "shows the Goal tasks' decisions and the Goal's agents' calls, each read on its topic",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* makeEngine;
+        const decision = (factsSeq: number) => ({
           requestId: "r1",
+          sessionId: SESSION,
           goalInstanceId: "goal-1",
-          cardId: "c1",
-          factsSeq: 1,
-          factsChanged: false,
-          question: ContextAgentDeveloperDecisionQuestion.cases.IntegrationConflict.make({
-            files: ["src/parser.ts"],
-          }),
-          choices: ["resolved", "rework", "stop"],
-          askedAt: "2026-12-06T12:00:00.000Z",
-        },
-      ]);
-      assert.deepEqual(opened?.approvals, [
-        {
-          id: "a1",
-          subagentId: "card-c1-g1",
+          goalTaskId: "c1",
+          kind: { type: "IntegrationConflict", files: ["src/parser.ts"] },
+          factsSeq,
+          factsChanged: factsSeq > 1,
+          createdAt: Date.UTC(2026, 11, 6, 12),
+          state: { type: "Pending" },
+        });
+        const call = (id: string, subagentId: string) => ({
+          id,
+          requester: { type: "subagent", subagentId, name: subagentId },
           toolName: "run_command",
-          detail: "rm -rf dist",
+          argumentsJson: JSON.stringify({ command: "rm -rf dist" }),
           reason: "Deletes files.",
           askedBy: "review",
-          askedAt: "2026-12-06T12:00:00.000Z",
-        },
-      ]);
+          createdAt: Date.UTC(2026, 11, 6, 12),
+        });
+        engine.state.decisions = [decision(1)];
+        // The helper is a chat's subagent: the prompt that runs it asks for its calls.
+        engine.state.approvals = [call("a1", "goal-task-c1-g1"), call("a2", "helper")];
+        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        // Nobody views the board yet: there is nothing to read again.
+        yield* feeds.refreshDecisions(target);
+        assert.deepEqual(yield* Ref.get(engine.reads), {});
 
-      engine.state.approvals = [];
-      stream.send(changed("relayed-approvals"));
-      assert.deepEqual((yield* Queue.take(seen))?.approvals, []);
+        const scope = yield* Scope.make();
+        const seen = yield* watch(feeds.subscribe(target), scope);
+        const stream = yield* Queue.take(engine.streams);
+        stream.send(ready);
+        const opened = yield* Queue.take(seen);
+        assert.deepEqual(opened?.decisions, [
+          {
+            requestId: "r1",
+            goalInstanceId: "goal-1",
+            goalTaskId: "c1",
+            factsSeq: 1,
+            factsChanged: false,
+            question: ContextAgentDeveloperDecisionQuestion.cases.IntegrationConflict.make({
+              files: ["src/parser.ts"],
+            }),
+            choices: ["resolved", "rework", "stop"],
+            askedAt: "2026-12-06T12:00:00.000Z",
+          },
+        ]);
+        assert.deepEqual(opened?.approvals, [
+          {
+            id: "a1",
+            subagentId: "goal-task-c1-g1",
+            toolName: "run_command",
+            detail: "rm -rf dist",
+            reason: "Deletes files.",
+            askedBy: "review",
+            askedAt: "2026-12-06T12:00:00.000Z",
+          },
+        ]);
 
-      // An answer refused for older facts reads the decisions again, outside any change.
-      engine.state.decisions = [decision(2)];
-      yield* feeds.refreshDecisions(target);
-      assert.strictEqual((yield* Queue.take(seen))?.decisions?.[0]?.factsSeq, 2);
-      assert.deepEqual(yield* Ref.get(engine.reads), {
-        events: 1,
-        "subagents/status": 1,
-        "running-board": 1,
-        board: 1,
-        session: 1,
-        decisions: 2,
-        approvals: 2,
-        wiki: 1,
-        questions: 1,
-        briefing: 1,
-      });
-      yield* Scope.close(scope, Exit.void);
-    }),
+        engine.state.approvals = [];
+        stream.send(changed("relayed-approvals"));
+        assert.deepEqual((yield* Queue.take(seen))?.approvals, []);
+
+        // An answer refused for older facts reads the decisions again, outside any change.
+        engine.state.decisions = [decision(2)];
+        yield* feeds.refreshDecisions(target);
+        assert.strictEqual((yield* Queue.take(seen))?.decisions?.[0]?.factsSeq, 2);
+        assert.deepEqual(yield* Ref.get(engine.reads), {
+          events: 1,
+          "subagents/status": 1,
+          "running-board": 1,
+          board: 1,
+          session: 1,
+          decisions: 2,
+          approvals: 2,
+          wiki: 1,
+          questions: 1,
+          briefing: 1,
+        });
+        yield* Scope.close(scope, Exit.void);
+      }),
   );
 
-  it.effect("names an agent's card as the app's status list does, before the Plan's", () =>
+  it.effect("names an agent's Goal task as the app's status list does, before the Plan's", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
-      // An earlier Goal's agent shares the card id c1 with the current Plan's card.
+      // An earlier Goal's agent shares the Goal task id c1 with the current Plan's Goal task.
       engine.state.agents = [
-        agent("card-c1-g1", "running", {
+        agent("goal-task-c1-g1", "running", {
           goalInstanceId: "goal-1",
-          cardId: "c1",
-          role: "card",
-          cardTitle: "Named by the app",
+          goalTaskId: "c1",
+          role: "goal_task",
+          goalTaskTitle: "Named by the app",
         }),
-        agent("card-c1-g0", "completed", {
+        agent("goal-task-c1-g0", "completed", {
           goalInstanceId: "goal-1",
-          cardId: "c1",
-          role: "card",
-          cardTitle: null,
+          goalTaskId: "c1",
+          role: "goal_task",
+          goalTaskTitle: null,
         }),
       ];
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
@@ -651,10 +659,10 @@ describe("context-agent board feed", () => {
       (yield* Queue.take(engine.streams)).send(ready);
       const opened = yield* Queue.take(seen);
       assert.deepEqual(
-        opened?.agents.map((shown) => [shown.id, shown.cardTitle]),
+        opened?.agents.map((shown) => [shown.id, shown.goalTaskTitle]),
         [
-          ["card-c1-g1", "Named by the app"],
-          ["card-c1-g0", null],
+          ["goal-task-c1-g1", "Named by the app"],
+          ["goal-task-c1-g0", null],
         ],
       );
       yield* Scope.close(scope, Exit.void);
@@ -720,69 +728,77 @@ describe("context-agent board feed", () => {
       );
       // Numbers are the Plan's order, as the engine's `/board` command counts them.
       assert.deepEqual(
-        board.cards.map((card) => [card.number, card.id, card.status, card.failures]),
+        board.goalTasks.map((goalTask) => [
+          goalTask.number,
+          goalTask.id,
+          goalTask.status,
+          goalTask.failures,
+        ]),
         [
-          [1, "card-field-tests", "done", 0],
+          [1, "goal-task-field-tests", "done", 0],
           [2, "s0", "done", 0],
           [3, "s1", "done", 0],
           [4, "s3", "done", 0],
           [5, "s5", "done", 0],
           [6, "s6", "developer_decision", 3],
           [7, "s7", "backlog", 0],
-          [8, "card-c0a6b45c", "done", 0],
-          [9, "card-e9d863fc", "done", 0],
-          [10, "card-31f77b2a", "done", 0],
-          [11, "card-8b19f9c6", "done", 0],
-          [12, "card-1cd9f793", "done", 0],
+          [8, "goal-task-c0a6b45c", "done", 0],
+          [9, "goal-task-e9d863fc", "done", 0],
+          [10, "goal-task-31f77b2a", "done", 0],
+          [11, "goal-task-8b19f9c6", "done", 0],
+          [12, "goal-task-1cd9f793", "done", 0],
           [13, "sheet-redo", "done", 0],
           [14, "s10", "done", 0],
         ],
       );
-      assert.deepEqual(board.cards[5], {
+      assert.deepEqual(board.goalTasks[5], {
         id: "s6",
         number: 6,
         title: "커맨드·콤보 교체 — command(cmdk 제거)·combobox",
         status: "developer_decision",
-        held: false,
+        suspended: false,
         approval: null,
         commitSha: null,
         expectedResults: ["o1", "o2", "o3", "o4"],
-        dependsOn: ["s0", "s1", "card-8b19f9c6", "card-1cd9f793", "sheet-redo"],
+        dependsOn: ["s0", "s1", "goal-task-8b19f9c6", "goal-task-1cd9f793", "sheet-redo"],
         failures: 3,
-        stop: { reason: "repeated_failure", failure: "agent", note: null },
+        pendingReason: { reason: "repeated_failure", failure: "agent", note: null },
       });
       // The verifier's own words come along, cut short.
-      const regressed = board.cards[2]?.stop;
+      const regressed = board.goalTasks[2]?.pendingReason;
       assert.strictEqual(regressed?.reason, "upstream_regressed");
-      assert.match(regressed?.note ?? "", /^Two things must be fixed in the card's own files\./);
+      assert.match(
+        regressed?.note ?? "",
+        /^Two things must be fixed in the Goal task's own files\./,
+      );
       assert.strictEqual(regressed?.note?.length, 800);
       assert.isTrue(regressed?.note?.endsWith("…"));
-      // The cards' long tasks stay behind: the snapshot is under a third of what the app answered.
+      // The Goal tasks' long tasks stay behind: the snapshot is under a third of what the app answered.
       assert.isBelow(JSON.stringify(board).length, JSON.stringify(recordedBoard).length / 3);
       yield* Scope.close(scope, Exit.void);
     }),
   );
 
   it.effect(
-    "reads holds, approvals, the merge and a stopped orchestration, and skips unknown cards",
+    "reads suspended Goal tasks, approvals, the merge and a stopped orchestration, and skips unknown Goal tasks",
     () =>
       Effect.gen(function* () {
         const engine = yield* makeEngine;
         engine.state.board = {
           plan: { version: 3, status: "executing", summary: "Parse it" },
-          cards: [
+          goalTasks: [
             {
-              card: planCard({
+              goalTask: planGoalTask({
                 id: "a",
                 title: "Write the lexer",
                 status: "backlog",
-                hold: { by: { type: "User" }, at: "2026-12-06T10:00:00.000Z" },
+                suspended: { by: { type: "User" }, at: "2026-12-06T10:00:00.000Z" },
               }),
             },
-            { card: planCard({ id: "b", title: "A newer column", status: "archived" }) },
-            { card: null },
+            { goalTask: planGoalTask({ id: "b", title: "A newer column", status: "archived" }) },
+            { goalTask: null },
             {
-              card: planCard({
+              goalTask: planGoalTask({
                 id: "c",
                 title: "Rewrite billing",
                 status: "backlog",
@@ -806,9 +822,9 @@ describe("context-agent board feed", () => {
           goalInstanceId: "goal-1",
           mode: "worktree",
           goalChange: null,
-          cards: [
+          goalTasks: [
             {
-              cardId: "a",
+              goalTaskId: "a",
               status: "backlog",
               reason: { type: "MergeConflict", files: ["src/lexer.ts", "src/token.ts"] },
               failures: 1,
@@ -835,32 +851,36 @@ describe("context-agent board feed", () => {
         (yield* Queue.take(engine.streams)).send(ready);
         const board = (yield* Queue.take(seen))?.board;
 
-        assert.deepEqual(board?.cards, [
+        assert.deepEqual(board?.goalTasks, [
           {
             id: "a",
             number: 1,
             title: "Write the lexer",
             status: "backlog",
-            held: true,
+            suspended: true,
             approval: null,
             commitSha: null,
             expectedResults: [],
             dependsOn: [],
             failures: 1,
-            stop: { reason: "merge_conflict", failure: null, note: "src/lexer.ts, src/token.ts" },
+            pendingReason: {
+              reason: "merge_conflict",
+              failure: null,
+              note: "src/lexer.ts, src/token.ts",
+            },
           },
           {
             id: "c",
             number: 4,
             title: "Rewrite billing",
             status: "backlog",
-            held: false,
+            suspended: false,
             approval: { review: { decision: "block", reason: "It touches billing." } },
             commitSha: null,
             expectedResults: [],
             dependsOn: [],
             failures: 0,
-            stop: null,
+            pendingReason: null,
           },
         ]);
         assert.deepEqual(board?.expectedResults, [
@@ -885,7 +905,7 @@ describe("context-agent board feed", () => {
         const engine = yield* makeEngine;
         engine.state.board = {
           plan: null,
-          cards: [],
+          goalTasks: [],
           expectedResults: [],
           history: [],
           pendingChanges: [],
@@ -899,7 +919,7 @@ describe("context-agent board feed", () => {
         stream.send(ready);
         assert.isNull((yield* Queue.take(seen))?.board);
 
-        // A Goal being shaped has a board before it has cards.
+        // A Goal being shaped has a board before it has Goal tasks.
         engine.state.session = { workflow: { phase: "shaping", goal: goalArtifact("New Goal") } };
         stream.send(changed("run-state"));
         assert.deepEqual((yield* Queue.take(seen))?.board, {
@@ -908,68 +928,74 @@ describe("context-agent board feed", () => {
           paused: false,
           orchestration: "healthy",
           plannerStalled: false,
-          allHeld: false,
+          allGoalTasksSuspended: false,
           unjudgedVerifications: 0,
           stageOnly: false,
           planStatus: null,
           targetBranch: null,
           merge: null,
           expectedResults: [],
-          cards: [],
+          goalTasks: [],
         });
         yield* Scope.close(scope, Exit.void);
       }),
   );
 
-  it.effect("projects stageOnly, planStatus, allHeld and card commitSha onto the board", () =>
-    Effect.gen(function* () {
-      const engine = yield* makeEngine;
-      engine.state.board = {
-        plan: { version: 2, status: "ready", summary: "Staged plan" },
-        cards: [
-          {
-            card: planCard({
-              id: "c1",
-              title: "Write the parser",
-              status: "done",
-            }),
+  it.effect(
+    "projects stageOnly, planStatus, allGoalTasksSuspended and Goal task commitSha onto the board",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* makeEngine;
+        engine.state.board = {
+          plan: { version: 2, status: "ready", summary: "Staged plan" },
+          goalTasks: [
+            {
+              goalTask: planGoalTask({
+                id: "c1",
+                title: "Write the parser",
+                status: "done",
+              }),
+            },
+          ],
+          expectedResults: [],
+          history: [],
+          pendingChanges: [],
+        };
+        engine.state.runningBoard = {
+          active: true,
+          goalInstanceId: "goal-1",
+          allGoalTasksSuspended: true,
+          unjudgedGoalTasks: [
+            { goalTaskId: "c1", failure: { type: "NoVerdict" }, needsUser: false },
+          ],
+          unjudgedExpectedResults: [
+            { expectedResultId: "o1", failure: { type: "NoVerdict" }, needsUser: false },
+          ],
+          unjudgedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
+          goalTasks: [
+            { goalTaskId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" },
+          ],
+        };
+        engine.state.session = {
+          workflow: {
+            phase: "planning",
+            goal: goalArtifact("Ship staged work"),
+            stageOnly: true,
+            plan: { status: "ready" },
           },
-        ],
-        expectedResults: [],
-        history: [],
-        pendingChanges: [],
-      };
-      engine.state.runningBoard = {
-        active: true,
-        goalInstanceId: "goal-1",
-        allHeld: true,
-        unjudgedCards: [{ cardId: "c1", failure: { type: "NoVerdict" }, needsUser: false }],
-        unjudgedExpectedResults: [
-          { expectedResultId: "o1", failure: { type: "NoVerdict" }, needsUser: false },
-        ],
-        unjudgedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
-        cards: [{ cardId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" }],
-      };
-      engine.state.session = {
-        workflow: {
-          phase: "planning",
-          goal: goalArtifact("Ship staged work"),
-          stageOnly: true,
-          plan: { status: "ready" },
-        },
-      };
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
-      const scope = yield* Scope.make();
-      const seen = yield* watch(feeds.subscribe(target), scope);
-      (yield* Queue.take(engine.streams)).send(ready);
-      const board = (yield* Queue.take(seen))?.board;
-      assert.strictEqual(board?.stageOnly, true);
-      assert.strictEqual(board?.planStatus, "ready");
-      assert.strictEqual(board?.allHeld, true);
-      assert.strictEqual(board?.unjudgedVerifications, 3);
-      assert.strictEqual(board?.cards[0]?.commitSha, "abcdef1234567890");
-      yield* Scope.close(scope, Exit.void);
-    }),
+        };
+        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const scope = yield* Scope.make();
+        const seen = yield* watch(feeds.subscribe(target), scope);
+        (yield* Queue.take(engine.streams)).send(ready);
+        const board = (yield* Queue.take(seen))?.board;
+        assert.strictEqual(board?.stageOnly, true);
+        assert.strictEqual(board?.planStatus, "ready");
+        assert.strictEqual(board?.allGoalTasksSuspended, true);
+        assert.strictEqual(board?.unjudgedVerifications, 3);
+        assert.strictEqual(board?.goalTasks[0]?.commitSha, "abcdef1234567890");
+        yield* Scope.close(scope, Exit.void);
+      }),
   );
 
   it.effect("answers null once the app does not know the conversation", () =>
@@ -986,15 +1012,21 @@ describe("context-agent board feed", () => {
   );
 
   it.effect(
-    "decodes wiki, questions, briefing, factory decisions and hold reasons, and clears on goal_missing",
+    "decodes wiki, questions, briefing, factory decisions and pending reasons, and clears on goal_missing",
     () =>
       Effect.gen(function* () {
         const engine = yield* makeEngine;
         engine.state.board = {
           plan: { version: 1, status: "executing", summary: "Parse it" },
-          cards: [
-            { card: planCard({ id: "c1", title: "Write the parser", status: "in_progress" }) },
-            { card: planCard({ id: "c2", title: "Confirm format", status: "blocked" }) },
+          goalTasks: [
+            {
+              goalTask: planGoalTask({
+                id: "c1",
+                title: "Write the parser",
+                status: "in_progress",
+              }),
+            },
+            { goalTask: planGoalTask({ id: "c2", title: "Confirm format", status: "blocked" }) },
           ],
           expectedResults: [],
           history: [],
@@ -1005,12 +1037,12 @@ describe("context-agent board feed", () => {
           goalInstanceId: "goal-1",
           mode: "worktree",
           goalChange: null,
-          cards: [
+          goalTasks: [
             {
-              cardId: "c1",
+              goalTaskId: "c1",
               status: "blocked",
               reason: {
-                type: "Yielded",
+                type: "DecisionRequested",
                 reason: { type: "TooLarge", note: "Split parser from lexer" },
               },
               failures: 0,
@@ -1018,7 +1050,7 @@ describe("context-agent board feed", () => {
               conflictRounds: 0,
             },
             {
-              cardId: "c2",
+              goalTaskId: "c2",
               status: "blocked",
               reason: { type: "QuestionReconciling", questionIds: ["q1", "q2"] },
               failures: 0,
@@ -1037,7 +1069,7 @@ describe("context-agent board feed", () => {
             requestId: "r-spec",
             sessionId: SESSION,
             goalInstanceId: "goal-1",
-            cardId: "@goal",
+            goalTaskId: "@goal",
             kind: {
               type: "SpecVerificationRejected",
               verification: "interface",
@@ -1055,7 +1087,7 @@ describe("context-agent board feed", () => {
             requestId: "r-release",
             sessionId: SESSION,
             goalInstanceId: "goal-1",
-            cardId: "@goal",
+            goalTaskId: "@goal",
             kind: {
               type: "PreReleaseReview",
               targetBranch: "main",
@@ -1206,7 +1238,7 @@ describe("context-agent board feed", () => {
               defaultChoiceId: "yes",
               defaultRationale: "Avoid silent corruption",
               affectedRuleIds: ["parser.strict"],
-              affectedCardIds: ["c2"],
+              affectedGoalTaskIds: ["c2"],
               answer: null,
             },
             {
@@ -1220,7 +1252,7 @@ describe("context-agent board feed", () => {
               defaultChoiceId: "yes",
               defaultRationale: "",
               affectedRuleIds: [],
-              affectedCardIds: [],
+              affectedGoalTaskIds: [],
               answer: null,
             },
           ],
@@ -1241,15 +1273,15 @@ describe("context-agent board feed", () => {
               assumptionId: "a1",
               summary: "UTF-8 input only",
               rationale: "Standard JSON/source input",
-              cardId: "c1",
-              recordedBy: "card_agent",
+              goalTaskId: "c1",
+              recordedBy: "goal_task_agent",
               createdAt: "2026-12-06T12:00:00.000Z",
             },
             {
               assumptionId: "a-future",
               summary: "Skip unknown recorder",
               rationale: "",
-              cardId: null,
+              goalTaskId: null,
               recordedBy: "future_recorder",
               createdAt: "2026-12-06T12:00:00.000Z",
             },
@@ -1264,12 +1296,12 @@ describe("context-agent board feed", () => {
         stream.send(ready);
         const opened = yield* Queue.take(seen);
 
-        assert.deepEqual(opened?.board?.cards[0]?.stop, {
-          reason: "yielded",
+        assert.deepEqual(opened?.board?.goalTasks[0]?.pendingReason, {
+          reason: "decision_requested",
           failure: null,
           note: "Split parser from lexer",
         });
-        assert.deepEqual(opened?.board?.cards[1]?.stop, {
+        assert.deepEqual(opened?.board?.goalTasks[1]?.pendingReason, {
           reason: "question_reconciling",
           failure: null,
           note: "q1, q2",
@@ -1449,7 +1481,7 @@ describe("context-agent board feed", () => {
         ContextAgentCommand.cases.AnswerDeveloperDecision.make({
           requestId: "r-spec",
           goalInstanceId: "goal-1",
-          cardId: "@goal",
+          goalTaskId: "@goal",
           factsSeq: 1,
           kind: "SpecVerificationRejected",
           choice: "redesign",
@@ -1464,7 +1496,7 @@ describe("context-agent board feed", () => {
           path: "decisions/r-spec",
           body: {
             goalInstanceId: "goal-1",
-            cardId: "@goal",
+            goalTaskId: "@goal",
             factsSeq: 1,
             answer: { type: "SpecVerificationRejected", choice: "redesign" },
           },
@@ -1492,16 +1524,18 @@ describe("context-agent board feed", () => {
       Effect.gen(function* () {
         const engine = yield* makeEngine;
         engine.state.agents = [
-          agent("card-c1-g1", "completed", {
+          agent("goal-task-c1-g1", "completed", {
             goalInstanceId: "goal-1",
-            cardId: "c1",
-            role: "card",
+            goalTaskId: "c1",
+            role: "goal_task",
           }),
         ];
         engine.state.runningBoard = { active: false };
         engine.state.board = {
           plan: { version: 1, status: "ready", summary: "Second goal" },
-          cards: [{ card: planCard({ id: "c1", title: "Draft work", status: "ready" }) }],
+          goalTasks: [
+            { goalTask: planGoalTask({ id: "c1", title: "Draft work", status: "ready" }) },
+          ],
           expectedResults: [],
           history: [],
           pendingChanges: [],

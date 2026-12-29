@@ -308,12 +308,12 @@ export const readMemoryEvidence = Effect.fn("EngineKnowledge.readMemoryEvidence"
   return ContextAgentMemoryEvidenceResult.cases.Available.make({ detail });
 });
 
-/** An app without cards to reconcile, or a next Goal to suggest, leaves them out. */
+/** An app without Goal tasks to reconcile, or a next Goal to suggest, leaves them out. */
 const EngineDomainQuestionAnswerResult = Schema.Struct({
   ...ContextAgentAnswerProjectDomainQuestionResult.fields,
-  reconcilingCardIds: AbsentAsEmpty(Schema.Array(Schema.String)),
+  reconcilingGoalTaskIds: AbsentAsEmpty(Schema.Array(Schema.String)),
   suggestedGoal: AbsentAsNull(EngineSuggestedGoal),
-}).pipe(Schema.encodeKeys({ reconcilingCardIds: "reconciledCardIds" }));
+}).pipe(Schema.encodeKeys({ reconcilingGoalTaskIds: "reconciledGoalTaskIds" }));
 
 export const answerProjectDomainQuestion = (
   httpClient: HttpClient.HttpClient,

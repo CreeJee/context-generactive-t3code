@@ -120,7 +120,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
-  // A message to a Goal's agent steers it, wakes it or reopens its card: it runs the thread's work.
+  // A message to a Goal's agent steers it, wakes it or reopens its Goal task: it runs the thread's work.
   [CONTEXT_AGENT_WS_METHODS.command]: AuthOrchestrationOperateScope,
   // The context-agent app's accounts are its provider's sign-in, kept in the app.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand]: AuthProvidersManageScope,

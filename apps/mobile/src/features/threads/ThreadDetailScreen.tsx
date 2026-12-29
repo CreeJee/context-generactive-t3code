@@ -267,7 +267,7 @@ import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import { boardWaitingCount } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { useGoalBoard } from "./contextAgent/goalBoardTarget";
-import { ThreadCardAgentsRow } from "./contextAgent/ThreadCardAgentsRow";
+import { ThreadGoalTaskAgentsRow } from "./contextAgent/ThreadGoalTaskAgentsRow";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -874,7 +874,7 @@ function ThreadDetailBody(
       );
     }
   };
-  // Only a context-agent Goal has a board, with card agents and what it waits on.
+  // Only a context-agent Goal has a board, with Goal task agents and what it waits on.
   const goalBoardTarget =
     !props.draftMode &&
     props.serverConfig?.providers.find(
@@ -2153,7 +2153,9 @@ function ThreadDetailBody(
                         onClose={props.onCloseSideChats}
                       />
                     ) : null}
-                    {goalBoardTarget === null ? null : <ThreadCardAgentsRow {...goalBoardTarget} />}
+                    {goalBoardTarget === null ? null : (
+                      <ThreadGoalTaskAgentsRow {...goalBoardTarget} />
+                    )}
                     {props.onCloseBackground && backgroundLine ? (
                       <ThreadStatusLine
                         line={backgroundLine}

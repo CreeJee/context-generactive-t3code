@@ -42,7 +42,7 @@ const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
   model_unavailable: "The context-agent app does not list this model with that effort.",
   model_list_failed: "The context-agent app could not read the provider's models.",
   invalid_board_settings:
-    "The context-agent app did not take this value. It runs 1 to 32 cards at once, and a branch name uses only letters, digits and . _ / -.",
+    "The context-agent app did not take this value. It runs 1 to 32 Goal tasks at once, and a branch name uses only letters, digits and . _ / -.",
   role_model_unavailable:
     "The context-agent app cannot run this model. Check that its provider is signed in and that the model and effort are right.",
   project_not_found: "The context-agent app no longer has this project.",

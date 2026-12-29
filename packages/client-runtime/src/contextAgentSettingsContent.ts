@@ -53,13 +53,15 @@ export const GOAL_ROLE_MODELS: ReadonlyArray<{
   {
     role: "executor",
     title: msg("Executor model"),
-    description: msg("The model of the card agent that works on one card in that card's worktree."),
+    description: msg(
+      "The model of the Goal task agent that works on one Goal task in that Goal task's worktree.",
+    ),
   },
   {
     role: "verifier",
     title: msg("Verifier model"),
     description: msg(
-      "The model that judges finished cards and a Goal's branch before merging, changing nothing.",
+      "The model that judges finished Goal tasks and a Goal's branch before merging, changing nothing.",
     ),
   },
 ];
@@ -158,7 +160,7 @@ export const improvementsStatusText = (
 export const IMPROVEMENT_SOURCE_LABELS = {
   correction: msg("Repeated correction"),
   toolFailure: msg("Repeated tool failure"),
-  cardFailure: msg("Board card failure"),
+  goalTaskFailure: msg("Board Goal task failure"),
 } satisfies Record<ContextAgentImprovementSource, string | Msg>;
 
 /** The repository's folder name. */

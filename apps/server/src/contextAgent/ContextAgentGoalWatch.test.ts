@@ -42,7 +42,7 @@ const snapshot = (parts: Partial<ContextAgentBoardSnapshot> = {}): ContextAgentB
 const decision = (requestId: string) => ({
   requestId,
   goalInstanceId: "goal-1",
-  cardId: "c1",
+  goalTaskId: "c1",
   factsSeq: 1,
   factsChanged: false,
   question: { _tag: "RetryExhausted" as const, attempts: 3 },
@@ -52,7 +52,7 @@ const decision = (requestId: string) => ({
 
 const board = (
   status: "active" | "completed" | "failed",
-  approvalCards: ReadonlyArray<string> = [],
+  goalTasksAwaitingApproval: ReadonlyArray<string> = [],
 ) => ({
   goal: { statement: "Ship the parser", status },
   running: status === "active",
@@ -62,15 +62,15 @@ const board = (
   targetBranch: null,
   merge: null,
   expectedResults: [],
-  cards: approvalCards.map((id, index) => ({
+  goalTasks: goalTasksAwaitingApproval.map((id, index) => ({
     id,
     number: index + 1,
     title: id,
     status: "backlog" as const,
-    held: false,
+    suspended: false,
     approval: { review: null },
     failures: 0,
-    stop: null,
+    pendingReason: null,
     expectedResults: [],
     dependsOn: [],
   })),
@@ -78,7 +78,7 @@ const board = (
 
 const call = (id: string) => ({
   id,
-  subagentId: "card-c1-g1",
+  subagentId: "goal-task-c1-g1",
   toolName: "run_command",
   detail: "ls",
   reason: "Unsure.",
@@ -412,7 +412,7 @@ describe("context-agent Goal watch and settling", () => {
     }),
   );
 
-  it("raises staged and all-held waits once per goal instance and clears them on boardWaits", () => {
+  it("raises staged and all-suspended waits once per goal instance and clears them on boardWaits", () => {
     const stagedBoard = {
       ...board("active"),
       running: false,
@@ -424,7 +424,7 @@ describe("context-agent Goal watch and settling", () => {
       running: true,
       stageOnly: false,
       planStatus: "executing" as const,
-      allHeld: true,
+      allGoalTasksSuspended: true,
     };
     assert.deepEqual(
       [
@@ -436,9 +436,9 @@ describe("context-agent Goal watch and settling", () => {
     assert.deepEqual(
       [
         ...(boardWaits(snapshot({ board: runningAllHeldBoard, decisions: [], approvals: [] }))
-          .holds ?? []),
+          .suspended ?? []),
       ],
-      ["holds:goal-1"],
+      ["suspended:goal-1"],
     );
     assert.deepEqual(
       [
@@ -449,8 +449,8 @@ describe("context-agent Goal watch and settling", () => {
     );
     assert.deepEqual(
       [
-        ...(boardWaits(snapshot({ board: board("active"), decisions: [], approvals: [] })).holds ??
-          []),
+        ...(boardWaits(snapshot({ board: board("active"), decisions: [], approvals: [] }))
+          .suspended ?? []),
       ],
       [],
     );
@@ -477,12 +477,12 @@ describe("context-agent Goal watch and settling", () => {
         [],
         ["staged:goal-1"],
         [],
-        ["holds:goal-1"],
+        ["suspended:goal-1"],
         [],
         [],
         [],
         ["staged:goal-2"],
-        ["holds:goal-2"],
+        ["suspended:goal-2"],
       ],
     );
   });

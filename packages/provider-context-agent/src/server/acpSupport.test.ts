@@ -191,9 +191,9 @@ describe("context-agent agents reports", () => {
   it("reads the bridge's whole list of the agents at work", () => {
     assert.deepEqual(
       Option.getOrNull(
-        decode({ sessionId: "s", agents: [{ id: "a", title: "카드 작업: 로그인" }] }),
+        decode({ sessionId: "s", agents: [{ id: "a", title: "Goal 태스크 작업: 로그인" }] }),
       ),
-      { sessionId: "s", agents: [{ id: "a", title: "카드 작업: 로그인" }] },
+      { sessionId: "s", agents: [{ id: "a", title: "Goal 태스크 작업: 로그인" }] },
     );
     assert.deepEqual(Option.getOrNull(decode({ sessionId: "s", agents: [] })), {
       sessionId: "s",

@@ -12,7 +12,7 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
-import { CardAgentView } from "../contextAgent/CardAgentView";
+import { GoalTaskAgentView } from "../contextAgent/GoalTaskAgentView";
 import { isContextAgentBoardSurface } from "../contextAgent/contextAgentSurface";
 import { GoalBoardView } from "../contextAgent/GoalBoardView";
 import { LinkedThreadPane } from "./LinkedThreadPane";
@@ -430,13 +430,13 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
     case "context-agent":
       return isContextAgentBoardSurface(surface) ? (
         <GoalBoardView
-          // Opened cards and folded groups belong to one thread's board.
+          // Opened Goal tasks and folded groups belong to one thread's board.
           key={scopedThreadKey(threadRef)}
           environmentId={threadRef.environmentId}
           threadId={threadRef.threadId}
         />
       ) : (
-        <CardAgentView
+        <GoalTaskAgentView
           key={surface.id}
           environmentId={threadRef.environmentId}
           threadId={threadRef.threadId}

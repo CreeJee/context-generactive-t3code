@@ -26,7 +26,7 @@ const READY = 'event: ready\ndata: {"revision":1}\n\n';
 const changed = (topic: string) =>
   `event: changed\ndata: ${JSON.stringify({ scope: "global", topic })}\n\n`;
 
-/** The app as the fixture recorded it, with its card concurrency and its running state. */
+/** The app as the fixture recorded it, with its Goal task concurrency and its running state. */
 const makeApp = Effect.gen(function* () {
   const state = { running: true, concurrency: 2 };
   const reads = yield* Ref.make<Readonly<Record<string, number>>>({});

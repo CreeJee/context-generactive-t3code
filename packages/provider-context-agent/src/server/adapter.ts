@@ -306,7 +306,7 @@ export function makeContextAgentAcpAdapterFlavor(
             }),
         ),
       ),
-    // A subagent the turn gives work shows as a child thread, read from the app; card agents stay
+    // A subagent the turn gives work shows as a child thread, read from the app; Goal task agents stay
     // in the board's panel, which the board starts without a tool call of the conversation.
     extractSubagentUpdate: (tool) => {
       const update = subagentUpdateOfCall(tool);

@@ -256,7 +256,7 @@
   "apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx",
   "apps/web/src/components/chat/useThreadLifecycle.browser.test.tsx",
   "apps/web/src/components/chat/useTimelineRewind.browser.test.tsx",
-  "apps/web/src/components/contextAgent/ThreadCardAgentsPanel.browser.test.tsx",
+  "apps/web/src/components/contextAgent/ThreadGoalTaskAgentsPanel.browser.test.tsx",
   "apps/web/src/components/contextAgent/goalNotifications.browser.test.tsx",
   "apps/web/src/components/desktop/DesktopWebLinkCoordinator.browser.test.tsx",
   "apps/web/src/components/desktop/SnapShotCoordinator.browser.test.ts",

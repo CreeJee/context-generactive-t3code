@@ -1,11 +1,11 @@
 /**
  * What a person does to a conversation's board, as commands to the context-agent app: messages to
- * its agents, answers it waits for, and changes of its cards, its orchestration and its spec.
+ * its agents, answers it waits for, and changes of its Goal tasks, its orchestration and its spec.
  *
  * @module provider-context-agent/server/board/boardCommands
  */
 import {
-  ContextAgentCardAgentMessageDelivery,
+  ContextAgentGoalTaskAgentMessageDelivery,
   type ContextAgentCommand,
   ContextAgentCommandError,
   ContextAgentDomainQuestionResolution,
@@ -35,7 +35,7 @@ const MESSAGE_REFUSALS: CommandRefusals = {
 
 /**
  * Refusals that say what a person answered no longer waits: the decision closed or moved to
- * another Goal, the card left the Plan or stopped waiting for approval, or the tool call was
+ * another Goal, the Goal task left the Plan or stopped waiting for approval, or the tool call was
  * answered or timed out.
  */
 const NOT_WAITING: CommandRefusals = {
@@ -45,14 +45,14 @@ const NOT_WAITING: CommandRefusals = {
       "request_missing",
       "request_mismatch",
       "goal_superseded",
-      "card_missing",
-      "card_finished",
-      "card_held",
-      "card_not_held",
-      "card_running",
-      "card_not_waiting",
-      "card_not_pending",
-      "card_status_changed",
+      "goal_task_missing",
+      "goal_task_finished",
+      "goal_task_suspended",
+      "goal_task_not_suspended",
+      "goal_task_running",
+      "goal_task_not_waiting",
+      "goal_task_not_pending",
+      "goal_task_status_changed",
       "board_not_running",
       "plan_missing",
       "plan_closed",
@@ -94,7 +94,7 @@ const QUESTION_REFUSALS: CommandRefusals = {
 };
 
 const readDelivery = readCommandAnswer(
-  Schema.Struct({ type: CaseName(ContextAgentCardAgentMessageDelivery) }),
+  Schema.Struct({ type: CaseName(ContextAgentGoalTaskAgentMessageDelivery) }),
 );
 
 /** Sends a person's message to one of the conversation's agents. */
@@ -103,7 +103,7 @@ export const sendAgentMessage = (
   appUrl: string,
   sessionId: string,
   { subagentId, text }: { readonly subagentId: string; readonly text: string },
-): Effect.Effect<ContextAgentCardAgentMessageDelivery, ContextAgentCommandError> =>
+): Effect.Effect<ContextAgentGoalTaskAgentMessageDelivery, ContextAgentCommandError> =>
   postSessionCommand(httpClient, appUrl, sessionId, {
     path: `subagents/${encodeURIComponent(subagentId)}/messages`,
     body: { text },
@@ -115,7 +115,7 @@ export const sendAgentMessage = (
   );
 
 /**
- * Answers a card's decision for the facts the person saw. A 409 `facts_changed` means the request
+ * Answers a Goal task's decision for the facts the person saw. A 409 `facts_changed` means the request
  * has newer facts: the person looks again before answering.
  */
 export const answerDeveloperDecision = (
@@ -125,7 +125,7 @@ export const answerDeveloperDecision = (
   {
     requestId,
     goalInstanceId,
-    cardId,
+    goalTaskId,
     factsSeq,
     kind,
     choice,
@@ -136,7 +136,7 @@ export const answerDeveloperDecision = (
       path: `decisions/${encodeURIComponent(requestId)}`,
       body: {
         goalInstanceId,
-        cardId,
+        goalTaskId,
         factsSeq,
         answer: { type: kind, choice },
       },
@@ -161,23 +161,23 @@ export const answerToolApproval = (
     }),
   );
 
-/** What a person does to a card or Goal orchestration, as `POST …/running-board` takes it. */
+/** What a person does to a Goal task or Goal orchestration, as `POST …/running-board` takes it. */
 export const EngineRunningBoardCommand = JsonTaggedUnion({
-  Approve: { cardId: Schema.String },
-  Cancel: { cardId: Schema.String },
-  Hold: { cardId: Schema.String },
-  Release: { cardId: Schema.String },
+  Approve: { goalTaskId: Schema.String },
+  Cancel: { goalTaskId: Schema.String },
+  Suspend: { goalTaskId: Schema.String },
+  Resume: { goalTaskId: Schema.String },
   RestartOrchestration: {},
   RerunUnjudgedVerifications: {},
 });
 export type EngineRunningBoardCommand = typeof EngineRunningBoardCommand.Type;
 const encodeRunningBoardCommand = Schema.encodeEffect(EngineRunningBoardCommand);
-const cardChange = () => "the card change";
+const goalTaskChange = () => "the Goal task change";
 const nameOfRunningBoardCommand = EngineRunningBoardCommand.match({
-  Approve: cardChange,
-  Cancel: cardChange,
-  Hold: cardChange,
-  Release: cardChange,
+  Approve: goalTaskChange,
+  Cancel: goalTaskChange,
+  Suspend: goalTaskChange,
+  Resume: goalTaskChange,
   RestartOrchestration: () => "the restart",
   RerunUnjudgedVerifications: () => "the rerun of the unjudged verifications",
 });
@@ -198,8 +198,8 @@ const readRunningBoardChange = readCommandAnswer(
 );
 
 /**
- * Approves, cancels, holds or releases a card, restarts Goal orchestration, or reruns verifications
- * that ended without a verdict. The Goal's planner reconciles a change to a running card, which is
+ * Approves, cancels, suspends or resumes a Goal task, restarts Goal orchestration, or reruns verifications
+ * that ended without a verdict. The Goal's planner reconciles a change to a running Goal task, which is
  * only `requested` until then.
  */
 export const changeRunningBoard = (

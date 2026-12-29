@@ -20,7 +20,7 @@ import {
 } from "./boardCommands.ts";
 import {
   readBoard,
-  readCardDetails,
+  readGoalTaskDetails,
   readDecisions,
   readRunningBoard,
   readSessionWorkflow,
@@ -71,9 +71,13 @@ describe("context-agent agent messages", () => {
           body: { text: "Keep the old parser" },
         },
       ]);
-      const reopened = app(202, { type: "CardReopened", cardId: "c1", cardStatus: "ready" });
-      assert.strictEqual(yield* send(reopened.client), "card_reopened");
-      const planner = app(202, { type: "SentToPlanner", cardId: "c1", message: { id: "m2" } });
+      const reopened = app(202, {
+        type: "GoalTaskReopened",
+        goalTaskId: "c1",
+        goalTaskStatus: "ready",
+      });
+      assert.strictEqual(yield* send(reopened.client), "goal_task_reopened");
+      const planner = app(202, { type: "SentToPlanner", goalTaskId: "c1", message: { id: "m2" } });
       assert.strictEqual(yield* send(planner.client), "sent_to_planner");
     }),
   );
@@ -104,43 +108,49 @@ const reads = (answers: Readonly<Record<string, readonly [number, unknown]>>) =>
 
 const s6Folder = {
   folder: "/Users/me/.context-generactive-agent-worktrees/ae92f007-a594-4573-a41e-df4e9342685b/s6",
-  branch: "ctx/card/ae92f007-a594-4573-a41e-df4e9342685b/s6",
+  branch: "ctx/goal-task/ae92f007-a594-4573-a41e-df4e9342685b/s6",
 };
 
-const details = (client: HttpClient.HttpClient, cardId: string) =>
-  readCardDetails(client, "http://engine.test", "session-1", cardId);
+const details = (client: HttpClient.HttpClient, goalTaskId: string) =>
+  readGoalTaskDetails(client, "http://engine.test", "session-1", goalTaskId);
 
-describe("context-agent card details", () => {
-  it.effect("reads a card's task from the board and its folder apart from it", () =>
+describe("context-agent Goal task details", () => {
+  it.effect("reads a Goal task's details from the board and its folder apart from it", () =>
     Effect.gen(function* () {
-      const card = yield* details(
+      const goalTask = yield* details(
         reads({
           board: [200, recordedBoard],
-          "board/cards/s6/folder": [200, s6Folder],
+          "board/goal-tasks/s6/folder": [200, s6Folder],
         }),
         "s6",
       );
-      assert.strictEqual(card?.cardId, "s6");
-      assert.match(card?.description ?? "", /^2개 파일을 @ui-sdk\/react 배포 컴포넌트로 교체한다/);
-      assert.lengthOf(card?.acceptanceCriteria ?? [], 5);
-      assert.deepEqual(card?.folder, { path: s6Folder.folder, branch: s6Folder.branch });
+      assert.strictEqual(goalTask?.goalTaskId, "s6");
+      assert.match(
+        goalTask?.description ?? "",
+        /^2개 파일을 @ui-sdk\/react 배포 컴포넌트로 교체한다/,
+      );
+      assert.lengthOf(goalTask?.acceptanceCriteria ?? [], 5);
+      assert.deepEqual(goalTask?.folder, { path: s6Folder.folder, branch: s6Folder.branch });
 
-      // A finished card has no folder left.
+      // A finished Goal task has no folder left.
       const done = yield* details(
-        reads({ board: [200, recordedBoard], "board/cards/s0/folder": [200, null] }),
+        reads({ board: [200, recordedBoard], "board/goal-tasks/s0/folder": [200, null] }),
         "s0",
       );
       assert.isNull(done?.folder);
     }),
   );
 
-  it.effect("answers null for a card or conversation the app does not have", () =>
+  it.effect("answers null for a Goal task or conversation the app does not have", () =>
     Effect.gen(function* () {
-      const app = reads({ board: [200, recordedBoard], "board/cards/gone/folder": [200, null] });
+      const app = reads({
+        board: [200, recordedBoard],
+        "board/goal-tasks/gone/folder": [200, null],
+      });
       assert.isNull(yield* details(app, "gone"));
       const forgotten = reads({
         board: [404, { error: "session_not_found" }],
-        "board/cards/s6/folder": [404, { error: "session_not_found" }],
+        "board/goal-tasks/s6/folder": [404, { error: "session_not_found" }],
       });
       assert.isNull(yield* details(forgotten, "s6"));
     }),
@@ -150,7 +160,7 @@ describe("context-agent card details", () => {
     Effect.gen(function* () {
       const failing = reads({
         board: [200, recordedBoard],
-        "board/cards/s6/folder": [500, { error: "board_storage_failed" }],
+        "board/goal-tasks/s6/folder": [500, { error: "board_storage_failed" }],
       });
       const failure = yield* Effect.flip(details(failing, "s6"));
       assert.instanceOf(failure, ContextAgentReadError);
@@ -161,7 +171,7 @@ describe("context-agent card details", () => {
 const SESSION_URL = "http://engine.test/api/sessions/session%201";
 
 describe("context-agent decisions and approvals", () => {
-  it.effect("answers a decision with the request's Goal, card and facts", () =>
+  it.effect("answers a decision with the request's Goal, Goal task and facts", () =>
     Effect.gen(function* () {
       const answered = app(200, { requestId: "r/1", state: { type: "Answered" } });
       yield* answerDeveloperDecision(
@@ -171,7 +181,7 @@ describe("context-agent decisions and approvals", () => {
         ContextAgentCommand.cases.AnswerDeveloperDecision.make({
           requestId: "r/1",
           goalInstanceId: "goal-1",
-          cardId: "s6",
+          goalTaskId: "s6",
           factsSeq: 2,
           kind: "RetryExhausted",
           choice: "requeue",
@@ -183,7 +193,7 @@ describe("context-agent decisions and approvals", () => {
           url: `${SESSION_URL}/decisions/r%2F1`,
           body: {
             goalInstanceId: "goal-1",
-            cardId: "s6",
+            goalTaskId: "s6",
             factsSeq: 2,
             answer: { type: "RetryExhausted", choice: "requeue" },
           },
@@ -204,7 +214,7 @@ describe("context-agent decisions and approvals", () => {
               ContextAgentCommand.cases.AnswerDeveloperDecision.make({
                 requestId: "r1",
                 goalInstanceId: "goal-1",
-                cardId: "s6",
+                goalTaskId: "s6",
                 factsSeq: 1,
                 kind: "RetryExhausted",
                 choice: "stop",
@@ -223,7 +233,7 @@ describe("context-agent decisions and approvals", () => {
   );
 
   it.effect(
-    "approves and cancels a card and restarts Goal orchestration through the running board",
+    "approves and cancels a Goal task and restarts Goal orchestration through the running board",
     () =>
       Effect.gen(function* () {
         const approved = app(200, { type: "Applied", state: {} });
@@ -232,18 +242,18 @@ describe("context-agent decisions and approvals", () => {
             approved.client,
             "http://engine.test",
             "session 1",
-            EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
+            EngineRunningBoardCommand.cases.Approve.make({ goalTaskId: "c9" }),
           ),
           "applied",
         );
-        // A running card's cancel waits for the Goal's planner.
+        // A running Goal task's cancel waits for the Goal's planner.
         const requested = app(202, { type: "Requested", request: { id: 3 } });
         assert.strictEqual(
           yield* changeRunningBoard(
             requested.client,
             "http://engine.test",
             "session 1",
-            EngineRunningBoardCommand.cases.Cancel.make({ cardId: "c9" }),
+            EngineRunningBoardCommand.cases.Cancel.make({ goalTaskId: "c9" }),
           ),
           "requested",
         );
@@ -257,23 +267,23 @@ describe("context-agent decisions and approvals", () => {
           ),
           "applied",
         );
-        const held = app(200, { type: "Applied", state: {} });
+        const suspended = app(200, { type: "Applied", state: {} });
         assert.strictEqual(
           yield* changeRunningBoard(
-            held.client,
+            suspended.client,
             "http://engine.test",
             "session 1",
-            EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
+            EngineRunningBoardCommand.cases.Suspend.make({ goalTaskId: "c9" }),
           ),
           "applied",
         );
-        const released = app(200, { type: "Applied", state: {} });
+        const resumed = app(200, { type: "Applied", state: {} });
         assert.strictEqual(
           yield* changeRunningBoard(
-            released.client,
+            resumed.client,
             "http://engine.test",
             "session 1",
-            EngineRunningBoardCommand.cases.Release.make({ cardId: "c9" }),
+            EngineRunningBoardCommand.cases.Resume.make({ goalTaskId: "c9" }),
           ),
           "applied",
         );
@@ -282,19 +292,19 @@ describe("context-agent decisions and approvals", () => {
             ...approved.asked,
             ...requested.asked,
             ...restarted.asked,
-            ...held.asked,
-            ...released.asked,
+            ...suspended.asked,
+            ...resumed.asked,
           ],
           [
             {
               method: "POST",
               url: `${SESSION_URL}/running-board`,
-              body: { type: "Approve", cardId: "c9" },
+              body: { type: "Approve", goalTaskId: "c9" },
             },
             {
               method: "POST",
               url: `${SESSION_URL}/running-board`,
-              body: { type: "Cancel", cardId: "c9" },
+              body: { type: "Cancel", goalTaskId: "c9" },
             },
             {
               method: "POST",
@@ -304,155 +314,157 @@ describe("context-agent decisions and approvals", () => {
             {
               method: "POST",
               url: `${SESSION_URL}/running-board`,
-              body: { type: "Hold", cardId: "c9" },
+              body: { type: "Suspend", goalTaskId: "c9" },
             },
             {
               method: "POST",
               url: `${SESSION_URL}/running-board`,
-              body: { type: "Release", cardId: "c9" },
+              body: { type: "Resume", goalTaskId: "c9" },
             },
           ],
         );
-        const gone = app(409, { error: "card_not_pending" });
+        const gone = app(409, { error: "goal_task_not_pending" });
         const refused = yield* Effect.flip(
           changeRunningBoard(
             gone.client,
             "http://engine.test",
             "session 1",
-            EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
+            EngineRunningBoardCommand.cases.Approve.make({ goalTaskId: "c9" }),
           ),
         );
         assert.strictEqual(refused.reason, "not_waiting");
-        const alreadyHeld = app(409, { error: "card_held" });
-        const holdRefused = yield* Effect.flip(
+        const alreadySuspended = app(409, { error: "goal_task_suspended" });
+        const suspendRefused = yield* Effect.flip(
           changeRunningBoard(
-            alreadyHeld.client,
+            alreadySuspended.client,
             "http://engine.test",
             "session 1",
-            EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
+            EngineRunningBoardCommand.cases.Suspend.make({ goalTaskId: "c9" }),
           ),
         );
-        assert.strictEqual(holdRefused.reason, "not_waiting");
+        assert.strictEqual(suspendRefused.reason, "not_waiting");
       }),
   );
 
-  it.effect("reads stageOnly, planStatus, allHeld, commitSha and starts staged boards", () =>
-    Effect.gen(function* () {
-      const client = reads({
-        board: [
-          200,
-          {
-            plan: { version: 2, status: "ready", summary: "Staged plan" },
-            cards: [
-              {
-                card: {
-                  id: "c1",
-                  title: "First card",
-                  description: "",
-                  dependsOn: [],
-                  acceptanceCriteria: [],
-                  ruleRefs: [],
-                  expectedResults: [],
-                  status: "done",
-                  evidence: [],
+  it.effect(
+    "reads stageOnly, planStatus, allGoalTasksSuspended, commitSha and starts staged boards",
+    () =>
+      Effect.gen(function* () {
+        const client = reads({
+          board: [
+            200,
+            {
+              plan: { version: 2, status: "ready", summary: "Staged plan" },
+              goalTasks: [
+                {
+                  goalTask: {
+                    id: "c1",
+                    title: "First Goal task",
+                    description: "",
+                    dependsOn: [],
+                    acceptanceCriteria: [],
+                    ruleRefs: [],
+                    expectedResults: [],
+                    status: "done",
+                    evidence: [],
+                  },
                 },
+              ],
+              expectedResults: [],
+              history: [],
+              pendingChanges: [],
+            },
+          ],
+          "running-board": [
+            200,
+            {
+              active: true,
+              goalInstanceId: "g1",
+              allGoalTasksSuspended: true,
+              goalTasks: [
+                {
+                  goalTaskId: "c1",
+                  reason: null,
+                  failures: 0,
+                  commitSha: "fedcba9876543210",
+                },
+              ],
+            },
+          ],
+          "": [
+            200,
+            {
+              workflow: {
+                phase: "planning",
+                goal: { statement: "Ship staged work", status: "active" },
+                stageOnly: true,
+                plan: { status: "ready" },
               },
-            ],
-            expectedResults: [],
-            history: [],
-            pendingChanges: [],
-          },
-        ],
-        "running-board": [
-          200,
-          {
-            active: true,
-            goalInstanceId: "g1",
-            allHeld: true,
-            cards: [
-              {
-                cardId: "c1",
-                reason: null,
-                failures: 0,
-                commitSha: "fedcba9876543210",
-              },
-            ],
-          },
-        ],
-        "": [
-          200,
-          {
-            workflow: {
-              phase: "planning",
+            },
+          ],
+        });
+        const board = yield* readBoard(client, "http://engine.test", "session-1");
+        assert.isTrue(EngineRead.$is("read")(board));
+        if (EngineRead.$is("read")(board)) {
+          assert.strictEqual(board.value.plan?.status, "ready");
+        }
+        const runningBoard = yield* readRunningBoard(client, "http://engine.test", "session-1");
+        assert.isTrue(EngineRead.$is("read")(runningBoard));
+        if (EngineRead.$is("read")(runningBoard)) {
+          assert.isTrue(runningBoard.value.allGoalTasksSuspended);
+          assert.strictEqual(runningBoard.value.goalTasks[0]?.commitSha, "fedcba9876543210");
+        }
+        const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
+        assert.deepEqual(
+          workflow,
+          EngineRead.read({
+            value: {
               goal: { statement: "Ship staged work", status: "active" },
               stageOnly: true,
-              plan: { status: "ready" },
+              planStatus: "ready",
             },
-          },
-        ],
-      });
-      const board = yield* readBoard(client, "http://engine.test", "session-1");
-      assert.isTrue(EngineRead.$is("read")(board));
-      if (EngineRead.$is("read")(board)) {
-        assert.strictEqual(board.value.plan?.status, "ready");
-      }
-      const runningBoard = yield* readRunningBoard(client, "http://engine.test", "session-1");
-      assert.isTrue(EngineRead.$is("read")(runningBoard));
-      if (EngineRead.$is("read")(runningBoard)) {
-        assert.isTrue(runningBoard.value.allHeld);
-        assert.strictEqual(runningBoard.value.cards[0]?.commitSha, "fedcba9876543210");
-      }
-      const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
-      assert.deepEqual(
-        workflow,
-        EngineRead.read({
-          value: {
-            goal: { statement: "Ship staged work", status: "active" },
-            stageOnly: true,
-            planStatus: "ready",
-          },
-        }),
-      );
-
-      /** The app approves the Plan alike whether its board then runs or could not start. */
-      const startWith = (runningBoard: readonly [number, unknown]) =>
-        startGoalBoard(
-          reads({
-            "": [200, { phase: "running", plan: { status: "executing" } }],
-            "running-board": runningBoard,
           }),
-          "http://engine.test",
-          "session-1",
         );
-      yield* startWith([200, { active: true, goalInstanceId: "g1", cards: [] }]);
-      yield* startWith([500, { error: "board_storage_failed" }]);
-      const notStarted = yield* Effect.flip(startWith([200, { active: false }]));
-      assert.strictEqual(notStarted.reason, "refused");
-      const notReady = yield* Effect.flip(
-        startGoalBoard(
-          app(409, { error: "plan_not_ready" }).client,
-          "http://engine.test",
-          "session 1",
-        ),
-      );
-      assert.strictEqual(notReady.reason, "not_waiting");
-      const impure = yield* Effect.flip(
-        startGoalBoard(
-          app(409, { error: "spec_impure" }).client,
-          "http://engine.test",
-          "session 1",
-        ),
-      );
-      assert.strictEqual(impure.reason, "domain_impure");
-      const outdated = yield* Effect.flip(
-        startGoalBoard(
-          app(409, { error: "plan_outdated" }).client,
-          "http://engine.test",
-          "session 1",
-        ),
-      );
-      assert.strictEqual(outdated.reason, "facts_changed");
-    }),
+
+        /** The app approves the Plan alike whether its board then runs or could not start. */
+        const startWith = (runningBoard: readonly [number, unknown]) =>
+          startGoalBoard(
+            reads({
+              "": [200, { phase: "running", plan: { status: "executing" } }],
+              "running-board": runningBoard,
+            }),
+            "http://engine.test",
+            "session-1",
+          );
+        yield* startWith([200, { active: true, goalInstanceId: "g1", goalTasks: [] }]);
+        yield* startWith([500, { error: "board_storage_failed" }]);
+        const notStarted = yield* Effect.flip(startWith([200, { active: false }]));
+        assert.strictEqual(notStarted.reason, "refused");
+        const notReady = yield* Effect.flip(
+          startGoalBoard(
+            app(409, { error: "plan_not_ready" }).client,
+            "http://engine.test",
+            "session 1",
+          ),
+        );
+        assert.strictEqual(notReady.reason, "not_waiting");
+        const impure = yield* Effect.flip(
+          startGoalBoard(
+            app(409, { error: "spec_impure" }).client,
+            "http://engine.test",
+            "session 1",
+          ),
+        );
+        assert.strictEqual(impure.reason, "domain_impure");
+        const outdated = yield* Effect.flip(
+          startGoalBoard(
+            app(409, { error: "plan_outdated" }).client,
+            "http://engine.test",
+            "session 1",
+          ),
+        );
+        assert.strictEqual(outdated.reason, "facts_changed");
+      }),
   );
 
   it.effect("answers an agent's tool call", () =>
@@ -482,12 +494,12 @@ describe("context-agent decisions and approvals", () => {
 
   it.effect("reads open decisions with their choices, and leaves out answered ones", () =>
     Effect.gen(function* () {
-      // As the engine answered for a card that failed every attempt.
+      // As the engine answered for a Goal task that failed every attempt.
       const retry = {
         requestId: "d6c68a421581568e79d049bcf2ef5c51",
         sessionId: "session-1",
         goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
-        cardId: "s6",
+        goalTaskId: "s6",
         kind: { type: "RetryExhausted", attempts: 8 },
         factsSeq: 1,
         factsChanged: false,
@@ -502,7 +514,7 @@ describe("context-agent decisions and approvals", () => {
               {
                 ...retry,
                 requestId: "merge",
-                cardId: "goal",
+                goalTaskId: "goal",
                 kind: { type: "ProtectedBranchMerge", targetBranch: "main", prAvailable: false },
                 createdAt: retry.createdAt + 1,
               },
@@ -522,7 +534,7 @@ describe("context-agent decisions and approvals", () => {
             {
               requestId: "d6c68a421581568e79d049bcf2ef5c51",
               goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
-              cardId: "s6",
+              goalTaskId: "s6",
               factsSeq: 1,
               factsChanged: false,
               question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({
@@ -534,7 +546,7 @@ describe("context-agent decisions and approvals", () => {
             {
               requestId: "merge",
               goalInstanceId: "ae92f007-a594-4573-a41e-df4e9342685b",
-              cardId: "goal",
+              goalTaskId: "goal",
               factsSeq: 1,
               factsChanged: false,
               question: ContextAgentDeveloperDecisionQuestion.cases.ProtectedBranchMerge.make({
@@ -554,7 +566,7 @@ describe("context-agent decisions and approvals", () => {
     Effect.gen(function* () {
       const asked = {
         id: "a1",
-        requester: { type: "subagent", subagentId: "card-s6-g2", name: "card-s6-g2" },
+        requester: { type: "subagent", subagentId: "goal-task-s6-g2", name: "goal-task-s6-g2" },
         toolName: "run_command",
         argumentsJson: JSON.stringify({ command: "pnpm   install\n--offline", timeout: 60 }),
         reason: "Installs packages from the network.",
@@ -587,7 +599,7 @@ describe("context-agent decisions and approvals", () => {
           value: [
             {
               id: "a1",
-              subagentId: "card-s6-g2",
+              subagentId: "goal-task-s6-g2",
               toolName: "run_command",
               detail: "pnpm install --offline",
               reason: "Installs packages from the network.",
@@ -596,7 +608,7 @@ describe("context-agent decisions and approvals", () => {
             },
             {
               id: "a2",
-              subagentId: "card-s6-g2",
+              subagentId: "goal-task-s6-g2",
               toolName: "write_file",
               detail: '{"content":"x"}',
               reason: "Installs packages from the network.",

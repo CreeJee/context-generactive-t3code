@@ -1,5 +1,5 @@
 /**
- * How web and mobile present a context-agent thread's Goal board: the cards' groups and the
+ * How web and mobile present a context-agent thread's Goal board: the Goal tasks' groups and the
  * labels of what the board holds, its agents, what becomes of a person's answer, the question
  * before a Goal stops with its thread, and which of the Goal's waits a client already told.
  */
@@ -9,12 +9,12 @@ import {
   type ContextAgentAttentionReason,
   type ContextAgentBoardAgent,
   type ContextAgentBoardAgentRole,
-  type ContextAgentBoardCard,
+  type ContextAgentGoalTask,
   type ContextAgentBoardSnapshot,
-  type ContextAgentCardAgentMessageDelivery,
-  type ContextAgentCardFailure,
-  type ContextAgentCardStatus,
-  type ContextAgentCardStopReason,
+  type ContextAgentGoalTaskAgentMessageDelivery,
+  type ContextAgentGoalTaskFailure,
+  type ContextAgentGoalTaskStatus,
+  type ContextAgentGoalTaskPendingReason,
   ContextAgentCommandError,
   ContextAgentCommandResult,
   type ContextAgentDeveloperDecisionChoice,
@@ -47,13 +47,13 @@ import type { EnvironmentThreadShell } from "./state/models.ts";
 import { type AtomCommandResult, isAtomCommandInterrupted } from "./state/runtime.ts";
 
 /**
- * The groups the board's cards are listed in. A card waiting for approval stands apart from its
+ * The groups the board's Goal tasks are listed in. A Goal task waiting for approval stands apart from its
  * column, since a person has to act on it; the others group by column.
  */
-export type BoardCardGroupKey = ContextAgentCardStatus | "approval";
+export type GoalTaskGroupKey = ContextAgentGoalTaskStatus | "approval";
 
 /** Those that wait for a person first, then the work going on, then what waits, then done. */
-const GROUP_ORDER: ReadonlyArray<BoardCardGroupKey> = [
+const GROUP_ORDER: ReadonlyArray<GoalTaskGroupKey> = [
   "developer_decision",
   "approval",
   "blocked",
@@ -64,36 +64,36 @@ const GROUP_ORDER: ReadonlyArray<BoardCardGroupKey> = [
   "done",
 ];
 
-export interface BoardCardGroup {
-  readonly key: BoardCardGroupKey;
+export interface GoalTaskGroup {
+  readonly key: GoalTaskGroupKey;
   /** In Plan order. */
-  readonly cards: ReadonlyArray<ContextAgentBoardCard>;
+  readonly goalTasks: ReadonlyArray<ContextAgentGoalTask>;
 }
 
-const boardCardGroupKey = (card: ContextAgentBoardCard): BoardCardGroupKey =>
-  card.approval === null ? card.status : "approval";
+const goalTaskGroupKey = (goalTask: ContextAgentGoalTask): GoalTaskGroupKey =>
+  goalTask.approval === null ? goalTask.status : "approval";
 
-/** The board's cards by group, in the groups' order; a group without cards is left out. */
-export function groupBoardCards(
-  cards: ReadonlyArray<ContextAgentBoardCard>,
-): ReadonlyArray<BoardCardGroup> {
-  const groups = Arr.groupBy(cards, boardCardGroupKey);
+/** The board's Goal tasks by group, in the groups' order; a group without Goal tasks is left out. */
+export function groupGoalTasks(
+  goalTasks: ReadonlyArray<ContextAgentGoalTask>,
+): ReadonlyArray<GoalTaskGroup> {
+  const groups = Arr.groupBy(goalTasks, goalTaskGroupKey);
   return GROUP_ORDER.flatMap((key) => {
     const grouped = groups[key];
-    return grouped === undefined ? [] : [{ key, cards: grouped }];
+    return grouped === undefined ? [] : [{ key, goalTasks: grouped }];
   });
 }
 
-export const BOARD_CARD_GROUP_LABELS = {
-  developer_decision: msg({ context: "group of context-agent board cards" })`Needs a decision`,
-  approval: msg({ context: "group of context-agent board cards" })`Waiting for approval`,
-  blocked: msg({ context: "group of context-agent board cards" })`Blocked`,
-  in_progress: msg({ context: "group of context-agent board cards" })`In progress`,
-  verify: msg({ context: "group of context-agent board cards" })`Being verified`,
-  ready: msg({ context: "group of context-agent board cards" })`Ready`,
-  backlog: msg({ context: "group of context-agent board cards" })`Backlog`,
-  done: msg({ context: "group of context-agent board cards" })`Done`,
-} satisfies Record<BoardCardGroupKey, string | Msg>;
+export const GOAL_TASK_GROUP_LABELS = {
+  developer_decision: msg({ context: "group of context-agent Goal tasks" })`Needs a decision`,
+  approval: msg({ context: "group of context-agent Goal tasks" })`Waiting for approval`,
+  blocked: msg({ context: "group of context-agent Goal tasks" })`Blocked`,
+  in_progress: msg({ context: "group of context-agent Goal tasks" })`In progress`,
+  verify: msg({ context: "group of context-agent Goal tasks" })`Being verified`,
+  ready: msg({ context: "group of context-agent Goal tasks" })`Ready`,
+  backlog: msg({ context: "group of context-agent Goal tasks" })`Backlog`,
+  done: msg({ context: "group of context-agent Goal tasks" })`Done`,
+} satisfies Record<GoalTaskGroupKey, string | Msg>;
 
 /** How the Goal stands, as the board's header names it. */
 export type GoalBoardState = "done" | "stopped" | "paused" | "running" | "not_running";
@@ -114,8 +114,8 @@ export const GOAL_BOARD_STATE_LABELS = {
 } satisfies Record<GoalBoardState, string | Msg>;
 
 export const EXPECTED_RESULT_STATE_LABELS = {
-  unplanned: msg({ context: "state of a Goal's expected result" })`No card serves it yet`,
-  in_progress: msg({ context: "state of a Goal's expected result" })`Its cards are not done`,
+  unplanned: msg({ context: "state of a Goal's expected result" })`No Goal task serves it yet`,
+  in_progress: msg({ context: "state of a Goal's expected result" })`Its Goal tasks are not done`,
   awaiting_verification: msg({
     context: "state of a Goal's expected result",
   })`Waiting for verification`,
@@ -123,28 +123,30 @@ export const EXPECTED_RESULT_STATE_LABELS = {
   not_met: msg({ context: "state of a Goal's expected result" })`Not met`,
 } satisfies Record<ContextAgentExpectedResultState, string | Msg>;
 
-export const CARD_STOP_LABELS = {
-  retry_backoff: msg({ context: "why a context-agent card stopped" })`Trying again soon`,
-  replan_requested: msg({ context: "why a context-agent card stopped" })`Being replanned`,
-  repeated_failure: msg({ context: "why a context-agent card stopped" })`Failed repeatedly`,
-  merge_conflict: msg({ context: "why a context-agent card stopped" })`Merge conflict`,
-  unreadable: msg({ context: "why a context-agent card stopped" })`Could not be read`,
-  goal_changed: msg({ context: "why a context-agent card stopped" })`The Goal changed`,
-  upstream_regressed: msg({ context: "why a context-agent card stopped" })`Found broken later`,
-  yielded: msg({ context: "why a context-agent card stopped" })`Paused by card agent`,
+export const GOAL_TASK_PENDING_REASON_LABELS = {
+  retry_backoff: msg({ context: "why a context-agent Goal task stopped" })`Trying again soon`,
+  replan_requested: msg({ context: "why a context-agent Goal task stopped" })`Being replanned`,
+  repeated_failure: msg({ context: "why a context-agent Goal task stopped" })`Failed repeatedly`,
+  merge_conflict: msg({ context: "why a context-agent Goal task stopped" })`Merge conflict`,
+  unreadable: msg({ context: "why a context-agent Goal task stopped" })`Could not be read`,
+  goal_changed: msg({ context: "why a context-agent Goal task stopped" })`The Goal changed`,
+  upstream_regressed: msg({ context: "why a context-agent Goal task stopped" })`Found broken later`,
+  decision_requested: msg({
+    context: "why a context-agent Goal task stopped",
+  })`Waiting for the planner's decision`,
   question_reconciling: msg({
-    context: "why a context-agent card stopped",
+    context: "why a context-agent Goal task stopped",
   })`Waiting for answer reconciliation`,
-} satisfies Record<ContextAgentCardStopReason, string | Msg>;
+} satisfies Record<ContextAgentGoalTaskPendingReason, string | Msg>;
 
-export const CARD_FAILURE_LABELS = {
+export const GOAL_TASK_FAILURE_LABELS = {
   agent: msg("The agent's run failed."),
   cut_off: msg("The agent's run was cut off."),
   worktree: msg("Its worktree could not be prepared."),
   verification: msg("It did not pass verification."),
   goal_branch_kept_moving: msg("The Goal branch kept moving during verification."),
   defect: msg("A bug stopped it."),
-} satisfies Record<ContextAgentCardFailure, string | Msg>;
+} satisfies Record<ContextAgentGoalTaskFailure, string | Msg>;
 
 export const MERGE_STATE_LABELS = {
   resolving_conflict: msg("Resolving merge conflicts"),
@@ -163,15 +165,15 @@ export const MERGE_STATE_LABELS = {
 } satisfies Record<ContextAgentGoalMergeState, string | Msg>;
 
 /**
- * The agent working on or verifying the card now, or else the last one that did; null before any.
- * The Goal's own verifications and merges belong to no card.
+ * The agent working on or verifying the Goal task now, or else the last one that did; null before any.
+ * The Goal's own verifications and merges belong to no Goal task.
  */
-export function cardCurrentAgent(
-  card: ContextAgentBoardCard,
+export function goalTaskCurrentAgent(
+  goalTask: ContextAgentGoalTask,
   agents: ReadonlyArray<ContextAgentBoardAgent>,
 ): ContextAgentBoardAgent | null {
   const own = agents
-    .filter((agent) => agent.cardId === card.id)
+    .filter((agent) => agent.goalTaskId === goalTask.id)
     .sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
   return own.find((agent) => agent.status === "running") ?? own[0] ?? null;
 }
@@ -211,7 +213,9 @@ export const QUESTION_RESOLUTION_LABELS = {
   applied_pre_merge: msg({
     context: "4-A resolution status of a question answer",
   })`Applied before merge`,
-  reconciling: msg({ context: "4-A resolution status of a question answer" })`Reconciling cards`,
+  reconciling: msg({
+    context: "4-A resolution status of a question answer",
+  })`Reconciling Goal tasks`,
   unapplied_post_merge: msg({
     context: "4-A resolution status of a question answer",
   })`Arrived after merge`,
@@ -219,10 +223,10 @@ export const QUESTION_RESOLUTION_LABELS = {
 
 export const ASSUMPTION_RECORDER_LABELS = {
   planner: msg({ context: "who recorded a Goal assumption" })`Planner`,
-  card_agent: msg({ context: "who recorded a Goal assumption" })`Card agent`,
+  goal_task_agent: msg({ context: "who recorded a Goal assumption" })`Goal task agent`,
 } satisfies Record<ContextAgentAgentAssumptionRecorder, string | Msg>;
 
-/** Whether Checkpoint ① spec review is ready for the user to approve before cards run. */
+/** Whether Checkpoint ① spec review is ready for the user to approve before Goal tasks run. */
 export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
   return wiki?.overlayStatus === "draft" && wiki.hasSpec;
 }
@@ -232,9 +236,9 @@ export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefi
   return board?.stageOnly === true && board.planStatus === "ready" && !board.running;
 }
 
-/** Whether the board is running with every remaining card on hold. */
-export function isAllHeldWaiting(board: ContextAgentGoalBoard | null | undefined): boolean {
-  return board?.running === true && board.allHeld === true;
+/** Whether the board is running with every remaining Goal task suspended. */
+export function areAllGoalTasksSuspended(board: ContextAgentGoalBoard | null | undefined): boolean {
+  return board?.running === true && board.allGoalTasksSuspended === true;
 }
 
 /** How many verifications ended without a verdict on a running board and wait to run again. */
@@ -242,32 +246,33 @@ export function unjudgedVerificationCount(board: ContextAgentGoalBoard | null | 
   return board?.running === true ? Math.max(0, board.unjudgedVerifications ?? 0) : 0;
 }
 
-/** Whether a person can put this card on hold or release its hold from the board. */
-export function canToggleCardHold(
+/** Whether a person can suspend or resume this Goal task from the board. */
+export function canToggleGoalTaskSuspension(
   board: ContextAgentGoalBoard,
-  card: ContextAgentBoardCard,
+  goalTask: ContextAgentGoalTask,
 ): boolean {
-  if (card.approval !== null) return false;
-  if (card.status !== "backlog" && card.status !== "ready") return false;
+  if (goalTask.approval !== null) return false;
+  if (goalTask.status !== "backlog" && goalTask.status !== "ready") return false;
   if (board.goal?.status === "completed" || board.goal?.status === "failed") return false;
   return board.running || board.planStatus === "draft" || board.planStatus === "ready";
 }
 
 /**
- * How many things wait for a person on the board: open decisions, cards waiting for approval,
- * the agents' tool calls, Checkpoint ① draft spec approval, staged Plan start, and all-held
+ * How many things wait for a person on the board: open decisions, Goal tasks waiting for approval,
+ * the agents' tool calls, Checkpoint ① draft spec approval, staged Plan start, and all-suspended
  * pauses. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {
   if (snapshot == null) return 0;
-  const approvalCards = snapshot.board?.cards.filter((card) => card.approval !== null).length ?? 0;
+  const goalTasksAwaitingApproval =
+    snapshot.board?.goalTasks.filter((goalTask) => goalTask.approval !== null).length ?? 0;
   return (
     (snapshot.decisions?.length ?? 0) +
-    approvalCards +
+    goalTasksAwaitingApproval +
     (snapshot.approvals?.length ?? 0) +
     (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0) +
     (isStagedPlanWaiting(snapshot.board) ? 1 : 0) +
-    (isAllHeldWaiting(snapshot.board) ? 1 : 0)
+    (areAllGoalTasksSuspended(snapshot.board) ? 1 : 0)
   );
 }
 
@@ -302,9 +307,9 @@ export const decisionTitle = (
   resolve: M = mSource,
 ): string =>
   ContextAgentDeveloperDecisionQuestion.match(question, {
-    IntegrationConflict: () => resolve(msg("The card conflicts with the Goal branch")),
-    ImpactUnclear: () => resolve(msg("The Goal changed; does the card still fit?")),
-    RetryExhausted: () => resolve(msg("Every attempt of the card failed")),
+    IntegrationConflict: () => resolve(msg("The Goal task conflicts with the Goal branch")),
+    ImpactUnclear: () => resolve(msg("The Goal changed; does the Goal task still fit?")),
+    RetryExhausted: () => resolve(msg("Every attempt of the Goal task failed")),
     ProtectedBranchMerge: () => resolve(msg("The Goal would merge into a protected branch")),
     MergeConflict: () => resolve(msg("Merging your branch into the Goal branch conflicted")),
     FileOverlap: () => resolve(msg("Another Goal changed the same files")),
@@ -319,19 +324,21 @@ export const decisionTitle = (
 /** What each answer does, as the engine's own page words it. */
 const DECISION_CHOICE_LABELS = {
   resolved: msg({ context: "answer: the person resolved a conflict" })`I resolved it`,
-  rework: msg({ context: "answer to a context-agent card's decision" })`Redo the card`,
-  stop: msg({ context: "answer to a context-agent card's decision" })`Stop the card`,
-  continue: msg({ context: "answer: the card still fits the changed Goal" })`Keep the card`,
+  rework: msg({ context: "answer to a context-agent Goal task's decision" })`Redo the Goal task`,
+  stop: msg({ context: "answer to a context-agent Goal task's decision" })`Stop the Goal task`,
+  continue: msg({
+    context: "answer: the Goal task still fits the changed Goal",
+  })`Keep the Goal task`,
   replace: msg({
-    context: "answer to a context-agent card's decision",
-  })`Replace it with a new card`,
-  requeue: msg({ context: "answer: put a failed context-agent card back in line" })`Try again`,
+    context: "answer to a context-agent Goal task's decision",
+  })`Replace it with a new Goal task`,
+  requeue: msg({ context: "answer: put a failed context-agent Goal task back in line" })`Try again`,
   create_pr: msg({ context: "answer to a context-agent merge decision" })`Open a pull request`,
   manual_merge: msg({ context: "answer to a context-agent merge decision" })`I'll merge it myself`,
   wait: msg({
-    context: "answer: run the card after the other Goal merges",
+    context: "answer: run the Goal task after the other Goal merges",
   })`Wait for the other Goal`,
-  proceed: msg({ context: "answer: run the card despite the overlap" })`Go ahead now`,
+  proceed: msg({ context: "answer: run the Goal task despite the overlap" })`Go ahead now`,
   redesign: msg({
     context: "answer to a context-agent spec verification decision",
   })`Redesign the code`,
@@ -350,7 +357,7 @@ const KIND_CHOICE_LABELS: Partial<
 > = {
   IntegrationConflict: {
     resolved: msg({
-      context: "answer: the person resolved the card's conflict",
+      context: "answer: the person resolved the Goal task's conflict",
     })`I resolved it; verify again`,
   },
   MergeConflict: {
@@ -374,7 +381,7 @@ export function decisionChoiceLabel(
 /** A file list the board shows in a line; the board cuts long ones short. */
 const fileList = (files: ReadonlyArray<string>) => files.join(", ");
 
-/** What a card's decision asks, from the facts the board read. */
+/** What a Goal task's decision asks, from the facts the board read. */
 export function decisionDetailText(
   question: ContextAgentDeveloperDecisionQuestion,
   resolve: M = mSource,
@@ -382,11 +389,11 @@ export function decisionDetailText(
   return Match.valueTags(question, {
     IntegrationConflict: ({ files }) =>
       resolve(
-        msg`Its work kept conflicting with the Goal branch in ${{ files: fileList(files) }}. The merge is left in progress in the card's folder.`,
+        msg`Its work kept conflicting with the Goal branch in ${{ files: fileList(files) }}. The merge is left in progress in the Goal task's folder.`,
       ),
     ImpactUnclear: ({ fromGoalVersion, toGoalVersion }) =>
       resolve(
-        msg`The planner could not tell what the change from Goal v${{ from: fromGoalVersion }} to v${{ to: toGoalVersion }} means for this card.`,
+        msg`The planner could not tell what the change from Goal v${{ from: fromGoalVersion }} to v${{ to: toGoalVersion }} means for this Goal task.`,
       ),
     RetryExhausted: ({ attempts }) =>
       resolve(msg`It failed ${{ attempts }} times without finishing.`),
@@ -402,9 +409,9 @@ export function decisionDetailText(
       resolve(
         msg`Merging ${{ branch: targetBranch }} into the Goal branch conflicted in ${{ files: fileList(files) }}.`,
       ),
-    FileOverlap: ({ otherCardId, files }) =>
+    FileOverlap: ({ otherGoalTaskId, files }) =>
       resolve(
-        msg`Card ${{ card: otherCardId }} of another Goal changed ${{ files: fileList(files) }} and has not merged yet. Choose which goes first.`,
+        msg`Goal task ${{ goalTask: otherGoalTaskId }} of another Goal changed ${{ files: fileList(files) }} and has not merged yet. Choose which goes first.`,
       ),
     SpecVerificationRejected: ({ rejections, rejectionReason }) =>
       resolve(
@@ -451,8 +458,8 @@ export function boardCommandResultText(
 ): string | null {
   return BoardCommandResult.$match(commandResult, {
     Done: ({ result }) =>
-      ContextAgentCommandResult.guards.CardCancelled(result) && result.requested
-        ? resolve(msg("The card is running; the Goal's planner will cancel it."))
+      ContextAgentCommandResult.guards.GoalTaskCancelled(result) && result.requested
+        ? resolve(msg("The Goal task is running; the Goal's planner will cancel it."))
         : null,
     Failed: ({ reason }) =>
       Match.value(reason).pipe(
@@ -484,29 +491,36 @@ export function boardCommandResultText(
   });
 }
 
-/** What the agent is for: the card it works on, or what it verifies or resolves. */
-export function cardAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mSource): string {
-  const card = agent.cardTitle ?? agent.cardId ?? agent.name;
+/** What the agent is for: the Goal task it works on, or what it verifies or resolves. */
+export function goalTaskAgentTitle(agent: ContextAgentBoardAgent, resolve: M = mSource): string {
+  const goalTask = agent.goalTaskTitle ?? agent.goalTaskId ?? agent.name;
   return Match.value(agent.role).pipe(
-    Match.when("card", () => card),
-    Match.when("card_verify", () =>
-      resolve(msg({ context: "a context-agent agent verifying a card" })`Verify ${{ card }}`),
+    Match.when("goal_task", () => goalTask),
+    Match.when("goal_task_verify", () =>
+      resolve(
+        msg({ context: "a context-agent agent verifying a Goal task" })`Verify ${{ goalTask }}`,
+      ),
     ),
     Match.whenOr("expected_result_verify", "goal_verify", "goal_merge", (role) =>
-      cardAgentRoleLabel(role, resolve),
+      goalTaskAgentRoleLabel(role, resolve),
     ),
     Match.exhaustive,
   );
 }
 
-/** The agent's role alone, without the card it belongs to. */
-export function cardAgentRoleLabel(role: ContextAgentBoardAgentRole, resolve: M = mSource): string {
+/** The agent's role alone, without the Goal task it belongs to. */
+export function goalTaskAgentRoleLabel(
+  role: ContextAgentBoardAgentRole,
+  resolve: M = mSource,
+): string {
   return Match.value(role).pipe(
-    Match.when("card", () =>
-      resolve(msg({ context: "a context-agent agent doing a card's work" })`Card agent`),
+    Match.when("goal_task", () =>
+      resolve(msg({ context: "a context-agent agent doing a Goal task's work" })`Goal task agent`),
     ),
-    Match.when("card_verify", () =>
-      resolve(msg({ context: "a context-agent agent verifying a card" })`Card verification`),
+    Match.when("goal_task_verify", () =>
+      resolve(
+        msg({ context: "a context-agent agent verifying a Goal task" })`Goal task verification`,
+      ),
     ),
     Match.when("expected_result_verify", () =>
       resolve(
@@ -531,10 +545,10 @@ export function cardAgentRoleLabel(role: ContextAgentBoardAgentRole, resolve: M 
   );
 }
 
-// The order agents take within a group: the agents doing a card's work first.
+// The order agents take within a group: the agents doing a Goal task's work first.
 const ROLE_ORDER = {
-  card: 0,
-  card_verify: 1,
+  goal_task: 0,
+  goal_task_verify: 1,
   expected_result_verify: 2,
   goal_verify: 3,
   goal_merge: 4,
@@ -545,7 +559,7 @@ const byRoleThenNewest = (left: ContextAgentBoardAgent, right: ContextAgentBoard
   Date.parse(right.startedAt) - Date.parse(left.startedAt);
 
 /** The board's agents, running ones apart from finished ones, each by role and then newest first. */
-export function cardAgentsByState(agents: ReadonlyArray<ContextAgentBoardAgent>): {
+export function goalTaskAgentsByState(agents: ReadonlyArray<ContextAgentBoardAgent>): {
   readonly running: ReadonlyArray<ContextAgentBoardAgent>;
   readonly finished: ReadonlyArray<ContextAgentBoardAgent>;
 } {
@@ -555,25 +569,25 @@ export function cardAgentsByState(agents: ReadonlyArray<ContextAgentBoardAgent>)
   return { running, finished };
 }
 
-/** A card's agent wakes on a message after it ends; a verification or a merge does not. */
-export function cardAgentTakesMessages(agent: ContextAgentBoardAgent): boolean {
-  return agent.role === "card" || agent.status === "running";
+/** A Goal task's agent wakes on a message after it ends; a verification or a merge does not. */
+export function goalTaskAgentTakesMessages(agent: ContextAgentBoardAgent): boolean {
+  return agent.role === "goal_task" || agent.status === "running";
 }
 
 const MESSAGE_DELIVERY_LABELS = {
   queued: msg("Queued. The agent reads it when its current tool call returns."),
-  card_reopened: msg("The card was reopened. The agent continues from your message."),
-  sent_to_planner: msg("The card cannot reopen, so your message went to the Goal's planner."),
-} satisfies Record<ContextAgentCardAgentMessageDelivery, string | Msg>;
+  goal_task_reopened: msg("The Goal task was reopened. The agent continues from your message."),
+  sent_to_planner: msg("The Goal task cannot reopen, so your message went to the Goal's planner."),
+} satisfies Record<ContextAgentGoalTaskAgentMessageDelivery, string | Msg>;
 
 /** Where a message to a board agent went, or why it was not sent; null for any other command. */
-export function cardAgentMessageResultText(
+export function goalTaskAgentMessageResultText(
   commandResult: BoardCommandResult,
   resolve: M = mSource,
 ): string | null {
   return BoardCommandResult.$match(commandResult, {
     Done: ({ result }) =>
-      ContextAgentCommandResult.guards.CardAgentMessageSent(result)
+      ContextAgentCommandResult.guards.GoalTaskAgentMessageSent(result)
         ? resolve(MESSAGE_DELIVERY_LABELS[result.delivery])
         : null,
     Failed: ({ reason }) =>

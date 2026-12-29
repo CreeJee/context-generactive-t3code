@@ -331,10 +331,10 @@ const withKagi = (kagi: ContextAgentKagiSettings): ContextAgentAppSettingsUpdate
   ContextAgentAppSettingsUpdate.cases.Available.make({ settings: { goals, ...others, kagi } });
 
 describe("ContextAgentSettingsPanel", () => {
-  it("saves how many cards run at once, or goes back to the device's default", async () => {
+  it("saves how many Goal tasks run at once, or goes back to the device's default", async () => {
     setup();
     await using screen = await render(panel(<ContextAgentGoalsPage />));
-    const count = screen.getByRole("spinbutton", { name: "Cards at once" });
+    const count = screen.getByRole("spinbutton", { name: "Goal tasks at once" });
     await expect.element(count).toHaveValue(2);
     await expect.element(screen.getByText("Now 2.")).toBeVisible();
     const save = screen.getByRole("button", { name: "Save" });
@@ -861,7 +861,7 @@ describe("ContextAgentSettingsPanel", () => {
               defaultChoiceId: "biz",
               defaultRationale: "Matches card network",
               affectedRuleIds: ["refund/r1"],
-              affectedCardIds: [],
+              affectedGoalTaskIds: [],
               answer: null,
             },
           },

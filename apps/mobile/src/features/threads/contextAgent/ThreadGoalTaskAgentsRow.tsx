@@ -9,10 +9,10 @@ import { cn } from "../../../lib/cn";
 import { type GoalBoardTarget, useGoalBoard } from "./goalBoardTarget";
 
 /**
- * A context-agent thread's card agents and what its Goal waits on, in a row above the composer,
+ * A context-agent thread's Goal task agents and what its Goal waits on, in a row above the composer,
  * once the Goal has a board or an agent. It opens the sheet with the board and the agents.
  */
-export function ThreadCardAgentsRow(props: GoalBoardTarget) {
+export function ThreadGoalTaskAgentsRow(props: GoalBoardTarget) {
   const gt = useGT();
   const navigation = useNavigation();
   const { data } = useGoalBoard(props);
@@ -22,8 +22,10 @@ export function ThreadCardAgentsRow(props: GoalBoardTarget) {
   const waiting = boardWaitingCount(data);
   const label =
     running > 0
-      ? gt`Card agents · ${{ runningCount: running }} running`
-      : gt({ context: "thread details section: agents a context-agent Goal runs" })`Card agents`;
+      ? gt`Goal task agents · ${{ runningCount: running }} running`
+      : gt({
+          context: "thread details section: agents a context-agent Goal runs",
+        })`Goal task agents`;
   const waitingLabel =
     waiting === 0
       ? null
@@ -34,7 +36,7 @@ export function ThreadCardAgentsRow(props: GoalBoardTarget) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={waitingLabel === null ? label : `${label}, ${waitingLabel}`}
-      accessibilityHint={gt`Opens the Goal board and its card agents`}
+      accessibilityHint={gt`Opens the Goal board and its Goal task agents`}
       onPress={() => {
         Keyboard.dismiss();
         navigation.navigate("ContextAgentBoard", {

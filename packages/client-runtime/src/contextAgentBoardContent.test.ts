@@ -1,5 +1,5 @@
 import {
-  type ContextAgentBoardCard,
+  type ContextAgentGoalTask,
   ContextAgentCommandError,
   ContextAgentCommandResult,
   type ContextAgentDeveloperDecision,
@@ -14,30 +14,30 @@ import { expect, it } from "vite-plus/test";
 import {
   asksPreReleaseReview,
   boardNotices,
-  cardApprovalAnswers,
-  cardHoldAnswer,
-  cardPlanLines,
-  cardStopText,
+  goalTaskApprovalAnswers,
+  goalTaskSuspensionAnswer,
+  goalTaskPlanLines,
+  goalTaskPendingText,
   decisionAnswers,
-  decisionsWithoutCard,
+  decisionsWithoutGoalTask,
   domainQuestionAnswer,
   preReleaseBriefingText,
 } from "./contextAgentBoardContent.ts";
 import {
   BoardCommandResult,
   boardCommandResult,
-  cardAgentMessageResultText,
+  goalTaskAgentMessageResultText,
 } from "./contextAgentBoardPresentation.ts";
 
-const card = (overrides: Partial<ContextAgentBoardCard>): ContextAgentBoardCard => ({
+const goalTask = (overrides: Partial<ContextAgentGoalTask>): ContextAgentGoalTask => ({
   id: "c1",
   number: 1,
-  title: "Card",
+  title: "Goal task",
   status: "in_progress",
-  held: false,
+  suspended: false,
   approval: null,
   failures: 0,
-  stop: null,
+  pendingReason: null,
   expectedResults: [],
   dependsOn: [],
   ...overrides,
@@ -52,7 +52,7 @@ const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard
   targetBranch: null,
   merge: null,
   expectedResults: [],
-  cards: [],
+  goalTasks: [],
   ...overrides,
 });
 
@@ -61,7 +61,7 @@ const decision = (
 ): ContextAgentDeveloperDecision => ({
   requestId: "r1",
   goalInstanceId: "g1",
-  cardId: "c1",
+  goalTaskId: "c1",
   factsSeq: 3,
   factsChanged: false,
   question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
@@ -95,7 +95,7 @@ const question = (overrides: Partial<ContextAgentDomainQuestion>): ContextAgentD
   defaultChoiceId: "owner",
   defaultRationale: "Safest",
   affectedRuleIds: [],
-  affectedCardIds: [],
+  affectedGoalTaskIds: [],
   answer: null,
   ...overrides,
 });
@@ -138,12 +138,14 @@ it("sends each answer to what it stands beside", () => {
     { _tag: "AnswerDeveloperDecision", requestId: "r1", factsSeq: 3, choice: "requeue" },
     { _tag: "AnswerDeveloperDecision", requestId: "r1", factsSeq: 3, choice: "stop" },
   ]);
-  expect(cardApprovalAnswers(card({})).map((answer) => answer.command)).toMatchObject([
-    { _tag: "ApproveCard", cardId: "c1" },
-    { _tag: "CancelCard", cardId: "c1" },
+  expect(goalTaskApprovalAnswers(goalTask({})).map((answer) => answer.command)).toMatchObject([
+    { _tag: "ApproveGoalTask", goalTaskId: "c1" },
+    { _tag: "CancelGoalTask", goalTaskId: "c1" },
   ]);
-  expect(cardHoldAnswer(card({})).command._tag).toBe("HoldCard");
-  expect(cardHoldAnswer(card({ held: true })).command._tag).toBe("ReleaseCard");
+  expect(goalTaskSuspensionAnswer(goalTask({})).command._tag).toBe("SuspendGoalTask");
+  expect(goalTaskSuspensionAnswer(goalTask({ suspended: true })).command._tag).toBe(
+    "ResumeGoalTask",
+  );
   expect(domainQuestionAnswer(question({}), "anyone", "  ").command).not.toHaveProperty("note");
   expect(domainQuestionAnswer(question({}), "anyone", " Legal agreed ").command).toMatchObject({
     choiceId: "anyone",
@@ -151,32 +153,34 @@ it("sends each answer to what it stands beside", () => {
   });
 });
 
-it("keeps the decisions that no card's row shows", () => {
+it("keeps the decisions that no Goal task's row shows", () => {
   const shown = decision({});
-  const merge = decision({ requestId: "r2", cardId: "merge", question: PRE_RELEASE_REVIEW });
-  expect(decisionsWithoutCard(board({ cards: [card({})] }), [shown, merge])).toEqual([merge]);
+  const merge = decision({ requestId: "r2", goalTaskId: "merge", question: PRE_RELEASE_REVIEW });
+  expect(decisionsWithoutGoalTask(board({ goalTasks: [goalTask({})] }), [shown, merge])).toEqual([
+    merge,
+  ]);
   expect(asksPreReleaseReview([shown])).toBe(false);
   expect(asksPreReleaseReview([shown, merge])).toBe(true);
 });
 
-it("words a card's place in the Plan and why it stopped", () => {
-  const first = card({ id: "c1", number: 7 });
-  const second = card({
+it("words a Goal task's place in the Plan and why it stopped", () => {
+  const first = goalTask({ id: "c1", number: 7 });
+  const second = goalTask({
     id: "c2",
     expectedResults: ["O1", "O2"],
     dependsOn: ["c1", "gone"],
     commitSha: "0123456789abcdef",
   });
-  const plan = board({ cards: [first, second] });
-  expect(cardPlanLines(plan, first)).toEqual([]);
-  expect(cardPlanLines(plan, second)).toEqual([
+  const plan = board({ goalTasks: [first, second] });
+  expect(goalTaskPlanLines(plan, first)).toEqual([]);
+  expect(goalTaskPlanLines(plan, second)).toEqual([
     "Expected results: O1, O2",
     "After #7, gone",
     "Commit 01234567",
   ]);
-  const stop = { reason: "repeated_failure", note: null } as const;
-  expect(cardStopText({ ...stop, failure: null })).not.toContain("·");
-  expect(cardStopText({ ...stop, failure: "verification" })).toContain(" · ");
+  const pendingReason = { reason: "repeated_failure", note: null } as const;
+  expect(goalTaskPendingText({ ...pendingReason, failure: null })).not.toContain("·");
+  expect(goalTaskPendingText({ ...pendingReason, failure: "verification" })).toContain(" · ");
 });
 
 it("lists the briefing's open questions first, and falls back to the counts it was asked with", () => {
@@ -200,7 +204,7 @@ it("lists the briefing's open questions first, and falls back to the counts it w
           assumptionId: "a1",
           summary: "Dates are UTC",
           rationale: "The database stores UTC",
-          cardId: "c1",
+          goalTaskId: "c1",
           recordedBy: "planner",
           createdAt: "",
         },
@@ -231,10 +235,12 @@ it("lists the briefing's open questions first, and falls back to the counts it w
 });
 
 it("reads what became of a command, and where a message went", () => {
-  const queued = ContextAgentCommandResult.cases.CardAgentMessageSent.make({ delivery: "queued" });
+  const queued = ContextAgentCommandResult.cases.GoalTaskAgentMessageSent.make({
+    delivery: "queued",
+  });
   const sent = boardCommandResult(AsyncResult.success(queued));
   expect(sent).toEqual(BoardCommandResult.Done({ result: queued }));
-  expect(sent === null ? null : cardAgentMessageResultText(sent)).toContain("Queued.");
+  expect(sent === null ? null : goalTaskAgentMessageResultText(sent)).toContain("Queued.");
 
   const refused = boardCommandResult(
     AsyncResult.failure(

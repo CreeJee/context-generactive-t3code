@@ -35,7 +35,7 @@ export function useGoalBoardOpener(
 }
 
 /**
- * How many things the thread's Goal waits for a person on: open decisions, cards waiting for
+ * How many things the thread's Goal waits for a person on: open decisions, Goal tasks waiting for
  * approval and its agents' tool calls. Zero unless the thread runs on context-agent.
  */
 export function useGoalBoardWaiting(

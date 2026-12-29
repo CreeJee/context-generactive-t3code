@@ -86,7 +86,7 @@ Then work from evidence, not assumption. In rough order of value:
 
 - The \`context-agent-evidence.json\` bundle named in the context file (when present):
   it is already secret-redacted and holds the session's \`failedSpans\`, \`spanTotals\`,
-  \`defects\`, \`boards\` card failures, and numbered \`run-N/call-M\` timeline. Map its
+  \`defects\`, \`boards\` Goal task failures, and numbered \`run-N/call-M\` timeline. Map its
   span paths, defect locations, and failure codes against the source clone first.
 - The trace file (\`server.trace.ndjson\`) around the time of the problem, plus the
   service log or desktop backend logs from the context file if they exist. Recent
@@ -389,8 +389,8 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
   );
   const failingBoards = boards.items.map((board) => ({
     ...board,
-    failingCards: board.cards.filter(
-      (card) => card.failureStreak > 0 || card.replans > 0 || card.reason !== null,
+    failingGoalTasks: board.goalTasks.filter(
+      (goalTask) => goalTask.failureStreak > 0 || goalTask.replans > 0 || goalTask.reason !== null,
     ),
   }));
   const notableRuns = timeline.items.filter(
@@ -408,7 +408,7 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
     "",
     `- File: ${report.evidenceFilePath}`,
     `- Engine project / session: \`${report.projectId}\` / \`${report.sessionId}\` (ref \`${session.ref}\`, ${session.runCount} runs)`,
-    `- Engine environment: release ${environment.release}, ${environment.platform}, ${environment.runtime}, provider ${environment.provider ?? "unknown"}${environment.model === null ? "" : ` / ${environment.model}`}, card concurrency ${environment.cardConcurrency === null ? "default" : String(environment.cardConcurrency)}`,
+    `- Engine environment: release ${environment.release}, ${environment.platform}, ${environment.runtime}, provider ${environment.provider ?? "unknown"}${environment.model === null ? "" : ` / ${environment.model}`}, Goal task concurrency ${environment.goalTaskConcurrency === null ? "default" : String(environment.goalTaskConcurrency)}`,
   ];
   if (defects.items.length > 0) {
     lines.push("", "### Recent defects");
@@ -440,10 +440,10 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
       lines.push(
         `- Board \`${board.ref}\`: status \`${board.status}\`, health \`${board.health}\``,
       );
-      for (const card of board.failingCards.slice(0, 10)) {
+      for (const goalTask of board.failingGoalTasks.slice(0, 10)) {
         lines.push(
-          `  - Card \`${card.card}\`: failureStreak=${card.failureStreak}, replans=${card.replans}${
-            card.reason === null ? "" : `, reason: ${singleLine(card.reason, 240)}`
+          `  - Goal task \`${goalTask.goalTask}\`: failureStreak=${goalTask.failureStreak}, replans=${goalTask.replans}${
+            goalTask.reason === null ? "" : `, reason: ${singleLine(goalTask.reason, 240)}`
           }`,
         );
       }

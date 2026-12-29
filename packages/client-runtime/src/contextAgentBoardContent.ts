@@ -1,12 +1,12 @@
 /**
  * What web and mobile both show on a context-agent thread's Goal board beside its labels: the
  * answers a person can give, each with the command it sends, the board's notices, and the texts of
- * its cards, wiki, domain questions and pre-release briefing. Each app draws them in its own
+ * its Goal tasks, wiki, domain questions and pre-release briefing. Each app draws them in its own
  * components.
  */
 import {
   type ContextAgentAgentAssumption,
-  type ContextAgentBoardCard,
+  type ContextAgentGoalTask,
   ContextAgentCommand,
   type ContextAgentDeveloperDecision,
   type ContextAgentDomainQuestion,
@@ -24,11 +24,11 @@ import { mSource, msg, part, plural, type M, type Msg } from "gt-i18n";
 
 import {
   ASSUMPTION_RECORDER_LABELS,
-  CARD_FAILURE_LABELS,
-  CARD_STOP_LABELS,
+  GOAL_TASK_FAILURE_LABELS,
+  GOAL_TASK_PENDING_REASON_LABELS,
   decisionChoiceLabel,
   decisionKind,
-  isAllHeldWaiting,
+  areAllGoalTasksSuspended,
   MERGE_STATE_LABELS,
   preReleaseReviewQuestion,
   QUESTION_RESOLUTION_LABELS,
@@ -54,7 +54,7 @@ export function decisionAnswers(
     command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
       requestId: decision.requestId,
       goalInstanceId: decision.goalInstanceId,
-      cardId: decision.cardId,
+      goalTaskId: decision.goalTaskId,
       factsSeq: decision.factsSeq,
       kind,
       choice,
@@ -63,15 +63,19 @@ export function decisionAnswers(
   }));
 }
 
-export const cardApprovalAnswers = (card: ContextAgentBoardCard): ReadonlyArray<BoardAnswer> => [
+export const goalTaskApprovalAnswers = (
+  goalTask: ContextAgentGoalTask,
+): ReadonlyArray<BoardAnswer> => [
   {
-    label: msg({ context: "lets a context-agent card the planner added run" })`Approve`,
-    command: ContextAgentCommand.cases.ApproveCard.make({ cardId: card.id }),
+    label: msg({ context: "lets a context-agent Goal task the planner added run" })`Approve`,
+    command: ContextAgentCommand.cases.ApproveGoalTask.make({ goalTaskId: goalTask.id }),
     primary: true,
   },
   {
-    label: msg({ context: "refuses a context-agent card the planner added" })`Cancel card`,
-    command: ContextAgentCommand.cases.CancelCard.make({ cardId: card.id }),
+    label: msg({
+      context: "refuses a context-agent Goal task the planner added",
+    })`Cancel Goal task`,
+    command: ContextAgentCommand.cases.CancelGoalTask.make({ goalTaskId: goalTask.id }),
     primary: false,
   },
 ];
@@ -97,17 +101,17 @@ export const toolApprovalAnswers = (
   },
 ];
 
-/** Puts a card on hold, or releases the hold it has. */
-export const cardHoldAnswer = (card: ContextAgentBoardCard): BoardAnswer =>
-  card.held
+/** Suspends a Goal task, or resumes a suspended one. */
+export const goalTaskSuspensionAnswer = (goalTask: ContextAgentGoalTask): BoardAnswer =>
+  goalTask.suspended
     ? {
-        label: msg({ context: "releases a hold on a context-agent board card" })`Release hold`,
-        command: ContextAgentCommand.cases.ReleaseCard.make({ cardId: card.id }),
+        label: msg({ context: "resumes a suspended context-agent Goal task" })`Resume`,
+        command: ContextAgentCommand.cases.ResumeGoalTask.make({ goalTaskId: goalTask.id }),
         primary: false,
       }
     : {
-        label: msg({ context: "puts a context-agent board card on hold" })`Put on hold`,
-        command: ContextAgentCommand.cases.HoldCard.make({ cardId: card.id }),
+        label: msg({ context: "suspends a context-agent Goal task" })`Suspend`,
+        command: ContextAgentCommand.cases.SuspendGoalTask.make({ goalTaskId: goalTask.id }),
         primary: false,
       };
 
@@ -163,7 +167,13 @@ export function domainQuestionAnswer(
 
 /** Something about the Goal's orchestration, its planner or the Goal's merge that a person needs to know. */
 export interface BoardNotice {
-  readonly kind: "paused" | "orchestration" | "planner" | "all_held" | "unjudged" | "merge";
+  readonly kind:
+    | "paused"
+    | "orchestration"
+    | "planner"
+    | "all_goal_tasks_suspended"
+    | "unjudged"
+    | "merge";
   readonly text: string | Msg;
   /** Whether it keeps the board from going on. */
   readonly warning: boolean;
@@ -184,7 +194,7 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
     notices.push(
       boardNotice({
         kind: "paused",
-        text: msg("Paused: no new card starts; cards already running finish."),
+        text: msg("Paused: no new Goal task starts; Goal tasks already running finish."),
         warning: false,
       }),
     );
@@ -216,11 +226,11 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       }),
     );
   }
-  if (isAllHeldWaiting(board)) {
+  if (areAllGoalTasksSuspended(board)) {
     notices.push(
       boardNotice({
-        kind: "all_held",
-        text: msg("All remaining cards are on hold: release a card to continue."),
+        kind: "all_goal_tasks_suspended",
+        text: msg("All remaining Goal tasks are suspended: resume one to continue."),
       }),
     );
   }
@@ -254,52 +264,55 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
   return notices;
 }
 
-/** The decisions no card's row shows: a merge's, or one of a card no longer on the Plan. */
-export function decisionsWithoutCard(
+/** The decisions no Goal task's row shows: a merge's, or one of a Goal task no longer on the Plan. */
+export function decisionsWithoutGoalTask(
   board: ContextAgentGoalBoard,
   decisions: ReadonlyArray<ContextAgentDeveloperDecision>,
 ): ReadonlyArray<ContextAgentDeveloperDecision> {
-  const onBoard = new Set(board.cards.map((card) => card.id));
-  return decisions.filter((decision) => !onBoard.has(decision.cardId));
+  const onBoard = new Set(board.goalTasks.map((goalTask) => goalTask.id));
+  return decisions.filter((decision) => !onBoard.has(decision.goalTaskId));
 }
 
-/** Why a card stopped, and what failed when something did. */
-export function cardStopText(
-  stop: NonNullable<ContextAgentBoardCard["stop"]>,
+/** Why a Goal task stopped, and what failed when something did. */
+export function goalTaskPendingText(
+  pendingReason: NonNullable<ContextAgentGoalTask["pendingReason"]>,
   resolve: M = mSource,
 ): string {
-  const reason = resolve(CARD_STOP_LABELS[stop.reason]);
-  return stop.failure === null
+  const reason = resolve(GOAL_TASK_PENDING_REASON_LABELS[pendingReason.reason]);
+  return pendingReason.failure === null
     ? reason
-    : `${reason} · ${resolve(CARD_FAILURE_LABELS[stop.failure])}`;
+    : `${reason} · ${resolve(GOAL_TASK_FAILURE_LABELS[pendingReason.failure])}`;
 }
 
-/** A card's place in the Plan and its commit: a line for each it has. */
-export function cardPlanLines(
+/** A Goal task's place in the Plan and its commit: a line for each it has. */
+export function goalTaskPlanLines(
   board: ContextAgentGoalBoard,
-  card: ContextAgentBoardCard,
+  goalTask: ContextAgentGoalTask,
   resolve: M = mSource,
 ): ReadonlyArray<string> {
-  const numbers = new Map(board.cards.map((other) => [other.id, `#${other.number}`]));
+  const numbers = new Map(board.goalTasks.map((other) => [other.id, `#${other.number}`]));
   const lines: Array<string> = [];
-  if (card.expectedResults.length > 0) {
+  if (goalTask.expectedResults.length > 0) {
     lines.push(
-      resolve(msg`Expected results: ${{ expectedResults: card.expectedResults.join(", ") }}`),
+      resolve(msg`Expected results: ${{ expectedResults: goalTask.expectedResults.join(", ") }}`),
     );
   }
-  if (card.dependsOn.length > 0) {
-    const cards = card.dependsOn.map((id) => numbers.get(id) ?? id).join(", ");
-    lines.push(resolve(msg`After ${{ cards }}`));
+  if (goalTask.dependsOn.length > 0) {
+    const goalTasks = goalTask.dependsOn.map((id) => numbers.get(id) ?? id).join(", ");
+    lines.push(resolve(msg`After ${{ goalTasks }}`));
   }
-  if (card.commitSha != null && card.commitSha !== "") {
-    lines.push(resolve(msg`Commit ${{ sha: card.commitSha.slice(0, 8) }}`));
+  if (goalTask.commitSha != null && goalTask.commitSha !== "") {
+    lines.push(resolve(msg`Commit ${{ sha: goalTask.commitSha.slice(0, 8) }}`));
   }
   return lines;
 }
 
-/** Why the reviewer left a card the planner added to a person; null when it gave no review. */
-export function cardReviewText(card: ContextAgentBoardCard, resolve: M = mSource): string | null {
-  const review = card.approval?.review ?? null;
+/** Why the reviewer left a Goal task the planner added to a person; null when it gave no review. */
+export function goalTaskReviewText(
+  goalTask: ContextAgentGoalTask,
+  resolve: M = mSource,
+): string | null {
+  const review = goalTask.approval?.review ?? null;
   if (review === null) return null;
   return review.decision === "block"
     ? resolve(msg`The reviewer would block it: ${{ reason: review.reason }}`)
@@ -395,10 +408,11 @@ function questionLine(question: ContextAgentDomainQuestion, resolve: M): string 
   return `#${question.number} ${question.question} -> ${choice} (${chosenBy})`;
 }
 
-/** Why an assumption was made, who recorded it and on which card. */
+/** Why an assumption was made, who recorded it and on which Goal task. */
 function assumptionDetail(assumption: ContextAgentAgentAssumption, resolve: M): string {
   const recorder = resolve(ASSUMPTION_RECORDER_LABELS[assumption.recordedBy]);
-  const recordedBy = assumption.cardId === null ? recorder : `${recorder} · ${assumption.cardId}`;
+  const recordedBy =
+    assumption.goalTaskId === null ? recorder : `${recorder} · ${assumption.goalTaskId}`;
   return `${assumption.rationale} (${recordedBy})`;
 }
 

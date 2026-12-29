@@ -30,16 +30,16 @@ Each meaning has one Korean and one English word. Screens in either language sho
 code names follow the English one. `vp run i18n:check` fails on a Korean and English pair that does
 not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.ts).
 
-| Korean              | English               | Code                  | Avoid                            | Meaning                                                                                                                                                              |
-| ------------------- | --------------------- | --------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Goal                | `Goal`                | `goal`                | 목표                             | The whole job one engine conversation has taken on.                                                                                                                  |
-| Goal 보드           | `Goal board`          | `goalBoard`, `Board…` | 칸반, `Kanban`                   | Where one `Goal`'s cards are shown by status, run and changed. `Board` for short.                                                                                    |
-| 카드                | `Card`                | `card`                | 단계, `Step` (for this meaning)  | One piece of work of the `Plan`.                                                                                                                                     |
-| Goal 오케스트레이션 | `Goal orchestration`  | `GoalOrchestration`   | 보드 루프, `Board loop`          | The engine starting, verifying and merging the cards of an approved `Plan` by fixed rules, without a model. The server's `Orchestrator` is upstream's and unrelated. |
-| 플래너              | `Planner`             | `planner`             | 오케스트레이터, `Orchestrator`   | The agent that writes and changes the `Plan`.                                                                                                                        |
-| 기대 결과           | `Expected result`     | `expectedResult`      | 결과, `Outcome`                  | What must be true once the `Goal` is done.                                                                                                                           |
-| 완료 조건           | `Acceptance criteria` | `acceptanceCriteria`  | `Done when`                      | What must hold for one card to pass its verification.                                                                                                                |
-| 검증                | `Verification`        | `verification`        | 확인, `Check` (for this meaning) | Seeing whether a card, an expected result or the Goal is met.                                                                                                        |
+| Korean              | English               | Code                  | Avoid                              | Meaning                                                                                                                                                                   |
+| ------------------- | --------------------- | --------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Goal                | `Goal`                | `goal`                | 목표                               | The whole job one engine conversation has taken on.                                                                                                                       |
+| Goal 보드           | `Goal board`          | `goalBoard`, `Board…` | 칸반, `Kanban`                     | Where one `Goal`'s Goal tasks are shown by status, run and changed. `Board` for short.                                                                                    |
+| Goal 태스크         | `Goal task`           | `goalTask`            | 카드, `Card`, `Step`, `Task` alone | One piece of work of the `Plan`. Always with `Goal`, apart from upstream's tasks.                                                                                         |
+| Goal 오케스트레이션 | `Goal orchestration`  | `GoalOrchestration`   | 보드 루프, `Board loop`            | The engine starting, verifying and merging the Goal tasks of an approved `Plan` by fixed rules, without a model. The server's `Orchestrator` is upstream's and unrelated. |
+| 플래너              | `Planner`             | `planner`             | 오케스트레이터, `Orchestrator`     | The agent that writes and changes the `Plan`.                                                                                                                             |
+| 기대 결과           | `Expected result`     | `expectedResult`      | 결과, `Outcome`                    | What must be true once the `Goal` is done.                                                                                                                                |
+| 완료 조건           | `Acceptance criteria` | `acceptanceCriteria`  | `Done when`                        | What must hold for one Goal task to pass its verification.                                                                                                                |
+| 검증                | `Verification`        | `verification`        | 확인, `Check` (for this meaning)   | Seeing whether a Goal task, an expected result or the Goal is met.                                                                                                        |
 
 `Outcome` is avoided for every meaning, so it never has to be told apart from an expected result: how
 a command, an attempt or a message ended is its `Result`.
@@ -55,7 +55,7 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 | Domain    | `Domain Rule`        | —                          | A normative product or business rule on a `Domain Page`, backed by provenance.                                                        |
 | Domain    | `Knowledge Article`  | —                          | Reusable, non-normative background context. Distinct from normative `Domain Rule` entries and technical `ADR` records.                |
 | Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.       |
-| Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a card agent instead of blocking on a `Domain Question`.                                |
+| Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a Goal task agent instead of blocking on a `Domain Question`.                           |
 | Developer | `ADR`                | —                          | An architecture decision record with module paths, invariants, and rejected alternatives.                                             |
 | Developer | `Developer Decision` | `HumanDecision`            | A Goal-board choice a developer resolves when execution hits a runtime, conflict, spec verification, retry, or protected-branch gate. |
 | Bridge    | `Vocabulary`         | `Glossary`, `ProjectTerms` | The project's list of `Vocabulary entry` records, read by engine runs and Claude/Codex threads with MCP.                              |
@@ -63,12 +63,12 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 
 ### Wiki lifecycle
 
-| Term           | Avoid                               | Meaning                                                                                                                       |
-| -------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `Goal`         | —                                   | A goal attached to one engine conversation, executed by an approved `Plan` (a Goal board of cards in isolated Git worktrees). |
-| `Wiki Base`    | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                              |
-| `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).    |
-| `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.            |
+| Term           | Avoid                               | Meaning                                                                                                                            |
+| -------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `Goal`         | —                                   | A goal attached to one engine conversation, executed by an approved `Plan` (a Goal board of Goal tasks in isolated Git worktrees). |
+| `Wiki Base`    | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                                   |
+| `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).         |
+| `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.                 |
 
 ### Names on the wire
 

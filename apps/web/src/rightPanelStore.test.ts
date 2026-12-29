@@ -516,16 +516,16 @@ describe("rightPanelStore", () => {
 
   it("opens a context-agent agent once, named by the latest click, and reopens it after a close", async () => {
     const store = useRightPanelStore.getState();
-    const id = "context-agent:agent:card-s1";
+    const id = "context-agent:agent:goal-task-s1";
     const panel = () =>
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    store.openContextAgent(refA, { subagentId: "card-s1", title: "Write the parser" });
+    store.openContextAgent(refA, { subagentId: "goal-task-s1", title: "Write the parser" });
     store.open(refA, "diff");
-    store.openContextAgent(refA, { subagentId: "card-s1", title: "Write the lexer" });
+    store.openContextAgent(refA, { subagentId: "goal-task-s1", title: "Write the lexer" });
     expect(panel()).toMatchObject({
       activeSurfaceId: id,
       surfaces: [
-        { id, kind: "context-agent", subagentId: "card-s1", title: "Write the lexer" },
+        { id, kind: "context-agent", subagentId: "goal-task-s1", title: "Write the lexer" },
         { id: "diff", kind: "diff" },
       ],
     });
@@ -546,11 +546,11 @@ describe("rightPanelStore", () => {
     const panel = () =>
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
     store.openContextAgentBoard(refA);
-    store.openContextAgent(refA, { subagentId: "card-s1", title: "Write the parser" });
+    store.openContextAgent(refA, { subagentId: "goal-task-s1", title: "Write the parser" });
     store.openContextAgentBoard(refA);
     expect(panel()).toMatchObject({
       activeSurfaceId: id,
-      surfaces: [{ id, kind: "context-agent" }, { id: "context-agent:agent:card-s1" }],
+      surfaces: [{ id, kind: "context-agent" }, { id: "context-agent:agent:goal-task-s1" }],
     });
     store.closeSurface(refA, id);
     await reopenClosedView(useClosedViewStore.getState().entries[0]!, {
@@ -561,7 +561,7 @@ describe("rightPanelStore", () => {
     });
     expect(panel()).toMatchObject({
       activeSurfaceId: id,
-      surfaces: [{ id: "context-agent:agent:card-s1" }, { id, kind: "context-agent" }],
+      surfaces: [{ id: "context-agent:agent:goal-task-s1" }, { id, kind: "context-agent" }],
     });
     expect(
       migratePersistedRightPanelState({
@@ -576,7 +576,7 @@ describe("rightPanelStore", () => {
     const saved = {
       id: "context-agent:agent:stale-id",
       kind: "context-agent",
-      subagentId: "card-s1",
+      subagentId: "goal-task-s1",
       title: "Write the parser",
     };
     const migrated = migratePersistedRightPanelState({
@@ -587,7 +587,7 @@ describe("rightPanelStore", () => {
           surfaces: [
             saved,
             { ...saved, subagentId: "" },
-            { ...saved, subagentId: "card-s2", title: undefined },
+            { ...saved, subagentId: "goal-task-s2", title: undefined },
             { id: "diff", kind: "diff" },
           ],
         },
@@ -595,9 +595,9 @@ describe("rightPanelStore", () => {
     });
     expect(selectThreadRightPanelState(migrated.byThreadKey, refA).surfaces).toEqual([
       {
-        id: "context-agent:agent:card-s1",
+        id: "context-agent:agent:goal-task-s1",
         kind: "context-agent",
-        subagentId: "card-s1",
+        subagentId: "goal-task-s1",
         title: "Write the parser",
       },
       { id: "diff", kind: "diff" },

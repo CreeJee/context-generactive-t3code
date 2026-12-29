@@ -62,7 +62,7 @@ export function PreReleaseBriefingBlock(props: PreReleaseBriefingSources) {
   );
 }
 
-/** Expandable Pre-Release Briefing shown alongside the board when no decision card embeds it. */
+/** Expandable Pre-Release Briefing shown alongside the board when no Goal task's decision shows it. */
 export function PreReleaseBriefingSection({
   briefing,
   questions,

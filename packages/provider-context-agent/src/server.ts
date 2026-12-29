@@ -10,7 +10,7 @@ export {
   makeContextAgentBoardFeeds,
   type ContextAgentBoardFeeds,
   type ContextAgentBoardTarget,
-  type ContextAgentCardAgentTarget,
+  type ContextAgentGoalTaskAgentTarget,
 } from "./server/board/boardFeed.ts";
 export {
   answerDeveloperDecision,
@@ -22,7 +22,7 @@ export {
   sendAgentMessage,
   startGoalBoard,
 } from "./server/board/boardCommands.ts";
-export { readCardDetails } from "./server/board/engineBoard.ts";
+export { readGoalTaskDetails } from "./server/board/engineBoard.ts";
 export { ENGINE_MCP_SERVER_NAME } from "./server/constants.ts";
 export { makeProjectVocabularyReader } from "./server/projectVocabulary.ts";
 export { postContextAgentSessionClosed } from "./server/status.ts";

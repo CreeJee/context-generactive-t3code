@@ -53,6 +53,19 @@ describe("thread details items", () => {
     },
   );
 
+  it("keeps the choice and place saved under an item's old id", () => {
+    const settings = {
+      threadDetailsItems: { cardAgents: false },
+      threadDetailsUsageEnabled: false,
+    };
+    expect(resolveThreadDetailsVisibility(settings).goalTaskAgents).toBe(false);
+    const goalTaskAgents = THREAD_DETAILS_ITEMS.find((item) => item.id === "goalTaskAgents")!;
+    expect(setThreadDetailsItem(settings, goalTaskAgents, true)).toEqual({});
+    expect(
+      resolveThreadDetailsOrder({ threadDetailsOrder: ["cardAgents", "environment"] })[0],
+    ).toBe("goalTaskAgents");
+  });
+
   it("orders blocks from the saved list, keeping unknown ids out and missing ones near their default neighbor", () => {
     expect(
       resolveThreadDetailsOrder({
@@ -60,7 +73,7 @@ describe("thread details items", () => {
       }),
     ).toEqual([
       "relationships",
-      "cardAgents",
+      "goalTaskAgents",
       "tasks",
       "usage",
       "context",

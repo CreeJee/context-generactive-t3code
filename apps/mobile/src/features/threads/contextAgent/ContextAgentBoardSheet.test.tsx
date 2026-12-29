@@ -1,5 +1,5 @@
 import {
-  type ContextAgentBoardCard,
+  type ContextAgentGoalTask,
   type ContextAgentBoardSnapshot,
   ContextAgentCommand,
   ContextAgentCommandResult,
@@ -67,7 +67,7 @@ vi.mock("../SubagentStatusDot", () => ({ SubagentStatusDot: () => null }));
 vi.mock("../../../state/contextAgentBoard", () => ({
   contextAgentBoardEnvironment: {
     board: () => "board",
-    card: () => "card",
+    goalTask: () => "goal_task",
     command: "command",
   },
 }));
@@ -90,19 +90,19 @@ import { ContextAgentBoardSheet } from "./ContextAgentBoardSheet";
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("thread");
 
-const card = (
+const goalTask = (
   id: string,
-  status: ContextAgentBoardCard["status"],
-  approval: ContextAgentBoardCard["approval"] = null,
-): ContextAgentBoardCard => ({
+  status: ContextAgentGoalTask["status"],
+  approval: ContextAgentGoalTask["approval"] = null,
+): ContextAgentGoalTask => ({
   id,
   number: Number(id.slice(1)),
-  title: `Card ${id}`,
+  title: `Goal task ${id}`,
   status,
-  held: false,
+  suspended: false,
   approval,
   failures: 0,
-  stop: null,
+  pendingReason: null,
   expectedResults: [],
   dependsOn: [],
 });
@@ -120,16 +120,16 @@ const snapshot: ContextAgentBoardSnapshot = {
     targetBranch: "main",
     merge: null,
     expectedResults: [],
-    cards: [
-      card("c1", "developer_decision"),
-      card("c2", "backlog", { review: { decision: "ask", reason: "It touches CI." } }),
+    goalTasks: [
+      goalTask("c1", "developer_decision"),
+      goalTask("c2", "backlog", { review: { decision: "ask", reason: "It touches CI." } }),
     ],
   },
   decisions: [
     {
       requestId: "r1",
       goalInstanceId: "goal-1",
-      cardId: "c1",
+      goalTaskId: "c1",
       factsSeq: 3,
       factsChanged: false,
       question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({ attempts: 2 }),
@@ -139,7 +139,7 @@ const snapshot: ContextAgentBoardSnapshot = {
     {
       requestId: "r2",
       goalInstanceId: "goal-1",
-      cardId: "goal-merge",
+      goalTaskId: "goal-merge",
       factsSeq: 1,
       factsChanged: false,
       question: ContextAgentDeveloperDecisionQuestion.cases.MergeConflict.make({
@@ -153,7 +153,7 @@ const snapshot: ContextAgentBoardSnapshot = {
   approvals: [
     {
       id: "a1",
-      subagentId: "card-c1-g1",
+      subagentId: "goal-task-c1-g1",
       toolName: "run_command",
       detail: "rm -rf build",
       reason: "It deletes files.",
@@ -186,26 +186,26 @@ function renderSheet() {
   };
 }
 
-it("answers a card's decision on its row and a merge's under Waiting for you", async () => {
+it("answers a Goal task's decision on its row and a merge's under Waiting for you", async () => {
   board.snapshot = snapshot;
   board.canOperate = true;
   board.sent = [];
   const sheet = renderSheet();
   try {
-    // The merge's decision has no card row, so it waits with the tool call above the cards.
+    // The merge's decision has no Goal task row, so it waits with the tool call above the Goal tasks.
     const waiting = [...sheet.container.querySelectorAll("div")].find(
       (element) => element.firstChild?.textContent === "Waiting for you",
     );
     expect(waiting?.textContent).toContain("Merging your branch into the Goal branch conflicted");
     expect(waiting?.textContent).toContain("rm -rf build");
-    expect(waiting?.textContent).not.toContain("Every attempt of the card failed");
+    expect(waiting?.textContent).not.toContain("Every attempt of the Goal task failed");
     expect(sheet.buttons()).toEqual(
       expect.arrayContaining([
         "I resolved it; merge again",
         "Allow",
         "Deny",
         "Approve",
-        "Cancel card",
+        "Cancel Goal task",
         "Try again",
       ]),
     );
@@ -219,7 +219,7 @@ it("answers a card's decision on its row and a merge's under Waiting for you", a
           command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
             requestId: "r1",
             goalInstanceId: "goal-1",
-            cardId: "c1",
+            goalTaskId: "c1",
             factsSeq: 3,
             kind: "RetryExhausted",
             choice: "requeue",
@@ -237,7 +237,7 @@ it("shows a read-only client what waits, without the answers", () => {
   board.canOperate = false;
   const sheet = renderSheet();
   try {
-    expect(sheet.container.textContent).toContain("Every attempt of the card failed");
+    expect(sheet.container.textContent).toContain("Every attempt of the Goal task failed");
     expect(sheet.container.textContent).toContain(
       "The reviewer asks you to decide: It touches CI.",
     );
@@ -262,13 +262,13 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
       targetBranch: "main",
       merge: null,
       expectedResults: [],
-      cards: [],
+      goalTasks: [],
     },
     decisions: [
       {
         requestId: "r-spec",
         goalInstanceId: "goal-1",
-        cardId: "@goal",
+        goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
@@ -284,7 +284,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
       {
         requestId: "r-release",
         goalInstanceId: "goal-1",
-        cardId: "@goal",
+        goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
@@ -349,7 +349,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
           defaultChoiceId: "yes",
           defaultRationale: "Safer default",
           affectedRuleIds: ["parser.strict"],
-          affectedCardIds: [],
+          affectedGoalTaskIds: [],
           answer: null,
         },
       ],
@@ -365,7 +365,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
           assumptionId: "a1",
           summary: "UTF-8 input only",
           rationale: "Standard source files",
-          cardId: null,
+          goalTaskId: null,
           recordedBy: "planner",
           createdAt: "2026-12-06T10:14:00.000Z",
         },
@@ -420,7 +420,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
   }
 });
 
-it("renders staged start control, allHeld notice, short commitSha, and card hold toggle", async () => {
+it("renders staged start control, allGoalTasksSuspended notice, short commitSha, and suspend and resume buttons", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",
@@ -433,14 +433,14 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       plannerStalled: false,
       stageOnly: true,
       planStatus: "ready",
-      allHeld: false,
+      allGoalTasksSuspended: false,
       targetBranch: "main",
       merge: null,
       expectedResults: [],
-      cards: [
-        { ...card("c1", "ready"), held: false },
-        { ...card("c2", "backlog"), held: true },
-        { ...card("c3", "done"), commitSha: "abcdef1234567890" },
+      goalTasks: [
+        { ...goalTask("c1", "ready"), suspended: false },
+        { ...goalTask("c2", "backlog"), suspended: true },
+        { ...goalTask("c3", "done"), commitSha: "abcdef1234567890" },
       ],
     },
     decisions: [],
@@ -451,11 +451,11 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
   const sheet = renderSheet();
   try {
     expect(sheet.container.textContent).toContain(
-      "The Plan is ready for your review before cards start.",
+      "The Plan is ready for your review before Goal tasks start.",
     );
     await sheet.press("Start board");
 
-    const openCard = async (title: string) => {
+    const openGoalTask = async (title: string) => {
       const label = [...sheet.container.querySelectorAll("div")].find(
         (element) => element.textContent === title,
       );
@@ -464,13 +464,13 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       });
     };
 
-    await openCard("Card c1");
-    await openCard("Card c2");
-    await openCard("Done");
-    await openCard("Card c3");
+    await openGoalTask("Goal task c1");
+    await openGoalTask("Goal task c2");
+    await openGoalTask("Done");
+    await openGoalTask("Goal task c3");
     expect(sheet.container.textContent).toContain("Commit abcdef12");
-    await sheet.press("Put on hold");
-    await sheet.press("Release hold");
+    await sheet.press("Suspend");
+    await sheet.press("Resume");
 
     expect(board.sent).toEqual([
       {
@@ -479,11 +479,17 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       },
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.HoldCard.make({ cardId: "c1" }) },
+        input: {
+          threadId,
+          command: ContextAgentCommand.cases.SuspendGoalTask.make({ goalTaskId: "c1" }),
+        },
       },
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.ReleaseCard.make({ cardId: "c2" }) },
+        input: {
+          threadId,
+          command: ContextAgentCommand.cases.ResumeGoalTask.make({ goalTaskId: "c2" }),
+        },
       },
     ]);
   } finally {
@@ -497,20 +503,20 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       running: true,
       stageOnly: false,
       planStatus: "executing",
-      allHeld: true,
+      allGoalTasksSuspended: true,
       unjudgedVerifications: 2,
     },
   };
   board.sent = [];
-  const heldSheet = renderSheet();
+  const suspendedSheet = renderSheet();
   try {
-    expect(heldSheet.container.textContent).toContain(
-      "All remaining cards are on hold: release a card to continue.",
+    expect(suspendedSheet.container.textContent).toContain(
+      "All remaining Goal tasks are suspended: resume one to continue.",
     );
-    expect(heldSheet.container.textContent).toContain(
+    expect(suspendedSheet.container.textContent).toContain(
       "2 verifications ended without a verdict and wait to run again.",
     );
-    await heldSheet.press("Verify again");
+    await suspendedSheet.press("Verify again");
     expect(board.sent).toEqual([
       {
         environmentId,
@@ -518,6 +524,6 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       },
     ]);
   } finally {
-    heldSheet.unmount();
+    suspendedSheet.unmount();
   }
 });

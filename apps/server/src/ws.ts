@@ -5169,10 +5169,10 @@ const layerWsRpc = (
             ),
           [CONTEXT_AGENT_WS_METHODS.subscribeBoard]: (input) =>
             contextAgentBoard.subscribe(input.threadId),
-          [CONTEXT_AGENT_WS_METHODS.subscribeCardAgent]: (input) =>
+          [CONTEXT_AGENT_WS_METHODS.subscribeGoalTaskAgent]: (input) =>
             contextAgentBoard.subscribeAgent(input),
           [CONTEXT_AGENT_WS_METHODS.command]: (input) => contextAgentBoard.command(input),
-          [CONTEXT_AGENT_WS_METHODS.readCard]: (input) => contextAgentBoard.readCard(input),
+          [CONTEXT_AGENT_WS_METHODS.readGoalTask]: (input) => contextAgentBoard.readGoalTask(input),
           [CONTEXT_AGENT_WS_METHODS.subscribeAttention]: (_input) =>
             contextAgentGoalWatch.attention,
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts]: (input) =>

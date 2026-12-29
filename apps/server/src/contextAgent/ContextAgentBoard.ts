@@ -1,13 +1,13 @@
 import {
   type ContextAgentBoardUpdate,
-  type ContextAgentCardAgentUpdate,
-  type ContextAgentCardDetailsResult,
+  type ContextAgentGoalTaskAgentUpdate,
+  type ContextAgentGoalTaskDetailsResult,
   ContextAgentCommandError,
   type ContextAgentCommandInput,
   ContextAgentCommandResult,
-  type ContextAgentReadCardInput,
+  type ContextAgentReadGoalTaskInput,
   ContextAgentReadError,
-  type ContextAgentSubscribeCardAgentInput,
+  type ContextAgentSubscribeGoalTaskAgentInput,
 } from "@t3tools/contracts/contextAgentBoard";
 import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -22,7 +22,7 @@ import {
   ContextAgentDriver,
   EngineRunningBoardCommand,
   makeContextAgentBoardFeeds,
-  readCardDetails,
+  readGoalTaskDetails,
   sendAgentMessage,
   startGoalBoard,
   type ContextAgentBoardTarget,
@@ -53,16 +53,16 @@ export class ContextAgentBoard extends Context.Service<
     readonly subscribe: (threadId: ThreadId) => Stream.Stream<ContextAgentBoardUpdate>;
     /** One board agent's newest `limit` messages, now and as it works. */
     readonly subscribeAgent: (
-      input: ContextAgentSubscribeCardAgentInput,
-    ) => Stream.Stream<ContextAgentCardAgentUpdate>;
+      input: ContextAgentSubscribeGoalTaskAgentInput,
+    ) => Stream.Stream<ContextAgentGoalTaskAgentUpdate>;
     /** Carries out a client's command on the thread's board, in the engine. */
     readonly command: (
       input: ContextAgentCommandInput,
     ) => Effect.Effect<ContextAgentCommandResult, ContextAgentCommandError>;
-    /** One card's task and folder, read when a person opens the card. */
-    readonly readCard: (
-      input: ContextAgentReadCardInput,
-    ) => Effect.Effect<ContextAgentCardDetailsResult, ContextAgentReadError>;
+    /** One Goal task's details and folder, read when a person opens the Goal task. */
+    readonly readGoalTask: (
+      input: ContextAgentReadGoalTaskInput,
+    ) => Effect.Effect<ContextAgentGoalTaskDetailsResult, ContextAgentReadError>;
   }
 >()("ca-desktop/contextAgent/ContextAgentBoard") {}
 
@@ -185,9 +185,9 @@ const make = Effect.gen(function* () {
         (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
       );
     return yield* Match.valueTags(command, {
-      SendCardAgentMessage: (message) =>
+      SendGoalTaskAgentMessage: (message) =>
         Effect.map(sendAgentMessage(httpClient, appUrl, sessionId, message), (delivery) =>
-          results.CardAgentMessageSent.make({ delivery }),
+          results.GoalTaskAgentMessageSent.make({ delivery }),
         ),
       AnswerDeveloperDecision: (answer) =>
         answerDeveloperDecision(httpClient, appUrl, sessionId, answer).pipe(
@@ -200,11 +200,14 @@ const make = Effect.gen(function* () {
             ),
           ),
         ),
-      ApproveCard: ({ cardId }) =>
-        Effect.as(change(runningBoard.Approve.make({ cardId })), results.CardApproved.make({})),
-      CancelCard: ({ cardId }) =>
-        Effect.map(change(runningBoard.Cancel.make({ cardId })), (answer) =>
-          results.CardCancelled.make({ requested: answer === "requested" }),
+      ApproveGoalTask: ({ goalTaskId }) =>
+        Effect.as(
+          change(runningBoard.Approve.make({ goalTaskId })),
+          results.GoalTaskApproved.make({}),
+        ),
+      CancelGoalTask: ({ goalTaskId }) =>
+        Effect.map(change(runningBoard.Cancel.make({ goalTaskId })), (answer) =>
+          results.GoalTaskCancelled.make({ requested: answer === "requested" }),
         ),
       AnswerApproval: (answer) =>
         Effect.as(
@@ -221,15 +224,15 @@ const make = Effect.gen(function* () {
           change(runningBoard.RerunUnjudgedVerifications.make({})),
           results.UnjudgedVerificationsRerun.make({}),
         ),
-      HoldCard: ({ cardId }) =>
+      SuspendGoalTask: ({ goalTaskId }) =>
         Effect.as(
-          change(runningBoard.Hold.make({ cardId })),
-          results.CardHoldChanged.make({ held: true }),
+          change(runningBoard.Suspend.make({ goalTaskId })),
+          results.GoalTaskSuspensionChanged.make({ suspended: true }),
         ),
-      ReleaseCard: ({ cardId }) =>
+      ResumeGoalTask: ({ goalTaskId }) =>
         Effect.as(
-          change(runningBoard.Release.make({ cardId })),
-          results.CardHoldChanged.make({ held: false }),
+          change(runningBoard.Resume.make({ goalTaskId })),
+          results.GoalTaskSuspensionChanged.make({ suspended: false }),
         ),
       StartBoard: () =>
         Effect.as(startGoalBoard(httpClient, appUrl, sessionId), results.BoardStarted.make({})),
@@ -242,16 +245,16 @@ const make = Effect.gen(function* () {
     });
   });
 
-  const readCard = Effect.fn("ContextAgentBoard.readCard")(function* ({
+  const readGoalTask = Effect.fn("ContextAgentBoard.readGoalTask")(function* ({
     threadId,
-    cardId,
-  }: ContextAgentReadCardInput) {
+    goalTaskId,
+  }: ContextAgentReadGoalTaskInput) {
     const found = yield* conversation(threadId);
     if (Option.isNone(found)) return null;
     const board = yield* target(found.value).pipe(
       Effect.mapError((missing) => new ContextAgentReadError({ message: missing.message })),
     );
-    return yield* readCardDetails(httpClient, board.appUrl, board.sessionId, cardId);
+    return yield* readGoalTaskDetails(httpClient, board.appUrl, board.sessionId, goalTaskId);
   });
 
   return ContextAgentBoard.of({
@@ -259,7 +262,7 @@ const make = Effect.gen(function* () {
     subscribeAgent: ({ threadId, subagentId, limit }) =>
       follow(threadId, (found) => feeds.subscribeAgent({ ...found, subagentId, limit })),
     command,
-    readCard,
+    readGoalTask,
   });
 });
 

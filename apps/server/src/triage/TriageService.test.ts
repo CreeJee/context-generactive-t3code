@@ -173,7 +173,7 @@ it.effect(
         creationSource: "web",
         id: threadId,
         projectId,
-        title: "Board card stalled",
+        title: "Goal task stalled",
         providerInstanceId,
         modelSelection: { instanceId: providerInstanceId, model: "default" },
         runtimeMode: "full-access",
@@ -267,11 +267,11 @@ it.effect(
           runtime: "node 22.12.0",
           provider: "anthropic",
           model: "claude-sonnet-4-5",
-          cardConcurrency: 2,
+          goalTaskConcurrency: 2,
         },
         session: {
           ref: "sesshash",
-          title: { text: "Board card stalled", cut: false },
+          title: { text: "Goal task stalled", cut: false },
           runCount: 1,
         },
         integrations: {
@@ -291,8 +291,13 @@ it.effect(
               ref: "goal-ref",
               status: "failed",
               health: "Defected(LoopError)",
-              cards: [
-                { card: "card-7", failureStreak: 3, replans: 1, reason: "Verifier timed out" },
+              goalTasks: [
+                {
+                  goalTask: "goal-task-7",
+                  failureStreak: 3,
+                  replans: 1,
+                  reason: "Verifier timed out",
+                },
               ],
             },
           ],
@@ -443,7 +448,7 @@ it.effect(
 
       const { dir, context } = yield* readSessionFiles;
       assert.include(context, "## Target thread");
-      assert.include(context, "Board card stalled");
+      assert.include(context, "Goal task stalled");
       assert.include(context, "ca-session-42");
       assert.include(context, "Goal orchestration halted");
       assert.include(context, "## Context-agent evidence bundle");

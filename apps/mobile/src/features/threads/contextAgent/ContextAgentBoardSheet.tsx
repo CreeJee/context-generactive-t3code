@@ -2,31 +2,31 @@ import {
   asksPreReleaseReview,
   type BoardNotice,
   boardNotices,
-  cardHoldAnswer,
-  cardPlanLines,
-  cardStopText,
-  decisionsWithoutCard,
+  goalTaskSuspensionAnswer,
+  goalTaskPlanLines,
+  goalTaskPendingText,
+  decisionsWithoutGoalTask,
 } from "@t3tools/client-runtime/context-agent-board-content";
 import {
-  BOARD_CARD_GROUP_LABELS,
-  type BoardCardGroup,
-  canToggleCardHold,
-  CARD_STOP_LABELS,
-  cardAgentRoleLabel,
-  cardAgentsByState,
-  cardAgentTitle,
-  cardCurrentAgent,
+  GOAL_TASK_GROUP_LABELS,
+  type GoalTaskGroup,
+  canToggleGoalTaskSuspension,
+  GOAL_TASK_PENDING_REASON_LABELS,
+  goalTaskAgentRoleLabel,
+  goalTaskAgentsByState,
+  goalTaskAgentTitle,
+  goalTaskCurrentAgent,
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
-  groupBoardCards,
+  groupGoalTasks,
   EXPECTED_RESULT_STATE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
   ContextAgentBoardAgent,
-  ContextAgentBoardCard,
+  ContextAgentGoalTask,
   ContextAgentBoardExpectedResult,
-  ContextAgentCardStatus,
+  ContextAgentGoalTaskStatus,
   ContextAgentDeveloperDecision,
   ContextAgentGoalBoard,
   ContextAgentDomainQuestions,
@@ -60,13 +60,13 @@ import { BoardAnswers, type GoalBoardAccess } from "./GoalBoardAnswers";
 import { PreReleaseBriefingSection } from "./GoalBoardBriefing";
 import { GoalBoardFold, GoalBoardHeading } from "./GoalBoardFold";
 import { QuestionsSection } from "./GoalBoardQuestions";
-import { CardApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
+import { GoalTaskApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
 import { WikiSection } from "./GoalBoardWiki";
 
 /** A statement longer than this starts folded to a few lines. */
 const LONG_STATEMENT = 280;
 
-const CARD_STATUS_SYMBOLS = {
+const GOAL_TASK_STATUS_SYMBOLS = {
   backlog: "circle.dashed",
   ready: "circle.dashed",
   in_progress: "circle.inset.filled",
@@ -74,7 +74,7 @@ const CARD_STATUS_SYMBOLS = {
   developer_decision: "questionmark.bubble",
   done: "checkmark.circle",
   blocked: "slash.circle",
-} satisfies Record<ContextAgentCardStatus, AppSymbolName>;
+} satisfies Record<ContextAgentGoalTaskStatus, AppSymbolName>;
 
 const EXPECTED_RESULT_STATE_SYMBOLS = {
   unplanned: "circle.dashed",
@@ -88,7 +88,7 @@ const NOTICE_SYMBOLS = {
   paused: "pause",
   orchestration: "exclamationmark.triangle",
   planner: "exclamationmark.triangle",
-  all_held: "exclamationmark.triangle",
+  all_goal_tasks_suspended: "exclamationmark.triangle",
   unjudged: "exclamationmark.triangle",
   merge: PullRequestGlyph.merged,
 } satisfies Record<BoardNotice["kind"], AppSymbolName>;
@@ -211,14 +211,14 @@ function BoardNotices(props: BoardContext) {
   );
 }
 
-function CardAgentRow(props: {
+function GoalTaskAgentRow(props: {
   readonly agent: ContextAgentBoardAgent;
   readonly onOpen: OpenAgent;
 }) {
   const { agent } = props;
   const gt = useGT();
   const m = useMessages();
-  const title = cardAgentTitle(agent, m);
+  const title = goalTaskAgentTitle(agent, m);
   const status = BOARD_AGENT_STATUS[agent.status];
   return (
     <Pressable
@@ -232,9 +232,9 @@ function CardAgentRow(props: {
         <Text numberOfLines={1} className="text-sm text-foreground">
           {title}
         </Text>
-        {agent.role === "card" ? null : (
+        {agent.role === "goal_task" ? null : (
           <Text numberOfLines={1} className="text-xs text-foreground-muted">
-            {cardAgentRoleLabel(agent.role, m)}
+            {goalTaskAgentRoleLabel(agent.role, m)}
           </Text>
         )}
       </View>
@@ -255,31 +255,35 @@ function CardAgentRow(props: {
  * The agents the Goal runs on its board, running ones first. A row opens the agent's
  * conversation; finished ones start folded.
  */
-function CardAgentsSection(props: {
+function GoalTaskAgentsSection(props: {
   readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
   readonly onOpenAgent: OpenAgent;
 }) {
   const gt = useGT();
-  const { running, finished } = cardAgentsByState(props.agents);
+  const { running, finished } = goalTaskAgentsByState(props.agents);
   return (
     <View className="gap-1">
       <GoalBoardHeading>
         {running.length > 0
-          ? gt`Card agents · ${{ runningCount: running.length }} running`
+          ? gt`Goal task agents · ${{ runningCount: running.length }} running`
           : gt({
               context: "thread details section: agents a context-agent Goal runs",
-            })`Card agents`}
+            })`Goal task agents`}
       </GoalBoardHeading>
       {props.agents.length === 0 ? (
-        <Text className="py-2 text-sm text-foreground-muted">{gt`No card agents yet.`}</Text>
+        <Text className="py-2 text-sm text-foreground-muted">{gt`No Goal task agents yet.`}</Text>
       ) : null}
       {running.map((agent) => (
-        <CardAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
+        <GoalTaskAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
       ))}
       {finished.length === 0 ? null : (
-        <GoalBoardFold label={gt`Finished card agents`} count={finished.length} startsOpen={false}>
+        <GoalBoardFold
+          label={gt`Finished Goal task agents`}
+          count={finished.length}
+          startsOpen={false}
+        >
           {finished.map((agent) => (
-            <CardAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
+            <GoalTaskAgentRow key={agent.id} agent={agent} onOpen={props.onOpenAgent} />
           ))}
         </GoalBoardFold>
       )}
@@ -320,13 +324,13 @@ function ExpectedResultRow({
   );
 }
 
-/** One card's task and folder, read when the card is opened. */
-function CardTask(props: BoardContext & { readonly cardId: string }) {
+/** One Goal task's details and folder, read when the Goal task is opened. */
+function GoalTaskContract(props: BoardContext & { readonly goalTaskId: string }) {
   const gt = useGT();
   const query = useEnvironmentQuery(
-    contextAgentBoardEnvironment.card({
+    contextAgentBoardEnvironment.goalTask({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId, cardId: props.cardId },
+      input: { threadId: props.threadId, goalTaskId: props.goalTaskId },
     }),
   );
   if (!query.isSuccess) {
@@ -334,12 +338,12 @@ function CardTask(props: BoardContext & { readonly cardId: string }) {
       <View className="flex-row items-center gap-1.5">
         <AppActivityIndicator size="small" />
         <Text className="text-xs text-foreground-muted">
-          <T>Loading the card…</T>
+          <T>Loading the Goal task…</T>
         </Text>
       </View>
     ) : (
       <Text className="text-xs text-danger-foreground">
-        <T>Could not load the card's task.</T>
+        <T>Could not load the Goal task's details.</T>
       </Text>
     );
   }
@@ -381,68 +385,70 @@ function CardTask(props: BoardContext & { readonly cardId: string }) {
   );
 }
 
-function CardDetails(props: BoardContext & { readonly card: ContextAgentBoardCard }) {
-  const { card, board } = props;
+function GoalTaskDetails(props: BoardContext & { readonly goalTask: ContextAgentGoalTask }) {
+  const { goalTask, board } = props;
   const gt = useGT();
   const m = useMessages();
-  const agent = cardCurrentAgent(card, props.agents);
+  const agent = goalTaskCurrentAgent(goalTask, props.agents);
   return (
     <View className="gap-2 pb-2 pl-6">
-      {card.stop === null ? null : (
+      {goalTask.pendingReason === null ? null : (
         <View className="gap-0.5">
           <Text className="font-t3-medium text-xs text-foreground">
-            {cardStopText(card.stop, m)}
+            {goalTaskPendingText(goalTask.pendingReason, m)}
           </Text>
-          {card.stop.note === null ? null : (
+          {goalTask.pendingReason.note === null ? null : (
             <Text
               selectable
               className="border-l-2 border-border pl-2 text-xs leading-normal text-foreground-muted"
             >
-              {card.stop.note}
+              {goalTask.pendingReason.note}
             </Text>
           )}
         </View>
       )}
-      {card.failures === 0 ? null : (
+      {goalTask.failures === 0 ? null : (
         <Text className="text-xs text-foreground-muted">
-          {gt`Failed attempts: ${{ count: card.failures }}`}
+          {gt`Failed attempts: ${{ count: goalTask.failures }}`}
         </Text>
       )}
       {agent === null ? null : (
         <View className="flex-row flex-wrap items-center gap-x-2">
           <Text className="text-xs text-foreground-muted">
-            {cardAgentRoleLabel(agent.role, m)} · {m(BOARD_AGENT_STATUS[agent.status].label)}
+            {goalTaskAgentRoleLabel(agent.role, m)} · {m(BOARD_AGENT_STATUS[agent.status].label)}
           </Text>
           <Button
             size="compact"
             tone="text"
-            label={gt({ context: "opens a context-agent card agent's conversation" })`Open agent`}
-            onPress={() => props.onOpenAgent(agent, cardAgentTitle(agent, m))}
+            label={gt({
+              context: "opens a context-agent Goal task agent's conversation",
+            })`Open agent`}
+            onPress={() => props.onOpenAgent(agent, goalTaskAgentTitle(agent, m))}
           />
         </View>
       )}
-      {cardPlanLines(board, card, m).map((line) => (
+      {goalTaskPlanLines(board, goalTask, m).map((line) => (
         <Text key={line} className="text-xs text-foreground-muted">
           {line}
         </Text>
       ))}
-      {canToggleCardHold(board, card) ? (
-        <BoardAnswers {...props} answers={[cardHoldAnswer(card)]} />
+      {canToggleGoalTaskSuspension(board, goalTask) ? (
+        <BoardAnswers {...props} answers={[goalTaskSuspensionAnswer(goalTask)]} />
       ) : null}
-      <CardTask {...props} cardId={card.id} />
+      <GoalTaskContract {...props} goalTaskId={goalTask.id} />
     </View>
   );
 }
 
-function CardRow(props: BoardContext & { readonly card: ContextAgentBoardCard }) {
-  const { card } = props;
+function GoalTaskRow(props: BoardContext & { readonly goalTask: ContextAgentGoalTask }) {
+  const { goalTask } = props;
   const gt = useGT();
   const m = useMessages();
   const [open, setOpen] = useState(false);
   const working = props.agents.some(
-    (agent) => agent.cardId === card.id && agent.status === "running",
+    (agent) => agent.goalTaskId === goalTask.id && agent.status === "running",
   );
-  const decision = props.decisions.find((waiting) => waiting.cardId === card.id) ?? null;
+  const decision = props.decisions.find((waiting) => waiting.goalTaskId === goalTask.id) ?? null;
   return (
     <View>
       <Pressable
@@ -459,12 +465,12 @@ function CardRow(props: BoardContext & { readonly card: ContextAgentBoardCard })
             <AppActivityIndicator size="small" />
           ) : (
             <SymbolView
-              name={CARD_STATUS_SYMBOLS[card.status]}
+              name={GOAL_TASK_STATUS_SYMBOLS[goalTask.status]}
               size={13}
               tintColorClassName={
-                card.status === "done"
+                goalTask.status === "done"
                   ? "accent-adaptive-emerald-600-400"
-                  : card.status === "blocked"
+                  : goalTask.status === "blocked"
                     ? "accent-danger-foreground"
                     : "accent-foreground-muted"
               }
@@ -472,57 +478,57 @@ function CardRow(props: BoardContext & { readonly card: ContextAgentBoardCard })
           )}
         </View>
         <Text className="font-mono text-2xs tabular-nums text-foreground-muted">
-          #{card.number}
+          #{goalTask.number}
         </Text>
         <Text
           numberOfLines={open ? undefined : 1}
           className="min-w-0 flex-1 text-sm text-foreground"
         >
-          {card.title}
+          {goalTask.title}
         </Text>
-        {card.held ? (
+        {goalTask.suspended ? (
           <Text className="text-2xs text-foreground-muted">
-            {gt({ context: "a context-agent card put on hold" })`On hold`}
+            {gt({ context: "a suspended context-agent Goal task" })`Suspended`}
           </Text>
         ) : null}
-        {card.stop === null ? null : (
+        {goalTask.pendingReason === null ? null : (
           <Text numberOfLines={1} className="max-w-28 text-2xs text-warning-foreground">
-            {m(CARD_STOP_LABELS[card.stop.reason])}
+            {m(GOAL_TASK_PENDING_REASON_LABELS[goalTask.pendingReason.reason])}
           </Text>
         )}
       </Pressable>
-      {decision === null && card.approval === null ? null : (
-        // What waits for a person shows without opening the card.
+      {decision === null && goalTask.approval === null ? null : (
+        // What waits for a person shows without opening the Goal task.
         <View className="gap-2 pb-2 pl-6">
           {decision === null ? null : <DecisionPrompt {...props} decision={decision} />}
-          {card.approval === null ? null : <CardApprovalPrompt {...props} />}
+          {goalTask.approval === null ? null : <GoalTaskApprovalPrompt {...props} />}
         </View>
       )}
-      {open ? <CardDetails {...props} /> : null}
+      {open ? <GoalTaskDetails {...props} /> : null}
     </View>
   );
 }
 
-function CardGroupSection(props: BoardContext & { readonly group: BoardCardGroup }) {
+function GoalTaskGroupSection(props: BoardContext & { readonly group: GoalTaskGroup }) {
   const { group } = props;
   const m = useMessages();
   return (
     <View>
       <GoalBoardFold
-        label={m(BOARD_CARD_GROUP_LABELS[group.key])}
-        count={group.cards.length}
-        // Finished cards matter least once the board runs; their group starts folded.
+        label={m(GOAL_TASK_GROUP_LABELS[group.key])}
+        count={group.goalTasks.length}
+        // Finished Goal tasks matter least once the board runs; their group starts folded.
         startsOpen={group.key !== "done"}
       >
-        {group.cards.map((card) => (
-          <CardRow key={card.id} {...props} card={card} />
+        {group.goalTasks.map((goalTask) => (
+          <GoalTaskRow key={goalTask.id} {...props} goalTask={goalTask} />
         ))}
       </GoalBoardFold>
     </View>
   );
 }
 
-/** The Goal, its expected results and the Plan's cards, with what waits for a person on them. */
+/** The Goal, its expected results and the Plan's Goal tasks, with what waits for a person on them. */
 function GoalBoard(
   props: BoardContext & {
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
@@ -532,12 +538,12 @@ function GoalBoard(
   },
 ) {
   const { board } = props;
-  const groups = groupBoardCards(board.cards);
+  const groups = groupGoalTasks(board.goalTasks);
   return (
     <>
       <GoalHeader board={board} />
       <BoardNotices {...props} />
-      <WaitingSection {...props} decisions={decisionsWithoutCard(board, props.decisions)} />
+      <WaitingSection {...props} decisions={decisionsWithoutGoalTask(board, props.decisions)} />
       {props.wiki === undefined ? null : <WikiSection {...props} wiki={props.wiki} />}
       {props.questions === undefined ? null : (
         <QuestionsSection {...props} questions={props.questions} />
@@ -545,7 +551,7 @@ function GoalBoard(
       {props.briefing === undefined || asksPreReleaseReview(props.decisions) ? null : (
         <PreReleaseBriefingSection briefing={props.briefing} questions={props.questions} />
       )}
-      <CardAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />
+      <GoalTaskAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />
       {board.expectedResults.length === 0 ? null : (
         <View className="gap-2">
           <GoalBoardHeading>
@@ -558,14 +564,14 @@ function GoalBoard(
       )}
       <View className="gap-1">
         <GoalBoardHeading>
-          <T context="heading of a context-agent Goal's cards">Cards</T>
+          <T context="heading of a context-agent Goal's tasks">Goal tasks</T>
         </GoalBoardHeading>
         {groups.length === 0 ? (
           <Text className="py-2 text-sm text-foreground-muted">
-            <T>No cards yet.</T>
+            <T>No Goal tasks yet.</T>
           </Text>
         ) : (
-          groups.map((group) => <CardGroupSection key={group.key} {...props} group={group} />)
+          groups.map((group) => <GoalTaskGroupSection key={group.key} {...props} group={group} />)
         )}
       </View>
     </>
@@ -573,8 +579,8 @@ function GoalBoard(
 }
 
 /**
- * A context-agent thread's Goal board and card agents: the Goal and how it stands, what waits for
- * the user, the agents the board runs, the expected results and the Plan's cards. An agent opens as
+ * A context-agent thread's Goal board and Goal task agents: the Goal and how it stands, what waits for
+ * the user, the agents the board runs, the expected results and the Plan's Goal tasks. An agent opens as
  * a sheet of its own; a client that can operate the thread answers what waits here.
  */
 export function ContextAgentBoardSheet({ route }: StaticScreenProps<GoalBoardTarget>) {
@@ -586,7 +592,7 @@ export function ContextAgentBoardSheet({ route }: StaticScreenProps<GoalBoardTar
   const canOperate = useEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope);
   const openAgent: OpenAgent = (agent, title) => {
     void Haptics.selectionAsync();
-    navigation.navigate("ContextAgentCardAgent", { ...target, subagentId: agent.id, title });
+    navigation.navigate("ContextAgentGoalTaskAgent", { ...target, subagentId: agent.id, title });
   };
   const update = query.isSuccess ? query.data : undefined;
   const board = update?.board ?? null;
@@ -611,7 +617,7 @@ export function ContextAgentBoardSheet({ route }: StaticScreenProps<GoalBoardTar
           <T>No Goal yet. Its board shows here once the thread has a Goal.</T>
         </SheetMessage>
         {update.agents.length === 0 ? null : (
-          <CardAgentsSection agents={update.agents} onOpenAgent={openAgent} />
+          <GoalTaskAgentsSection agents={update.agents} onOpenAgent={openAgent} />
         )}
       </>
     ) : (
