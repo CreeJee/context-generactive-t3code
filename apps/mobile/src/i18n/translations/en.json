@@ -7893,8 +7893,6 @@
   "c4b473012b73f744": "The Goal would merge into a protected branch",
   "d21691651113f950": "Merging your branch into the Goal branch conflicted",
   "25642ebde6223153": "Another Goal changed the same files",
-  "43e2b6a145666eff": "The blind spec verification rejected the Goal branch twice.",
-  "b617831b556d9e5e": "Review the pre-release briefing before merging.",
   "3716b167595cbf60": "The blind interface verification rejected the Goal branch twice.",
   "145019d85d63ff7c": "The behavioral spec verification rejected the Goal branch twice.",
   "66373e1b3aabb72c": ["Review the pre-release briefing before merging into ", ["targetBranch"], "."],

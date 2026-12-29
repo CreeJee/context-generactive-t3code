@@ -9,55 +9,78 @@ import * as Schema from "effect/Schema";
 export const Catalog = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 type Catalog = typeof Catalog.Type;
 
-const ANY_MESSAGE = /./su;
-/** `Verify` also means signing in or checking a download, which Korean words differently. */
-const ABOUT_A_GOAL = /\bgoals?\b|\bcards?\b|\bspec\b|\bexpected results?\b|\bverdict\b/iu;
-
 const GOAL_WORDS = [
   // `/goal` is a command, which stays as it is typed.
-  { pair: "Goal = Goal", english: /(?<!\/)\bgoals?\b/iu, korean: /Goal/u, where: ANY_MESSAGE },
-  { pair: "Planner = 플래너", english: /\bplanners?\b/iu, korean: /플래너/u, where: ANY_MESSAGE },
+  { pair: "Goal = Goal", english: /(?<!\/)\bgoals?\b/iu, korean: /Goal/u },
+  { pair: "Planner = 플래너", english: /\bplanners?\b/iu, korean: /플래너/u },
   {
     pair: "Expected result = 기대 결과",
     english: /\bexpected results?\b/iu,
     korean: /기대 결과/u,
-    where: ANY_MESSAGE,
   },
   {
     pair: "Acceptance criteria = 완료 조건",
     english: /\bacceptance criteria\b/iu,
     korean: /완료 조건/u,
-    where: ANY_MESSAGE,
   },
+];
+
+/** Elsewhere `Verify` also means signing in or checking a download, which Korean words differently. */
+const OWN_SCREEN_WORDS = [
+  ...GOAL_WORDS,
   {
     pair: "Verification = 검증",
     english: /\bverif(?:y|ies|ied|ying|ications?|iers?)\b/iu,
     korean: /검증/u,
-    where: ABOUT_A_GOAL,
   },
 ];
 
-/** Names these words had before, in either language. */
-const RETIRED_NAMES = /\bOutcomes\b|\bDone when\b|\bOrchestrator\b|목표|오케스트레이터/u;
+/** Names Context Agent's own screens avoid for these words, in either language. */
+const AVOIDED_NAMES =
+  /\boutcomes?\b|\bdone when\b|\borchestrator\b|\b(?:goal|card|spec) check\b|목표|오케스트레이터|(?:Goal|카드|스펙|결과) 확인/iu;
 
 /** A message's words. A value in it is a nested `[name]`, or `[name, "plural", branches]`. */
-const wordsOf = (message: unknown): string => {
-  if (Predicate.isString(message)) return message;
+const wordsOf = (message: unknown): ReadonlyArray<string> => {
+  if (Predicate.isString(message)) return [message];
   if (Array.isArray(message))
-    return message.map((part) => wordsOf(Array.isArray(part) ? part[2] : part)).join(" ");
-  return Predicate.isObject(message) ? Object.values(message).map(wordsOf).join(" ") : "";
+    return message.flatMap((part) => wordsOf(Array.isArray(part) ? part[2] : part));
+  return Predicate.isObject(message) ? Object.values(message).flatMap(wordsOf) : [];
 };
 
-/** Each message whose Korean and English do not name a Goal word alike, with the pair it breaks. */
-export const brokenGoalWords = (english: Catalog, korean: Catalog): ReadonlyArray<string> =>
-  Object.entries(english).flatMap(([key, message]) => {
-    const [source, translation] = [wordsOf(message), wordsOf(korean[key])];
-    const broken = GOAL_WORDS.filter(
-      (word) =>
-        word.where.test(source) && word.english.test(source) !== word.korean.test(translation),
-    ).map(({ pair }) => pair);
-    const retired = [source, translation].flatMap((text) => RETIRED_NAMES.exec(text)?.[0] ?? []);
-    return [...broken, ...retired.map((name) => `retired name "${name}"`)].map(
+/** The runs of words between quotes, tags and braces, which source code and a message share. */
+const phrasesOf = (text: string): ReadonlyArray<string> =>
+  text
+    .split(/["'`<>{}$]/u)
+    .map((phrase) => phrase.replace(/\s+/gu, " ").trim())
+    .filter((phrase) => /\p{L}/u.test(phrase));
+
+/**
+ * Each message whose Korean and English do not name a Goal word alike, with the pair it breaks.
+ * `ownSources` is the source of Context Agent's own screens: a catalog does not say where a message is from.
+ */
+export const brokenGoalWords = ({
+  english,
+  korean,
+  ownSources,
+}: {
+  readonly english: Catalog;
+  readonly korean: Catalog;
+  readonly ownSources: ReadonlyArray<string>;
+}): ReadonlyArray<string> => {
+  const ownPhrases = new Set(ownSources.flatMap(phrasesOf));
+  return Object.entries(english).flatMap(([key, message]) => {
+    const isOwn = wordsOf(message)
+      .flatMap(phrasesOf)
+      .every((phrase) => ownPhrases.has(phrase));
+    const [source, translation] = [wordsOf(message).join(" "), wordsOf(korean[key]).join(" ")];
+    const broken = (isOwn ? OWN_SCREEN_WORDS : GOAL_WORDS)
+      .filter((word) => word.english.test(source) !== word.korean.test(translation))
+      .map(({ pair }) => pair);
+    const avoided = isOwn
+      ? [source, translation].flatMap((text) => AVOIDED_NAMES.exec(text)?.[0] ?? [])
+      : [];
+    return [...broken, ...avoided.map((name) => `avoided name "${name}"`)].map(
       (reason) => `${key}: ${reason}\n  en: ${source}\n  ko: ${translation}`,
     );
   });
+};

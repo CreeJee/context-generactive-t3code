@@ -32,6 +32,16 @@ export const checkCatalogs = Effect.fn("i18nCheck")(function* (apps: ReadonlyArr
       .readFileString(path.join(cwd, "src/i18n/translations", `${locale}.json`))
       .pipe(Effect.flatMap(Schema.decodeEffect(Catalog)));
 
+  const readOwnSources = Effect.fnUntraced(function* (folder: string) {
+    const src = path.join(root, folder, "src");
+    const files = yield* fs.readDirectory(src, { recursive: true });
+    return yield* Effect.forEach(
+      files.filter((file) => /context-?agent.*\.tsx?$/iu.test(file)),
+      (file) => fs.readFileString(path.join(src, file)),
+      { concurrency: 16 },
+    );
+  });
+
   const check = Effect.fnUntraced(function* (app: string) {
     const cwd = path.join(root, app);
     if (!(yield* fs.exists(path.join(cwd, "node_modules/gt/bin/main.js")))) {
@@ -65,8 +75,13 @@ export const checkCatalogs = Effect.fn("i18nCheck")(function* (apps: ReadonlyArr
       yield* Console.error(`${app}: catalog check failed\n${gt.success.output}`);
     }
 
-    const [english, korean] = yield* Effect.all([readCatalog(cwd, "en"), readCatalog(cwd, "ko")]);
-    const broken = brokenGoalWords(english, korean);
+    const [english, korean, ...ownSources] = yield* Effect.all([
+      readCatalog(cwd, "en"),
+      readCatalog(cwd, "ko"),
+      readOwnSources(app),
+      readOwnSources("packages/client-runtime"),
+    ]);
+    const broken = brokenGoalWords({ english, korean, ownSources: ownSources.flat() });
     if (broken.length > 0) {
       failed = true;
       yield* Console.error(

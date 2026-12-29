@@ -294,34 +294,25 @@ export const specVerificationQuestion = (question: ContextAgentDecisionQuestion)
 export const preReleaseReviewQuestion = (question: ContextAgentDecisionQuestion) =>
   ContextAgentDecisionQuestion.guards.PreReleaseReview(question) ? question : null;
 
-const DECISION_TITLES = {
-  IntegrationConflict: msg("The card conflicts with the Goal branch"),
-  ImpactUnclear: msg("The Goal changed; does the card still fit?"),
-  RetryExhausted: msg("Every attempt of the card failed"),
-  ProtectedBranchMerge: msg("The Goal would merge into a protected branch"),
-  MergeConflict: msg("Merging your branch into the Goal branch conflicted"),
-  FileOverlap: msg("Another Goal changed the same files"),
-  SpecVerificationRejected: msg("The blind spec verification rejected the Goal branch twice."),
-  PreReleaseReview: msg("Review the pre-release briefing before merging."),
-} satisfies Record<ContextAgentDecisionKind, string | Msg>;
-
 /** Heading of a developer decision, naming what was verified or the target branch when present. */
-export function decisionTitle(
+export const decisionTitle = (
   question: ContextAgentDecisionQuestion,
   resolve: M = mSource,
-): string {
-  if (ContextAgentDecisionQuestion.guards.SpecVerificationRejected(question)) {
-    return question.verification === "interface"
-      ? resolve(msg("The blind interface verification rejected the Goal branch twice."))
-      : resolve(msg("The behavioral spec verification rejected the Goal branch twice."));
-  }
-  if (ContextAgentDecisionQuestion.guards.PreReleaseReview(question)) {
-    return resolve(
-      msg`Review the pre-release briefing before merging into ${{ targetBranch: question.targetBranch }}.`,
-    );
-  }
-  return resolve(DECISION_TITLES[decisionKind(question)]);
-}
+): string =>
+  ContextAgentDecisionQuestion.match(question, {
+    IntegrationConflict: () => resolve(msg("The card conflicts with the Goal branch")),
+    ImpactUnclear: () => resolve(msg("The Goal changed; does the card still fit?")),
+    RetryExhausted: () => resolve(msg("Every attempt of the card failed")),
+    ProtectedBranchMerge: () => resolve(msg("The Goal would merge into a protected branch")),
+    MergeConflict: () => resolve(msg("Merging your branch into the Goal branch conflicted")),
+    FileOverlap: () => resolve(msg("Another Goal changed the same files")),
+    SpecVerificationRejected: ({ verification }) =>
+      verification === "interface"
+        ? resolve(msg("The blind interface verification rejected the Goal branch twice."))
+        : resolve(msg("The behavioral spec verification rejected the Goal branch twice.")),
+    PreReleaseReview: ({ targetBranch }) =>
+      resolve(msg`Review the pre-release briefing before merging into ${{ targetBranch }}.`),
+  });
 
 /** What each answer does, as the engine's own page words it. */
 const DECISION_CHOICE_LABELS = {
