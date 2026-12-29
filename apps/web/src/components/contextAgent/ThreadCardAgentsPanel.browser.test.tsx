@@ -688,14 +688,12 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
     ],
     wiki: {
       overlayStatus: "draft",
-      baseRevision: 4,
       hasSpec: true,
       domainPages: [
         {
           slug: "parser",
           title: "Parser domain",
           summary: "Strict grammar rules",
-          fromOverlay: true,
           rules: [
             {
               slug: "parser",
@@ -706,14 +704,6 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
             },
           ],
         },
-        // A server up to v0.11.0 also sends what the Goal leaves as it is.
-        {
-          slug: "billing",
-          title: "Billing domain",
-          summary: "Not this Goal's",
-          fromOverlay: false,
-          rules: [],
-        },
       ],
       knowledgeArticles: [
         {
@@ -723,7 +713,6 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
           body: "It began as a regular expression.",
           provenance: { source: "memory", quote: "It was one regex" },
           relatedDomainSlugs: ["parser"],
-          fromOverlay: true,
         },
       ],
       removedEntries: [
@@ -744,7 +733,6 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
           invariants: ["Never panic on bad input"],
           relatedDomainSlugs: ["parser"],
           modulePaths: ["src/parser.ts"],
-          fromOverlay: true,
         },
       ],
       vocabularyTerms: [
@@ -753,10 +741,8 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
           codeTerm: "Token",
           meaning: "Lexical token unit",
           forbiddenSynonyms: ["Lexeme"],
-          fromOverlay: true,
         },
       ],
-      diffSummaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
       conflicts: [],
     },
     questions: {
@@ -826,7 +812,6 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
   await expect
     .element(wikiSection.getByText("Domain rule parser/parser.loose Skip trailing tokens"))
     .toBeVisible();
-  expect(wikiSection.getByText("Billing domain").all()).toHaveLength(0);
   await wikiSection.getByRole("button", { name: /Background knowledge/ }).click();
   await expect.element(wikiSection.getByText("It began as a regular expression.")).toBeVisible();
   await wikiSection.getByRole("button", { name: /ADRs/ }).click();

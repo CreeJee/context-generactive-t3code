@@ -192,11 +192,11 @@ const isRunning = (pid: number) =>
   );
 
 /** How a starting app's wait ended. */
-type StartOutcome = Data.TaggedEnum<{
+type StartResult = Data.TaggedEnum<{
   Answered: { readonly url: string };
   Exited: { readonly code: number | null };
 }>;
-const StartOutcome = Data.taggedEnum<StartOutcome>();
+const StartResult = Data.taggedEnum<StartResult>();
 
 export class ContextAgentApp extends Context.Service<
   ContextAgentApp,
@@ -354,25 +354,25 @@ const make = Effect.gen(function* () {
       Effect.forkIn(appsScope),
     );
 
-    const outcome = yield* pollUntilReady(
+    const result = yield* pollUntilReady(
       Effect.gen(function* () {
         // Checked first: an app that started meanwhile takes the folder, and this one hands over.
         const owner = yield* ownerUrl(launch.storageRoot);
         if (Option.isSome(owner) && (yield* answers(owner.value)))
-          return Option.some<StartOutcome>(StartOutcome.Answered({ url: owner.value }));
-        return Option.map(yield* Ref.get(exitCode), (code): StartOutcome =>
-          StartOutcome.Exited({ code }),
+          return Option.some<StartResult>(StartResult.Answered({ url: owner.value }));
+        return Option.map(yield* Ref.get(exitCode), (code): StartResult =>
+          StartResult.Exited({ code }),
         );
       }),
       START_TIMEOUT,
     );
     const said = (yield* Ref.get(output)).trim();
     const saying = said === "" ? "" : `\n${said}`;
-    if (Option.isNone(outcome))
+    if (Option.isNone(result))
       return yield* failure(
         `The context-agent app did not answer within ${Duration.format(START_TIMEOUT)}.${saying}`,
       );
-    return yield* StartOutcome.$match(outcome.value, {
+    return yield* StartResult.$match(result.value, {
       Exited: ({ code }) =>
         failure(
           `The context-agent app stopped before it answered (exit code ${code ?? "unknown"}).${saying}`,

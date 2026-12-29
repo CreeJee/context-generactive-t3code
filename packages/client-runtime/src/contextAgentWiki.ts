@@ -124,9 +124,7 @@ const WIKI_CHANGE_ORIGIN_LABELS = {
 export const wikiChangeTitle = (
   change: ContextAgentProjectOverlaySummary,
   m: (label: string | Msg) => string,
-): string =>
-  change.sessionTitle ??
-  m(WIKI_CHANGE_ORIGIN_LABELS[change.editedByUser === true ? "user_edit" : change.origin]);
+): string => change.sessionTitle ?? m(WIKI_CHANGE_ORIGIN_LABELS[change.origin]);
 
 export const wikiConflictKey = (conflict: ContextAgentWikiConflict): string =>
   ContextAgentWikiConflict.match(conflict, {

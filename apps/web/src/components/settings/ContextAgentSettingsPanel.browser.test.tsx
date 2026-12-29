@@ -769,15 +769,11 @@ describe("ContextAgentSettingsPanel", () => {
     state.projectWiki = ContextAgentProjectWikiResult.cases.Available.make({
       wiki: {
         projectId: "p1",
-        baseRevision: 4,
-        selectedGoalInstanceId: null,
-        overlayStatus: null,
         domainPages: [
           {
             slug: "refund",
             title: "Refunds",
             summary: "Customer refund rules",
-            fromOverlay: false,
             rules: [
               {
                 slug: "refund",
@@ -797,7 +793,6 @@ describe("ContextAgentSettingsPanel", () => {
             body: "Clearing happens on business days.",
             provenance: { source: "user", quote: "business days" },
             relatedDomainSlugs: ["refund"],
-            fromOverlay: false,
           },
         ],
         adrs: [
@@ -812,7 +807,6 @@ describe("ContextAgentSettingsPanel", () => {
             invariants: ["Base only advances on promotion"],
             relatedDomainSlugs: ["refund"],
             modulePaths: ["packages/memory-agent/src/wiki/wiki.ts"],
-            fromOverlay: false,
           },
         ],
         vocabularyTerms: [
@@ -821,7 +815,6 @@ describe("ContextAgentSettingsPanel", () => {
             codeTerm: "Order",
             meaning: "Confirmed purchase",
             forbiddenSynonyms: ["Purchase"],
-            fromOverlay: false,
           },
         ],
         vocabulary: [
@@ -836,9 +829,7 @@ describe("ContextAgentSettingsPanel", () => {
             origin: "goal",
             sessionTitle: "Partial refunds",
             status: "promoted",
-            baseRevisionAtOpen: 3,
             promotedRevision: 4,
-            conflictCount: 0,
             openedAt: "2026-12-18T00:00:00.000Z",
             entryCount: 2,
           },

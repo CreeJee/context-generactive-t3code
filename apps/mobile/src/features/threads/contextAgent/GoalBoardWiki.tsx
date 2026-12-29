@@ -2,7 +2,6 @@ import {
   adrStatusText,
   APPROVE_SPEC_ANSWER,
   domainRuleSourceText,
-  goalWikiChanges,
   REOPEN_SPEC_ANSWER,
   wikiConflictText,
   wikiProvenanceText,
@@ -69,8 +68,7 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
   const m = useMessages();
   const command = useBoardCommand(props);
   if (wiki.overlayStatus === null) return null;
-  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } =
-    goalWikiChanges(wiki);
+  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } = wiki;
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center justify-between gap-2">

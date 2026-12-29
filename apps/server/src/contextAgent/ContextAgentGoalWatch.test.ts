@@ -157,14 +157,12 @@ describe("context-agent Goal waits", () => {
   it("tells once when a non-empty draft wiki spec becomes ready for Checkpoint 1", () => {
     const emptyWiki = {
       overlayStatus: "draft" as const,
-      baseRevision: 1,
       hasSpec: false,
       domainPages: [],
       knowledgeArticles: [],
       adrs: [],
       vocabularyTerms: [],
       removedEntries: [],
-      diffSummaryMarkdown: "",
       conflicts: [],
     };
     assert.deepEqual(

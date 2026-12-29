@@ -3,7 +3,6 @@
  * snapshot per engine change. Later parts (decisions, approvals) join the snapshot as optional
  * keys, so an older client keeps decoding a newer server's snapshots.
  */
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -29,13 +28,14 @@ export type ContextAgentSubscribeBoardInput = typeof ContextAgentSubscribeBoardI
 
 /**
  * What a board agent does for the Goal: work on a card, verify a card, verify the Goal branch,
- * verify one expected result, or resolve the Goal branch's conflicts with the user's branch. A name
- * that changed after v0.11.0, here and below, still goes over the wire as v0.11.0 knows it, so a
- * client and a server of different releases read each other.
+ * verify one expected result, or resolve the Goal branch's conflicts with the user's branch.
  */
-export const ContextAgentBoardAgentRole = Schema.Union([
-  Schema.Literals(["card", "card_verify", "goal_verify", "goal_merge"]),
-  Schema.Literal("outcome_verify").transform("expected_result_verify"),
+export const ContextAgentBoardAgentRole = Schema.Literals([
+  "card",
+  "card_verify",
+  "goal_verify",
+  "goal_merge",
+  "expected_result_verify",
 ]);
 export type ContextAgentBoardAgentRole = typeof ContextAgentBoardAgentRole.Type;
 
@@ -65,29 +65,17 @@ export const ContextAgentBoardAgent = Schema.Struct({
 });
 export type ContextAgentBoardAgent = typeof ContextAgentBoardAgent.Type;
 
-/** A card's column on the Goal's board, in the engine's words. */
-export const ContextAgentCardStatus = Schema.Union([
-  Schema.Literals(["backlog", "ready", "in_progress", "verify", "done", "blocked"]),
-  Schema.Literal("human_decision").transform("developer_decision"),
+/** A card's column on the Goal's board. */
+export const ContextAgentCardStatus = Schema.Literals([
+  "backlog",
+  "ready",
+  "in_progress",
+  "verify",
+  "done",
+  "blocked",
+  "developer_decision",
 ]);
 export type ContextAgentCardStatus = typeof ContextAgentCardStatus.Type;
-
-/** A case v0.11.0 knows by the tag `released`. */
-const releasedCase = <
-  const Released extends string,
-  const Tag extends string,
-  const Fields extends Schema.Struct.Fields,
->(
-  released: Released,
-  tag: Tag,
-  fields: Fields,
-) =>
-  Schema.Struct({
-    _tag: Schema.Literal(released)
-      .transform(tag)
-      .pipe(Schema.withConstructorDefault(Effect.succeed(tag))),
-    ...fields,
-  });
 
 /**
  * Why the board stopped or delayed a card: it waits to try again after a failure, the planner
@@ -170,16 +158,19 @@ export const ContextAgentBoardCard = Schema.Struct({
   expectedResults: Schema.Array(Schema.String),
   /** The cards it waits for, by id. */
   dependsOn: Schema.Array(Schema.String),
-}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
+});
 export type ContextAgentBoardCard = typeof ContextAgentBoardCard.Type;
 
 /**
  * Where one of the Goal's expected results stands: no card serves it, its cards are not done, it
  * waits for verification, or verification judged it met or not.
  */
-export const ContextAgentExpectedResultState = Schema.Union([
-  Schema.Literals(["unplanned", "in_progress", "met", "not_met"]),
-  Schema.Literal("awaiting_check").transform("awaiting_verification"),
+export const ContextAgentExpectedResultState = Schema.Literals([
+  "unplanned",
+  "in_progress",
+  "awaiting_verification",
+  "met",
+  "not_met",
 ]);
 export type ContextAgentExpectedResultState = typeof ContextAgentExpectedResultState.Type;
 
@@ -260,21 +251,19 @@ export const ContextAgentGoalBoard = Schema.Struct({
   expectedResults: ForwardCompatibleArray(ContextAgentBoardExpectedResult),
   /** In Plan order. */
   cards: ForwardCompatibleArray(ContextAgentBoardCard),
-}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
+});
 export type ContextAgentGoalBoard = typeof ContextAgentGoalBoard.Type;
 
-/** What a card's decision asks a person about, by the engine's kinds. */
-export const ContextAgentDecisionKind = Schema.Union([
-  Schema.Literals([
-    "IntegrationConflict",
-    "ImpactUnclear",
-    "RetryExhausted",
-    "ProtectedBranchMerge",
-    "MergeConflict",
-    "FileOverlap",
-    "PreReleaseReview",
-  ]),
-  Schema.Literal("SpecCheckRejected").transform("SpecVerificationRejected"),
+/** What a card's decision asks a person about. */
+export const ContextAgentDecisionKind = Schema.Literals([
+  "IntegrationConflict",
+  "ImpactUnclear",
+  "RetryExhausted",
+  "ProtectedBranchMerge",
+  "MergeConflict",
+  "FileOverlap",
+  "SpecVerificationRejected",
+  "PreReleaseReview",
 ]);
 export type ContextAgentDecisionKind = typeof ContextAgentDecisionKind.Type;
 
@@ -302,13 +291,13 @@ export const ContextAgentDecisionQuestion = Schema.Union([
     files: Schema.Array(Schema.String),
   }),
   /** Goal-level blind interface or behavioral spec verification rejected the Goal branch twice. */
-  releasedCase("SpecCheckRejected", "SpecVerificationRejected", {
+  Schema.TaggedStruct("SpecVerificationRejected", {
     verification: Schema.Literals(["interface", "behavioral_spec"]),
     rejections: NonNegativeInt,
     specSummary: Schema.String,
     extractedSignature: Schema.String,
     rejectionReason: Schema.String,
-  }).pipe(Schema.encodeKeys({ verification: "check" })),
+  }),
   /** Checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
   Schema.TaggedStruct("PreReleaseReview", {
     targetBranch: Schema.String,
@@ -319,7 +308,7 @@ export const ContextAgentDecisionQuestion = Schema.Union([
     vocabularyChanges: NonNegativeInt,
     unansweredDefaults: NonNegativeInt,
     assumptions: NonNegativeInt,
-  }).pipe(Schema.encodeKeys({ vocabularyChanges: "glossaryChanges" })),
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type ContextAgentDecisionQuestion = typeof ContextAgentDecisionQuestion.Type;
 
@@ -425,7 +414,6 @@ export const ContextAgentWikiDomainPage = Schema.Struct({
   title: Schema.String,
   summary: Schema.String,
   rules: Schema.Array(ContextAgentWikiDomainRule),
-  fromOverlay: Schema.Boolean,
 });
 export type ContextAgentWikiDomainPage = typeof ContextAgentWikiDomainPage.Type;
 
@@ -437,7 +425,6 @@ export const ContextAgentWikiKnowledgeArticle = Schema.Struct({
   body: Schema.String,
   provenance: ContextAgentWikiProvenance,
   relatedDomainSlugs: Schema.Array(Schema.String),
-  fromOverlay: Schema.Boolean,
 });
 export type ContextAgentWikiKnowledgeArticle = typeof ContextAgentWikiKnowledgeArticle.Type;
 
@@ -458,7 +445,6 @@ export const ContextAgentWikiAdr = Schema.Struct({
   invariants: Schema.Array(Schema.String),
   relatedDomainSlugs: Schema.Array(Schema.String),
   modulePaths: Schema.Array(Schema.String),
-  fromOverlay: Schema.Boolean,
 });
 export type ContextAgentWikiAdr = typeof ContextAgentWikiAdr.Type;
 
@@ -468,13 +454,15 @@ export const ContextAgentWikiVocabularyTerm = Schema.Struct({
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
   provenance: Schema.optionalKey(ContextAgentWikiProvenance),
-  fromOverlay: Schema.Boolean,
 });
 export type ContextAgentWikiVocabularyTerm = typeof ContextAgentWikiVocabularyTerm.Type;
 
-export const ContextAgentWikiEntryKind = Schema.Union([
-  Schema.Literals(["domain_page", "domain_rule", "knowledge_article", "adr"]),
-  Schema.Literal("glossary_term").transform("vocabulary_term"),
+export const ContextAgentWikiEntryKind = Schema.Literals([
+  "domain_page",
+  "domain_rule",
+  "knowledge_article",
+  "adr",
+  "vocabulary_term",
 ]);
 export type ContextAgentWikiEntryKind = typeof ContextAgentWikiEntryKind.Type;
 
@@ -503,25 +491,18 @@ export type ContextAgentWikiRemovedEntry = typeof ContextAgentWikiRemovedEntry.T
 
 /**
  * What a Goal's Overlay changes in the project's wiki: the entries it sets, a page with only the
- * rules it sets, and the entries it deletes. Servers up to v0.11.0 send the project's other entries
- * too, without `fromOverlay`, and neither `knowledgeArticles` nor `removedEntries`.
+ * rules it sets, and the entries it deletes.
  */
 export const ContextAgentGoalWiki = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
-  baseRevision: NonNegativeInt,
   hasSpec: Schema.Boolean,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
-  knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
+  knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
   vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
-  removedEntries: Schema.Array(ContextAgentWikiRemovedEntry).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
-  diffSummaryMarkdown: Schema.String,
+  removedEntries: Schema.Array(ContextAgentWikiRemovedEntry),
   conflicts: Schema.Array(ContextAgentWikiConflict),
-}).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }));
+});
 export type ContextAgentGoalWiki = typeof ContextAgentGoalWiki.Type;
 
 export const ContextAgentQuestionOrigin = Schema.Literals([
@@ -768,7 +749,7 @@ export const ContextAgentCommand = Schema.Union([
   /** Reopens an approved wiki Overlay back to `draft`. */
   Schema.TaggedStruct("ReopenWikiOverlay", {}),
   /** Records an answer to a Goal domain question (4-A reconciliation). */
-  releasedCase("AnswerStakeholderQuestion", "AnswerDomainQuestion", {
+  Schema.TaggedStruct("AnswerDomainQuestion", {
     questionId: Schema.String,
     choiceId: TrimmedNonEmptyString,
     note: Schema.optionalKey(Schema.String),
@@ -808,9 +789,7 @@ export const ContextAgentCommandResult = Schema.Union([
   Schema.TaggedStruct("WikiOverlayChanged", {
     overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   }),
-  releasedCase("StakeholderQuestionAnswered", "DomainQuestionAnswered", {
-    resolution: ContextAgentQuestionResolution,
-  }),
+  Schema.TaggedStruct("DomainQuestionAnswered", { resolution: ContextAgentQuestionResolution }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type ContextAgentCommandResult = typeof ContextAgentCommandResult.Type;
 

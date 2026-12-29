@@ -51,11 +51,6 @@ export const CaseName = <Names extends Schema.Codec<string, string>>(
     Option.getOrElse(Record.get(renamed, name), () => String.pascalToSnake(name)),
   ).pipe(Schema.decodeTo(names, SchemaTransformation.passthrough({ strict: false })));
 
-type ContractCase =
-  | { readonly fields: Schema.Struct.Fields }
-  /** A case that renames a field in T3's own JSON. */
-  | { readonly to: { readonly fields: Schema.Struct.Fields } };
-
 type FieldName<Case> = Case extends unknown ? Exclude<keyof Case, "_tag"> & string : never;
 type FieldValue<Case, Name> = Case extends unknown
   ? Name extends keyof Case
@@ -69,7 +64,9 @@ type FieldValue<Case, Name> = Case extends unknown
  * does, and `keys` names the fields the app calls differently.
  */
 export const engineUnionOf = <
-  Union extends Schema.Top & { readonly cases: Readonly<Record<string, ContractCase>> },
+  Union extends Schema.Top & {
+    readonly cases: Readonly<Record<string, { readonly fields: Schema.Struct.Fields }>>;
+  },
 >(
   union: Union,
   {
@@ -90,10 +87,7 @@ export const engineUnionOf = <
   const ownFields: { readonly [name: string]: Schema.Constraint | undefined } = fields;
   const cases = Object.entries(union.cases).map(([tag, contract]) =>
     Schema.Struct({
-      ...Record.map(
-        "fields" in contract ? contract.fields : contract.to.fields,
-        (field, name) => ownFields[name] ?? field,
-      ),
+      ...Record.map(contract.fields, (field, name) => ownFields[name] ?? field),
       _tag: Schema.Literal(nameOf(tag)).transform(tag),
     }).pipe(Schema.encodeKeys({ ...keys, _tag: "type" })),
   );

@@ -11,6 +11,7 @@ import {
   ContextAgentBoardLoop,
   ContextAgentCardDetails,
   ContextAgentCardFailure,
+  ContextAgentCardStatus,
   ContextAgentCardStop,
   ContextAgentCardStopReason,
   ContextAgentDecision,
@@ -92,7 +93,7 @@ const EngineBoardAgent = Schema.Struct({
   board: Schema.Struct({
     goalInstanceId: Schema.String,
     cardId: Schema.NullOr(Schema.String),
-    role: ContextAgentBoardAgentRole,
+    role: CaseName(ContextAgentBoardAgentRole, { outcome_verify: "expected_result_verify" }),
     /** Null when the card is not on the current Goal's Plan; a transcript leaves it out. */
     cardTitle: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
@@ -107,8 +108,9 @@ export const readBoardAgents = sessionReader(
 
 /** A card of the Plan, before what the kanban loop knows of it joins. */
 const EnginePlanCard = Schema.Struct({
-  ...Struct.omit(ContextAgentBoardCard.to.fields, ["failures", "stop", "commitSha"]),
+  ...Struct.omit(ContextAgentBoardCard.fields, ["failures", "stop", "commitSha"]),
   title: TitleText,
+  status: CaseName(ContextAgentCardStatus, { human_decision: "developer_decision" }),
   approval: AbsentAsNull(
     Schema.Struct({
       review: AbsentAsNull(
@@ -116,8 +118,8 @@ const EnginePlanCard = Schema.Struct({
       ),
     }),
   ),
-  expectedResults: AbsentAsEmpty(ContextAgentBoardCard.to.fields.expectedResults),
-  dependsOn: AbsentAsEmpty(ContextAgentBoardCard.to.fields.dependsOn),
+  expectedResults: AbsentAsEmpty(ContextAgentBoardCard.fields.expectedResults),
+  dependsOn: AbsentAsEmpty(ContextAgentBoardCard.fields.dependsOn),
 }).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
 
 const readPlanEntry = Schema.decodeUnknownOption(
@@ -144,7 +146,7 @@ const EngineExpectedResult = readAs(
     id: Schema.String,
     text: ExpectedResultText,
     status: Schema.Struct({
-      type: CaseName(ContextAgentExpectedResultState),
+      type: CaseName(ContextAgentExpectedResultState, { AwaitingCheck: "awaiting_verification" }),
       summary: AbsentAsNull(ExpectedResultText),
     }),
   }),
@@ -275,7 +277,7 @@ const EngineSessionWorkflow = readAs(
     }),
   }),
   Schema.Struct({
-    goal: ContextAgentGoalBoard.to.fields.goal,
+    goal: ContextAgentGoalBoard.fields.goal,
     stageOnly: Schema.Boolean,
     planStatus: Schema.NullOr(ContextAgentPlanStatus),
   }),
@@ -574,19 +576,20 @@ const EngineGoalWiki = readAs(
             entries.some(isFromOverlay),
           ),
         domainPages: view.domainPages
-          .map((page) => ({
-            ...page,
-            rules: page.rules.filter((rule) => setRules.has(domainRuleKey(rule))),
+          .map(({ value }) => ({
+            ...value,
+            rules: value.rules.filter((rule) => setRules.has(domainRuleKey(rule))),
           }))
           .filter(({ slug, rules }) => setPages.has(slug) || rules.length > 0),
-        knowledgeArticles: view.knowledgeArticles.filter(({ slug }) => setArticles.has(slug)),
-        adrs: view.adrs.filter(({ adrId }) => setAdrs.has(adrId)),
-        vocabularyTerms: view.glossaryTerms.filter(({ domainTerm }) => setTerms.has(domainTerm)),
+        knowledgeArticles: view.knowledgeArticles
+          .map(({ value }) => value)
+          .filter(({ slug }) => setArticles.has(slug)),
+        adrs: view.adrs.map(({ value }) => value).filter(({ adrId }) => setAdrs.has(adrId)),
+        vocabularyTerms: view.glossaryTerms
+          .map(({ value }) => value)
+          .filter(({ domainTerm }) => setTerms.has(domainTerm)),
         removedEntries: [...removedFromSpec, ...glossaryTerms.removed],
         conflicts,
-        // No client shows these two, but v0.11.0 reads no wiki without them.
-        baseRevision: 0,
-        diffSummaryMarkdown: "",
       },
     };
   },

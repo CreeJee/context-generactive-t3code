@@ -150,11 +150,6 @@ describe("context-agent project wiki & knowledge base", () => {
             "wiki_proposal",
             "a change still open comes before a long history",
           );
-          // Clients before v0.10.0 know no other origin for it.
-          assert.include(
-            result.wiki.overlays.find(({ goalInstanceId }) => goalInstanceId === "user-edit-0"),
-            { origin: "wiki_proposal", editedByUser: true },
-          );
           assert.isNull(result.wiki.vocabulary, "an engine that cannot edit terms gives no list");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
