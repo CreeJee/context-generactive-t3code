@@ -1,6 +1,6 @@
 import {
-  BoardCommandOutcome,
-  cardAgentMessageOutcomeText,
+  BoardCommandResult,
+  cardAgentMessageResultText,
   cardAgentRoleLabel,
   cardAgentTakesMessages,
   transcriptToolStateLabel,
@@ -98,7 +98,7 @@ function TranscriptMessage({ message }: { readonly message: ContextAgentTranscri
 function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardAgent | null) {
   const gt = useGT();
   const m = useMessages();
-  const { run, busy: sending, outcome } = useBoardCommand(target);
+  const { run, busy: sending, result } = useBoardCommand(target);
   const [draft, setDraft] = useState("");
   const closed = agent !== null && !cardAgentTakesMessages(agent);
   const text = draft.trim();
@@ -115,16 +115,16 @@ function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardA
 
   const statusText = closed
     ? gt`Verification and merge agents take no messages after they end.`
-    : outcome === null
+    : result === null
       ? null
-      : cardAgentMessageOutcomeText(outcome, m);
+      : cardAgentMessageResultText(result, m);
   const status =
     statusText === null ? null : (
       <Text
         accessibilityLiveRegion="polite"
         className={cn(
           "pt-2 text-xs",
-          BoardCommandOutcome.$is("Failed")(outcome) && !closed
+          BoardCommandResult.$is("Failed")(result) && !closed
             ? "text-danger-foreground"
             : "text-foreground-muted",
         )}

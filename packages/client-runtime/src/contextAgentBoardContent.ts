@@ -310,21 +310,11 @@ export const toolApprovalReasonText = (
     ? resolve(msg("This tool asks on every call."))
     : resolve(msg`The review was unsure: ${{ reason: approval.reason }}`);
 
-const isFromOverlay = ({ fromOverlay }: { readonly fromOverlay: boolean }) => fromOverlay;
-
-/** What the Goal changes in the wiki, without the project's other entries an older server sends. */
-export const goalWikiChanges = (wiki: ContextAgentGoalWiki) => ({
-  domainPages: wiki.domainPages.filter(isFromOverlay),
-  knowledgeArticles: wiki.knowledgeArticles.filter(isFromOverlay),
-  adrs: wiki.adrs.filter(isFromOverlay),
-  vocabularyTerms: wiki.vocabularyTerms.filter(isFromOverlay),
-  removedEntries: wiki.removedEntries,
-});
-
 /** How much the Goal's draft spec changes, for the person approving it. */
-export function wikiSpecDraftText(wiki: ContextAgentGoalWiki, resolve: M = mSource): string {
-  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } =
-    goalWikiChanges(wiki);
+export function wikiSpecDraftText(
+  { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries }: ContextAgentGoalWiki,
+  resolve: M = mSource,
+): string {
   const counts = [
     { count: domainPages.length, text: msg`Domain pages: ${{ count: domainPages.length }}` },
     {

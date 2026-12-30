@@ -1,8 +1,8 @@
 import type { BoardAnswer } from "@t3tools/client-runtime/context-agent-board-content";
 import {
-  boardCommandOutcome,
-  BoardCommandOutcome,
-  boardCommandOutcomeText,
+  boardCommandResult,
+  BoardCommandResult,
+  boardCommandResultText,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type { ContextAgentCommand } from "@t3tools/contracts/contextAgentBoard";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -29,34 +29,35 @@ export function useBoardCommand(thread: Pick<GoalBoardAccess, "environmentId" | 
     reportFailure: false,
   });
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<BoardCommandOutcome | null>(null);
+  const [result, setResult] = useState<BoardCommandResult | null>(null);
   const run = async (command: ContextAgentCommand): Promise<boolean> => {
     if (busy) return false;
     setBusy(true);
-    setOutcome(null);
-    const result = await send({
-      environmentId: thread.environmentId,
-      input: { threadId: thread.threadId, command },
-    });
+    setResult(null);
+    const next = boardCommandResult(
+      await send({
+        environmentId: thread.environmentId,
+        input: { threadId: thread.threadId, command },
+      }),
+    );
     setBusy(false);
-    const next = boardCommandOutcome(result);
-    setOutcome(next);
-    return BoardCommandOutcome.$is("Done")(next);
+    setResult(next);
+    return BoardCommandResult.$is("Done")(next);
   };
-  const text = outcome === null ? null : boardCommandOutcomeText(outcome, m);
+  const text = result === null ? null : boardCommandResultText(result, m);
   const status =
     text === null ? null : (
       <p
         role="status"
         className={cn(
           "text-xs",
-          BoardCommandOutcome.$is("Failed")(outcome) ? "text-destructive" : "text-muted-foreground",
+          BoardCommandResult.$is("Failed")(result) ? "text-destructive" : "text-muted-foreground",
         )}
       >
         {text}
       </p>
     );
-  return { run, busy, outcome, status };
+  return { run, busy, result, status };
 }
 
 /** The answers a person can give, and what became of the last one; nothing for a reader. */

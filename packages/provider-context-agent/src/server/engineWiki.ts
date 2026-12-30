@@ -14,6 +14,7 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
   ContextAgentWikiDomainRule,
+  ContextAgentWikiEntryKind,
   ContextAgentWikiKnowledgeArticle,
   ContextAgentWikiProvenance,
   ContextAgentWikiRejectedAlternative,
@@ -25,7 +26,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { AbsentAsNull, CutText, cutTo, ReadableItems, readAs } from "./engineSchema.ts";
-import { engineUnionOf } from "./engineUnion.ts";
+import { CaseName, engineUnionOf } from "./engineUnion.ts";
 
 export const TitleText = CutText(240);
 export const NoteText = CutText(1_200);
@@ -33,15 +34,8 @@ export const BodyText = CutText(8_000);
 export const MarkdownText = CutText(24_000);
 
 /** An entry as the app lists it, beside whether the Goal's Overlay changed it. */
-const listedEntry = <Entry>(entry: Schema.Codec<Entry, unknown>) =>
-  readAs(
-    Schema.Struct({
-      value: Schema.Record(Schema.String, Schema.Unknown),
-      fromOverlay: Schema.Boolean,
-    }),
-    entry,
-    ({ value, fromOverlay }) => ({ ...value, fromOverlay }),
-  );
+const listedEntry = <Entry extends Schema.Constraint>(value: Entry) =>
+  Schema.Struct({ value, fromOverlay: Schema.Boolean });
 
 const EngineWikiProvenance = Schema.Struct({
   ...ContextAgentWikiProvenance.fields,
@@ -123,7 +117,7 @@ export const domainRuleKey = ({
 
 /** Changed entries of one kind, each by its key and the name `identify` makes of its fields. */
 const ChangedEntries = <const Fields extends { readonly [Field in string]: typeof Schema.String }>(
-  kind: typeof ContextAgentWikiRemovedEntry.Encoded.kind,
+  kind: ContextAgentWikiEntryKind,
   fields: Fields,
   identify: (entry: Schema.Struct<Fields>["Type"]) => {
     readonly key: string;
@@ -175,14 +169,16 @@ export const EngineWikiChanges = Schema.Struct({
   adrs: Schema.Struct({ ...Changes(ChangedAdrs).fields, superseded: ChangedAdrs }),
   glossaryTerms: Changes(
     ChangedEntries(
-      "glossary_term",
+      "vocabulary_term",
       { domainTerm: Schema.String, codeTerm: Schema.String },
       ({ domainTerm, codeTerm }) => ({ key: domainTerm, name: `${domainTerm} ↔ ${codeTerm}` }),
     ),
   ),
 });
 
-export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
+export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict, {
+  fields: { kind: CaseName(ContextAgentWikiEntryKind, { glossary_term: "vocabulary_term" }) },
+});
 
 export const EngineSuggestedGoal = Schema.Struct({
   ...ContextAgentQuestionSuggestedGoal.fields,

@@ -304,14 +304,12 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
     approvals: [],
     wiki: {
       overlayStatus: "draft",
-      baseRevision: 1,
       hasSpec: true,
       domainPages: [
         {
           slug: "parser",
           title: "Parser domain",
           summary: "Strict grammar",
-          fromOverlay: true,
           rules: [
             {
               slug: "parser",
@@ -333,7 +331,6 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
           name: "parser/parser.loose Skip trailing tokens",
         },
       ],
-      diffSummaryMarkdown: "",
       conflicts: [],
     },
     questions: {

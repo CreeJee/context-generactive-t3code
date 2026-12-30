@@ -1,6 +1,6 @@
 import {
-  BoardCommandOutcome,
-  cardAgentMessageOutcomeText,
+  BoardCommandResult,
+  cardAgentMessageResultText,
   cardAgentRoleLabel,
   cardAgentTakesMessages,
   transcriptToolStateLabel,
@@ -119,7 +119,7 @@ function CardAgentComposer(props: {
   const { agent } = props;
   const gt = useGT();
   const m = useMessages();
-  const { run, busy: sending, outcome } = useBoardCommand(props);
+  const { run, busy: sending, result } = useBoardCommand(props);
   const [draft, setDraft] = useState("");
   // A card's agent wakes on a message after it ends; a verification or a merge does not.
   const closed = !cardAgentTakesMessages(agent);
@@ -164,16 +164,16 @@ function CardAgentComposer(props: {
           role="status"
           className={cn(
             "min-w-0 flex-1 text-xs",
-            BoardCommandOutcome.$is("Failed")(outcome) && !closed
+            BoardCommandResult.$is("Failed")(result) && !closed
               ? "text-destructive"
               : "text-muted-foreground",
           )}
         >
           {closed
             ? gt`Verification and merge agents take no messages after they end.`
-            : outcome === null
+            : result === null
               ? null
-              : cardAgentMessageOutcomeText(outcome, m)}
+              : cardAgentMessageResultText(result, m)}
         </p>
         <Button type="submit" size="xs" disabled={sending || closed || text === ""}>
           {sending ? <Spinner size="xs" /> : <SendIcon aria-hidden />}

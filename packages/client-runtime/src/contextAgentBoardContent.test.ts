@@ -24,9 +24,9 @@ import {
   preReleaseBriefingText,
 } from "./contextAgentBoardContent.ts";
 import {
-  BoardCommandOutcome,
-  boardCommandOutcome,
-  cardAgentMessageOutcomeText,
+  BoardCommandResult,
+  boardCommandResult,
+  cardAgentMessageResultText,
 } from "./contextAgentBoardPresentation.ts";
 
 const card = (overrides: Partial<ContextAgentBoardCard>): ContextAgentBoardCard => ({
@@ -228,19 +228,19 @@ it("lists the briefing's open questions first, and falls back to the counts it w
 
 it("reads what became of a command, and where a message went", () => {
   const queued = ContextAgentCommandResult.cases.CardAgentMessageSent.make({ delivery: "queued" });
-  const sent = boardCommandOutcome(AsyncResult.success(queued));
-  expect(sent).toEqual(BoardCommandOutcome.Done({ result: queued }));
-  expect(sent === null ? null : cardAgentMessageOutcomeText(sent)).toContain("Queued.");
+  const sent = boardCommandResult(AsyncResult.success(queued));
+  expect(sent).toEqual(BoardCommandResult.Done({ result: queued }));
+  expect(sent === null ? null : cardAgentMessageResultText(sent)).toContain("Queued.");
 
-  const refused = boardCommandOutcome(
+  const refused = boardCommandResult(
     AsyncResult.failure(
       Cause.fail(new ContextAgentCommandError({ reason: "facts_changed", message: "Newer facts" })),
     ),
   );
-  expect(refused).toEqual(BoardCommandOutcome.Failed({ reason: "facts_changed" }));
+  expect(refused).toEqual(BoardCommandResult.Failed({ reason: "facts_changed" }));
   // A failure that is not the board's own, such as a lost connection, has no reason to name.
-  expect(boardCommandOutcome(AsyncResult.failure(Cause.fail("offline")))).toEqual(
-    BoardCommandOutcome.Failed({ reason: null }),
+  expect(boardCommandResult(AsyncResult.failure(Cause.fail("offline")))).toEqual(
+    BoardCommandResult.Failed({ reason: null }),
   );
-  expect(boardCommandOutcome(AsyncResult.failure(Cause.interrupt()))).toBeNull();
+  expect(boardCommandResult(AsyncResult.failure(Cause.interrupt()))).toBeNull();
 });

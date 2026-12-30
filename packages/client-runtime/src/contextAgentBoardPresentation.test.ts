@@ -9,8 +9,8 @@ import { mSource as m } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
 import {
-  BoardCommandOutcome,
-  boardCommandOutcomeText,
+  BoardCommandResult,
+  boardCommandResultText,
   boardWaitingCount,
   canToggleCardHold,
   cardCurrentAgent,
@@ -189,14 +189,12 @@ it("words an answer by what it does for its kind of decision", () => {
 it("counts draft wiki spec approvals and words new decisions and refusals", () => {
   const baseWiki = {
     overlayStatus: "draft" as const,
-    baseRevision: 1,
     hasSpec: true,
     domainPages: [],
     knowledgeArticles: [],
     adrs: [],
     vocabularyTerms: [],
     removedEntries: [],
-    diffSummaryMarkdown: "",
     conflicts: [],
   };
   expect(
@@ -250,10 +248,10 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
       m,
     ),
   ).toBe("Review the pre-release briefing before merging into main.");
-  expect(boardCommandOutcomeText(BoardCommandOutcome.Failed({ reason: "domain_impure" }), m)).toBe(
+  expect(boardCommandResultText(BoardCommandResult.Failed({ reason: "domain_impure" }), m)).toBe(
     "Domain pages and rules cannot name code paths or file extensions.",
   );
-  expect(boardCommandOutcomeText(BoardCommandOutcome.Failed({ reason: "spec_empty" }), m)).toBe(
+  expect(boardCommandResultText(BoardCommandResult.Failed({ reason: "spec_empty" }), m)).toBe(
     "Add at least one domain rule or ADR before locking the spec.",
   );
 });

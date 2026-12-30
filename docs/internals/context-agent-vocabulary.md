@@ -38,7 +38,8 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 | 완료 조건 | `Acceptance criteria` | `acceptanceCriteria` | `Done when`                      | What must hold for one card to pass its verification.         |
 | 검증      | `Verification`        | `verification`       | 확인, `Check` (for this meaning) | Seeing whether a card, an expected result or the Goal is met. |
 
-`Outcome` stays free for how a command, an attempt or a message ended.
+`Outcome` is avoided for every meaning, so it never has to be told apart from an expected result: how
+a command, an attempt or a message ended is its `Result`.
 
 ## Two-layer wiki, questions, and decisions
 
@@ -65,14 +66,16 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 | `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).    |
 | `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.            |
 
-### Released wire names
+### Names on the wire
 
-Code uses the words above, but data keeps the names a release already sent: between client and
-server (a phone and a desktop update at different times), and between the app and the engine. So
-`glossaryTerms`, `"human_decision"` and `/api/projects/glossary` stay on the wire for `Vocabulary`
-and `Developer Decision`. When you rename a released field, tag or value, change its name in the
-schema's encoding (`Schema.encodeKeys`, `Schema.Literal(released).transform(name)`), never on the
-wire. A reader that accepts both names does not help: the other side is the older one.
+The contracts send the words above. When a word changes, change it on the wire too, even if a release
+already sent the old one: no old name stays behind an encoding, where the next reader finds two words
+for one meaning. A client and a server of different releases then lose the Goal board or the
+knowledge settings until both are updated; the connection and every other screen keep working.
+
+Old names are read in one place only, the engine adapter (`packages/provider-context-agent`), because
+the pinned engine release still sends them. Remove each when the pin moves to a release that renamed
+it.
 
 ## Naming discipline (`settle` in fork code)
 

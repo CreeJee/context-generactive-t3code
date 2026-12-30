@@ -2,7 +2,6 @@ import {
   adrStatusText,
   APPROVE_SPEC_ANSWER,
   domainRuleSourceText,
-  goalWikiChanges,
   REOPEN_SPEC_ANSWER,
   wikiConflictText,
   wikiProvenanceText,
@@ -75,8 +74,7 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
   const m = useMessages();
   const command = useBoardCommand(props);
   if (wiki.overlayStatus === null) return null;
-  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } =
-    goalWikiChanges(wiki);
+  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } = wiki;
   return (
     <section aria-labelledby="context-agent-board-wiki" data-board-wiki className="px-3 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1">

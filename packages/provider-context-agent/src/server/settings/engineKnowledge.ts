@@ -36,9 +36,9 @@ import {
   type ContextAgentRunProjectKnowledgeJobInput,
   type ContextAgentSearchProjectMemoryInput,
   ContextAgentTopicSummary,
+  ContextAgentWikiCompileAdded,
   ContextAgentWikiCompileState,
 } from "@t3tools/contracts/contextAgentSettings";
-import { ContextAgentWikiOverlayStatus } from "@t3tools/contracts/contextAgentBoard";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -80,9 +80,6 @@ const projectPath = (projectId: string, path: string, query: UrlParams.Input = {
 
 const EngineProjectWiki = Schema.Struct({
   projectId: Schema.String,
-  baseRevision: Schema.Int,
-  selectedGoalInstanceId: Schema.NullOr(Schema.String),
-  overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   view: Schema.Struct({
     domainPages: ReadableItems(EngineDomainPage),
     knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
@@ -135,24 +132,20 @@ const openOverlaysFirst = Order.mapInput(
 );
 /** The overlays a client is told of; the open ones come first, so a long history never hides them. */
 const shownOverlays = (overlays: ReadonlyArray<ContextAgentProjectOverlaySummary>) =>
-  Arr.sort(overlays, openOverlaysFirst)
-    .slice(0, 50)
-    .map((overlay) =>
-      overlay.origin === "user_edit"
-        ? { ...overlay, origin: "wiki_proposal" as const, editedByUser: true }
-        : overlay,
-    );
+  Arr.sort(overlays, openOverlaysFirst).slice(0, 50);
 
 const projectWiki = ({
-  view: { glossaryTerms, ...view },
+  view: { domainPages, knowledgeArticles, adrs, glossaryTerms },
   glossary,
   diff,
   overlays,
   ...wiki
 }: typeof EngineProjectWiki.Type): ContextAgentProjectWikiData => ({
   ...wiki,
-  ...view,
-  vocabularyTerms: glossaryTerms,
+  domainPages: domainPages.map(({ value }) => value),
+  knowledgeArticles: knowledgeArticles.map(({ value }) => value),
+  adrs: adrs.map(({ value }) => value),
+  vocabularyTerms: glossaryTerms.map(({ value }) => value),
   vocabulary: glossary,
   diffSummaryMarkdown: diff?.summaryMarkdown ?? "",
   overlays: shownOverlays(overlays),
@@ -361,7 +354,15 @@ const jobFailure = {
 const EngineKnowledgeJobs = Schema.Struct({
   ...ContextAgentProjectKnowledgeJobsData.fields,
   tracking: engineUnionOf(ContextAgentKnowledgeTrackingState, jobFailure),
-  wikiCompilation: engineUnionOf(ContextAgentWikiCompileState, jobFailure),
+  wikiCompilation: engineUnionOf(ContextAgentWikiCompileState, {
+    ...jobFailure,
+    fields: {
+      ...jobFailure.fields,
+      added: ContextAgentWikiCompileAdded.pipe(
+        Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }),
+      ),
+    },
+  }),
 });
 
 const encodeKnowledgeJobCommand = Schema.encodeEffect(

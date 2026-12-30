@@ -36,8 +36,7 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   answerProjectQuestion: "contextAgent.answerProjectQuestion",
   readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
   runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
-  // The name v0.11.0 clients and servers know it by.
-  editProjectVocabulary: "contextAgent.editProjectGlossary",
+  editProjectVocabulary: "contextAgent.editProjectVocabulary",
 } as const;
 
 export const ContextAgentSubscribeAccountsInput = Schema.Struct({ instanceId: ProviderInstanceId });
@@ -785,17 +784,10 @@ export const ContextAgentProjectOverlaySummary = Schema.Struct({
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
   origin: ContextAgentWikiOverlayOrigin,
-  /**
-   * The user changed the entry by hand. `origin` is `wiki_proposal` then, since clients before
-   * v0.10.0 refuse a wiki with an origin they do not know.
-   */
-  editedByUser: Schema.optionalKey(Schema.Boolean),
   status: ContextAgentWikiOverlayStatus,
-  baseRevisionAtOpen: Schema.Int,
   openedAt: Schema.String,
   promotedRevision: Schema.NullOr(Schema.Int),
   entryCount: Schema.Int,
-  conflictCount: Schema.Int,
 });
 export type ContextAgentProjectOverlaySummary = typeof ContextAgentProjectOverlaySummary.Type;
 
@@ -828,17 +820,12 @@ export type ContextAgentProjectVocabularyEntry = typeof ContextAgentProjectVocab
 
 export const ContextAgentProjectWikiData = Schema.Struct({
   projectId: Schema.String,
-  baseRevision: Schema.Int,
-  selectedGoalInstanceId: Schema.NullOr(Schema.String),
-  overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
   vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
   /** The wiki's terms and the saved ones as one list; null from an app that cannot change them. */
-  vocabulary: Schema.NullOr(Schema.Array(ContextAgentProjectVocabularyEntry)).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
-  ),
+  vocabulary: Schema.NullOr(Schema.Array(ContextAgentProjectVocabularyEntry)),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
   overlays: Schema.Array(ContextAgentProjectOverlaySummary),
@@ -848,7 +835,7 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   openBundles: Schema.Array(ContextAgentQuestionBundle),
   openAllCopyText: Schema.String,
   markdownFiles: Schema.Record(Schema.String, Schema.String),
-}).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms", vocabulary: "glossary" }));
+});
 export type ContextAgentProjectWikiData = typeof ContextAgentProjectWikiData.Type;
 
 export const ContextAgentProjectWikiResult = Schema.TaggedUnion({
@@ -1009,7 +996,7 @@ export const ContextAgentWikiCompileAdded = Schema.Struct({
   knowledgeArticles: Schema.Int,
   adrs: Schema.Int,
   vocabularyTerms: Schema.Int,
-}).pipe(Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }));
+});
 export type ContextAgentWikiCompileAdded = typeof ContextAgentWikiCompileAdded.Type;
 
 export const ContextAgentWikiCompileState = Schema.TaggedUnion({
@@ -1118,7 +1105,7 @@ export type ContextAgentEditProjectVocabularyInput =
 /** The vocabulary as it is after the change. */
 export const ContextAgentEditProjectVocabularyResult = Schema.Struct({
   vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
-}).pipe(Schema.encodeKeys({ vocabulary: "glossary" }));
+});
 export type ContextAgentEditProjectVocabularyResult =
   typeof ContextAgentEditProjectVocabularyResult.Type;
 

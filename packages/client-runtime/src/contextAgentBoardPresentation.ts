@@ -421,30 +421,30 @@ export function decisionDetailText(
 }
 
 /** What became of a person's answer on the board, or why it did nothing. */
-export type BoardCommandOutcome = Data.TaggedEnum<{
+export type BoardCommandResult = Data.TaggedEnum<{
   Done: { readonly result: ContextAgentCommandResult };
   Failed: { readonly reason: ContextAgentCommandError["reason"] | null };
 }>;
-export const BoardCommandOutcome = Data.taggedEnum<BoardCommandOutcome>();
+export const BoardCommandResult = Data.taggedEnum<BoardCommandResult>();
 
 const isCommandError = Schema.is(ContextAgentCommandError);
 
 /** What became of a command sent to the board; null when it was interrupted. */
-export function boardCommandOutcome(
+export function boardCommandResult(
   result: AtomCommandResult<ContextAgentCommandResult, unknown>,
-): BoardCommandOutcome | null {
-  if (AsyncResult.isSuccess(result)) return BoardCommandOutcome.Done({ result: result.value });
+): BoardCommandResult | null {
+  if (AsyncResult.isSuccess(result)) return BoardCommandResult.Done({ result: result.value });
   if (isAtomCommandInterrupted(result)) return null;
   const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-  return BoardCommandOutcome.Failed({ reason: isCommandError(error) ? error.reason : null });
+  return BoardCommandResult.Failed({ reason: isCommandError(error) ? error.reason : null });
 }
 
 /** What became of an answer, in a line; null when it needs no words. */
-export function boardCommandOutcomeText(
-  outcome: BoardCommandOutcome,
+export function boardCommandResultText(
+  commandResult: BoardCommandResult,
   resolve: M = mSource,
 ): string | null {
-  return BoardCommandOutcome.$match(outcome, {
+  return BoardCommandResult.$match(commandResult, {
     Done: ({ result }) =>
       ContextAgentCommandResult.guards.CardCancelled(result) && result.requested
         ? resolve(msg("The card is running; the Goal's planner will cancel it."))
@@ -562,11 +562,11 @@ const MESSAGE_DELIVERY_LABELS = {
 } satisfies Record<ContextAgentCardAgentMessageDelivery, string | Msg>;
 
 /** Where a message to a board agent went, or why it was not sent; null for any other command. */
-export function cardAgentMessageOutcomeText(
-  outcome: BoardCommandOutcome,
+export function cardAgentMessageResultText(
+  commandResult: BoardCommandResult,
   resolve: M = mSource,
 ): string | null {
-  return BoardCommandOutcome.$match(outcome, {
+  return BoardCommandResult.$match(commandResult, {
     Done: ({ result }) =>
       ContextAgentCommandResult.guards.CardAgentMessageSent(result)
         ? resolve(MESSAGE_DELIVERY_LABELS[result.delivery])

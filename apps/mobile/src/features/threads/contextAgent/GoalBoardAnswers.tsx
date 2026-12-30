@@ -1,8 +1,8 @@
 import type { BoardAnswer } from "@t3tools/client-runtime/context-agent-board-content";
 import {
-  boardCommandOutcome,
-  BoardCommandOutcome,
-  boardCommandOutcomeText,
+  boardCommandResult,
+  BoardCommandResult,
+  boardCommandResultText,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type { ContextAgentCommand } from "@t3tools/contracts/contextAgentBoard";
 import { useMessages } from "gt-react-native";
@@ -27,28 +27,29 @@ export function useBoardCommand(thread: GoalBoardTarget) {
   const m = useMessages();
   const send = useAtomCommand(contextAgentBoardEnvironment.command, { reportFailure: false });
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<BoardCommandOutcome | null>(null);
+  const [result, setResult] = useState<BoardCommandResult | null>(null);
   const run = async (command: ContextAgentCommand): Promise<boolean> => {
     if (busy) return false;
     setBusy(true);
-    setOutcome(null);
-    const result = await send({
-      environmentId: thread.environmentId,
-      input: { threadId: thread.threadId, command },
-    });
+    setResult(null);
+    const next = boardCommandResult(
+      await send({
+        environmentId: thread.environmentId,
+        input: { threadId: thread.threadId, command },
+      }),
+    );
     setBusy(false);
-    const next = boardCommandOutcome(result);
-    setOutcome(next);
-    return BoardCommandOutcome.$is("Done")(next);
+    setResult(next);
+    return BoardCommandResult.$is("Done")(next);
   };
-  const text = outcome === null ? null : boardCommandOutcomeText(outcome, m);
+  const text = result === null ? null : boardCommandResultText(result, m);
   const status =
     text === null ? null : (
       <Text
         accessibilityLiveRegion="polite"
         className={cn(
           "text-xs",
-          BoardCommandOutcome.$is("Failed")(outcome)
+          BoardCommandResult.$is("Failed")(result)
             ? "text-danger-foreground"
             : "text-foreground-muted",
         )}
@@ -56,7 +57,7 @@ export function useBoardCommand(thread: GoalBoardTarget) {
         {text}
       </Text>
     );
-  return { run, busy, outcome, status };
+  return { run, busy, result, status };
 }
 
 /** A row of answer buttons, with a spinner while one of them runs. */
