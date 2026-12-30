@@ -49,15 +49,14 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 | `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).    |
 | `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.            |
 
-### Engine wire boundary
+### Released wire names
 
-`packages/provider-context-agent` speaks the canonical engine wire names first
-(`/api/projects/vocabulary`, `/api/projects/:id/vocabulary`, `vocabulary`, `vocabularyTerms`,
-`vocabularyChanges`, `"vocabulary_term"`, `"developer_decision"`, `"vocabulary_term_*"`,
-`"request_resolved"`, `"developer_decision_refused"`), and falls back to the `0.11.4` engine wire
-keys (`/api/projects/glossary`, `/api/projects/:id/glossary`, `glossary`, `glossaryTerms`,
-`glossaryChanges`, `"glossary_term"`, `"human_decision"`, `"glossary_word_*"`) until a newer
-bundled engine release replaces `0.11.4`.
+Code uses the words above, but data keeps the names a release already sent: between client and
+server (a phone and a desktop update at different times), and between the app and the engine. So
+`glossaryTerms`, `"human_decision"` and `/api/projects/glossary` stay on the wire for `Vocabulary`
+and `Developer Decision`. When you rename a released field, tag or value, change its name in the
+schema's encoding (`Schema.encodeKeys`, `Schema.Literal(released).transform(name)`), never on the
+wire. A reader that accepts both names does not help: the other side is the older one.
 
 ## Naming discipline (`settle` in fork code)
 

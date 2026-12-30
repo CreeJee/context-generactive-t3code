@@ -35,32 +35,7 @@ it.effect("reads the folder's vocabulary from the engine whose MCP server the ag
       "[Project vocabulary]\n- 주문: ...",
     );
     assert.equal(new URL(asked[0] ?? "").searchParams.get("folder"), "/work/my shop");
-    assert.equal(new URL(asked[0] ?? "").pathname, "/api/projects/vocabulary");
-  }),
-);
-
-it.effect("falls back to the 0.11.4 glossary route when vocabulary returns 404", () =>
-  Effect.gen(function* () {
-    const asked: Array<string> = [];
-    const client = HttpClient.make((request, url) =>
-      Effect.sync(() => {
-        asked.push(url.pathname);
-        return url.pathname === "/api/projects/vocabulary"
-          ? HttpClientResponse.fromWeb(
-              request,
-              new Response(JSON.stringify({ error: "not_found" }), { status: 404 }),
-            )
-          : HttpClientResponse.fromWeb(
-              request,
-              new Response(JSON.stringify({ prompt: "[Project glossary]\n- 주문: ..." }), {
-                status: 200,
-              }),
-            );
-      }),
-    );
-    const read = yield* makeProjectVocabularyReader(client);
-    assert.equal(yield* read(engineTransport, "/work"), "[Project glossary]\n- 주문: ...");
-    assert.deepEqual(asked, ["/api/projects/vocabulary", "/api/projects/glossary"]);
+    assert.equal(new URL(asked[0] ?? "").pathname, "/api/projects/glossary");
   }),
 );
 

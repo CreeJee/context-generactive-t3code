@@ -15,12 +15,7 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { engineMcpUrl } from "./engineMcpServer.ts";
-import {
-  type EngineFailures,
-  isRouteMissing,
-  readEngineAnswer,
-  sendToEngine,
-} from "./settings/engineHttp.ts";
+import { type EngineFailures, readEngineAnswer, sendToEngine } from "./settings/engineHttp.ts";
 
 const ProjectVocabularyAnswer = Schema.Struct({ prompt: Schema.String });
 
@@ -59,19 +54,13 @@ export const makeProjectVocabularyReader = Effect.fnUntraced(function* (
     const slow = yield* Ref.get(slowApp);
     if (slow.appUrl === appUrl.value && (yield* Clock.currentTimeMillis) < slow.askAgainAt)
       return "";
-    const getVocabulary = (path: string) =>
-      sendToEngine(
-        httpClient,
-        HttpClientRequest.get(`${appUrl.value}${path}`).pipe(
-          HttpClientRequest.setUrlParam("folder", folder),
-        ),
-        failures,
-      );
-    return yield* getVocabulary("/api/projects/vocabulary").pipe(
-      Effect.filterOrElse(
-        (answer) => !isRouteMissing(answer),
-        () => getVocabulary("/api/projects/glossary"),
+    return yield* sendToEngine(
+      httpClient,
+      HttpClientRequest.get(`${appUrl.value}/api/projects/glossary`).pipe(
+        HttpClientRequest.setUrlParam("folder", folder),
       ),
+      failures,
+    ).pipe(
       Effect.flatMap(readEngineAnswer(ProjectVocabularyAnswer, failures)),
       Effect.map(({ prompt }) => prompt),
       Effect.timeoutOrElse({

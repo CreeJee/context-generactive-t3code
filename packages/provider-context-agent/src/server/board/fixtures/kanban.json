@@ -52,7 +52,7 @@
     },
     {
       "cardId": "s6",
-      "status": "developer_decision",
+      "status": "human_decision",
       "reason": {
         "type": "RepeatedFailure",
         "failure": {

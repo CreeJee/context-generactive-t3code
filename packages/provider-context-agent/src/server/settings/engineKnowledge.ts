@@ -31,7 +31,7 @@ import {
   ContextAgentQuestionOrigin,
   ContextAgentQuestionResolution,
   ContextAgentWikiConflict,
-  type ContextAgentWikiEntryKind,
+  ContextAgentWikiEntryKind,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
   ContextAgentWikiProvenanceSource,
@@ -148,27 +148,14 @@ const EngineProjectVocabularyEntry = Schema.Struct({
   forbiddenSynonyms: Schema.Array(Schema.String),
 });
 
-// Accept legacy 0.11.4 "glossary_term" alongside "vocabulary_term".
-const EngineWikiEntryKind = Schema.Literals([
-  "domain_page",
-  "domain_rule",
-  "knowledge_article",
-  "adr",
-  "vocabulary_term",
-  "glossary_term",
-]);
-
-const mapWikiEntryKind = (kind: typeof EngineWikiEntryKind.Type): ContextAgentWikiEntryKind =>
-  kind === "glossary_term" ? "vocabulary_term" : kind;
-
 const EngineConflict = JsonTaggedUnion({
   overlay_overlap: {
-    kind: EngineWikiEntryKind,
+    kind: ContextAgentWikiEntryKind,
     key: Schema.String,
     otherGoalInstanceId: Schema.String,
   },
   base_changed: {
-    kind: EngineWikiEntryKind,
+    kind: ContextAgentWikiEntryKind,
     key: Schema.String,
     baseRevisionAtOpen: Schema.Finite,
     changedRevision: Schema.Finite,
@@ -268,10 +255,8 @@ const EngineProjectWikiView = Schema.Struct({
     domainPages: Schema.Array(Schema.Unknown),
     knowledgeArticles: Schema.Array(Schema.Unknown),
     adrs: Schema.Array(Schema.Unknown),
-    vocabularyTerms: Schema.optional(Schema.Array(Schema.Unknown)),
-    glossaryTerms: Schema.optional(Schema.Array(Schema.Unknown)),
+    glossaryTerms: Schema.Array(Schema.Unknown),
   }),
-  vocabulary: Schema.optional(Schema.Array(EngineProjectVocabularyEntry)),
   glossary: Schema.optional(Schema.Array(EngineProjectVocabularyEntry)),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: Schema.String })),
   conflicts: Schema.Array(Schema.Unknown),
@@ -388,7 +373,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
         }),
       ),
     ),
-    vocabularyTerms: (raw.view.vocabularyTerms ?? raw.view.glossaryTerms ?? []).flatMap((item) =>
+    vocabularyTerms: raw.view.glossaryTerms.flatMap((item) =>
       Option.toArray(
         Option.map(decodeVocabularyItem(item), ({ value, fromOverlay }) => ({
           domainTerm: cutTitle(value.domainTerm),
@@ -403,7 +388,7 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
       ),
     ),
     // Whole terms: a change names the term as it was read, and saving writes all of it back.
-    vocabulary: raw.vocabulary ?? raw.glossary ?? null,
+    vocabulary: raw.glossary ?? null,
     diffSummaryMarkdown: raw.diff === null ? "" : cutMarkdown(raw.diff.summaryMarkdown),
     conflicts: raw.conflicts.flatMap((item) =>
       Option.toArray(
@@ -411,13 +396,13 @@ const toProjectWikiData = (raw: typeof EngineProjectWikiView.Type): ContextAgent
           EngineConflict.match(conflict, {
             overlay_overlap: ({ kind, key, otherGoalInstanceId }) =>
               ContextAgentWikiConflict.cases.OverlayOverlap.make({
-                kind: mapWikiEntryKind(kind),
+                kind,
                 key: cutTitle(key),
                 otherGoalInstanceId,
               }),
             base_changed: ({ kind, key, baseRevisionAtOpen, changedRevision }) =>
               ContextAgentWikiConflict.cases.BaseChanged.make({
-                kind: mapWikiEntryKind(kind),
+                kind,
                 key: cutTitle(key),
                 baseRevisionAtOpen: count(baseRevisionAtOpen),
                 changedRevision: count(changedRevision),
@@ -577,19 +562,16 @@ export const editProjectVocabulary = Effect.fn("EngineKnowledge.editProjectVocab
   ).pipe(
     Effect.mapError(() => settingsError("refused", "Could not encode the vocabulary change.")),
   );
-  const postVocabulary = (segment: "vocabulary" | "glossary") =>
-    sendToEngine(
-      httpClient,
-      HttpClientRequest.bodyJsonUnsafe(
-        HttpClientRequest.post(
-          `${normalizeAppUrl(appUrl)}/api/projects/${encodeURIComponent(input.projectId)}/${segment}`,
-        ),
-        encoded,
+  const answer = yield* sendToEngine(
+    httpClient,
+    HttpClientRequest.bodyJsonUnsafe(
+      HttpClientRequest.post(
+        `${normalizeAppUrl(appUrl)}/api/projects/${encodeURIComponent(input.projectId)}/glossary`,
       ),
-      failures,
-    );
-  const firstAnswer = yield* postVocabulary("vocabulary");
-  const answer = isRouteMissing(firstAnswer) ? yield* postVocabulary("glossary") : firstAnswer;
+      encoded,
+    ),
+    failures,
+  );
   if (isRouteMissing(answer)) {
     return yield* settingsError(
       "refused",
@@ -1017,8 +999,7 @@ const EngineWikiCompileState = JsonTaggedUnion({
       domainRules: Schema.Finite,
       knowledgeArticles: Schema.Finite,
       adrs: Schema.Finite,
-      vocabularyTerms: Schema.optional(Schema.Finite),
-      glossaryTerms: Schema.optional(Schema.Finite),
+      glossaryTerms: Schema.Finite,
     }),
     skippedImpure: Schema.Finite,
     skippedWithoutUserStatement: Schema.Finite,
@@ -1129,7 +1110,7 @@ const toKnowledgeJobsData = (
           domainRules: count(state.added.domainRules),
           knowledgeArticles: count(state.added.knowledgeArticles),
           adrs: count(state.added.adrs),
-          vocabularyTerms: count(state.added.vocabularyTerms ?? state.added.glossaryTerms ?? 0),
+          vocabularyTerms: count(state.added.glossaryTerms),
         },
         skippedImpure: count(state.skippedImpure),
         skippedWithoutUserStatement: count(state.skippedWithoutUserStatement),
