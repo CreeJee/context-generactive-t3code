@@ -5,6 +5,7 @@
  *
  * @module provider-context-agent/server/board/liveBoard
  */
+import { ContextAgentDeveloperDecisionQuestion } from "@t3tools/contracts/contextAgentBoard";
 import type {
   ContextAgentBoardAgent,
   ContextAgentBoardUpdate,
@@ -207,19 +208,45 @@ const boardSnapshot =
     const agents = valueOf(reads.agents);
     if (agents === undefined) return Option.none();
     const board = valueOf(reads.board);
+    if (board === undefined)
+      return Option.some({ sessionId, goalInstanceId: null, agents: [], board: null });
     const runningBoard = valueOf(reads.runningBoard);
     const decisions = valueOf(reads.decisions);
     const approvals = valueOf(reads.approvals);
     const ofWiki = valueOf(reads.wiki);
     const ofQuestions = valueOf(reads.questions);
     const ofBriefing = valueOf(reads.briefing);
+    // Only the board identifies a staged Goal. An older engine can still show its
+    // board, but does not supply a version that can authorize a change.
     const goalInstanceId =
-      runningBoard?.goalInstanceId ??
-      ofWiki?.goalInstanceId ??
-      ofQuestions?.goalInstanceId ??
-      ofBriefing?.goalInstanceId ??
-      agents.at(-1)?.board.goalInstanceId ??
-      null;
+      board?.goalInstanceId !== undefined
+        ? board.goalInstanceId
+        : (runningBoard?.goalInstanceId ??
+          ofWiki?.goalInstanceId ??
+          ofQuestions?.goalInstanceId ??
+          ofBriefing?.goalInstanceId ??
+          decisions?.[0]?.goalInstanceId ??
+          agents.at(-1)?.board.goalInstanceId ??
+          null);
+    const currentRun =
+      runningBoard?.active && runningBoard.goalInstanceId !== goalInstanceId
+        ? undefined
+        : runningBoard;
+    const currentWiki = ofWiki?.goalInstanceId === goalInstanceId ? ofWiki : undefined;
+    const approval =
+      board?.approval?.goalInstanceId === goalInstanceId &&
+      board.approval.specVersion === currentWiki?.specVersion
+        ? board.approval
+        : undefined;
+    const goalState =
+      board?.goalInstanceId === undefined
+        ? valueOf(reads.goalState)
+        : {
+            goal: board.phase === "chat" ? null : (board.goal ?? null),
+            stageOnly: board.phase === "planning" && board.stageOnly === true,
+            planStatus: board.plan?.status ?? null,
+          };
+    const shown = board && goalBoard(board, currentRun, goalState);
     const goalAgents = agents.filter((agent) => agent.board.goalInstanceId === goalInstanceId);
     // Only the Goal's own agents' calls: a chat's helpers ask inside the prompt that runs them.
     const agentIds = new Set(goalAgents.map(({ id }) => id));
@@ -227,14 +254,44 @@ const boardSnapshot =
       sessionId,
       goalInstanceId,
       agents: goalAgents.map((agent) => toBoardAgent(agent, board?.goalTasks)),
-      ...(board && { board: goalBoard(board, runningBoard, valueOf(reads.goalState)) }),
-      ...(decisions && { decisions }),
+      ...(board && {
+        board: shown
+          ? {
+              ...shown,
+              ...(currentRun === undefined && { runningUnknown: true }),
+              ...(approval && currentRun && { approval }),
+              ...(board.phase === "running" &&
+                board.goal?.status === "active" &&
+                shown.planStatus === "executing" &&
+                currentRun?.active === false && { startPending: true }),
+            }
+          : null,
+      }),
+      ...(decisions && {
+        decisions: decisions
+          .filter((d) => d.goalInstanceId === goalInstanceId)
+          .map((d) => {
+            if (!ContextAgentDeveloperDecisionQuestion.guards.GoalMergeReview(d.question)) return d;
+            return d.question.specVersion &&
+              d.question.specVersion === approval?.specVersion &&
+              ofBriefing?.goalInstanceId === goalInstanceId &&
+              ofBriefing.briefing.specVersion === d.question.specVersion &&
+              ofBriefing.briefing.canRelease &&
+              ofBriefing.briefing.assumptions.length === d.question.assumptions &&
+              ofQuestions?.goalInstanceId === goalInstanceId &&
+              ofQuestions.specVersion === d.question.specVersion &&
+              ofQuestions.questions.questions.filter((q) => q.answer === null).length ===
+                d.question.unansweredDefaults
+              ? d
+              : { ...d, choices: [] };
+          }),
+      }),
       ...(approvals && {
         approvals: approvals.filter(({ subagentId }) => agentIds.has(subagentId)),
       }),
-      ...(ofWiki && { wiki: ofWiki.wiki }),
-      ...(ofQuestions && { questions: ofQuestions.questions }),
-      ...(ofBriefing && { briefing: ofBriefing.briefing }),
+      ...(currentWiki && { wiki: { ...currentWiki.wiki, ...(approval && { approval }) } }),
+      ...(ofQuestions?.goalInstanceId === goalInstanceId && { questions: ofQuestions.questions }),
+      ...(ofBriefing?.goalInstanceId === goalInstanceId && { briefing: ofBriefing.briefing }),
     });
   };
 
@@ -322,6 +379,7 @@ export interface ContextAgentLiveBoard {
    * Reads the board's decisions again for its viewers, as after a change: an answer refused for
    * older facts means the board shows old ones. Nothing happens while nobody views the board.
    */
+  readonly refreshGoal: (target: ContextAgentBoardTarget) => Effect.Effect<void>;
   readonly refreshDecisions: (target: ContextAgentBoardTarget) => Effect.Effect<void>;
   /**
    * One board agent's newest messages, now and as it works; null when the app does not know the
@@ -359,7 +417,13 @@ export const makeContextAgentLiveBoard = Effect.fn("makeContextAgentLiveBoard")(
           topics: BOARD_TOPICS,
           changes: yield* RcMap.get(conversations, target),
           initial: UNREAD_BOARD,
-          read: (parts, reads) => readParts(readers, parts, reads, isUnread),
+          read: (parts, reads) =>
+            readParts(readers, parts, reads).pipe(
+              Effect.map((next) => ({
+                ...next,
+                agents: isUnread(next.agents) ? reads.agents : next.agents,
+              })),
+            ),
           shown: boardSnapshot(target.sessionId),
         },
         options,
@@ -415,6 +479,16 @@ export const makeContextAgentLiveBoard = Effect.fn("makeContextAgentLiveBoard")(
   return {
     subscribe: (target) => boards.subscribe(boardKey(target)),
     refreshDecisions: (target) => boards.refresh(boardKey(target), ["decisions"]),
+    refreshGoal: (target) =>
+      boards.refresh(boardKey(target), [
+        "decisions",
+        "board",
+        "runningBoard",
+        "goalState",
+        "wiki",
+        "questions",
+        "briefing",
+      ]),
     subscribeAgent: (target) =>
       agents.subscribe({
         ...boardKey(target),

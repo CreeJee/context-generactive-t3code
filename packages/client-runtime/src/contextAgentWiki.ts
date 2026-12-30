@@ -22,6 +22,8 @@ import {
 } from "@t3tools/contracts/contextAgentBoard";
 import * as Arr from "effect/Array";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
 import { type M, mSource, msg, type Msg } from "gt-i18n";
 
 import { QUESTION_RESOLUTION_LABELS } from "./contextAgentBoardPresentation.ts";
@@ -109,11 +111,138 @@ export function pendingWikiChanges(
   ];
 }
 
-/** Changes that became part of the wiki, the latest first. */
+/** Include the Goal's unmerged drafts, labelled separately from promotions. */
 export const wikiHistory = (wiki: ContextAgentProjectWikiData) =>
-  wiki.overlays
-    .filter(({ promotedRevision }) => promotedRevision !== null)
-    .sort((a, b) => (b.promotedRevision ?? 0) - (a.promotedRevision ?? 0));
+  wiki.overlays.filter(
+    ({ promotedRevision, origin, status }) =>
+      promotedRevision !== null || (origin === "goal" && status === "discarded"),
+  );
+
+const wikiActions = {
+  approved: msg("Spec approved"),
+  reopened: msg("Spec reopened"),
+  promoted: msg("Wiki promotion"),
+  discarded: msg("Discarded draft"),
+} as const;
+
+const textField = Schema.optionalKey(Schema.String);
+const textList = Schema.optionalKey(Schema.Array(Schema.String));
+const decodeEntry = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      title: textField,
+      summary: textField,
+      body: textField,
+      problem: textField,
+      decision: textField,
+      rationale: textField,
+      meaning: textField,
+      englishName: textField,
+      koreanName: textField,
+      modulePaths: textList,
+      invariants: textList,
+      relatedDomainSlugs: textList,
+      forbiddenSynonyms: textList,
+      rejectedAlternatives: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ alternative: Schema.String, reason: Schema.String })),
+      ),
+      provenance: Schema.optionalKey(Schema.Struct({ quote: textField, memoryNodeId: textField })),
+      status: Schema.optionalKey(Schema.Struct({ type: Schema.String, supersededBy: textField })),
+      specAnchor: Schema.optionalKey(Schema.Struct({ specRef: Schema.String })),
+      question: Schema.optionalKey(
+        Schema.Struct({
+          question: Schema.String,
+          choices: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
+        }),
+      ),
+      answer: Schema.optionalKey(
+        Schema.NullOr(Schema.Struct({ choiceId: Schema.String, note: textField })),
+      ),
+    }),
+  ),
+);
+
+function describeEntry(value: string | null, m: M) {
+  if (value === null) return m(msg("No entry"));
+  return Option.match(decodeEntry(value), {
+    onNone: () => value,
+    onSome: (entry) => {
+      const choice = entry.question?.choices.find((c) => c.id === entry.answer?.choiceId);
+      return (
+        [
+          entry.title,
+          entry.summary,
+          entry.body,
+          entry.problem,
+          entry.decision,
+          entry.status?.type === "superseded" ? m(msg("Superseded")) : undefined,
+          entry.status?.supersededBy,
+          entry.invariants?.join(" · "),
+          entry.modulePaths?.join(", "),
+          entry.relatedDomainSlugs?.join(", "),
+          ...(entry.rejectedAlternatives?.map(({ alternative, reason }) =>
+            m(msg`Rejected · ${{ alternative }} · ${{ reason }}`),
+          ) ?? []),
+          entry.rationale,
+          [entry.koreanName, entry.englishName].filter(Boolean).join(" · "),
+          entry.meaning,
+          entry.forbiddenSynonyms?.join(", "),
+          entry.specAnchor?.specRef,
+          entry.question?.question,
+          choice?.label,
+          entry.answer?.note,
+          entry.provenance?.quote ? "“" + entry.provenance.quote + "”" : undefined,
+          entry.provenance?.memoryNodeId,
+        ]
+          .filter(Boolean)
+          .join("\n") || value
+      );
+    },
+  });
+}
+
+export function wikiHistoryText(
+  wiki: Pick<ContextAgentProjectWikiData, "history">,
+  m: M = mSource,
+  formatDate: (iso: string) => string = (iso) => iso,
+) {
+  if (!wiki.history?.length) return m(msg("No record of the spec at that time."));
+  return wiki.history
+    .map((event) => {
+      const lines = event.entries.map((entry) => {
+        const original = entry.dependency ? entry.before : entry.after;
+        return [
+          entry.dependency ? m(msg`Related rule · ${{ key: entry.key }}`) : entry.key,
+          ...(!entry.dependency && entry.before !== null
+            ? [m(msg("Before")), describeEntry(entry.before, m)]
+            : []),
+          m(msg("At the time")),
+          describeEntry(original, m),
+          ...(original === entry.current
+            ? [m(msg("Still current"))]
+            : [m(msg("Current wiki")), describeEntry(entry.current, m)]),
+        ].join("\n");
+      });
+      return [
+        m(wikiActions[event.action]) +
+          " · " +
+          formatDate(event.recordedAt) +
+          " · Wiki Base " +
+          event.baseRevision,
+        ...[
+          event.statement,
+          event.planVersion !== null ? "Plan v" + event.planVersion : undefined,
+          event.commits.map((id) => id.slice(0, 10)).join(", "),
+        ].filter(Boolean),
+        ...lines,
+        ...event.assumptions.map(
+          (assumption) => m(msg("Agent assumption")) + " · " + describeEntry(assumption, m),
+        ),
+        ...event.questions.map((question) => describeEntry(question, m)),
+      ].join("\n\n");
+    })
+    .join("\n\n");
+}
 
 const WIKI_CHANGE_ORIGIN_LABELS = {
   goal: msg({ context: "where a change to the project wiki came from" })`Goal`,

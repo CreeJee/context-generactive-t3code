@@ -608,7 +608,7 @@ function ProjectWiki({
             </SettingsSection>
           ) : null}
 
-          <WikiHistorySection wiki={wikiData} />
+          <WikiHistorySection target={target} wiki={wikiData} />
         </>
       )}
 

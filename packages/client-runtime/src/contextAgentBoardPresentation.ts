@@ -233,7 +233,11 @@ export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined)
 
 /** Whether a staged Plan is ready for the user to review and start the board. */
 export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefined): boolean {
-  return board?.stageOnly === true && board.planStatus === "ready" && !board.running;
+  return (
+    board != null &&
+    !board.running &&
+    ((board.stageOnly === true && board.planStatus === "ready") || board.startPending === true)
+  );
 }
 
 /** The board needs a Goal task resumed. Other Goal tasks may be waiting on that one. */
@@ -271,6 +275,7 @@ export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | u
   return (
     (snapshot.decisions?.length ?? 0) +
     goalTasksAwaitingApproval +
+    (snapshot.board?.goalTasks.some((t) => t.pendingReason?.awaitingUser) ? 1 : 0) +
     (snapshot.approvals?.length ?? 0) +
     (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0) +
     (isStagedPlanWaiting(snapshot.board) ? 1 : 0) +

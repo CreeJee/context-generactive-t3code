@@ -17,6 +17,7 @@ import {
   type ContextAgentDeveloperDecisionChoice,
   ContextAgentDeveloperDecisionQuestion,
   ContextAgentExpectedResultState,
+  ContextAgentGoalApproval,
   ContextAgentGoalBoard,
   ContextAgentGoalMerge,
   ContextAgentGoalMergeState,
@@ -123,21 +124,7 @@ const EngineGoalTask = Schema.Struct({
 const readPlanEntry = Schema.decodeUnknownOption(
   Schema.Struct({ goalTask: Schema.Record(Schema.String, Schema.Unknown) }),
 );
-/** Goal tasks are numbered before each is read, so one this client cannot read keeps its number. */
-const EngineGoalTasks = readAs(
-  Schema.Array(Schema.Unknown),
-  ReadableItems(EngineGoalTask),
-  (entries) =>
-    entries.map((entry, index) =>
-      Option.getOrNull(
-        Option.map(readPlanEntry(entry), ({ goalTask }) => ({
-          ...goalTask,
-          number: index + 1,
-          suspended: Record.has(goalTask, "suspended"),
-        })),
-      ),
-    ),
-);
+const readGoalTask = Schema.decodeUnknownOption(EngineGoalTask);
 
 const EngineExpectedResult = readAs(
   Schema.Struct({
@@ -156,11 +143,57 @@ const EngineExpectedResult = readAs(
   }),
 );
 
-const EngineBoard = Schema.Struct({
-  plan: AbsentAsNull(Schema.Struct({ status: OmittedWhenNull(ContextAgentPlanStatus) })),
-  goalTasks: EngineGoalTasks,
-  expectedResults: AbsentAsEmpty(ReadableItems(EngineExpectedResult)),
+const EngineGoal = Schema.Struct({
+  statement: readAs(Schema.String, Schema.NonEmptyString, (text) => cutTo(1_500)(text.trim())),
+  status: ContextAgentGoalStatus,
 });
+
+const boardFields = {
+  goalInstanceId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  goal: Schema.optionalKey(Schema.NullOr(EngineGoal)),
+  approval: Schema.optionalKey(ContextAgentGoalApproval),
+  phase: Schema.optionalKey(Schema.String),
+  stageOnly: Schema.optionalKey(Schema.Boolean),
+  plan: AbsentAsNull(Schema.Struct({ status: OmittedWhenNull(ContextAgentPlanStatus) })),
+};
+const readExpectedResult = Schema.decodeUnknownOption(EngineExpectedResult);
+const EngineBoard = readAs(
+  Schema.Struct({
+    ...boardFields,
+    goalTasks: Schema.Array(Schema.Unknown),
+    expectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
+  }),
+  Schema.toType(
+    Schema.Struct({
+      ...boardFields,
+      goalTasks: Schema.Array(EngineGoalTask),
+      expectedResults: Schema.Array(EngineExpectedResult),
+    }),
+  ),
+  ({ goalTasks: entries, expectedResults: results, approval, ...rest }) => {
+    // Keep original numbering and let old clients display a partial Plan, but never approve one.
+    const goalTasks = entries.flatMap((entry, index) =>
+      Option.toArray(
+        Option.flatMap(readPlanEntry(entry), ({ goalTask }) =>
+          readGoalTask({
+            ...goalTask,
+            number: index + 1,
+            suspended: Record.has(goalTask, "suspended"),
+          }),
+        ),
+      ),
+    );
+    const expectedResults = results.flatMap((value) => Option.toArray(readExpectedResult(value)));
+    return {
+      ...rest,
+      goalTasks,
+      expectedResults,
+      ...(approval &&
+        goalTasks.length === entries.length &&
+        expectedResults.length === results.length && { approval }),
+    };
+  },
+);
 export type EngineBoard = typeof EngineBoard.Type;
 
 /** The Plan's Goal tasks, in its order, and the Goal's expected results with where each stands. */
@@ -179,6 +212,7 @@ const EngineVerdict = readAs(
 /** Why Goal orchestration stopped or delayed a Goal task, with whatever explains it. */
 const EngineGoalTaskPending = readAs(
   Schema.Struct({
+    awaitingUser: Schema.optionalKey(Schema.Boolean),
     type: CaseName(ContextAgentGoalTaskPendingReason, { DeadLettered: "unreadable" }),
     failure: OmittedWhenNull(
       Schema.Struct({
@@ -193,7 +227,8 @@ const EngineGoalTaskPending = readAs(
     files: Names,
   }),
   Schema.Struct({ ...ContextAgentGoalTaskPending.fields, note: Schema.NullOr(NoteText) }),
-  ({ type, failure, verdict, note, reason, questionIds, files }) => ({
+  ({ type, failure, verdict, note, reason, questionIds, files, awaitingUser }) => ({
+    ...(awaitingUser && { awaitingUser }),
     reason: type,
     failure: failure?.type ?? null,
     note:
@@ -258,11 +293,6 @@ export const NOT_RUNNING: EngineRunningBoard = Schema.decodeSync(EngineRunningBo
 });
 
 export const readRunningBoard = sessionReader(() => "running-board", EngineRunningBoard);
-
-const EngineGoal = Schema.Struct({
-  statement: readAs(Schema.String, Schema.NonEmptyString, (text) => cutTo(1_500)(text.trim())),
-  status: ContextAgentGoalStatus,
-});
 
 /** The conversation's Goal and Plan status; chat mode has neither, whatever it had before. */
 const EngineSessionGoalState = readAs(
@@ -436,16 +466,21 @@ export const engineDecisionKind = (kind: string) =>
 const EngineDeveloperDecision = readAs(
   Schema.Struct({
     ...Struct.omit(ContextAgentDeveloperDecision.fields, ["question", "choices", "askedAt"]),
-    kind: engineUnionOf(ContextAgentDeveloperDecisionQuestion, {
-      nameOf: engineDecisionKind,
-      fields: {
-        files: FileNames,
-        specSummary: NoteText,
-        extractedSignature: CutText(2_000),
-        rejectionReason: NoteText,
-      },
-      keys: { pullRequestAvailable: "prAvailable" },
-    }),
+    kind: Schema.Union([
+      engineUnionOf(ContextAgentDeveloperDecisionQuestion, {
+        nameOf: engineDecisionKind,
+        fields: {
+          files: FileNames,
+          specSummary: NoteText,
+          extractedSignature: CutText(2_000),
+          rejectionReason: NoteText,
+        },
+        keys: { pullRequestAvailable: "prAvailable" },
+      }),
+      ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.pipe(
+        Schema.encodeKeys({ _tag: "type", pullRequestAvailable: "prAvailable" }),
+      ),
+    ]),
     state: Schema.Struct({ type: Schema.Literal("Pending") }),
     createdAt: IsoTime,
   }),
@@ -531,6 +566,8 @@ const keysOf = (...changes: ReadonlyArray<ReadonlyArray<{ readonly key: string }
 
 const EngineGoalWiki = readAs(
   Schema.Struct({
+    changedRules: Schema.optionalKey(Schema.Array(Schema.String)),
+    specVersion: Schema.optionalKey(Schema.String),
     goalInstanceId: AbsentAsNull(Schema.String),
     overlayStatus: ContextAgentGoalMergeBriefing.fields.overlayStatus,
     view: Schema.Struct({
@@ -544,15 +581,42 @@ const EngineGoalWiki = readAs(
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),
+    specVersion: Schema.optionalKey(Schema.String),
     wiki: Schema.toType(ContextAgentGoalWiki),
   }),
-  ({ goalInstanceId, overlayStatus, view, diff, conflicts }) => {
+  ({ goalInstanceId, overlayStatus, view, diff, conflicts, specVersion, changedRules }) => {
     const { domainPages, domainRules, knowledgeArticles, adrs, vocabularyEntries } = diff;
     const setPages = keysOf(domainPages.added, domainPages.modified);
     const setRules = keysOf(domainRules.added, domainRules.modified);
     const setArticles = keysOf(knowledgeArticles.added, knowledgeArticles.modified);
     const setAdrs = keysOf(adrs.added, adrs.modified, adrs.superseded);
     const setVocabularyEntries = keysOf(vocabularyEntries.added, vocabularyEntries.modified);
+    const present = (keys: ReadonlySet<string>, names: readonly string[]) => {
+      const listed = new Set(names);
+      return [...keys].every((key) => listed.has(key));
+    };
+    const complete =
+      !specVersion ||
+      (present(
+        setPages,
+        view.domainPages.map(({ value }) => value.slug),
+      ) &&
+        present(
+          setRules,
+          view.domainPages.flatMap(({ value }) => value.rules.map(domainRuleKey)),
+        ) &&
+        present(
+          setArticles,
+          view.knowledgeArticles.map(({ value }) => value.slug),
+        ) &&
+        present(
+          setAdrs,
+          view.adrs.map(({ value }) => value.adrId),
+        ) &&
+        present(
+          setVocabularyEntries,
+          view.vocabularyEntries.map(({ value }) => value.koreanName),
+        ));
     const removedFromSpec = [
       ...domainPages.removed,
       ...domainRules.removed,
@@ -561,7 +625,9 @@ const EngineGoalWiki = readAs(
     ];
     return {
       goalInstanceId,
+      ...(complete && specVersion && { specVersion }),
       wiki: {
+        ...(changedRules?.length && { changedRules }),
         overlayStatus,
         // The app has a person approve every kind of entry but Vocabulary, and entries set just as
         // Base has them too: its board waits for that approval all the same.
@@ -597,6 +663,7 @@ export const readWiki = goalReader("wiki", EngineGoalWiki);
 const EngineDomainQuestions = readAs(
   Schema.Struct({
     ...ContextAgentDomainQuestions.fields,
+    specVersion: Schema.optionalKey(Schema.String),
     goalInstanceId: AbsentAsNull(Schema.String),
     questions: ReadableItems(EngineDomainQuestion),
     bundles: ReadableItems(EngineDomainQuestionBundle),
@@ -604,9 +671,14 @@ const EngineDomainQuestions = readAs(
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),
+    specVersion: Schema.optionalKey(Schema.String),
     questions: ContextAgentDomainQuestions,
   }),
-  ({ goalInstanceId, ...questions }) => ({ goalInstanceId, questions }),
+  ({ goalInstanceId, specVersion, ...questions }) => ({
+    goalInstanceId,
+    ...(specVersion && { specVersion }),
+    questions,
+  }),
 );
 export type EngineDomainQuestions = typeof EngineDomainQuestions.Type;
 

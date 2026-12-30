@@ -134,6 +134,7 @@ const factsMovingApp = Effect.gen(function* () {
         state.factsSeq = 2;
         return answer({ error: "facts_changed" }, 409);
       }
+      if (path === "/board") return answer({ goalInstanceId: "goal-1", goalTasks: [], plan: null });
       if (path === "/decisions") {
         return answer([
           {
@@ -291,14 +292,28 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+          command: ContextAgentCommand.cases.ApproveWikiOverlay.make({
+            approval: {
+              goalInstanceId: "goal-1",
+              specVersion: "draft-7",
+              goalVersion: 1,
+              planVersion: 1,
+            },
+          }),
         }),
         results.WikiOverlayChanged.make({ overlayStatus: "approved" }),
       );
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.ReopenWikiOverlay.make({}),
+          command: ContextAgentCommand.cases.ReopenWikiOverlay.make({
+            approval: {
+              goalInstanceId: "goal-1",
+              specVersion: "draft-7",
+              goalVersion: 1,
+              planVersion: 1,
+            },
+          }),
         }),
         results.WikiOverlayChanged.make({ overlayStatus: "draft" }),
       );
@@ -330,7 +345,15 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
       assert.deepEqual(
         yield* board.command({
           threadId,
-          command: ContextAgentCommand.cases.StartBoard.make({}),
+          command: ContextAgentCommand.cases.StartBoard.make({
+            approval: {
+              goalInstanceId: "goal-1",
+              specVersion: "draft-7",
+              goalVersion: 1,
+              planVersion: 1,
+            },
+            retry: false,
+          }),
         }),
         results.BoardStarted.make({}),
       );
@@ -342,12 +365,36 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
         results.VerificationRetryRequested.make({}),
       );
       assert.deepEqual(requests, [
-        { path: "/wiki", body: { type: "ApproveOverlay" } },
-        { path: "/wiki", body: { type: "ReopenOverlay" } },
+        {
+          path: "/wiki",
+          body: {
+            type: "ApproveOverlay",
+            approval: { goalInstanceId: "goal-1", specVersion: "draft-7" },
+          },
+        },
+        {
+          path: "/wiki",
+          body: {
+            type: "ReopenOverlay",
+            approval: { goalInstanceId: "goal-1", specVersion: "draft-7" },
+          },
+        },
         { path: "/questions/q1", body: { choiceId: "c1", note: "Ship before beta" } },
         { path: "/running-board", body: { type: "Suspend", goalTaskId: "c1" } },
         { path: "/running-board", body: { type: "Resume", goalTaskId: "c1" } },
-        { path: "", body: { type: "Move", move: "run" } },
+        {
+          path: "",
+          body: {
+            type: "Move",
+            move: "run",
+            approval: {
+              goalInstanceId: "goal-1",
+              specVersion: "draft-7",
+              goalVersion: 1,
+              planVersion: 1,
+            },
+          },
+        },
         { path: "/running-board", body: null },
         { path: "/running-board", body: { type: "RerunUnjudgedVerifications" } },
       ]);

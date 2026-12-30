@@ -1,5 +1,6 @@
 import {
   type ContextAgentBoardUpdate,
+  type ContextAgentGoalApproval,
   type ContextAgentGoalTaskAgentUpdate,
   type ContextAgentGoalTaskDetailsResult,
   ContextAgentCommandError,
@@ -179,9 +180,14 @@ const make = Effect.gen(function* () {
     const runningBoard = EngineRunningBoardCommand.cases;
     const change = (runningBoardCommand: EngineRunningBoardCommand) =>
       changeRunningBoard(httpClient, engineUrl, sessionId, runningBoardCommand);
-    const changeOverlay = (overlayCommand: "ApproveOverlay" | "ReopenOverlay") =>
+    const changeOverlay = (
+      overlayCommand: "ApproveOverlay" | "ReopenOverlay",
+      approval: ContextAgentGoalApproval,
+    ) =>
       Effect.map(
-        changeWikiOverlay(httpClient, engineUrl, sessionId, overlayCommand),
+        changeWikiOverlay(httpClient, engineUrl, sessionId, overlayCommand, approval).pipe(
+          Effect.ensuring(feeds.refreshGoal(board)),
+        ),
         (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
       );
     return yield* Match.valueTags(command, {
@@ -195,7 +201,9 @@ const make = Effect.gen(function* () {
           // The person answered facts older than the request's: the viewers see the new ones.
           Effect.tapError((error) =>
             Effect.when(
-              feeds.refreshDecisions(board),
+              answer.kind === "GoalMergeReview"
+                ? feeds.refreshGoal(board)
+                : feeds.refreshDecisions(board),
               Effect.succeed(error.reason === "facts_changed"),
             ),
           ),
@@ -234,10 +242,13 @@ const make = Effect.gen(function* () {
           change(runningBoard.Resume.make({ goalTaskId })),
           results.GoalTaskSuspensionChanged.make({ suspended: false }),
         ),
-      StartBoard: () =>
-        Effect.as(startGoalBoard(httpClient, engineUrl, sessionId), results.BoardStarted.make({})),
-      ApproveWikiOverlay: () => changeOverlay("ApproveOverlay"),
-      ReopenWikiOverlay: () => changeOverlay("ReopenOverlay"),
+      StartBoard: ({ approval, retry }) =>
+        startGoalBoard(httpClient, engineUrl, sessionId, approval, retry).pipe(
+          Effect.as(results.BoardStarted.make({})),
+          Effect.ensuring(feeds.refreshGoal(board)),
+        ),
+      ApproveWikiOverlay: ({ approval }) => changeOverlay("ApproveOverlay", approval),
+      ReopenWikiOverlay: ({ approval }) => changeOverlay("ReopenOverlay", approval),
       AnswerDomainQuestion: (input) =>
         Effect.map(answerDomainQuestion(httpClient, engineUrl, sessionId, input), (resolution) =>
           results.DomainQuestionAnswered.make({ resolution }),

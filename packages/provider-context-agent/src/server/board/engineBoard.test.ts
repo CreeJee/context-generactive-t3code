@@ -435,9 +435,21 @@ describe("context-agent decisions and approvals", () => {
             }),
             "http://engine.test",
             "session-1",
+            { goalInstanceId: "g1", specVersion: "draft-7", goalVersion: 1, planVersion: 1 },
           );
         yield* startWith([200, { active: true, goalInstanceId: "g1", goalTasks: [] }]);
-        yield* startWith([500, { error: "board_storage_failed" }]);
+        assert.strictEqual(
+          (yield* Effect.flip(startWith([500, { error: "board_storage_failed" }]))).reason,
+          "unreachable",
+        );
+        assert.strictEqual(
+          (yield* Effect.flip(startWith([404, { error: "session_not_found" }]))).reason,
+          "unreachable",
+        );
+        assert.strictEqual(
+          (yield* Effect.flip(startWith([200, { active: true, goalInstanceId: "other" }]))).reason,
+          "facts_changed",
+        );
         const notStarted = yield* Effect.flip(startWith([200, { active: false }]));
         assert.strictEqual(notStarted.reason, "refused");
         const notReady = yield* Effect.flip(
@@ -445,6 +457,7 @@ describe("context-agent decisions and approvals", () => {
             app(409, { error: "plan_not_ready" }).client,
             "http://engine.test",
             "session 1",
+            { goalInstanceId: "g1", specVersion: "draft-7", goalVersion: 1, planVersion: 1 },
           ),
         );
         assert.strictEqual(notReady.reason, "not_waiting");
@@ -453,6 +466,7 @@ describe("context-agent decisions and approvals", () => {
             app(409, { error: "spec_impure" }).client,
             "http://engine.test",
             "session 1",
+            { goalInstanceId: "g1", specVersion: "draft-7", goalVersion: 1, planVersion: 1 },
           ),
         );
         assert.strictEqual(impure.reason, "domain_impure");
@@ -461,6 +475,7 @@ describe("context-agent decisions and approvals", () => {
             app(409, { error: "plan_outdated" }).client,
             "http://engine.test",
             "session 1",
+            { goalInstanceId: "g1", specVersion: "draft-7", goalVersion: 1, planVersion: 1 },
           ),
         );
         assert.strictEqual(outdated.reason, "facts_changed");

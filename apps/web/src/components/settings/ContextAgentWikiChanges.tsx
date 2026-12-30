@@ -5,6 +5,7 @@ import {
   wikiDraftingLabel,
   wikiConflictKey,
   wikiHistory,
+  wikiHistoryText,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
   ContextAgentProjectMemoryBatchCommand,
@@ -157,8 +158,11 @@ export function PendingWikiChanges(props: {
 function WikiChangeSummary(props: {
   readonly target: ContextAgentProjectTarget;
   readonly changeId: string;
+  readonly history?: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { environmentId, instanceId, projectId } = props.target;
   const query = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -172,9 +176,13 @@ function WikiChangeSummary(props: {
   return (
     <>
       <pre className="max-h-96 overflow-auto rounded-md border border-border/60 bg-background/60 p-3 font-sans text-xs/relaxed whitespace-pre-wrap text-foreground">
-        {diffSummaryMarkdown.trim() || gt`Nothing changes.`}
+        {props.history
+          ? wikiHistoryText(query.data.wiki, m, (iso) =>
+              formatDateTimeTimestamp(iso, timestampFormat),
+            )
+          : diffSummaryMarkdown.trim() || gt`Nothing changes.`}
       </pre>
-      {conflicts.length > 0 ? (
+      {!props.history && conflicts.length > 0 ? (
         <div className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 p-2.5 text-warning-foreground">
           <p className="font-medium">{gt`Something else changed these too`}</p>
           {conflicts.map((conflict) => (
@@ -189,7 +197,14 @@ function WikiChangeSummary(props: {
 const HISTORY_PREVIEW = 5;
 
 /** What became part of the wiki, the latest first. */
-export function WikiHistorySection({ wiki }: { readonly wiki: ContextAgentProjectWikiData }) {
+export function WikiHistorySection({
+  wiki,
+  target,
+}: {
+  readonly wiki: ContextAgentProjectWikiData;
+  readonly target: ContextAgentProjectTarget;
+}) {
+  const [selected, select] = useState<string | null>(null);
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -208,16 +223,40 @@ export function WikiHistorySection({ wiki }: { readonly wiki: ContextAgentProjec
       }
     >
       {(expanded ? history : history.slice(0, HISTORY_PREVIEW)).map((change) => (
-        <SettingsRow
-          key={change.goalInstanceId}
-          title={wikiChangeTitle(change, m)}
-          description={formatDateTimeTimestamp(change.openedAt, timestampFormat)}
-          control={
-            <span className="text-xs text-muted-foreground">
-              {gt`Changed entries: ${{ count: change.entryCount.toLocaleString() }}`}
-            </span>
-          }
-        />
+        <div key={change.goalInstanceId}>
+          <SettingsRow
+            title={wikiChangeTitle(change, m)}
+            description={formatDateTimeTimestamp(change.openedAt, timestampFormat)}
+            control={
+              <div className="flex gap-2 items-center">
+                <span className="text-xs text-muted-foreground">
+                  {change.status === "discarded"
+                    ? gt`Discarded draft`
+                    : gt`Changed entries: ${{ count: change.entryCount.toLocaleString() }}`}
+                </span>
+                {change.origin === "goal" ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      select(selected === change.goalInstanceId ? null : change.goalInstanceId)
+                    }
+                  >
+                    {selected === change.goalInstanceId ? gt`Close` : gt`View history`}
+                  </Button>
+                ) : null}
+              </div>
+            }
+          />
+          {selected === change.goalInstanceId ? (
+            <WikiChangeSummary
+              key={change.goalInstanceId}
+              target={target}
+              changeId={change.goalInstanceId}
+              history
+            />
+          ) : null}
+        </div>
       ))}
     </SettingsSection>
   );

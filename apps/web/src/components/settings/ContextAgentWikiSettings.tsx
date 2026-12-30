@@ -798,7 +798,7 @@ function ProjectWiki(props: {
         </div>
       </SettingsSection>
 
-      {wikiData === null ? null : <WikiHistorySection wiki={wikiData} />}
+      {wikiData === null ? null : <WikiHistorySection target={props.target} wiki={wikiData} />}
 
       <ContextAgentEvidenceSheet
         target={props.target}

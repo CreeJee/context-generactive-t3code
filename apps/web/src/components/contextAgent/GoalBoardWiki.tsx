@@ -1,8 +1,10 @@
 import {
   adrStatusText,
-  APPROVE_SPEC_ANSWER,
+  approveSpecAnswer,
+  changedRuleDetails,
+  wikiEntryDetails,
   domainRuleSourceText,
-  REOPEN_SPEC_ANSWER,
+  reopenSpecAnswer,
   wikiConflictText,
   wikiProvenanceText,
   wikiSpecDraftText,
@@ -12,6 +14,8 @@ import {
   WIKI_OVERLAY_STATUS_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
+  ContextAgentDomainQuestions,
+  ContextAgentGoalBoard,
   ContextAgentGoalWiki,
   ContextAgentWikiConflict,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -55,7 +59,11 @@ export function WikiSpecPrompt(props: GoalBoardAccess & { readonly wiki: Context
       </p>
       <p className="text-muted-foreground">{wikiSpecDraftText(wiki, m)}</p>
       <WikiConflictList conflicts={wiki.conflicts} />
-      <BoardAnswers {...props} answers={[APPROVE_SPEC_ANSWER]} />
+      {wiki.approval ? (
+        <BoardAnswers {...props} answers={[approveSpecAnswer(wiki.approval)]} />
+      ) : (
+        <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">{gt`Reload the Goal to review the latest spec. If this persists, update the engine.`}</p>
+      )}
     </div>
   );
 }
@@ -68,11 +76,19 @@ const OVERLAY_STATUS_VARIANTS = {
 } as const;
 
 /** What the Goal changes in the wiki, its conflicts, and spec approval/reopen controls. */
-export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
+export function WikiSection(
+  props: GoalBoardAccess & {
+    readonly board: ContextAgentGoalBoard;
+    readonly questions?: ContextAgentDomainQuestions | undefined;
+    readonly wiki: ContextAgentGoalWiki;
+  },
+) {
   const { wiki } = props;
   const gt = useGT();
   const m = useMessages();
   const command = useBoardCommand(props);
+  const approve = wiki.approval && approveSpecAnswer(wiki.approval);
+  const reopen = wiki.approval && reopenSpecAnswer(wiki.approval);
   if (wiki.overlayStatus === null) return null;
   const { domainPages, knowledgeArticles, adrs, vocabularyEntries, removedEntries } = wiki;
   return (
@@ -90,26 +106,34 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
             {m(WIKI_OVERLAY_STATUS_LABELS[wiki.overlayStatus])}
           </Badge>
         </div>
-        {props.canOperate && wiki.overlayStatus === "draft" ? (
+        {props.canOperate && approve && wiki.overlayStatus === "draft" ? (
           <Button
             size="xs"
             variant="outline"
             disabled={command.busy || !wiki.hasSpec}
-            onClick={() => void command.run(APPROVE_SPEC_ANSWER.command)}
+            onClick={() => void command.run(approve.command)}
           >
-            {m(APPROVE_SPEC_ANSWER.label)}
+            {m(approve.label)}
           </Button>
-        ) : props.canOperate && wiki.overlayStatus === "approved" ? (
+        ) : props.canOperate && reopen && wiki.overlayStatus === "approved" ? (
           <Button
             size="xs"
             variant="ghost"
             disabled={command.busy}
-            onClick={() => void command.run(REOPEN_SPEC_ANSWER.command)}
+            onClick={() => void command.run(reopen.command)}
           >
-            {m(REOPEN_SPEC_ANSWER.label)}
+            {m(reopen.label)}
           </Button>
         ) : null}
       </div>
+      {wiki.changedRules?.length ? (
+        <p className="text-xs text-warning-foreground wrap-anywhere">{gt`Rules changed since approval. Review these before Goal Merge · ${{ rules: wiki.changedRules.join(", ") }}`}</p>
+      ) : null}
+      {changedRuleDetails(wiki, props.board, props.questions).map(({ id, text }) => (
+        <p key={id} className="text-xs text-muted-foreground whitespace-pre-wrap wrap-anywhere">
+          {text}
+        </p>
+      ))}
       {command.status}
       <div className="flex flex-col gap-1.5">
         <WikiConflictList conflicts={wiki.conflicts} />
@@ -186,6 +210,11 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
                   <li key={article.slug} className="flex flex-col gap-0.5">
                     <span className="font-medium text-foreground/90">{article.title}</span>
                     <p className="wrap-anywhere text-muted-foreground">{article.summary}</p>
+                    {article.relatedDomainSlugs.length > 0 ? (
+                      <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                        {wikiEntryDetails(article, m)}
+                      </p>
+                    ) : null}
                     <p className="wrap-anywhere whitespace-pre-wrap text-foreground/85">
                       {article.body}
                     </p>
@@ -222,6 +251,11 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
                     </div>
                     <p className="wrap-anywhere text-muted-foreground">{adr.problem}</p>
                     <p className="wrap-anywhere text-foreground/85">{adr.decision}</p>
+                    {wikiEntryDetails(adr, m) ? (
+                      <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                        {wikiEntryDetails(adr, m)}
+                      </p>
+                    ) : null}
                     {adr.invariants.length === 0 ? null : (
                       <ul className="ms-4 list-disc text-2xs text-muted-foreground">
                         {adr.invariants.map((invariant, index) => (

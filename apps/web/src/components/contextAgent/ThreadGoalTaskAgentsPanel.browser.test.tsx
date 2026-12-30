@@ -701,7 +701,14 @@ it("handles Goal spec lock/reopen, domain questions, spec verification, and Goal
     ],
     wiki: {
       overlayStatus: "draft",
+      changedRules: ["parser/parser.strict"],
       hasSpec: true,
+      approval: {
+        goalInstanceId: "goal-1",
+        specVersion: "draft-7",
+        goalVersion: 1,
+        planVersion: 1,
+      },
       domainPages: [
         {
           slug: "parser",
@@ -816,11 +823,21 @@ it("handles Goal spec lock/reopen, domain questions, spec verification, and Goal
     .toBeVisible();
   await waiting.getByRole("button", { name: "Approve spec" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+    ContextAgentCommand.cases.ApproveWikiOverlay.make({
+      approval: {
+        goalInstanceId: "goal-1",
+        specVersion: "draft-7",
+        goalVersion: 1,
+        planVersion: 1,
+      },
+    }),
   );
 
   // Spec & wiki collapsible sections + Reopen spec button when approved.
   const wikiSection = board.getByRole("region", { name: "Spec & wiki" });
+  await expect
+    .element(wikiSection.getByText(/#2 Write the parser · The parser reads every fixture/))
+    .toBeVisible();
   await expect.element(wikiSection.getByText(/Reject trailing tokens/)).toBeVisible();
   await expect
     .element(wikiSection.getByText("Domain rule parser/parser.loose Skip trailing tokens"))
@@ -887,6 +904,7 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
     ...initialGoalBoard,
     running: false,
     stageOnly: true,
+    approval: { goalInstanceId: "goal-1", specVersion: "draft-7", goalVersion: 1, planVersion: 1 },
     planStatus: "ready" as const,
     allGoalTasksSuspended: false,
     goalTasks: [
@@ -925,7 +943,15 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
   const waiting = stagedBoard.getByRole("region", { name: "Waiting for you" });
   await waiting.getByRole("button", { name: "Start board" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.StartBoard.make({}),
+    ContextAgentCommand.cases.StartBoard.make({
+      approval: {
+        goalInstanceId: "goal-1",
+        specVersion: "draft-7",
+        goalVersion: 1,
+        planVersion: 1,
+      },
+      retry: false,
+    }),
   );
 
   await stagedBoard.getByRole("button", { name: /Done/ }).click();

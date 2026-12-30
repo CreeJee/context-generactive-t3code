@@ -5,6 +5,7 @@ import {
   wikiDraftingLabel,
   wikiConflictKey,
   wikiHistory,
+  wikiHistoryText,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
   ContextAgentProjectMemoryBatchCommand,
@@ -143,8 +144,10 @@ export function PendingWikiChanges(props: {
 function WikiChangeSummary(props: {
   readonly target: ContextAgentProjectTarget;
   readonly changeId: string;
+  readonly history?: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, instanceId, projectId } = props.target;
   const query = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -161,10 +164,12 @@ function WikiChangeSummary(props: {
     <>
       <View className="rounded-lg border border-border-subtle bg-grouped-card p-3">
         <Text selectable textRole="footnote" className="text-foreground">
-          {diffSummaryMarkdown.trim() || gt`Nothing changes.`}
+          {props.history
+            ? wikiHistoryText(query.data.wiki, m, (iso) => formatMobileTimestamp(iso))
+            : diffSummaryMarkdown.trim() || gt`Nothing changes.`}
         </Text>
       </View>
-      {conflicts.length > 0 ? (
+      {!props.history && conflicts.length > 0 ? (
         <View className="gap-1 rounded-lg border border-warning-border bg-card-alt p-3">
           <Text textRole="footnote" className="font-t3-medium text-warning-foreground">
             {gt`Something else changed these too`}
@@ -187,7 +192,14 @@ function WikiChangeSummary(props: {
 const HISTORY_PREVIEW = 5;
 
 /** What became part of the wiki, the latest first. */
-export function WikiHistorySection({ wiki }: { readonly wiki: ContextAgentProjectWikiData }) {
+export function WikiHistorySection({
+  wiki,
+  target,
+}: {
+  readonly wiki: ContextAgentProjectWikiData;
+  readonly target: ContextAgentProjectTarget;
+}) {
+  const [selected, select] = useState<string | null>(null);
   const gt = useGT();
   const m = useMessages();
   const [expanded, setExpanded] = useState(false);
@@ -203,8 +215,27 @@ export function WikiHistorySection({ wiki }: { readonly wiki: ContextAgentProjec
             </Text>
             <Text textRole="caption" className="text-foreground-muted">
               {formatMobileTimestamp(change.openedAt)} ·{" "}
-              {gt`Changed entries: ${{ count: change.entryCount.toLocaleString() }}`}
+              {change.status === "discarded"
+                ? gt`Discarded draft`
+                : gt`Changed entries: ${{ count: change.entryCount.toLocaleString() }}`}
             </Text>
+            {change.origin === "goal" ? (
+              <Button
+                size="compact"
+                label={selected === change.goalInstanceId ? gt`Close` : gt`View history`}
+                onPress={() =>
+                  select(selected === change.goalInstanceId ? null : change.goalInstanceId)
+                }
+              />
+            ) : null}
+            {selected === change.goalInstanceId ? (
+              <WikiChangeSummary
+                key={change.goalInstanceId}
+                target={target}
+                changeId={change.goalInstanceId}
+                history
+              />
+            ) : null}
           </View>
         ))}
         {history.length > HISTORY_PREVIEW ? (
