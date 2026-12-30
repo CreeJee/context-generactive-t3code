@@ -147,8 +147,8 @@ const toBoardAgent = (
 });
 
 /**
- * The Goal and its Plan as a board, with what the board loop knows of each card; null while the
- * conversation has neither a Goal nor a Plan. A loop not read yet reads as not running.
+ * The Goal and its Plan as a board, with what Goal orchestration knows of each card; null while the
+ * conversation has neither a Goal nor a Plan. An orchestration not read yet reads as not running.
  */
 const goalBoard = (
   { plan, expectedResults, cards }: EngineBoard,
@@ -157,13 +157,13 @@ const goalBoard = (
 ): ContextAgentGoalBoard | null => {
   const goal = workflow?.goal ?? null;
   if (plan === null && goal === null) return null;
-  const { active, loop, plannerStalled, goalPaused, allHeld, schedule } = runningBoard;
+  const { active, orchestration, plannerStalled, goalPaused, allHeld, schedule } = runningBoard;
   const inLoop = new Map(runningBoard.cards.map((card) => [card.cardId, card]));
   return {
     goal,
     running: active,
     paused: goalPaused,
-    loop: loop?.type ?? "healthy",
+    orchestration: orchestration?.type ?? "healthy",
     plannerStalled,
     allHeld,
     unjudgedVerifications:

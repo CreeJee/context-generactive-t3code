@@ -88,7 +88,7 @@ const EXPECTED_RESULT_STATE_ICONS = {
 
 const NOTICE_ICONS = {
   paused: PauseIcon,
-  loop: TriangleAlertIcon,
+  orchestration: TriangleAlertIcon,
   planner: TriangleAlertIcon,
   all_held: TriangleAlertIcon,
   unjudged: TriangleAlertIcon,
@@ -162,7 +162,7 @@ function GoalHeader({ board }: { readonly board: ContextAgentGoalBoard }) {
   );
 }
 
-/** What the board's loop, its planner and the Goal's merge need a person to know. */
+/** What the Goal's orchestration, its planner and the Goal's merge need a person to know. */
 function BoardNotices(props: BoardContext) {
   const gt = useGT();
   const m = useMessages();

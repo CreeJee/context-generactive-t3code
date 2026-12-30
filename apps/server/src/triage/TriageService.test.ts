@@ -252,7 +252,7 @@ it.effect(
         failure: {
           class: "provider_error",
           code: "engine_failed",
-          message: "Board loop halted",
+          message: "Goal orchestration halted",
           retryable: false,
         },
       };
@@ -303,7 +303,7 @@ it.effect(
           items: [
             {
               tag: "BoardDefect",
-              location: "board-loop.ts:88",
+              location: "goal-orchestration.ts:88",
               count: 3,
               lastAt: "2026-12-14T01:59:00.000Z",
             },
@@ -319,7 +319,10 @@ it.effect(
               status: "failed",
               startedAt: "2026-12-14T01:58:00.000Z",
               finishedAt: "2026-12-14T01:59:00.000Z",
-              error: { code: "engine_failed", detail: { text: "Board loop halted", cut: false } },
+              error: {
+                code: "engine_failed",
+                detail: { text: "Goal orchestration halted", cut: false },
+              },
               events: [],
               eventsCut: false,
               failedSpans: [
@@ -442,7 +445,7 @@ it.effect(
       assert.include(context, "## Target thread");
       assert.include(context, "Board card stalled");
       assert.include(context, "ca-session-42");
-      assert.include(context, "Board loop halted");
+      assert.include(context, "Goal orchestration halted");
       assert.include(context, "## Context-agent evidence bundle");
       assert.include(context, "BoardDefect");
       assert.include(context, "Board.tick > Verifier.check");

@@ -47,7 +47,7 @@ const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard
   goal: { statement: "Ship it", status: "active" },
   running: true,
   paused: false,
-  loop: "healthy",
+  orchestration: "healthy",
   plannerStalled: false,
   targetBranch: null,
   merge: null,
@@ -108,7 +108,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
   const notices = boardNotices(
     board({
       paused: true,
-      loop: "stopped",
+      orchestration: "stopped",
       plannerStalled: true,
       unjudgedVerifications: 2,
       merge: { state: "verify_failed", note: "Tests fail", url: "https://example.com/pr/1" },
@@ -118,7 +118,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
     notices.map((notice) => [notice.kind, notice.warning, notice.answer?.command._tag ?? null]),
   ).toEqual([
     ["paused", false, null],
-    ["loop", true, "RestartLoop"],
+    ["orchestration", true, "RestartOrchestration"],
     ["planner", true, null],
     ["unjudged", true, "RerunUnjudgedVerifications"],
     ["merge", false, null],
@@ -127,8 +127,10 @@ it("tells what stands in a board's way in order, with the answer a person can gi
     note: "Tests fail",
     pullRequestUrl: "https://example.com/pr/1",
   });
-  // A loop that tries again by itself needs no restart.
-  expect(boardNotices(board({ loop: "retrying" }))).toMatchObject([{ kind: "loop", answer: null }]);
+  // An orchestration that tries again by itself needs no restart.
+  expect(boardNotices(board({ orchestration: "retrying" }))).toMatchObject([
+    { kind: "orchestration", answer: null },
+  ]);
 });
 
 it("sends each answer to what it stands beside", () => {

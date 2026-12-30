@@ -8,7 +8,7 @@ import {
   ContextAgentBoardAgentRole,
   ContextAgentBoardCard,
   ContextAgentBoardExpectedResult,
-  ContextAgentBoardLoop,
+  ContextAgentGoalOrchestration,
   ContextAgentCardDetails,
   ContextAgentCardFailure,
   ContextAgentCardStop,
@@ -106,7 +106,7 @@ export const readBoardAgents = sessionReader(
   ReadableItems(EngineBoardAgent),
 );
 
-/** A card of the Plan, before what the board loop knows of it joins. */
+/** A card of the Plan, before what Goal orchestration knows of it joins. */
 const EnginePlanCard = Schema.Struct({
   ...Struct.omit(ContextAgentBoardCard.fields, ["failures", "stop", "commitSha"]),
   title: TitleText,
@@ -177,7 +177,7 @@ const EngineVerdict = readAs(
   ({ note, files }) => note ?? listed(files),
 );
 
-/** Why the loop stopped or delayed a card, with whatever explains it. */
+/** Why Goal orchestration stopped or delayed a card, with whatever explains it. */
 const EngineCardStop = readAs(
   Schema.Struct({
     type: CaseName(ContextAgentCardStopReason, { DeadLettered: "unreadable" }),
@@ -219,14 +219,14 @@ const EngineMerge = readAs(
   ({ type, url, files, verdict }) => ({ state: type, url, note: listed(files) ?? verdict }),
 );
 
-/** The Goal's board loop; one that does not run says only that. */
+/** Goal orchestration; one that does not run says only that. */
 const EngineRunningBoard = Schema.Struct({
   active: Schema.Boolean,
   goalInstanceId: AbsentAsNull(Schema.String),
-  /** A loop that ran out of retries or hit a bug stops alike: a person restarts it. */
-  loop: OmittedWhenNull(
+  /** An orchestration that ran out of retries or hit a bug stops alike: a person restarts it. */
+  orchestration: OmittedWhenNull(
     Schema.Struct({
-      type: CaseName(ContextAgentBoardLoop, { Exhausted: "stopped", Defected: "stopped" }),
+      type: CaseName(ContextAgentGoalOrchestration, { Exhausted: "stopped", Defected: "stopped" }),
     }),
   ),
   plannerStalled: AbsentAsFalse,

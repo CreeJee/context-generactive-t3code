@@ -131,9 +131,9 @@ export const REOPEN_SPEC_ANSWER: BoardAnswer = {
   primary: false,
 };
 
-const RESTART_LOOP_ANSWER: BoardAnswer = {
-  label: msg({ context: "restarts a context-agent board's stopped loop" })`Restart`,
-  command: ContextAgentCommand.cases.RestartLoop.make({}),
+const RESTART_ORCHESTRATION_ANSWER: BoardAnswer = {
+  label: msg({ context: "restarts a context-agent board's stopped orchestration" })`Restart`,
+  command: ContextAgentCommand.cases.RestartOrchestration.make({}),
   primary: false,
 };
 
@@ -161,9 +161,9 @@ export function domainQuestionAnswer(
   };
 }
 
-/** Something about the board's loop, its planner or the Goal's merge that a person needs to know. */
+/** Something about the Goal's orchestration, its planner or the Goal's merge that a person needs to know. */
 export interface BoardNotice {
-  readonly kind: "paused" | "loop" | "planner" | "all_held" | "unjudged" | "merge";
+  readonly kind: "paused" | "orchestration" | "planner" | "all_held" | "unjudged" | "merge";
   readonly text: string | Msg;
   /** Whether it keeps the board from going on. */
   readonly warning: boolean;
@@ -189,17 +189,20 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       }),
     );
   }
-  if (board.loop === "retrying") {
-    notices.push(
-      boardNotice({ kind: "loop", text: msg("The board hit errors and is trying again.") }),
-    );
-  }
-  if (board.loop === "stopped") {
+  if (board.orchestration === "retrying") {
     notices.push(
       boardNotice({
-        kind: "loop",
+        kind: "orchestration",
+        text: msg("The board hit errors and is trying again."),
+      }),
+    );
+  }
+  if (board.orchestration === "stopped") {
+    notices.push(
+      boardNotice({
+        kind: "orchestration",
         text: msg("The board stopped after repeated errors and waits for a restart."),
-        answer: RESTART_LOOP_ANSWER,
+        answer: RESTART_ORCHESTRATION_ANSWER,
       }),
     );
   }
