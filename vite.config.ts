@@ -555,6 +555,15 @@ export default defineConfig({
     overrides: [
       {
         files: [
+          "packages/provider-context-agent/src/**/*.{ts,tsx}",
+          "{apps,packages}/*/src/**/{contextAgent,context-agent}/**/*.{ts,tsx}",
+          "{apps,packages}/*/src/**/*{ContextAgent,contextAgent}*.{ts,tsx}",
+        ],
+        excludeFiles: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+        rules: { "t3code/no-retired-vocabulary": "error" },
+      },
+      {
+        files: [
           "**/*.{test,spec,story,testkit}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
           "**/{test,tests,testing,testkit,testUtils}/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         ],

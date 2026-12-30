@@ -21,14 +21,15 @@ A **Subscription Account (구독 계정)** lets the user sign in to a provider s
 
 | Term                   | Avoid            | Meaning                                                                                                                                                    |
 | ---------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Run`                  | `Turn`           | One execution tracked by `runId` within a conversation. A Run can include multiple model and tool calls. Describe the work or wait in user-facing text.    |
 | `Statement`            | `Turn`           | One contribution from a user or assistant. Tool calls and results count as Messages only.                                                                  |
 | `Message`              | —                | One conversation record, including a Statement, tool call or tool result. An Engine Message to Model reports engine events without granting user approval. |
 | `Steering message`     | `urgent message` | Redirects ongoing work. It can interrupt answer generation. A tool call already in progress finishes before the message takes effect.                      |
-| `Queued message`       | `held message`   | Waits for a tool boundary or the next Run without interrupting answer generation.                                                                          |
+| `Queued message`       | `held message`   | Waits for a tool boundary or the next execution without interrupting answer generation.                                                                    |
 | `Workspace Checkpoint` | —                | A snapshot of the workspace before a file change. It supports restoring files. Use Spec Approval and Goal Merge Review for decisions.                      |
 | `Execution slot`       | —                | One place occupied by an active call or workflow. The concurrency limit caps active work of that kind. Queue capacity caps waiting work.                   |
 
+The engine uses `sessionId` for a conversation and a fresh `runId` for each execution within it.
+One conversation can have many executions. Keep both identifiers at the boundary.
 `Turn` stays only at upstream T3 Code and `ProviderAdapter` protocol boundaries.
 
 ## Goal words, in Korean and English
@@ -71,8 +72,12 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 | Goal 태스크 재조정  | `Goal Task Reconciliation`     | `goal_task_reconciliation`   | —                                    | The planner adapts affected Goal tasks to a changed Domain Question answer while the Goal can still accept it.                                                                           |
 | 검증                | `Verification`                 | `verification`               | 확인, `Check` (for this meaning)     | Compare the work with its criteria. A Goal task is checked against its acceptance criteria and the whole Goal against its expected results and constraints.                              |
 
-`Outcome` is avoided for every meaning, so it never has to be told apart from an expected result: how
-a command, an attempt or a message ended is its `Result`.
+Use `GoalTask` for planned work and `GoalTaskAttempt` for one attempt. Avoid treating `Run` or
+`Step` as additional units of work (`GoalRun`, `GoalTaskRun`, `PlanStep`). Use `GoalOrchestration`
+for coordination and a durable workflow for recovery. Avoid `RunLoop` for either.
+Use `ExpectedResult` for a Goal requirement and `Result` for how a command or attempt ended.
+Avoid `Outcome` except where an external protocol requires it. Ordinary language such as
+“run tests”, “step by step” and “resume” is fine.
 
 ## Two-layer wiki, questions, and decisions
 
