@@ -177,9 +177,9 @@ const goalBoard = (
     plannerStalled,
     allGoalTasksSuspended,
     unverifiedCount:
-      runningBoard.unjudgedGoalTasks.length +
-      runningBoard.unjudgedExpectedResults.length +
-      (runningBoard.unjudgedGoal === null ? 0 : 1),
+      runningBoard.unverifiedGoalTasks.length +
+      runningBoard.unverifiedExpectedResults.length +
+      (runningBoard.unverifiedGoal === null ? 0 : 1),
     stageOnly: goalState?.stageOnly ?? false,
     planStatus: plan?.status ?? goalState?.planStatus ?? null,
     targetBranch: mergeSettings?.targetBranch ?? null,

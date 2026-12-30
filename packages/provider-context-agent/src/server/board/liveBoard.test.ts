@@ -948,7 +948,7 @@ describe("context-agent board feed", () => {
           orchestration: { type: "Exhausted", error: "BoardStorageFailed" },
           plannerStalled: true,
           goalPaused: true,
-          unjudgedExpectedResults: [],
+          unverifiedExpectedResults: [],
         };
         const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
@@ -1070,13 +1070,13 @@ describe("context-agent board feed", () => {
           active: true,
           goalInstanceId: "goal-1",
           allGoalTasksSuspended: true,
-          unjudgedGoalTasks: [
+          unverifiedGoalTasks: [
             { goalTaskId: "c1", failure: { type: "NoVerdict" }, needsUser: false },
           ],
-          unjudgedExpectedResults: [
+          unverifiedExpectedResults: [
             { expectedResultId: "o1", failure: { type: "NoVerdict" }, needsUser: false },
           ],
-          unjudgedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
+          unverifiedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
           goalTasks: [
             { goalTaskId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" },
           ],
@@ -1167,7 +1167,7 @@ describe("context-agent board feed", () => {
           orchestration: { type: "Healthy" },
           plannerStalled: false,
           goalPaused: false,
-          unjudgedExpectedResults: [],
+          unverifiedExpectedResults: [],
         };
         engine.state.decisions = [
           {
@@ -1702,7 +1702,7 @@ describe("context-agent board feed", () => {
       }),
   );
 
-  it.effect("sends RerunUnjudgedVerifications and accepts { rerun: true }", () =>
+  it.effect("sends RetryVerification and accepts { rerun: true }", () =>
     Effect.gen(function* () {
       const sent: Array<{ readonly path: string; readonly body: unknown }> = [];
       const client = HttpClient.make((request) =>
@@ -1722,13 +1722,11 @@ describe("context-agent board feed", () => {
           client,
           "http://engine.test",
           SESSION,
-          EngineRunningBoardCommand.cases.RerunUnjudgedVerifications.make({}),
+          EngineRunningBoardCommand.cases.RetryVerification.make({}),
         ),
         "applied",
       );
-      assert.deepEqual(sent, [
-        { path: "running-board", body: { type: "RerunUnjudgedVerifications" } },
-      ]);
+      assert.deepEqual(sent, [{ path: "running-board", body: { type: "RetryVerification" } }]);
     }),
   );
 });

@@ -171,7 +171,7 @@ export const EngineRunningBoardCommand = JsonTaggedUnion({
   Suspend: { goalTaskId: Schema.String },
   Resume: { goalTaskId: Schema.String },
   RestartOrchestration: {},
-  RerunUnjudgedVerifications: {},
+  RetryVerification: {},
 });
 export type EngineRunningBoardCommand = typeof EngineRunningBoardCommand.Type;
 const encodeRunningBoardCommand = Schema.encodeEffect(EngineRunningBoardCommand);
@@ -182,7 +182,7 @@ const nameOfRunningBoardCommand = EngineRunningBoardCommand.match({
   Suspend: goalTaskChange,
   Resume: goalTaskChange,
   RestartOrchestration: () => "the restart",
-  RerunUnjudgedVerifications: () => "the rerun of the unjudged verifications",
+  RetryVerification: () => "the verification retry",
 });
 
 /** A change was applied, or stored for the Goal's planner; what restarts Goal orchestration always applies. */
@@ -201,8 +201,8 @@ const readRunningBoardChange = readCommandAnswer(
 );
 
 /**
- * Approves, cancels, suspends or resumes a Goal task, restarts Goal orchestration, or reruns verifications
- * that ended without a verdict. The Goal's planner reconciles a change to a running Goal task, which is
+ * Approves, cancels, suspends or resumes a Goal task, restarts Goal orchestration, or retries verification
+ * when it ended without a result. The Goal's planner reconciles a change to a running Goal task, which is
  * only `requested` until then.
  */
 export const changeRunningBoard = (

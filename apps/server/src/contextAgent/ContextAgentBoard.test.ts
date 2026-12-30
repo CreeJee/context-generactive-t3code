@@ -252,7 +252,7 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
         if (path === "/running-board" && (raw?.type === "Suspend" || raw?.type === "Resume")) {
           return answer({ type: "Applied", state: {} });
         }
-        if (path === "/running-board" && raw?.type === "RerunUnjudgedVerifications") {
+        if (path === "/running-board" && raw?.type === "RetryVerification") {
           return answer({ rerun: true });
         }
         if (path === "" && raw?.type === "Move") {
@@ -396,7 +396,7 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
           },
         },
         { path: "/running-board", body: null },
-        { path: "/running-board", body: { type: "RerunUnjudgedVerifications" } },
+        { path: "/running-board", body: { type: "RetryVerification" } },
       ]);
     }).pipe(Effect.provide(boardLayer));
   }),

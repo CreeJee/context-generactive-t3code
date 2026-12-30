@@ -266,10 +266,10 @@ const EngineRunningBoard = Schema.Struct({
   plannerStalled: AbsentAsFalse,
   goalPaused: AbsentAsFalse,
   allGoalTasksSuspended: AbsentAsFalse,
-  unjudgedGoalTasks: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
-  unjudgedExpectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
-  /** Set while the Goal's own verification waits without a verdict. */
-  unjudgedGoal: AbsentAsNull(Schema.Unknown),
+  unverifiedGoalTasks: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
+  unverifiedExpectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
+  /** Set while Goal verification ended without a result. */
+  unverifiedGoal: AbsentAsNull(Schema.Unknown),
   mergeSettings: AbsentAsNull(
     Schema.Struct({
       targetBranch: AbsentAsNull(Schema.String),

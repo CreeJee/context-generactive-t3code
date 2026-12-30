@@ -229,7 +229,7 @@ const make = Effect.gen(function* () {
         ),
       RetryVerification: () =>
         Effect.as(
-          change(runningBoard.RerunUnjudgedVerifications.make({})),
+          change(runningBoard.RetryVerification.make({})),
           results.VerificationRetryRequested.make({}),
         ),
       SuspendGoalTask: ({ goalTaskId }) =>

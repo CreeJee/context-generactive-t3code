@@ -142,6 +142,6 @@
   },
   "plannerStalled": false,
   "goalPaused": false,
-  "unjudgedGoalTasks": [],
-  "unjudgedExpectedResults": []
+  "unverifiedGoalTasks": [],
+  "unverifiedExpectedResults": []
 }
