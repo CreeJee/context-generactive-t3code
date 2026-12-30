@@ -386,7 +386,7 @@ export const knowledgeTrackingStatus = (
     Running: ({ phase, done, total, topicsAdded, correctionsAdded, failedInRun }) => ({
       text: resolve(
         phase === "indexing"
-          ? msg("Indexing lexical & vector backlog…")
+          ? msg("Preparing memory search…")
           : msg`Tracking provenance: ${{ done: done.toLocaleString() }} / ${{ total: total.toLocaleString() }} statements`,
       ),
       found: resolve(

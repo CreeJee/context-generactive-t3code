@@ -8853,7 +8853,7 @@
   "6a7b1d586c097755": "Calls tools",
   "97ad84ed640abf56": ["Backlog ready: ", ["count"], " statements waiting to be tracked."],
   "8aa0816d58138f1f": "All eligible user statements are queued and tracked.",
-  "8a61e35b9fc2d75d": "Indexing lexical & vector backlog…",
+  "ea0a4c0b805aed9f": "Préparation de la recherche dans la mémoire…",
   "8483169601175b62": ["Tracking provenance: ", ["done"], " / ", ["total"], " statements"],
   "fadaab3ec1ce0d75": ["+", ["topics"], " topics · +", ["corrections"], " corrections · ", ["failed"], " failed"],
   "781d0b9f7d305cd4": ["Last run processed ", ["processed"], " statements (+", ["topics"], " topics, +", ["corrections"], " corrections, ", ["failed"], " failed)."],

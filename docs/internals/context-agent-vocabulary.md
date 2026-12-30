@@ -15,6 +15,8 @@ LLM wiki, and project vocabulary). Upstream T3 Code base terms live in
 Linked Git worktree dev servers stay isolated in `<worktree>/.t3/userdata` (outranking
 `T3CODE_HOME`) so they never touch the live install.
 
+A **Subscription Account (구독 계정)** lets the user sign in to a provider such as ChatGPT or Claude to use its models. A **Compatible endpoint (호환 엔드포인트)** connects through a server address and credentials the user registers.
+
 ## Execution
 
 | Term                   | Avoid            | Meaning                                                                                                                                                    |
@@ -97,6 +99,7 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 
 - **Memory Node (메모리 노드)** is one record in the memory graph, such as a Statement, tool call, tool result, note, topic or Plan version.
 - **Memory Edge (메모리 엣지)** is a directed relationship between two nodes. A correction points to the Statement it corrects.
+- **Memory Search Index (메모리 검색 색인)** lets the engine find memory nodes by matching words in the text index or by comparing meanings in the vector index.
 - **Memory Batch Wiki Drafting (메모리 배치 위키 초안 작성)** gathers memory nodes into a WikiProposal. Indexing and tracking topics and corrections run separately. Only approval applies the proposal to Wiki Base.
 
 ### Names on the wire
