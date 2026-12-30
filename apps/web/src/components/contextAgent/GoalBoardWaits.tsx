@@ -22,17 +22,17 @@ import type {
   ContextAgentGoalBoard,
   ContextAgentDomainQuestions,
   ContextAgentGoalWiki,
-  ContextAgentPreReleaseBriefing,
+  ContextAgentGoalMergeBriefing,
   ContextAgentToolApproval,
 } from "@t3tools/contracts/contextAgentBoard";
 import { useGT, useMessages } from "gt-react";
 import { ShieldQuestionIcon } from "lucide-react";
 
 import { BoardAnswers, type GoalBoardAccess } from "./GoalBoardAnswers";
-import { PreReleaseBriefingBlock } from "./GoalBoardBriefing";
+import { GoalMergeBriefingBlock } from "./GoalBoardBriefing";
 import { WikiSpecPrompt } from "./GoalBoardWiki";
 
-/** What the decision asks, plus the details of Goal checkpoint ② or of the spec verification. */
+/** What the decision asks, plus the details of Goal merge review or of the spec verification. */
 function DecisionDetail({
   decision,
   questions,
@@ -40,7 +40,7 @@ function DecisionDetail({
 }: {
   readonly decision: ContextAgentDeveloperDecision;
   readonly questions?: ContextAgentDomainQuestions | undefined;
-  readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+  readonly briefing?: ContextAgentGoalMergeBriefing | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -67,7 +67,7 @@ function DecisionDetail({
         </div>
       )}
       {mergeReview === null ? null : (
-        <PreReleaseBriefingBlock briefing={briefing} questions={questions} review={mergeReview} />
+        <GoalMergeBriefingBlock briefing={briefing} questions={questions} review={mergeReview} />
       )}
     </div>
   );
@@ -78,7 +78,7 @@ export function DecisionPrompt(
   props: GoalBoardAccess & {
     readonly decision: ContextAgentDeveloperDecision;
     readonly questions?: ContextAgentDomainQuestions | undefined;
-    readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+    readonly briefing?: ContextAgentGoalMergeBriefing | undefined;
   },
 ) {
   const { decision } = props;
@@ -169,7 +169,7 @@ function StagedPlanPrompt(props: GoalBoardAccess) {
 }
 
 /**
- * What waits for a person outside the Goal task list: Goal checkpoint ① spec review, the agents' tool calls,
+ * What waits for a person outside the Goal task list: Goal spec review, the agents' tool calls,
  * and decisions about the Goal itself or a Goal task no longer on the Plan.
  */
 export function WaitingSection(
@@ -180,7 +180,7 @@ export function WaitingSection(
     readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
     readonly wiki?: ContextAgentGoalWiki | undefined;
     readonly questions?: ContextAgentDomainQuestions | undefined;
-    readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+    readonly briefing?: ContextAgentGoalMergeBriefing | undefined;
   },
 ) {
   const gt = useGT();

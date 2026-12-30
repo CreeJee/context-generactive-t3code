@@ -1,7 +1,7 @@
 /**
  * What web and mobile both show on a context-agent thread's Goal board beside its labels: the
  * answers a person can give, each with the command it sends, the board's notices, and the texts of
- * its Goal tasks, wiki, domain questions and pre-release briefing. Each app draws them in its own
+ * its Goal tasks, wiki, domain questions and Goal merge briefing. Each app draws them in its own
  * components.
  */
 import {
@@ -13,7 +13,7 @@ import {
   type ContextAgentGoalBoard,
   type ContextAgentDomainQuestions,
   type ContextAgentGoalWiki,
-  type ContextAgentPreReleaseBriefing,
+  type ContextAgentGoalMergeBriefing,
   type ContextAgentToolApproval,
   type ContextAgentWikiAdr,
   ContextAgentWikiConflict,
@@ -125,7 +125,7 @@ export const START_BOARD_ANSWER: BoardAnswer = {
 
 export const APPROVE_SPEC_ANSWER: BoardAnswer = {
   label: msg({
-    context: "locks a context-agent Goal's wiki spec (Goal checkpoint 1)",
+    context: "locks a context-agent Goal's wiki spec",
   })`Approve spec`,
   command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
   primary: true,
@@ -426,18 +426,18 @@ export const asksGoalMergeReview = (
 ): boolean => decisions.some((decision) => goalMergeReviewQuestion(decision.question) !== null);
 
 /** Whether the briefing says anything yet. */
-export const hasBriefingToShow = (briefing: ContextAgentPreReleaseBriefing): boolean =>
+export const hasBriefingToShow = (briefing: ContextAgentGoalMergeBriefing): boolean =>
   briefing.assumptions.length > 0 || briefing.summaryMarkdown.trim() !== "";
 
-export interface PreReleaseBriefingSources {
-  readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+export interface GoalMergeBriefingSources {
+  readonly briefing?: ContextAgentGoalMergeBriefing | undefined;
   readonly questions?: ContextAgentDomainQuestions | undefined;
   /** The counts the decision asked with, for a board read without the briefing itself. */
   readonly review?: NonNullable<ReturnType<typeof goalMergeReviewQuestion>> | undefined;
 }
 
-/** The pre-release briefing in words; a note stands where there is nothing to list. */
-export interface PreReleaseBriefingText {
+/** The Goal merge briefing in words; a note stands where there is nothing to list. */
+export interface GoalMergeBriefingText {
   readonly wikiChanges: string;
   /** Those built with their default choice come first: nobody has chosen them yet. */
   readonly questions: ReadonlyArray<{ readonly id: string; readonly line: string }>;
@@ -450,10 +450,10 @@ export interface PreReleaseBriefingText {
   readonly assumptionsNote: string;
 }
 
-export function preReleaseBriefingText(
-  { briefing, questions, review }: PreReleaseBriefingSources,
+export function goalMergeBriefingText(
+  { briefing, questions, review }: GoalMergeBriefingSources,
   resolve: M = mSource,
-): PreReleaseBriefingText {
+): GoalMergeBriefingText {
   const summary = briefing?.summaryMarkdown.trim() ?? "";
   const asked = questions?.questions ?? [];
   return {

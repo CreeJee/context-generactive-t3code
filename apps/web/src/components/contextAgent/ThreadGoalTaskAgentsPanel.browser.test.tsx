@@ -657,7 +657,7 @@ it("shows a read-only client what waits, without the answers", async () => {
   }
 });
 
-it("handles Goal checkpoint 1 spec lock/reopen, domain questions, spec verification, and Goal checkpoint 2 briefing", async () => {
+it("handles Goal spec lock/reopen, domain questions, spec verification, and Goal merge briefing", async () => {
   setup("contextAgent");
   if (state.board === null) throw new Error("set up the board first");
   state.board = {
@@ -800,12 +800,12 @@ it("handles Goal checkpoint 1 spec lock/reopen, domain questions, spec verificat
   };
 
   await using screen = await render(<ThreadWithPanel />);
-  // 1 approval Goal task + 2 decisions + 1 Goal checkpoint 1 draft wiki spec = 4 waiting.
+  // 1 approval Goal task + 2 decisions + 1 draft Goal spec = 4 waiting.
   await expect.element(screen.getByRole("button", { name: "Board 4 waiting" })).toBeVisible();
   await screen.getByRole("button", { name: /^Board/ }).click();
   const board = screen.getByRole("region", { name: "Board" });
 
-  // Goal checkpoint ① approve spec in Waiting for you.
+  // Approve the Goal spec in Waiting for you.
   const waiting = board.getByRole("region", { name: "Waiting for you" });
   await expect
     .element(
@@ -858,7 +858,7 @@ it("handles Goal checkpoint 1 spec lock/reopen, domain questions, spec verificat
   expect(specDecision.getByRole("button", { name: /skip|bypass/i }).all()).toHaveLength(0);
   await specDecision.getByRole("button", { name: "Redesign the code" }).click();
 
-  // Goal checkpoint ② GoalMergeReview shows non-code briefing and merge/rework controls.
+  // GoalMergeReview shows non-code briefing and merge/rework controls.
   const releaseDecision = waiting.getByRole("group", {
     name: "Goal Merge Review (main)",
   });

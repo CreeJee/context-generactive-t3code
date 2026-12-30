@@ -154,7 +154,7 @@ describe("context-agent Goal waits", () => {
     assert.isNull(attentionFor(shell, []));
   });
 
-  it("tells once when a non-empty draft wiki spec becomes ready for Goal checkpoint 1", () => {
+  it("tells once when a non-empty draft wiki spec becomes ready for Goal spec approval", () => {
     const emptyWiki = {
       overlayStatus: "draft" as const,
       hasSpec: false,

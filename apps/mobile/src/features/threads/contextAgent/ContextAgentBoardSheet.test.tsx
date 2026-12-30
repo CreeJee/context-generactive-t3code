@@ -248,7 +248,7 @@ it("shows a read-only client what waits, without the answers", () => {
   }
 });
 
-it("renders Goal checkpoint 1, domain questions, a spec verification decision and Goal checkpoint 2 briefing", async () => {
+it("renders Goal spec approval, domain questions, a spec verification decision and Goal merge briefing", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",

@@ -24,7 +24,7 @@ import {
   ContextAgentGoalStatus,
   ContextAgentGoalWiki,
   ContextAgentPlanStatus,
-  ContextAgentPreReleaseBriefing,
+  ContextAgentGoalMergeBriefing,
   ContextAgentReadError,
   ContextAgentToolApproval,
   ContextAgentTranscriptMessage,
@@ -532,7 +532,7 @@ const keysOf = (...changes: ReadonlyArray<ReadonlyArray<{ readonly key: string }
 const EngineGoalWiki = readAs(
   Schema.Struct({
     goalInstanceId: AbsentAsNull(Schema.String),
-    overlayStatus: ContextAgentPreReleaseBriefing.fields.overlayStatus,
+    overlayStatus: ContextAgentGoalMergeBriefing.fields.overlayStatus,
     view: Schema.Struct({
       domainPages: ReadableItems(EngineDomainPage),
       knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
@@ -613,23 +613,23 @@ export type EngineDomainQuestions = typeof EngineDomainQuestions.Type;
 /** The Goal's Domain Questions, their copy texts and answers. */
 export const readQuestions = goalReader("questions", EngineDomainQuestions);
 
-const EnginePreReleaseBriefing = readAs(
+const EngineGoalMergeBriefing = readAs(
   Schema.Struct({
-    ...Struct.omit(ContextAgentPreReleaseBriefing.fields, ["summaryMarkdown"]),
+    ...Struct.omit(ContextAgentGoalMergeBriefing.fields, ["summaryMarkdown"]),
     goalInstanceId: AbsentAsNull(Schema.String),
     wikiDiff: Schema.Struct({ summaryMarkdown: MarkdownText }),
     assumptions: ReadableItems(EngineAgentAssumption),
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),
-    briefing: ContextAgentPreReleaseBriefing,
+    briefing: ContextAgentGoalMergeBriefing,
   }),
   ({ goalInstanceId, wikiDiff: { summaryMarkdown }, ...briefing }) => ({
     goalInstanceId,
     briefing: { ...briefing, summaryMarkdown },
   }),
 );
-export type EnginePreReleaseBriefing = typeof EnginePreReleaseBriefing.Type;
+export type EngineGoalMergeBriefing = typeof EngineGoalMergeBriefing.Type;
 
 /** What the Goal changes before it merges, without code diffs. */
-export const readBriefing = goalReader("briefing", EnginePreReleaseBriefing);
+export const readBriefing = goalReader("briefing", EngineGoalMergeBriefing);

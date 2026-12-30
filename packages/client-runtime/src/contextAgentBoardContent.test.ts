@@ -21,7 +21,7 @@ import {
   decisionAnswers,
   decisionsWithoutGoalTask,
   domainQuestionAnswer,
-  preReleaseBriefingText,
+  goalMergeBriefingText,
 } from "./contextAgentBoardContent.ts";
 import {
   BoardCommandResult,
@@ -195,7 +195,7 @@ it("lists the briefing's open questions first, and falls back to the counts it w
     },
   });
   const open = question({ questionId: "q2", number: 2 });
-  const text = preReleaseBriefingText({
+  const text = goalMergeBriefingText({
     briefing: {
       overlayStatus: "approved",
       summaryMarkdown: " Adds one rule ",
@@ -225,13 +225,13 @@ it("lists the briefing's open questions first, and falls back to the counts it w
   expect(text.questions[1]?.line).toContain("-> gone (");
   expect(text.assumptions[0]?.detail).toMatch(/^The database stores UTC \(.+ · c1\)$/);
 
-  const counts = preReleaseBriefingText({
+  const counts = goalMergeBriefingText({
     review: { ...GOAL_MERGE_REVIEW },
   });
   expect(counts.wikiChanges).toBe("2 domain changes, 1 ADR changes, 0 vocabulary changes.");
   expect(counts.questionsNote).toBe("4 built with default choices.");
   expect(counts.assumptionsNote).toBe("5 minor assumptions recorded.");
-  expect(preReleaseBriefingText({}).wikiChanges).toBe("No wiki changes.");
+  expect(goalMergeBriefingText({}).wikiChanges).toBe("No wiki changes.");
 });
 
 it("reads what became of a command, and where a message went", () => {

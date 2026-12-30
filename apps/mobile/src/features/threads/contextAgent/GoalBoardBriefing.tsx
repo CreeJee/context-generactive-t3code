@@ -1,11 +1,11 @@
 import {
   hasBriefingToShow,
-  type PreReleaseBriefingSources,
-  preReleaseBriefingText,
+  type GoalMergeBriefingSources,
+  goalMergeBriefingText,
 } from "@t3tools/client-runtime/context-agent-board-content";
 import type {
   ContextAgentDomainQuestions,
-  ContextAgentPreReleaseBriefing,
+  ContextAgentGoalMergeBriefing,
 } from "@t3tools/contracts/contextAgentBoard";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
@@ -13,11 +13,11 @@ import { View } from "react-native";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { GoalBoardFold } from "./GoalBoardFold";
 
-/** Goal checkpoint ② briefing without code diffs: wiki diff, questions/defaults, and minor assumptions. */
-export function PreReleaseBriefingBlock(props: PreReleaseBriefingSources) {
+/** Goal merge briefing without code diffs: wiki diff, questions/defaults, and minor assumptions. */
+export function GoalMergeBriefingBlock(props: GoalMergeBriefingSources) {
   const gt = useGT();
   const m = useMessages();
-  const text = preReleaseBriefingText(props, m);
+  const text = goalMergeBriefingText(props, m);
   return (
     <View className="gap-2.5 rounded-xl border border-border/60 bg-subtle p-3">
       <View className="gap-1">
@@ -63,12 +63,12 @@ export function PreReleaseBriefingBlock(props: PreReleaseBriefingSources) {
   );
 }
 
-/** Expandable Pre-Release Briefing shown on the mobile sheet when no Goal task's decision shows it. */
-export function PreReleaseBriefingSection({
+/** Expandable Goal Merge Briefing shown on the mobile sheet when no Goal task's decision shows it. */
+export function GoalMergeBriefingSection({
   briefing,
   questions,
 }: {
-  readonly briefing: ContextAgentPreReleaseBriefing;
+  readonly briefing: ContextAgentGoalMergeBriefing;
   readonly questions?: ContextAgentDomainQuestions | undefined;
 }) {
   const gt = useGT();
@@ -77,12 +77,12 @@ export function PreReleaseBriefingSection({
     <View className="gap-1">
       <GoalBoardFold
         label={gt({
-          context: "heading of the pre-release briefing on the Goal board",
-        })`Pre-release briefing`}
+          context: "heading of the Goal merge briefing on the Goal board",
+        })`Goal Merge Briefing`}
         count={briefing.assumptions.length}
         startsOpen={false}
       >
-        <PreReleaseBriefingBlock briefing={briefing} questions={questions} />
+        <GoalMergeBriefingBlock briefing={briefing} questions={questions} />
       </GoalBoardFold>
     </View>
   );

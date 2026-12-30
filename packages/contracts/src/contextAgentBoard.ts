@@ -299,7 +299,7 @@ export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
     extractedSignature: Schema.String,
     rejectionReason: Schema.String,
   }),
-  /** Goal checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
+  /** Goal merge review: Goal passed verification and stops for Goal merge briefing review. */
   Schema.TaggedStruct("GoalMergeReview", {
     targetBranch: Schema.String,
     protectedBranch: Schema.Boolean,
@@ -589,13 +589,13 @@ export const ContextAgentAgentAssumption = Schema.Struct({
 });
 export type ContextAgentAgentAssumption = typeof ContextAgentAgentAssumption.Type;
 
-export const ContextAgentPreReleaseBriefing = Schema.Struct({
+export const ContextAgentGoalMergeBriefing = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   summaryMarkdown: Schema.String,
   assumptions: Schema.Array(ContextAgentAgentAssumption),
   canRelease: Schema.Boolean,
 });
-export type ContextAgentPreReleaseBriefing = typeof ContextAgentPreReleaseBriefing.Type;
+export type ContextAgentGoalMergeBriefing = typeof ContextAgentGoalMergeBriefing.Type;
 
 export const ContextAgentBoardSnapshot = Schema.Struct({
   /** The engine conversation the thread runs as. */
@@ -623,8 +623,8 @@ export const ContextAgentBoardSnapshot = Schema.Struct({
   wiki: Schema.optionalKey(ContextAgentGoalWiki),
   /** The Goal's domain questions, copy bundles and answers. Left out on older servers or without a Goal. */
   questions: Schema.optionalKey(ContextAgentDomainQuestions),
-  /** The Goal's pre-release briefing without code diffs. Left out on older servers or without a Goal. */
-  briefing: Schema.optionalKey(ContextAgentPreReleaseBriefing),
+  /** The Goal merge briefing without code diffs. Left out on older servers or without a Goal. */
+  briefing: Schema.optionalKey(ContextAgentGoalMergeBriefing),
 });
 export type ContextAgentBoardSnapshot = typeof ContextAgentBoardSnapshot.Type;
 
@@ -751,7 +751,7 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("ResumeGoalTask", { goalTaskId: Schema.String }),
   /** Approves a staged `ready` Plan (`/goal --stage`) and starts the Goal board. */
   Schema.TaggedStruct("StartBoard", {}),
-  /** Goal checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
+  /** Goal spec approval locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
   Schema.TaggedStruct("ApproveWikiOverlay", {}),
   /** Reopens an approved wiki Overlay back to `draft`. */
   Schema.TaggedStruct("ReopenWikiOverlay", {}),

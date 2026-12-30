@@ -59,7 +59,7 @@ import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { BoardAnswers, type GoalBoardAccess, InlineBoardAnswer } from "./GoalBoardAnswers";
-import { PreReleaseBriefingSection } from "./GoalBoardBriefing";
+import { GoalMergeBriefingSection } from "./GoalBoardBriefing";
 import { GoalBoardFold } from "./GoalBoardFold";
 import { QuestionsSection } from "./GoalBoardQuestions";
 import { GoalTaskApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
@@ -521,7 +521,7 @@ export function GoalBoardView(props: {
           <QuestionsSection {...context} questions={update.questions} />
         )}
         {update.briefing === undefined || asksGoalMergeReview(decisions) ? null : (
-          <PreReleaseBriefingSection briefing={update.briefing} questions={update.questions} />
+          <GoalMergeBriefingSection briefing={update.briefing} questions={update.questions} />
         )}
         {board.expectedResults.length === 0 ? null : (
           <section aria-labelledby="context-agent-board-expected-results" className="pt-2.5">

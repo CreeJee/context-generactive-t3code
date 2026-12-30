@@ -226,7 +226,7 @@ export const ASSUMPTION_RECORDER_LABELS = {
   goal_task_agent: msg({ context: "who recorded a Goal assumption" })`Goal task agent`,
 } satisfies Record<ContextAgentAgentAssumptionRecorder, string | Msg>;
 
-/** Whether Goal checkpoint ① spec review is ready for the user to approve before Goal tasks run. */
+/** Whether Goal spec review is ready for the user to approve before Goal tasks run. */
 export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
   return wiki?.overlayStatus === "draft" && wiki.hasSpec;
 }

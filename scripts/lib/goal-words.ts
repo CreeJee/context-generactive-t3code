@@ -42,9 +42,9 @@ const OWN_SCREEN_WORDS = [
     korean: /Goal 모델 역할/u,
   },
   {
-    pair: "Goal checkpoint = Goal 체크포인트",
-    english: /\bGoal checkpoints?\b/iu,
-    korean: /Goal 체크포인트/u,
+    pair: "Goal Merge Briefing = Goal 병합 브리핑",
+    english: /\bGoal merge briefings?\b/iu,
+    korean: /Goal 병합 브리핑/u,
   },
   {
     pair: "Goal Task Merge = Goal 태스크 병합",
@@ -61,11 +61,6 @@ const OWN_SCREEN_WORDS = [
     pair: "Goal Branch = Goal 브랜치",
     english: /\bGoal(?:['’]s)? branch(?:es)?\b/iu,
     korean: /Goal 브랜치/u,
-  },
-  {
-    pair: "Goal Task Target Branch = Goal 태스크 대상 브랜치",
-    english: /\bGoal task(?:['’]s)? target branch(?:es)?\b/iu,
-    korean: /Goal 태스크 대상 브랜치/u,
   },
   {
     pair: "Goal Target Branch = Goal 대상 브랜치",
@@ -120,7 +115,7 @@ const OWN_SCREEN_WORDS = [
 
 /** Names Context Agent's own screens avoid for these words, in either language. */
 const AVOIDED_NAMES =
-  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\bboard checkpoints?\b|보드 체크포인트|\bproject schedulers?\b|프로젝트 스케줄러|\bgoal order\b|Goal 순서|\bboard loop\b|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
+  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\b(?:board|goal) checkpoints?\b|(?:보드|Goal) 체크포인트|\bGoal task(?:['’]s)? target branch(?:es)?\b|Goal 태스크 대상 브랜치|\bpre-release briefing\b|배포 전 브리핑|\bproject schedulers?\b|프로젝트 스케줄러|\bgoal order\b|Goal 순서|\bboard loop\b|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
 
 /** A message's words. A value in it is a nested `[name]`, or `[name, "plural", branches]`. */
 const wordsOf = (message: unknown): ReadonlyArray<string> => {
