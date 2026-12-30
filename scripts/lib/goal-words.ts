@@ -81,6 +81,17 @@ const OWN_SCREEN_WORDS = [
     english: /\bGoal task rules?\b/iu,
     korean: /Goal 태스크 규칙/u,
   },
+  {
+    pair: "Plan Verification = Plan 검증",
+    english: /\bPlan verification\b/iu,
+    korean: /Plan 검증/u,
+  },
+  { pair: "Unverified = 미검증", english: /\bunverified\b/iu, korean: /미검증/u },
+  {
+    pair: "Goal Task Reconciliation = Goal 태스크 재조정",
+    english: /\b(?:Goal task reconciliation|reconciling Goal tasks?)\b/iu,
+    korean: /Goal 태스크 재조정/u,
+  },
   { pair: "Goal task = Goal 태스크", english: /\bGoal tasks?\b/iu, korean: /Goal 태스크/u },
   { pair: "Board = 보드", english: /\bboards?\b/iu, korean: /보드/u },
   {
@@ -91,7 +102,7 @@ const OWN_SCREEN_WORDS = [
   {
     pair: "Verification = 검증",
     english: /\bverif(?:y|ies|ied|ying|ications?|iers?)\b/iu,
-    korean: /검증/u,
+    korean: /(?<!미)검증/u,
   },
 ];
 

@@ -111,7 +111,7 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelGoalTask: () => results.GoalTaskCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartOrchestration: () => results.OrchestrationRestarted.make({}),
-        RerunUnjudgedVerifications: () => results.UnjudgedVerificationsRerun.make({}),
+        RetryVerification: () => results.VerificationRetryRequested.make({}),
         SuspendGoalTask: () => results.GoalTaskSuspensionChanged.make({ suspended: true }),
         ResumeGoalTask: () => results.GoalTaskSuspensionChanged.make({ suspended: false }),
         StartBoard: () => results.BoardStarted.make({}),
@@ -952,7 +952,7 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
       stageOnly: false,
       planStatus: "executing",
       allGoalTasksSuspended: true,
-      unjudgedVerifications: 2,
+      unverifiedCount: 2,
     },
   };
   await using suspendedScreen = await render(<ThreadWithPanel />);
@@ -962,13 +962,9 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
       suspendedBoard.getByText("All remaining Goal tasks are suspended: resume one to continue."),
     )
     .toBeVisible();
-  await expect
-    .element(
-      suspendedBoard.getByText("2 verifications ended without a verdict and wait to run again."),
-    )
-    .toBeVisible();
+  await expect.element(suspendedBoard.getByText("2 items remain unverified.")).toBeVisible();
   await suspendedBoard.getByRole("button", { name: "Verify again" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
+    ContextAgentCommand.cases.RetryVerification.make({}),
   );
 });

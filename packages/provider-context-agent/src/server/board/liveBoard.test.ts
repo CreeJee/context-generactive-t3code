@@ -100,7 +100,7 @@ const parserBoard: ContextAgentGoalBoard = {
   orchestration: "healthy",
   plannerStalled: false,
   allGoalTasksSuspended: false,
-  unjudgedVerifications: 0,
+  unverifiedCount: 0,
   stageOnly: false,
   planStatus: "executing",
   targetBranch: null,
@@ -929,7 +929,7 @@ describe("context-agent board feed", () => {
           orchestration: "healthy",
           plannerStalled: false,
           allGoalTasksSuspended: false,
-          unjudgedVerifications: 0,
+          unverifiedCount: 0,
           stageOnly: false,
           planStatus: null,
           targetBranch: null,
@@ -992,7 +992,7 @@ describe("context-agent board feed", () => {
         assert.strictEqual(board?.stageOnly, true);
         assert.strictEqual(board?.planStatus, "ready");
         assert.strictEqual(board?.allGoalTasksSuspended, true);
-        assert.strictEqual(board?.unjudgedVerifications, 3);
+        assert.strictEqual(board?.unverifiedCount, 3);
         assert.strictEqual(board?.goalTasks[0]?.commitSha, "abcdef1234567890");
         yield* Scope.close(scope, Exit.void);
       }),

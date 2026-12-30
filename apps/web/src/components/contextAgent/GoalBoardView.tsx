@@ -91,7 +91,7 @@ const NOTICE_ICONS = {
   orchestration: TriangleAlertIcon,
   planner: TriangleAlertIcon,
   all_goal_tasks_suspended: TriangleAlertIcon,
-  unjudged: TriangleAlertIcon,
+  unverified: TriangleAlertIcon,
   merge: PullRequestGlyph.merged,
 } satisfies Record<BoardNotice["kind"], LucideIcon>;
 

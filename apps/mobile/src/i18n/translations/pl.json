@@ -8962,7 +8962,7 @@
   "9d17f4e06d3d46de": "Cel się zmienił",
   "648fa47624248c7f": "Później wykryto błąd",
   "e9e17c37f3751f27": "Czeka na decyzję planisty",
-  "5d33bd29bad621b2": "Waiting for answer reconciliation",
+  "835a166bfc3f48f0": "Oczekiwanie na uzgodnienie zadań Goala",
   "6a35a61ee15525a2": "Przebieg agenta się nie powiódł.",
   "7786152a7fe49cc8": "Przebieg agenta został przerwany.",
   "df7c5697f8d9544d": "Nie udało się przygotować jej worktree.",
@@ -9148,7 +9148,7 @@
   "a1b760e37ad3bd2f": "Tablica zatrzymała się po powtarzających się błędach i czeka na ponowne uruchomienie.",
   "f52abdefa7e65fce": "Planista się zatrzymał: kilka prób nie osiągnęło żadnego nowego oczekiwanego rezultatu. Wiadomość w tym wątku go wznowi.",
   "61eff5c2395dc993": "Wszystkie pozostałe zadania Goala są wstrzymane: wznów jedno, aby kontynuować.",
-  "082a536478e6e5b2": [["count", "plural", { "one": [["count"], " weryfikacja zakończyła się bez werdyktu i czeka na ponowne uruchomienie."], "other": [["count"], " weryfikacji zakończyło się bez werdyktu i czeka na ponowne uruchomienie."] }]],
+  "a08ba3acea04b9af": [["count", "plural", { "one": ["Do weryfikacji pozostał ", ["count"], " element."], "few": ["Do weryfikacji pozostały ", ["count"], " elementy."], "many": ["Do weryfikacji pozostało ", ["count"], " elementów."], "other": ["Liczba elementów do weryfikacji: ", ["count"], "."] }]],
   "c80f9a47e1923ac2": ["Oczekiwane rezultaty: ", ["expectedResults"]],
   "c9e50c51e47cbded": ["Po ", ["goalTasks"]],
   "22a1561e97bdd750": "Otwórz pull request",
@@ -9209,6 +9209,7 @@
   "f7857e3ae06c1bbd": "Pre-release briefing",
   "282f2ab3923cc460": "Reopen spec",
   "caea1b8e23e312be": "Uruchom ponownie",
+  "f5ad51e3ad32f1d9": "Zweryfikuj ponownie",
   "28d9899638a72c5f": "Domain rules",
   "8e3e8257e86e797b": "ADRs",
   "5018c2aa52a3c717": ["Unikaj: ", ["expressions"]],
@@ -9627,7 +9628,6 @@
   "ca2c0d019ad265ab": "Approve spec",
   "09f903a8a3ff2584": "Czeka na ciebie",
   "c80a9b93413cf966": "Przejrzyj i zatwierdź specyfikację Goala, zanim ruszą jego zadania.",
-  "abfa6fce3e371fe4": "Zweryfikuj ponownie",
   "0e24296d6b4e385e": [["count"], " czeka"],
   "6a99a340253be378": "Otwiera tablicę Goala i agentów jego zadań"
 }

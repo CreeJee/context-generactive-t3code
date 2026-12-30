@@ -8353,7 +8353,7 @@
   "9d17f4e06d3d46de": "L’objectif a changé",
   "648fa47624248c7f": "Cassée par la suite",
   "e9e17c37f3751f27": "En attente de la décision du planificateur",
-  "5d33bd29bad621b2": "Waiting for answer reconciliation",
+  "835a166bfc3f48f0": "En attente du réajustement des tâches du Goal",
   "6a35a61ee15525a2": "L’exécution de l’agent a échoué.",
   "7786152a7fe49cc8": "L’exécution de l’agent a été interrompue.",
   "df7c5697f8d9544d": "Son worktree n’a pas pu être préparé.",
@@ -8539,7 +8539,7 @@
   "a1b760e37ad3bd2f": "Le tableau s’est arrêté après des erreurs répétées et attend un redémarrage.",
   "f52abdefa7e65fce": "Le planificateur s’est arrêté : plusieurs essais n’ont atteint aucun nouveau résultat attendu. Un message dans ce fil le relance.",
   "61eff5c2395dc993": "Toutes les tâches restantes du Goal sont suspendues : reprenez-en une pour continuer.",
-  "082a536478e6e5b2": [["count", "plural", { "one": [["count"], " vérification s’est terminée sans verdict et attend d’être relancée."], "other": [["count"], " vérifications se sont terminées sans verdict et attendent d’être relancées."] }]],
+  "a08ba3acea04b9af": [["count", "plural", { "one": [["count"], " élément reste à vérifier."], "other": [["count"], " éléments restent à vérifier."] }]],
   "c80f9a47e1923ac2": ["Résultats attendus : ", ["expectedResults"]],
   "c9e50c51e47cbded": ["Après ", ["goalTasks"]],
   "22a1561e97bdd750": "Ouvrir la pull request",
@@ -8600,6 +8600,7 @@
   "f7857e3ae06c1bbd": "Pre-release briefing",
   "282f2ab3923cc460": "Reopen spec",
   "caea1b8e23e312be": "Redémarrer",
+  "f5ad51e3ad32f1d9": "Vérifier à nouveau",
   "28d9899638a72c5f": "Domain rules",
   "8e3e8257e86e797b": "ADRs",
   "5018c2aa52a3c717": ["À éviter : ", ["expressions"]],
@@ -9008,7 +9009,6 @@
   "ca2c0d019ad265ab": "Approve spec",
   "09f903a8a3ff2584": "En attente de vous",
   "c80a9b93413cf966": "Relisez et approuvez la spécification du Goal avant l’exécution des tâches du Goal.",
-  "abfa6fce3e371fe4": "Vérifier à nouveau",
   "0e24296d6b4e385e": [["count"], " en attente"],
   "6a99a340253be378": "Ouvre le tableau du Goal et les agents de ses tâches"
 }

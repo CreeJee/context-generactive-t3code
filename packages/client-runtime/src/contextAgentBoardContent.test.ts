@@ -110,7 +110,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
       paused: true,
       orchestration: "stopped",
       plannerStalled: true,
-      unjudgedVerifications: 2,
+      unverifiedCount: 2,
       merge: { state: "verify_failed", note: "Tests fail", url: "https://example.com/pr/1" },
     }),
   );
@@ -120,7 +120,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
     ["paused", false, null],
     ["orchestration", true, "RestartOrchestration"],
     ["planner", true, null],
-    ["unjudged", true, "RerunUnjudgedVerifications"],
+    ["unverified", true, "RetryVerification"],
     ["merge", false, null],
   ]);
   expect(notices.at(-1)).toMatchObject({

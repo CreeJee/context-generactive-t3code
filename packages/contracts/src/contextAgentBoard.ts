@@ -240,8 +240,8 @@ export const ContextAgentGoalBoard = Schema.Struct({
   plannerStalled: Schema.Boolean,
   /** Every unfinished Goal task is suspended or depends on a suspended one; nothing runs until one resumes. */
   allGoalTasksSuspended: Schema.optionalKey(Schema.Boolean),
-  /** Verifications of Goal tasks, expected results, or the Goal that ended without a verdict and wait. */
-  unjudgedVerifications: Schema.optionalKey(NonNegativeInt),
+  /** Verifications of Goal tasks, expected results, or the Goal that ended without a result and wait. */
+  unverifiedCount: Schema.optionalKey(NonNegativeInt),
   /** The Plan stopped at `ready` (`/goal --stage`) and waits for a person to start the board. */
   stageOnly: Schema.optionalKey(Schema.Boolean),
   /** Status of the current Plan; null before one or on older servers. */
@@ -743,8 +743,8 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("AnswerApproval", { approvalId: Schema.String, approved: Schema.Boolean }),
   /** Runs Goal orchestration again after it stopped on repeated errors. */
   Schema.TaggedStruct("RestartOrchestration", {}),
-  /** Runs again the verifications that ended without a verdict. */
-  Schema.TaggedStruct("RerunUnjudgedVerifications", {}),
+  /** Runs again the verifications that ended without a result. */
+  Schema.TaggedStruct("RetryVerification", {}),
   /** Suspends a backlog or ready Goal task so nothing starts it until it is resumed. */
   Schema.TaggedStruct("SuspendGoalTask", { goalTaskId: Schema.String }),
   /** Resumes a suspended Goal task so the board can run it again. */
@@ -755,7 +755,7 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("ApproveWikiOverlay", {}),
   /** Reopens an approved wiki Overlay back to `draft`. */
   Schema.TaggedStruct("ReopenWikiOverlay", {}),
-  /** Records an answer to a Goal domain question (4-A reconciliation). */
+  /** Records an answer to a Goal domain question (Goal Task Reconciliation). */
   Schema.TaggedStruct("AnswerDomainQuestion", {
     questionId: Schema.String,
     choiceId: TrimmedNonEmptyString,
@@ -793,7 +793,7 @@ export const ContextAgentCommandResult = Schema.Union([
   Schema.TaggedStruct("GoalTaskCancelled", { requested: Schema.Boolean }),
   Schema.TaggedStruct("ApprovalAnswered", {}),
   Schema.TaggedStruct("OrchestrationRestarted", {}),
-  Schema.TaggedStruct("UnjudgedVerificationsRerun", {}),
+  Schema.TaggedStruct("VerificationRetryRequested", {}),
   Schema.TaggedStruct("GoalTaskSuspensionChanged", { suspended: Schema.Boolean }),
   Schema.TaggedStruct("BoardStarted", {}),
   Schema.TaggedStruct("WikiOverlayChanged", {

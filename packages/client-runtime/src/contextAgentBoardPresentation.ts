@@ -136,7 +136,7 @@ export const GOAL_TASK_PENDING_REASON_LABELS = {
   })`Waiting for the planner's decision`,
   question_reconciling: msg({
     context: "why a context-agent Goal task stopped",
-  })`Waiting for answer reconciliation`,
+  })`Waiting for Goal task reconciliation`,
 } satisfies Record<ContextAgentGoalTaskPendingReason, string | Msg>;
 
 export const GOAL_TASK_FAILURE_LABELS = {
@@ -241,9 +241,9 @@ export function areAllGoalTasksSuspended(board: ContextAgentGoalBoard | null | u
   return board?.running === true && board.allGoalTasksSuspended === true;
 }
 
-/** How many verifications ended without a verdict on a running board and wait to run again. */
-export function unjudgedVerificationCount(board: ContextAgentGoalBoard | null | undefined): number {
-  return board?.running === true ? Math.max(0, board.unjudgedVerifications ?? 0) : 0;
+/** How many verifications ended without a result on a running board and wait to run again. */
+export function unverifiedItemCount(board: ContextAgentGoalBoard | null | undefined): number {
+  return board?.running === true ? Math.max(0, board.unverifiedCount ?? 0) : 0;
 }
 
 /** Whether a person can suspend or resume this Goal task from the board. */

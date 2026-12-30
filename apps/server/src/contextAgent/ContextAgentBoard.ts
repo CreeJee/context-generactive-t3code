@@ -219,10 +219,10 @@ const make = Effect.gen(function* () {
           change(runningBoard.RestartOrchestration.make({})),
           results.OrchestrationRestarted.make({}),
         ),
-      RerunUnjudgedVerifications: () =>
+      RetryVerification: () =>
         Effect.as(
           change(runningBoard.RerunUnjudgedVerifications.make({})),
-          results.UnjudgedVerificationsRerun.make({}),
+          results.VerificationRetryRequested.make({}),
         ),
       SuspendGoalTask: ({ goalTaskId }) =>
         Effect.as(

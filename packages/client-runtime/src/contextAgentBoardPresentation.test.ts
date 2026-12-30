@@ -21,7 +21,7 @@ import {
   groupGoalTasks,
   areAllGoalTasksSuspended,
   isStagedPlanWaiting,
-  unjudgedVerificationCount,
+  unverifiedItemCount,
 } from "./contextAgentBoardPresentation.ts";
 
 const goalTask = (
@@ -307,13 +307,9 @@ it("identifies staged plans, all-suspended pauses, and which Goal tasks can be s
     areAllGoalTasksSuspended({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
   ).toBe(true);
   expect(areAllGoalTasksSuspended(stagedBoard)).toBe(false);
-  expect(
-    unjudgedVerificationCount({ ...stagedBoard, running: true, unjudgedVerifications: 2 }),
-  ).toBe(2);
-  expect(
-    unjudgedVerificationCount({ ...stagedBoard, running: false, unjudgedVerifications: 2 }),
-  ).toBe(0);
-  expect(unjudgedVerificationCount(null)).toBe(0);
+  expect(unverifiedItemCount({ ...stagedBoard, running: true, unverifiedCount: 2 })).toBe(2);
+  expect(unverifiedItemCount({ ...stagedBoard, running: false, unverifiedCount: 2 })).toBe(0);
+  expect(unverifiedItemCount(null)).toBe(0);
 
   expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[0]!)).toBe(true);
   expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[1]!)).toBe(true);

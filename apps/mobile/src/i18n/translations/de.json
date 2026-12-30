@@ -8493,7 +8493,7 @@
   "9d17f4e06d3d46de": "Das Ziel hat sich geändert",
   "648fa47624248c7f": "Später als defekt erkannt",
   "e9e17c37f3751f27": "Wartet auf die Entscheidung des Planers",
-  "5d33bd29bad621b2": "Waiting for answer reconciliation",
+  "835a166bfc3f48f0": "Warten auf Abgleich der Goal-Aufgaben",
   "6a35a61ee15525a2": "Der Lauf des Agenten ist fehlgeschlagen.",
   "7786152a7fe49cc8": "Der Lauf des Agenten wurde abgebrochen.",
   "df7c5697f8d9544d": "Sein Worktree konnte nicht vorbereitet werden.",
@@ -8679,7 +8679,7 @@
   "a1b760e37ad3bd2f": "Das Board hat nach wiederholten Fehlern angehalten und wartet auf einen Neustart.",
   "f52abdefa7e65fce": "Der Planer hat angehalten: Mehrere Versuche haben kein neues erwartetes Ergebnis erreicht. Eine Nachricht in diesem Thread weckt ihn.",
   "61eff5c2395dc993": "Alle übrigen Goal-Aufgaben sind zurückgestellt: Setze eine fort, um weiterzumachen.",
-  "082a536478e6e5b2": [["count", "plural", { "one": [["count"], " Prüfung endete ohne Urteil und wartet auf eine erneute Ausführung."], "other": [["count"], " Prüfungen endeten ohne Urteil und warten auf eine erneute Ausführung."] }]],
+  "a08ba3acea04b9af": [["count", "plural", { "one": [["count"], " Eintrag ist noch ungeprüft."], "other": [["count"], " Einträge sind noch ungeprüft."] }]],
   "c80f9a47e1923ac2": ["Erwartete Ergebnisse: ", ["expectedResults"]],
   "c9e50c51e47cbded": ["Nach ", ["goalTasks"]],
   "22a1561e97bdd750": "Pull Request öffnen",
@@ -8740,6 +8740,7 @@
   "f7857e3ae06c1bbd": "Pre-release briefing",
   "282f2ab3923cc460": "Reopen spec",
   "caea1b8e23e312be": "Neu starten",
+  "f5ad51e3ad32f1d9": "Erneut prüfen",
   "28d9899638a72c5f": "Domain rules",
   "8e3e8257e86e797b": "ADRs",
   "5018c2aa52a3c717": ["Vermeiden: ", ["expressions"]],
@@ -9148,7 +9149,6 @@
   "ca2c0d019ad265ab": "Approve spec",
   "09f903a8a3ff2584": "Wartet auf dich",
   "c80a9b93413cf966": "Prüfe und genehmige die Spezifikation des Goals, bevor Goal-Aufgaben laufen.",
-  "abfa6fce3e371fe4": "Erneut prüfen",
   "0e24296d6b4e385e": [["count"], " warten"],
   "6a99a340253be378": "Öffnet das Goal-Board und seine Goal-Aufgaben-Agenten"
 }

@@ -8297,7 +8297,7 @@
   "9d17f4e06d3d46de": "O objetivo mudou",
   "648fa47624248c7f": "Depois se viu que quebrou",
   "e9e17c37f3751f27": "Aguardando a decisão do planejador",
-  "5d33bd29bad621b2": "Waiting for answer reconciliation",
+  "835a166bfc3f48f0": "Aguardando a reconciliação das tarefas do Goal",
   "6a35a61ee15525a2": "A execução do agente falhou.",
   "7786152a7fe49cc8": "A execução do agente foi interrompida.",
   "df7c5697f8d9544d": "Não foi possível preparar o worktree.",
@@ -8483,7 +8483,7 @@
   "a1b760e37ad3bd2f": "O quadro parou após erros repetidos e aguarda um reinício.",
   "f52abdefa7e65fce": "O planejador parou: várias tentativas não atingiram nenhum novo resultado esperado. Uma mensagem nesta thread o reativa.",
   "61eff5c2395dc993": "Todas as tarefas restantes do Goal estão suspensas: retome uma para continuar.",
-  "082a536478e6e5b2": [["count", "plural", { "one": [["count"], " verificação terminou sem veredito e aguarda nova execução."], "other": [["count"], " verificações terminaram sem veredito e aguardam nova execução."] }]],
+  "a08ba3acea04b9af": [["count", "plural", { "one": [["count"], " item ainda não foi verificado."], "other": [["count"], " itens ainda não foram verificados."] }]],
   "c80f9a47e1923ac2": ["Resultados esperados: ", ["expectedResults"]],
   "c9e50c51e47cbded": ["Depois de ", ["goalTasks"]],
   "22a1561e97bdd750": "Abrir o pull request",
@@ -8544,6 +8544,7 @@
   "f7857e3ae06c1bbd": "Pre-release briefing",
   "282f2ab3923cc460": "Reopen spec",
   "caea1b8e23e312be": "Reiniciar",
+  "f5ad51e3ad32f1d9": "Verificar novamente",
   "28d9899638a72c5f": "Domain rules",
   "8e3e8257e86e797b": "ADRs",
   "5018c2aa52a3c717": ["Evitar: ", ["expressions"]],
@@ -8952,7 +8953,6 @@
   "ca2c0d019ad265ab": "Approve spec",
   "09f903a8a3ff2584": "Aguardando você",
   "c80a9b93413cf966": "Revise e aprove a especificação do Goal antes que suas tarefas rodem.",
-  "abfa6fce3e371fe4": "Verificar novamente",
   "0e24296d6b4e385e": [["count"], " aguardando"],
   "6a99a340253be378": "Abre o quadro do Goal e os agentes de suas tarefas"
 }

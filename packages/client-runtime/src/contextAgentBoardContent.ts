@@ -32,7 +32,7 @@ import {
   MERGE_STATE_LABELS,
   preReleaseReviewQuestion,
   QUESTION_RESOLUTION_LABELS,
-  unjudgedVerificationCount,
+  unverifiedItemCount,
   WIKI_ENTRY_KIND_LABELS,
   WIKI_PROVENANCE_LABELS,
 } from "./contextAgentBoardPresentation.ts";
@@ -143,9 +143,11 @@ const RESTART_ORCHESTRATION_ANSWER: BoardAnswer = {
   primary: false,
 };
 
-const RERUN_UNJUDGED_VERIFICATIONS_ANSWER: BoardAnswer = {
-  label: msg({ context: "runs unjudged context-agent board verifications again" })`Verify again`,
-  command: ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
+const RETRY_VERIFICATION_ANSWER: BoardAnswer = {
+  label: msg({
+    context: "retries verification for unverified items on a Goal board",
+  })`Verify again`,
+  command: ContextAgentCommand.cases.RetryVerification.make({}),
   primary: false,
 };
 
@@ -174,7 +176,7 @@ export interface BoardNotice {
     | "orchestration"
     | "planner"
     | "all_goal_tasks_suspended"
-    | "unjudged"
+    | "unverified"
     | "merge";
   readonly text: string | Msg;
   /** Whether it keeps the board from going on. */
@@ -236,19 +238,19 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       }),
     );
   }
-  const unjudged = unjudgedVerificationCount(board);
-  if (unjudged > 0) {
+  const unverified = unverifiedItemCount(board);
+  if (unverified > 0) {
     notices.push(
       boardNotice({
-        kind: "unjudged",
+        kind: "unverified",
         text: msg`${plural(
-          { count: unjudged },
+          { count: unverified },
           {
-            one: part`${{ count: unjudged }} verification ended without a verdict and waits to run again.`,
-            other: part`${{ count: unjudged }} verifications ended without a verdict and wait to run again.`,
+            one: part`${{ count: unverified }} item remains unverified.`,
+            other: part`${{ count: unverified }} items remain unverified.`,
           },
         )}`,
-        answer: RERUN_UNJUDGED_VERIFICATIONS_ANSWER,
+        answer: RETRY_VERIFICATION_ANSWER,
       }),
     );
   }

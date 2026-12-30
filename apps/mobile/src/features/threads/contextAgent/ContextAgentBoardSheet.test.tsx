@@ -504,7 +504,7 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
       stageOnly: false,
       planStatus: "executing",
       allGoalTasksSuspended: true,
-      unjudgedVerifications: 2,
+      unverifiedCount: 2,
     },
   };
   board.sent = [];
@@ -513,14 +513,12 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
     expect(suspendedSheet.container.textContent).toContain(
       "All remaining Goal tasks are suspended: resume one to continue.",
     );
-    expect(suspendedSheet.container.textContent).toContain(
-      "2 verifications ended without a verdict and wait to run again.",
-    );
+    expect(suspendedSheet.container.textContent).toContain("2 items remain unverified.");
     await suspendedSheet.press("Verify again");
     expect(board.sent).toEqual([
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}) },
+        input: { threadId, command: ContextAgentCommand.cases.RetryVerification.make({}) },
       },
     ]);
   } finally {

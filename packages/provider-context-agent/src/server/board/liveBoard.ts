@@ -175,7 +175,7 @@ const goalBoard = (
     orchestration: orchestration?.type ?? "healthy",
     plannerStalled,
     allGoalTasksSuspended,
-    unjudgedVerifications:
+    unverifiedCount:
       runningBoard.unjudgedGoalTasks.length +
       runningBoard.unjudgedExpectedResults.length +
       (runningBoard.unjudgedGoal === null ? 0 : 1),

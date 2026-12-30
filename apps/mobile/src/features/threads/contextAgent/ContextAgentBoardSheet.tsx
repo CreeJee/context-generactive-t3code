@@ -89,7 +89,7 @@ const NOTICE_SYMBOLS = {
   orchestration: "exclamationmark.triangle",
   planner: "exclamationmark.triangle",
   all_goal_tasks_suspended: "exclamationmark.triangle",
-  unjudged: "exclamationmark.triangle",
+  unverified: "exclamationmark.triangle",
   merge: PullRequestGlyph.merged,
 } satisfies Record<BoardNotice["kind"], AppSymbolName>;
 

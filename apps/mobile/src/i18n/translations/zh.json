@@ -7392,7 +7392,7 @@
   "9d17f4e06d3d46de": "目标已更改",
   "648fa47624248c7f": "后来发现有问题",
   "e9e17c37f3751f27": "正在等待规划者决定",
-  "5d33bd29bad621b2": "Waiting for answer reconciliation",
+  "835a166bfc3f48f0": "正在等待重新协调 Goal 任务",
   "6a35a61ee15525a2": "智能体的运行失败了。",
   "7786152a7fe49cc8": "智能体的运行被中断了。",
   "df7c5697f8d9544d": "无法准备它的 worktree。",
@@ -7578,7 +7578,7 @@
   "a1b760e37ad3bd2f": "看板在多次出错后已停止，等待重新启动。",
   "f52abdefa7e65fce": "规划者已停止：多次尝试都没有达成新的预期结果。在此会话中发送消息即可唤醒它。",
   "61eff5c2395dc993": "剩余的 Goal 任务都已搁置：恢复其中一个即可继续。",
-  "082a536478e6e5b2": [["count", "plural", { "one": [["count"], " 项验证未给出结论即结束，正在等待重新运行。"], "other": [["count"], " 项验证未给出结论即结束，正在等待重新运行。"] }]],
+  "a08ba3acea04b9af": [["count", "plural", { "one": ["仍有 ", ["count"], " 项未验证。"], "other": ["仍有 ", ["count"], " 项未验证。"] }]],
   "c80f9a47e1923ac2": ["预期结果：", ["expectedResults"]],
   "c9e50c51e47cbded": ["在 ", ["goalTasks"], " 之后"],
   "22a1561e97bdd750": "打开 PR",
@@ -7639,6 +7639,7 @@
   "f7857e3ae06c1bbd": "Pre-release briefing",
   "282f2ab3923cc460": "Reopen spec",
   "caea1b8e23e312be": "重新启动",
+  "f5ad51e3ad32f1d9": "重新验证",
   "28d9899638a72c5f": "Domain rules",
   "8e3e8257e86e797b": "ADRs",
   "5018c2aa52a3c717": ["避免使用：", ["expressions"]],
@@ -8047,7 +8048,6 @@
   "ca2c0d019ad265ab": "Approve spec",
   "09f903a8a3ff2584": "等待你处理",
   "c80a9b93413cf966": "在 Goal 任务运行之前，请审阅并批准 Goal 的规格。",
-  "abfa6fce3e371fe4": "重新验证",
   "0e24296d6b4e385e": [["count"], " 项等待中"],
   "6a99a340253be378": "打开 Goal 看板及其 Goal 任务智能体"
 }
