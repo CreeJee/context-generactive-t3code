@@ -21,7 +21,7 @@ A **Subscription Account (구독 계정)** lets the user sign in to a provider s
 
 | Term                   | Avoid            | Meaning                                                                                                                                                    |
 | ---------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Statement`            | `Turn`           | One contribution from a user or assistant. Tool calls and results count as Messages only.                                                                  |
+| `Statement`            | `Turn`           | One contribution from a user or assistant. When Context Agent wraps an ACP prompt, only the text inside `<user_request>` is the user's Statement.          |
 | `Message`              | —                | One conversation record, including a Statement, tool call or tool result. An Engine Message to Model reports engine events without granting user approval. |
 | `Steering message`     | `urgent message` | Redirects ongoing work. It can interrupt answer generation. A tool call already in progress finishes before the message takes effect.                      |
 | `Queued message`       | `held message`   | Waits for a tool boundary or the next execution without interrupting answer generation.                                                                    |
@@ -47,8 +47,8 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 
 | Korean              | English                        | Code                         | Avoid                                | Meaning                                                                                                                                                                                  |
 | ------------------- | ------------------------------ | ---------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Goal                | `Goal`                         | `goal`                       | 목표                                 | The whole job one engine conversation has taken on.                                                                                                                                      |
-| Goal 보드           | `Goal board`                   | `goalBoard`, `Board…`        | 칸반, `Kanban`                       | Where one `Goal`'s Goal tasks are shown by status, run and changed. `Board` for short.                                                                                                   |
+| Goal                | `Goal`                         | `goal`                       | 목표                                 | The work one conversation takes on. State the expected results, constraints, what is out of scope and which questions need answers before work can proceed.                              |
+| Goal 보드           | `Goal board`                   | `goalBoard`, `Board…`        | 칸반, `Kanban`                       | Shows and manages the Goal tasks of one Goal by status. The model sees a summary that counts both work and verification as in progress. Use `board` for short.                           |
 | Goal 태스크         | `Goal task`                    | `goalTask`                   | 카드, `Card`, `Step`, `Task` alone   | One piece of work of the `Plan`. Always with `Goal`, apart from upstream's tasks.                                                                                                        |
 | Goal 태스크 규칙    | `Goal Task Rule`               | `GoalTaskRule`               | 작업 규칙, `Work rule`               | A built-in or project rule a Goal task references in `ruleRefs` for execution or verification. Rules used only to define the Goal or write the Plan stay with the planner.               |
 | Goal 태스크 병합    | `Goal Task Merge`              | `GoalTaskMerge`              | 통합, `Integration`                  | Brings one verified Goal task's changes into the Goal Branch as a single commit. Combining tasks in a Plan is a Plan edit.                                                               |
@@ -68,21 +68,32 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 | 완료 조건           | `Acceptance criteria`          | `acceptanceCriteria`         | `Done when`                          | What must hold for one Goal task to pass its verification.                                                                                                                               |
 | Goal 검증           | `Goal Verification`            | `GoalVerification`           | 판정, `Verdict`                      | Checks the whole Goal Branch before Goal Merge. Verification yields Pass or Fail. A request for approval receives Approval or Rejection. An interrupted check can end without a result.  |
 | Plan 승인           | `Plan Approval`                | `StartBoard`                 | —                                    | Authorizes execution of the Plan. When `stageOnly` is set, even automatic approval waits for the user.                                                                                   |
-| Goal 태스크 검증    | `Goal Task Verification`       | `GoalTaskVerification`       | —                                    | Verifies a single Goal task against its acceptance criteria.                                                                                                                             |
+| Goal 태스크 검증    | `Goal Task Verification`       | `GoalTaskVerification`       | —                                    | Checks the acceptance criteria and Goal Task Rules. The planner and rules specify the evidence needed. Record what actually happened, such as the test command and its result.           |
 | 기대 결과 검증      | `Expected Result Verification` | `ExpectedResultVerification` | —                                    | Verifies one expected result across the Goal tasks that contribute to it.                                                                                                                |
 | 스펙 검증           | `Spec Verification`            | `specVerification`           | —                                    | Verifies the implementation against the Goal spec through wiki rule verification and behavioral tests.                                                                                   |
 | Goal 간 의존 관계   | `Goal Dependency`              | `waitingOn`                  | —                                    | New Goal tasks wait until the earlier Goal merges or the user chooses to merge it themselves. Opening a pull request alone does not end the wait.                                        |
 | Goal 일시정지       | `Goal Pause`                   | `paused`                     | —                                    | Running Goal tasks finish. New ones wait until the Goal resumes.                                                                                                                         |
 | Goal 취소           | `Goal Cancellation`            | `stop`                       | Goal stop                            | Ends a Goal. Restoring its thread does not resume it.                                                                                                                                    |
 | Plan 검증           | `Plan Verification`            | `verifyPlanDependencies`     | —                                    | Checks Goal task dependencies and references to expected results when a Plan is saved or edited. Approval determines whether the Plan can run.                                           |
-| 미검증              | `Unverified`                   | `unverifiedCount`            | 미판정 검증, `Unjudged verification` | A verification ended without a result. Retry verification only. A failed verification requires a fix.                                                                                    |
+| 미검증              | `Unverified`                   | `unverifiedCount`            | 미판정 검증, `Unjudged verification` | Verification ended without a result. Resolve the cause and retry verification alone. Waiting for verification can also mean the first check has yet to start.                            |
 | Goal 태스크 재조정  | `Goal Task Reconciliation`     | `goal_task_reconciliation`   | —                                    | The planner adapts affected Goal tasks to a changed Domain Question answer while the Goal can still accept it.                                                                           |
 | 검증                | `Verification`                 | `verification`               | 확인, `Check` (for this meaning)     | Compare the work with its criteria. A Goal task is checked against its acceptance criteria and the whole Goal against its expected results and constraints.                              |
 
-Closing a Plan preserves completed Goal tasks and their evidence. Remaining Goal tasks stop,
-and a running Goal returns to planning.
+When a user edits or cancels a Goal task in progress, the planner reviews the request. It can
+apply or reject the change, or reassign an edited Goal task. Moving a Goal task to another Plan
+in the same project leaves its dependencies and expected result references behind.
 
-Use `GoalTask` for planned work and `GoalTaskAttempt` for one attempt. Avoid treating `Run` or
+The Goal and Plan each have a version. One pair of versions can appear in many saved Goal
+states. For example, closing a Plan records a new revision while keeping the Plan version.
+Completed Goal tasks keep their evidence, remaining work stops and a running Goal returns
+to planning. The Goal phase describes progress. Goal orchestration health tells you whether
+the engine is working normally, retrying or stopped.
+
+A completed Goal can still have an open pull request or a branch the user chose to merge
+manually. Check the merge result before saying that the target branch contains the changes.
+
+A subagent can try the same delegated work more than once. Use `GoalTask` for planned
+work and `GoalTaskAttempt` for each time the board assigns it. Avoid treating `Run` or
 `Step` as additional units of work (`GoalRun`, `GoalTaskRun`, `PlanStep`). Use `GoalOrchestration`
 for coordination and a durable workflow for recovery. Avoid `RunLoop` for either.
 Use `ExpectedResult` for a Goal requirement and `Result` for how a command or attempt ended.
@@ -97,7 +108,7 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 | Layer     | Term                 | Avoid                      | Meaning                                                                                                                                                                                 |
 | --------- | -------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Domain    | `Domain Page`        | —                          | A code-free topic page holding a Korean concept summary and its `Domain Rule` entries.                                                                                                  |
-| Domain    | `Domain Rule`        | —                          | A normative product or business rule on a `Domain Page`, backed by provenance.                                                                                                          |
+| Domain    | `Domain Rule`        | —                          | A product or business rule on a Domain Page, with its source. Keep paths and code extensions out of the rule body and the page title and summary.                                       |
 | Domain    | `Knowledge Article`  | —                          | Reusable, non-normative background context. Distinct from normative `Domain Rule` entries and technical `ADR` records.                                                                  |
 | Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.                                                         |
 | Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a Goal task agent instead of blocking on a `Domain Question`.                                                                             |
@@ -142,6 +153,9 @@ refusal codes included. A name the engine changes therefore changes here togethe
 a release sends it.
 
 ## Naming rules
+
+Give a concept its own entry when the project gives it a distinct meaning. Describe ordinary
+actions directly. Keep a field, status or example with the concept it explains.
 
 For engine tools that access stored data, use `read` to retrieve it, `write` to replace the whole value
 and `edit` to change part of it, including adding or deleting an item. Avoid `save`, `change` and
