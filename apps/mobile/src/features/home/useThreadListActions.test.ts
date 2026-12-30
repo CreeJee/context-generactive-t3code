@@ -881,7 +881,7 @@ describe("the Goal stop notice", () => {
       const thread = goalThread("contextAgent", "paused");
       const kept = useThreadListActions()[handler](thread);
       await vi.waitFor(() => expect(state.dialogs).toHaveLength(1));
-      expect(state.dialogs[0]?.message).toMatch(/^This also stops its Goal\./);
+      expect(state.dialogs[0]?.message).toMatch(/^This also cancels its Goal\./);
       expect(state.requests).toEqual([]);
       state.dialogs[0]?.onCancel?.();
       expect(await kept).toBe(false);
@@ -911,7 +911,7 @@ describe("the Goal stop notice", () => {
 
   it("names the Goal in the delete confirmation", () => {
     useThreadListActions().confirmDeleteThread(goalThread("contextAgent", "active"));
-    expect(state.dialogs[0]?.message).toMatch(/terminal history\. This also stops its Goal\.$/);
+    expect(state.dialogs[0]?.message).toMatch(/terminal history\. This also cancels its Goal\.$/);
 
     useThreadListActions().confirmDeleteThread(goalThread("codex", "active"));
     expect(state.dialogs[1]?.message).not.toContain("Goal");

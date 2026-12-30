@@ -188,7 +188,13 @@ export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 export const EngineSuggestedGoal = Schema.Struct({
   ...ContextAgentDomainQuestionSuggestedGoal.fields,
   statement: CutText(1_500),
-  rationale: NoteText,
+  // Older engines also wrote this prefix when a pull request failed or a Plan closed.
+  rationale: readAs(NoteText, Schema.String, (text) =>
+    text.replace(
+      /^병합 뒤에 (.+?)의 답이 도착해 이번 Goal에는 반영되지 않았습니다\./u,
+      "$1의 답변은 현재 Goal에 반영되지 않았습니다.",
+    ),
+  ),
 });
 
 export const EngineDomainQuestion = Schema.Struct({

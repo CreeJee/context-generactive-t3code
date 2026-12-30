@@ -264,7 +264,7 @@ function ProjectDomainQuestionCard(props: {
         <div className="flex flex-col gap-1.5 rounded-md border border-warning/40 bg-warning/5 p-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-warning-foreground">
-              {gt`Suggested follow-up Goal (post-merge answer)`}
+              {gt`Suggested follow-up Goal`}
             </span>
             <CopyButton text={suggestedFollowUp.statement} label={gt`Copy Goal`} />
           </div>

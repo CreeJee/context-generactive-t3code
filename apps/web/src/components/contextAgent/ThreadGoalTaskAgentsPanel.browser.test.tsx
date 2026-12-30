@@ -959,7 +959,7 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
   const suspendedBoard = suspendedScreen.getByRole("region", { name: "Board" });
   await expect
     .element(
-      suspendedBoard.getByText("All remaining Goal tasks are suspended: resume one to continue."),
+      suspendedBoard.getByText("The board is waiting. Resume a suspended Goal task to continue."),
     )
     .toBeVisible();
   await expect.element(suspendedBoard.getByText("2 items remain unverified.")).toBeVisible();

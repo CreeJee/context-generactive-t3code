@@ -88,6 +88,33 @@ const OWN_SCREEN_WORDS = [
     english: /\bGoal task rules?\b/iu,
     korean: /Goal 태스크 규칙/u,
   },
+  { pair: "Plan Approval = Plan 승인", english: /\bPlan approval\b/iu, korean: /Plan 승인/u },
+  {
+    pair: "Goal Task Verification = Goal 태스크 검증",
+    english: /\bGoal task verification\b/iu,
+    korean: /Goal 태스크 검증(?!자)/u,
+  },
+  {
+    pair: "Expected Result Verification = 기대 결과 검증",
+    english: /\bExpected result verification\b/iu,
+    korean: /기대 결과 검증(?!자)/u,
+  },
+  {
+    pair: "Spec Verification = 스펙 검증",
+    english: /\bspec verification\b/iu,
+    korean: /스펙 검증/u,
+  },
+  { pair: "Goal Pause = Goal 일시정지", english: /\bGoal paused?\b/iu, korean: /Goal 일시정지/u },
+  {
+    pair: "Goal Cancellation = Goal 취소",
+    english: /\bGoal cancellation\b/iu,
+    korean: /Goal 취소/u,
+  },
+  {
+    pair: "Goal Dependency = Goal 간 의존 관계",
+    english: /\bGoal dependenc(?:y|ies)\b/iu,
+    korean: /Goal 간 의존 관계/u,
+  },
   {
     pair: "Plan Verification = Plan 검증",
     english: /\bPlan verification\b/iu,

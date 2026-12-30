@@ -28,7 +28,7 @@ import {
   GOAL_TASK_PENDING_REASON_LABELS,
   decisionChoiceLabel,
   decisionKind,
-  areAllGoalTasksSuspended,
+  isWaitingForGoalTaskResume,
   MERGE_STATE_LABELS,
   goalMergeReviewQuestion,
   QUESTION_RESOLUTION_LABELS,
@@ -230,11 +230,11 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       }),
     );
   }
-  if (areAllGoalTasksSuspended(board)) {
+  if (isWaitingForGoalTaskResume(board)) {
     notices.push(
       boardNotice({
         kind: "all_goal_tasks_suspended",
-        text: msg("All remaining Goal tasks are suspended: resume one to continue."),
+        text: msg("The board is waiting. Resume a suspended Goal task to continue."),
       }),
     );
   }

@@ -511,7 +511,7 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
   const suspendedSheet = renderSheet();
   try {
     expect(suspendedSheet.container.textContent).toContain(
-      "All remaining Goal tasks are suspended: resume one to continue.",
+      "The board is waiting. Resume a suspended Goal task to continue.",
     );
     expect(suspendedSheet.container.textContent).toContain("2 items remain unverified.");
     await suspendedSheet.press("Verify again");

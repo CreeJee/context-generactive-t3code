@@ -805,7 +805,7 @@ function ProjectDomainQuestionCard({
       {suggestedFollowUp ? (
         <View className="gap-1.5 rounded-lg border border-warning-border bg-card-alt p-2.5">
           <Text textRole="caption" className="font-t3-medium text-warning-foreground">
-            {gt`Suggested follow-up Goal (post-merge answer)`}
+            {gt`Suggested follow-up Goal`}
           </Text>
           <Text selectable textRole="footnote" className="text-foreground">
             {suggestedFollowUp.statement}

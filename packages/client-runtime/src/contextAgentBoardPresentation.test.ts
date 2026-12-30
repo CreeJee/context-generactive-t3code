@@ -19,7 +19,7 @@ import {
   decisionTitle,
   goalBoardState,
   groupGoalTasks,
-  areAllGoalTasksSuspended,
+  isWaitingForGoalTaskResume,
   isStagedPlanWaiting,
   unverifiedItemCount,
 } from "./contextAgentBoardPresentation.ts";
@@ -282,7 +282,7 @@ it("tells the same waits of a thread once, though the subscription reads them ag
   expect(isNew(there, attention("decision:r1"))).toBe(true);
 });
 
-it("identifies staged plans, all-suspended pauses, and which Goal tasks can be suspended", () => {
+it("identifies staged plans, boards waiting on suspended Goal tasks, and which Goal tasks can be suspended", () => {
   const stagedBoard: ContextAgentGoalBoard = {
     goal: { statement: "Ship staged work", status: "active" },
     running: false,
@@ -304,9 +304,9 @@ it("identifies staged plans, all-suspended pauses, and which Goal tasks can be s
   expect(isStagedPlanWaiting(stagedBoard)).toBe(true);
   expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
   expect(
-    areAllGoalTasksSuspended({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
+    isWaitingForGoalTaskResume({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
   ).toBe(true);
-  expect(areAllGoalTasksSuspended(stagedBoard)).toBe(false);
+  expect(isWaitingForGoalTaskResume(stagedBoard)).toBe(false);
   expect(unverifiedItemCount({ ...stagedBoard, running: true, unverifiedCount: 2 })).toBe(2);
   expect(unverifiedItemCount({ ...stagedBoard, running: false, unverifiedCount: 2 })).toBe(0);
   expect(unverifiedItemCount(null)).toBe(0);

@@ -218,7 +218,8 @@ describe("context-agent project wiki & knowledge base", () => {
         resolution: "unapplied_post_merge",
         suggestedGoal: {
           statement: "환불 시점을 다음 날로 변경",
-          rationale: "병합 후 답변 도착",
+          rationale:
+            "병합 뒤에 PM의 답이 도착해 이번 Goal에는 반영되지 않았습니다. 환불은 다음 날 처리합니다.",
         },
         answeredAt: "2026-12-19T00:00:00.000Z",
       });
@@ -232,6 +233,10 @@ describe("context-agent project wiki & knowledge base", () => {
       assert.equal(sent[0]?.path, "/api/sessions/sess-1/questions/q-1");
       assert.equal(result.resolution, "unapplied_post_merge");
       assert.equal(result.suggestedGoal?.statement, "환불 시점을 다음 날로 변경");
+      assert.equal(
+        result.suggestedGoal?.rationale,
+        "PM의 답변은 현재 Goal에 반영되지 않았습니다. 환불은 다음 날 처리합니다.",
+      );
     }),
   );
 

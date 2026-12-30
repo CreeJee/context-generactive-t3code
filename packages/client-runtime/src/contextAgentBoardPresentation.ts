@@ -218,7 +218,7 @@ export const QUESTION_RESOLUTION_LABELS = {
   })`Reconciling Goal tasks`,
   unapplied_post_merge: msg({
     context: "4-A resolution status of a question answer",
-  })`Arrived after merge`,
+  })`Not applied to this Goal`,
 } satisfies Record<ContextAgentDomainQuestionResolution, string | Msg>;
 
 export const ASSUMPTION_RECORDER_LABELS = {
@@ -236,8 +236,10 @@ export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefi
   return board?.stageOnly === true && board.planStatus === "ready" && !board.running;
 }
 
-/** Whether the board is running with every remaining Goal task suspended. */
-export function areAllGoalTasksSuspended(board: ContextAgentGoalBoard | null | undefined): boolean {
+/** The board needs a Goal task resumed. Other Goal tasks may be waiting on that one. */
+export function isWaitingForGoalTaskResume(
+  board: ContextAgentGoalBoard | null | undefined,
+): boolean {
   return board?.running === true && board.allGoalTasksSuspended === true;
 }
 
@@ -259,8 +261,8 @@ export function canToggleGoalTaskSuspension(
 
 /**
  * How many things wait for a person on the board: open decisions, Goal tasks waiting for approval,
- * the agents' tool calls, Goal checkpoint ① draft spec approval, staged Plan start, and all-suspended
- * pauses. Zero before the board was read.
+ * the agents' tool calls, spec approval, Plan approval, and a board waiting for a Goal task
+ * to resume. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {
   if (snapshot == null) return 0;
@@ -272,7 +274,7 @@ export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | u
     (snapshot.approvals?.length ?? 0) +
     (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0) +
     (isStagedPlanWaiting(snapshot.board) ? 1 : 0) +
-    (areAllGoalTasksSuspended(snapshot.board) ? 1 : 0)
+    (isWaitingForGoalTaskResume(snapshot.board) ? 1 : 0)
   );
 }
 
@@ -414,7 +416,7 @@ export function decisionDetailText(
       ),
     SpecVerificationRejected: ({ rejections, rejectionReason }) =>
       resolve(
-        msg`Rejected ${{ rejections }} times without passing spec verification: ${{ reason: rejectionReason }}`,
+        msg`Spec verification failed ${{ rejections }} times. ${{ reason: rejectionReason }}`,
       ),
     GoalMergeReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
       protectedBranch
@@ -663,22 +665,18 @@ export function goalStopQuestion(
     Match.when("archive", () => ({
       title: resolve(msg`Archive thread "${{ title }}"?`),
       message: resolve(
-        msg(
-          "This also stops its Goal. Unarchiving the thread later brings the thread back, but not its Goal.",
-        ),
+        msg("This also cancels its Goal. Restoring the thread will not resume the Goal."),
       ),
     })),
     Match.when("settle", () => ({
       title: resolve(msg`Settle thread "${{ title }}"?`),
       message: resolve(
-        msg(
-          "This also stops its Goal. Un-settling the thread later brings the thread back, but not its Goal.",
-        ),
+        msg("This also cancels its Goal. Restoring the thread will not resume the Goal."),
       ),
     })),
     Match.when("delete", () => ({
       title: resolve(msg`Delete thread "${{ title }}"?`),
-      message: resolve(msg("This also stops its Goal.")),
+      message: resolve(msg("This also cancels its Goal.")),
     })),
     Match.exhaustive,
   );
@@ -687,8 +685,8 @@ export function goalStopQuestion(
 /** The sentence a delete confirmation adds when deleting `count` threads stops a Goal. */
 export function goalStopDeleteSentence(count: number, resolve: M = mSource): string {
   return count === 1
-    ? resolve(msg("This also stops its Goal."))
-    : resolve(msg("This also stops the Goals running in these threads."));
+    ? resolve(msg("This also cancels its Goal."))
+    : resolve(msg("This also cancels the Goals running in these threads."));
 }
 
 export const GOAL_ATTENTION_TITLES = {

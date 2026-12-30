@@ -696,7 +696,7 @@ describe("the Goal stop notice", () => {
       state.confirm.mockResolvedValue(false);
       const kept = await run(useThreadActions());
       expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining("This also stops its Goal."),
+        expect.stringContaining("This also cancels its Goal."),
         { variant: "destructive" },
       );
       expect(isAtomCommandInterrupted(kept)).toBe(true);
@@ -725,7 +725,7 @@ describe("the Goal stop notice", () => {
     state.confirm.mockResolvedValue(false);
     await useThreadActions().confirmAndDeleteThread(target);
     expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
-      expect.stringMatching(/for this thread\.\nThis also stops its Goal\.$/),
+      expect.stringMatching(/for this thread\.\nThis also cancels its Goal\.$/),
       { variant: "destructive" },
     );
 
@@ -733,7 +733,7 @@ describe("the Goal stop notice", () => {
     state.confirmThreadDelete = false;
     const kept = await useThreadActions().confirmAndDeleteThread(target);
     expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
-      'Delete thread "Thread"?\nThis also stops its Goal.',
+      'Delete thread "Thread"?\nThis also cancels its Goal.',
       { variant: "destructive" },
     );
     expect(isAtomCommandInterrupted(kept)).toBe(true);
