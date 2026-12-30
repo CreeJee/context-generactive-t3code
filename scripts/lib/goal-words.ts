@@ -142,7 +142,7 @@ const OWN_SCREEN_WORDS = [
 
 /** Names Context Agent's own screens avoid for these words, in either language. */
 const AVOIDED_NAMES =
-  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\b(?:board|goal) checkpoints?\b|(?:보드|Goal) 체크포인트|\bGoal task(?:['’]s)? target branch(?:es)?\b|Goal 태스크 대상 브랜치|\bpre-release briefing\b|배포 전 브리핑|\bproject schedulers?\b|프로젝트 스케줄러|\bgoal order\b|Goal 순서|\bboard loop\b|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
+  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\b(?:board|goal) checkpoints?\b|(?:보드|Goal) 체크포인트|\bGoal task(?:['’]s)? target branch(?:es)?\b|Goal 태스크 대상 브랜치|\bpre-release briefing\b|배포 전 브리핑|\bproject schedulers?\b|프로젝트 스케줄러|\bgoal order\b|Goal 순서|\b(?:run|board) loops?\b|\b(?:plan|goal(?: task)?|execution|run) steps?\b|실행 루프|(?:실행|Plan) 단계|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
 
 /** A message's words. A value in it is a nested `[name]`, or `[name, "plural", branches]`. */
 const wordsOf = (message: unknown): ReadonlyArray<string> => {
