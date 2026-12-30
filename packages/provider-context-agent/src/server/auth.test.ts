@@ -13,7 +13,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { CONTEXT_AGENT_AUTH_METHODS, makeContextAgentAuth } from "./auth.ts";
-import { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import { ContextAgentEngineUnavailableError } from "./engine.ts";
 
 const instanceId = ProviderInstanceId.make("contextAgent");
 const AUTHORIZATION_URL = "https://auth.openai.com/oauth/authorize?state=good";
@@ -33,9 +33,9 @@ type Login =
 /** The app's account and sign-in endpoints, with the add-account login the test moves along. */
 const fakeApp = (input: { readonly current?: string } = {}) => {
   const sent: Array<Sent> = [];
-  const profiles = [{ id: "first", provider: "openai", label: "ChatGPT 1", selected: true }];
+  const accounts = [{ id: "first", provider: "openai", label: "ChatGPT 1", selected: true }];
   let login: Login = { type: "idle" };
-  const view = () => ({ type: "subscription", profiles, login });
+  const view = () => ({ type: "subscription", accounts, login });
   const answer = (sent: Sent): { readonly status: number; readonly body: object } => {
     const intent = sent.body?.intent;
     if (sent.path.startsWith("/api/accounts?")) return { status: 200, body: view() };
@@ -93,7 +93,7 @@ const fakeApp = (input: { readonly current?: string } = {}) => {
 
 const harness = Effect.fnUntraced(function* (
   input: {
-    readonly appUrl?: Effect.Effect<string, ContextAgentAppUnavailableError>;
+    readonly engineUrl?: Effect.Effect<string, ContextAgentEngineUnavailableError>;
     readonly current?: string;
   } = {},
 ) {
@@ -101,7 +101,7 @@ const harness = Effect.fnUntraced(function* (
   const changed = yield* Ref.make(0);
   const controller = yield* makeContextAgentAuth({
     instanceId,
-    appUrl: input.appUrl ?? Effect.succeed("http://127.0.0.1:5173/"),
+    engineUrl: input.engineUrl ?? Effect.succeed("http://127.0.0.1:5173/"),
     credentialKey: "/home/me/.context-generactive-agent",
     httpClient: app.client,
     onChanged: Ref.update(changed, (count) => count + 1),
@@ -278,16 +278,16 @@ describe("context-agent sign-in", () => {
     run(
       Effect.gen(function* () {
         const { app, controller, phase } = yield* harness({
-          appUrl: Effect.fail(
-            new ContextAgentAppUnavailableError({
-              detail: "The context-agent app stopped before it answered (exit code 1).",
+          engineUrl: Effect.fail(
+            new ContextAgentEngineUnavailableError({
+              detail: "The context-agent engine stopped before it answered (exit code 1).",
             }),
           ),
         });
         yield* controller.start("owner", Effect.void, "anthropic");
         assert.strictEqual(
           (yield* phase("failed")).message,
-          "The context-agent app stopped before it answered (exit code 1).",
+          "The context-agent engine stopped before it answered (exit code 1).",
         );
         assert.deepEqual(app.sent, []);
       }),
@@ -301,7 +301,7 @@ describe("context-agent sign-in", () => {
           current: "anthropic",
         });
         const state = yield* controller.logout(stopSessions);
-        assert.strictEqual(state.message, "Signed out of Claude in the context-agent app.");
+        assert.strictEqual(state.message, "Signed out of Claude in the context-agent engine.");
         assert.deepInclude(app.sent, {
           method: "POST",
           path: "/api/auth",

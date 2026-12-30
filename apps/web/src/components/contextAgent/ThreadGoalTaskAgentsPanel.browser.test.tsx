@@ -670,7 +670,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
-          verification: "interface",
+          verification: "wiki_rule",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
           extractedSignature: "export function parse(input: string): void",
@@ -850,7 +850,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
 
   // A spec verification decision shows the signature without any skip/bypass button.
   const specDecision = waiting.getByRole("group", {
-    name: "The blind interface verification rejected the Goal branch twice.",
+    name: "The Goal branch failed wiki rule verification twice.",
   });
   await expect
     .element(specDecision.getByText("export function parse(input: string): void"))

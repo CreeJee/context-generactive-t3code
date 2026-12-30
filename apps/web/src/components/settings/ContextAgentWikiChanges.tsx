@@ -10,7 +10,7 @@ import {
   ContextAgentProjectKnowledgeJobCommand,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
-  ContextAgentWikiCompileState,
+  ContextAgentWikiProposalJobState,
 } from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react";
 import { LibraryIcon, SquareIcon } from "lucide-react";
@@ -28,19 +28,19 @@ import { SettingsRow, SettingsSection } from "./settingsLayout";
 type KnowledgeJobs = ReturnType<typeof useKnowledgeJobs>;
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
-const isRunningCompile = ContextAgentWikiCompileState.guards.Running;
+const isRunningCompile = ContextAgentWikiProposalJobState.guards.Running;
 
 /** Looks through the project's memory for entries to propose to the wiki. */
-export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
+export function WikiProposalJobRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
   const gt = useGT();
   const m = useMessages();
   const { jobs, pending, run } = knowledgeJobs;
   if (jobs === null) return null;
-  const running = isRunningCompile(jobs.wikiCompilation);
+  const running = isRunningCompile(jobs.wikiProposalJob);
   return (
     <SettingsRow
       title={gt`Propose entries from memory`}
-      description={<span role="status">{m(wikiCompileLabel(jobs.wikiCompilation))}</span>}
+      description={<span role="status">{m(wikiCompileLabel(jobs.wikiProposalJob))}</span>}
       control={
         running ? (
           <Button
@@ -88,7 +88,7 @@ export function PendingWikiChanges(props: {
   const m = useMessages();
   const [reviewedId, setReviewedId] = useState<string | null>(null);
   const { jobs, pending, run } = props.knowledgeJobs;
-  const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiCompilation));
+  const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiProposalJob));
   return props.changes.map((change) => {
     const reviewing = reviewedId === change.id;
     const proposalId = change.id;

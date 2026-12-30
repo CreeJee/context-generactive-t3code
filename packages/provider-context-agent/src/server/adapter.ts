@@ -52,7 +52,7 @@ import {
   makeContextAgentAcpRuntime,
 } from "./acpSupport.ts";
 import { withCommandAnswer } from "./commandAnswers.ts";
-import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import type { ContextAgentEngineUnavailableError } from "./engine.ts";
 import { contextAgentPromptFailure } from "./promptFailure.ts";
 import {
   postContextAgentSessionClosed,
@@ -73,15 +73,15 @@ export interface ContextAgentFlavorOptions {
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
   readonly httpClient: HttpClient.HttpClient;
   /** Ends once the pinned engine is on disk: after an update it is still being downloaded. */
-  readonly engineInstalled: Effect.Effect<void, ContextAgentAppUnavailableError>;
+  readonly engineInstalled: Effect.Effect<void, ContextAgentEngineUnavailableError>;
   /** Finds the engine's executable with the environment the bridge spawns with. */
   readonly findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError>;
   /** The app's URL: the running app's, or one this server starts. */
-  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+  readonly engineUrl: Effect.Effect<string, ContextAgentEngineUnavailableError>;
   /** Adds managed secret environment variables before spawning the bridge. */
   readonly prepareEnvironment: (
     environment: NodeJS.ProcessEnv,
-  ) => Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
+  ) => Effect.Effect<NodeJS.ProcessEnv, ContextAgentEngineUnavailableError>;
 }
 
 const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function* (
@@ -89,15 +89,15 @@ const postModelSelection = Effect.fn("contextAgent.postModelSelection")(function
   sessionId: string,
   selection: ContextAgentSessionModel,
 ): Effect.fn.Return<void, EffectAcpErrors.AcpError> {
-  yield* options.appUrl.pipe(
-    Effect.flatMap((appUrl) =>
-      postContextAgentSessionModel(options.httpClient, appUrl, sessionId, selection),
+  yield* options.engineUrl.pipe(
+    Effect.flatMap((engineUrl) =>
+      postContextAgentSessionModel(options.httpClient, engineUrl, sessionId, selection),
     ),
     Effect.mapError(
       (cause) =>
         new EffectAcpErrors.AcpRequestError({
           code: -32603,
-          errorMessage: "The context-agent app did not accept the model selection.",
+          errorMessage: "The context-agent engine did not accept the model selection.",
           cause,
         }),
     ),
@@ -155,12 +155,12 @@ const applyContextAgentModelSelection = Effect.fn("applyContextAgentModelSelecti
 export const preflightContextAgentSession = (
   options: Pick<
     ContextAgentFlavorOptions,
-    "engineInstalled" | "findExecutable" | "appUrl" | "settings"
+    "engineInstalled" | "findExecutable" | "engineUrl" | "settings"
   >,
 ): Effect.Effect<string, EffectAcpErrors.AcpSpawnError> =>
   options.engineInstalled.pipe(
     Effect.andThen(options.findExecutable),
-    Effect.andThen(options.appUrl),
+    Effect.andThen(options.engineUrl),
     Effect.mapError(
       (cause) =>
         new EffectAcpErrors.AcpSpawnError({
@@ -189,7 +189,7 @@ export function makeContextAgentAcpAdapterFlavor(
       ...input
     }) => {
       return Effect.all({
-        appUrl: preflightContextAgentSession(options),
+        engineUrl: preflightContextAgentSession(options),
         model: engineSelectionFor(options, modelSelection),
         environment: options
           .prepareEnvironment({ ...options.environment, ...processEnvironment })
@@ -203,7 +203,7 @@ export function makeContextAgentAcpAdapterFlavor(
             ),
           ),
       }).pipe(
-        Effect.flatMap(({ appUrl, model, environment }) =>
+        Effect.flatMap(({ engineUrl, model, environment }) =>
           makeContextAgentAcpRuntime({
             ...input,
             // The engine leaves the skills turned off in T3 out of the conversation's runs.
@@ -215,7 +215,7 @@ export function makeContextAgentAcpAdapterFlavor(
               },
             }),
             contextAgentSettings: options.settings,
-            appUrl,
+            engineUrl,
             environment,
           }),
         ),
@@ -242,31 +242,31 @@ export function makeContextAgentAcpAdapterFlavor(
     // An archived or deleted thread stops the engine's Goal and archives its conversation. The
     // session closes either way; the server's ThreadClosedReactor tries a failed close again.
     onThreadClosed: ({ sessionId }) =>
-      options.appUrl.pipe(
-        Effect.flatMap((appUrl) =>
-          postContextAgentSessionClosed(options.httpClient, appUrl, sessionId),
+      options.engineUrl.pipe(
+        Effect.flatMap((engineUrl) =>
+          postContextAgentSessionClosed(options.httpClient, engineUrl, sessionId),
         ),
         Effect.mapError(
           (cause) =>
             new EffectAcpErrors.AcpRequestError({
               code: -32603,
               errorMessage:
-                "The context-agent app did not stop the conversation's Goal and archive the conversation.",
+                "The context-agent engine did not stop the conversation's Goal and archive the conversation.",
               cause,
             }),
         ),
       ),
     // A thread renamed in T3 renames the engine's conversation, which its own pages show.
     applyThreadTitle: ({ sessionId, title }) =>
-      options.appUrl.pipe(
-        Effect.flatMap((appUrl) =>
-          postContextAgentSessionTitle(options.httpClient, appUrl, sessionId, title),
+      options.engineUrl.pipe(
+        Effect.flatMap((engineUrl) =>
+          postContextAgentSessionTitle(options.httpClient, engineUrl, sessionId, title),
         ),
         Effect.mapError(
           (cause) =>
             new EffectAcpErrors.AcpRequestError({
               code: -32603,
-              errorMessage: "The context-agent app did not accept the title.",
+              errorMessage: "The context-agent engine did not accept the title.",
               cause,
             }),
         ),

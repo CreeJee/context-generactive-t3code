@@ -6,7 +6,7 @@ import {
 import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -162,7 +162,7 @@ const threadId = ThreadId.make("thread");
 it.live("reads a decision again when its answer was refused for older facts", () =>
   Effect.gen(function* () {
     const engine = yield* factsMovingApp;
-    const app = yield* makeTestContextAgentApp({
+    const app = yield* makeTestContextAgentEngine({
       [ProviderInstanceId.make("contextAgent")]: "http://127.0.0.1:5190",
     });
     const boardLayer = layer.pipe(
@@ -263,7 +263,7 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
         return answer({ error: "not_found" }, 404);
       }),
     );
-    const app = yield* makeTestContextAgentApp({
+    const app = yield* makeTestContextAgentEngine({
       [ProviderInstanceId.make("contextAgent")]: "http://127.0.0.1:5190",
     });
     const boardLayer = layer.pipe(

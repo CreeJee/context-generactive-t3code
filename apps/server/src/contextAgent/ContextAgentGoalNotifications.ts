@@ -31,13 +31,13 @@ import { ContextAgentBoard, contextAgentConversation } from "./ContextAgentBoard
  * failed, the thread comes back from settled, auto-settled included, and connected clients are
  * told. Auto-settling only tidies the list; the Goal keeps running and must reach the user.
  */
-export class ContextAgentGoalWatch extends Context.Service<
-  ContextAgentGoalWatch,
+export class ContextAgentGoalNotifications extends Context.Service<
+  ContextAgentGoalNotifications,
   {
     /** Each Goal that starts waiting for the user, from now on; nothing told before is replayed. */
     readonly attention: Stream.Stream<ContextAgentAttention>;
   }
->()("ca-desktop/contextAgent/ContextAgentGoalWatch") {}
+>()("ca-desktop/contextAgent/ContextAgentGoalNotifications") {}
 
 /** The kinds of wait a board shows, each established once its part of the board was read. */
 type WaitCategory = "decisions" | "goalTasks" | "wiki" | "staged" | "suspended" | "calls" | "goal";
@@ -207,19 +207,19 @@ const make = Effect.gen(function* () {
   /** Threads the user settled by hand, which are not followed until they come back. */
   const settledByUser = new Set<ThreadId>();
 
-  const runsOnContextAgent = Effect.fn("ContextAgentGoalWatch.runsOnContextAgent")(function* (
-    shell: OrchestrationV2ThreadShell,
-  ) {
-    const key = `${shell.id}:${shell.providerInstanceId}`;
-    if (otherProvider.has(key)) return false;
-    const records = yield* orchestrator.getThreadRecords(shell.id, ["providerThreads"]);
-    const found = Option.isSome(contextAgentConversation(records.providerThreads));
-    if (!found) otherProvider.add(key);
-    return found;
-  });
+  const runsOnContextAgent = Effect.fn("ContextAgentGoalNotifications.runsOnContextAgent")(
+    function* (shell: OrchestrationV2ThreadShell) {
+      const key = `${shell.id}:${shell.providerInstanceId}`;
+      if (otherProvider.has(key)) return false;
+      const records = yield* orchestrator.getThreadRecords(shell.id, ["providerThreads"]);
+      const found = Option.isSome(contextAgentConversation(records.providerThreads));
+      if (!found) otherProvider.add(key);
+      return found;
+    },
+  );
 
   /** Brings the thread back from settled, then tells the clients; failures are only logged. */
-  const announce = Effect.fn("ContextAgentGoalWatch.announce")(function* (
+  const announce = Effect.fn("ContextAgentGoalNotifications.announce")(function* (
     threadId: ThreadId,
     fresh: ReadonlyArray<{ readonly key: string; readonly reason: ContextAgentAttentionReason }>,
   ) {
@@ -321,7 +321,7 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  return ContextAgentGoalWatch.of({ attention: Stream.fromPubSub(told) });
+  return ContextAgentGoalNotifications.of({ attention: Stream.fromPubSub(told) });
 });
 
-export const layer = Layer.effect(ContextAgentGoalWatch, make);
+export const layer = Layer.effect(ContextAgentGoalNotifications, make);

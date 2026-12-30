@@ -314,9 +314,9 @@ export const decisionTitle = (
     MergeConflict: () => resolve(msg("Merging your branch into the Goal branch conflicted")),
     FileOverlap: () => resolve(msg("Another Goal changed the same files")),
     SpecVerificationRejected: ({ verification }) =>
-      verification === "interface"
-        ? resolve(msg("The blind interface verification rejected the Goal branch twice."))
-        : resolve(msg("The behavioral spec verification rejected the Goal branch twice.")),
+      verification === "wiki_rule"
+        ? resolve(msg("The Goal branch failed wiki rule verification twice."))
+        : resolve(msg("The Goal branch failed behavioral tests twice.")),
     PreReleaseReview: ({ targetBranch }) =>
       resolve(msg`Review the pre-release briefing before merging into ${{ targetBranch }}.`),
   });

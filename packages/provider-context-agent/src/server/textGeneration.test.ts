@@ -32,7 +32,7 @@ interface Asked {
   };
 }
 
-/** The app, answering `POST /api/generation` with `status` and `body`; `asked` keeps each request. */
+/** The app, answering `POST /api/text-generation` with `status` and `body`; `asked` keeps each request. */
 const app = (status: number, body: object) => {
   const asked: Array<Asked> = [];
   const client = HttpClient.make((request) =>
@@ -48,7 +48,7 @@ const app = (status: number, body: object) => {
     }),
   );
   const textGeneration = makeContextAgentTextGeneration({
-    appUrl: Effect.succeed("http://127.0.0.1:5173"),
+    engineUrl: Effect.succeed("http://127.0.0.1:5173"),
     httpClient: client,
     engineCatalog: () => Effect.succeed(catalog),
     resolveAttachmentPath: (attachment) => `/attachments/${attachment.id}`,
@@ -76,7 +76,7 @@ describe("context-agent text generation", () => {
       });
       const generated = yield* textGeneration.generateThreadTitle(title("claude-opus-5-5", "low"));
       assert.deepEqual(generated, { title: "Fix Safari login" });
-      assert.strictEqual(asked[0]?.path, "/api/generation");
+      assert.strictEqual(asked[0]?.path, "/api/text-generation");
       assert.include(asked[0]?.body.prompt, "The login button does nothing on Safari.");
       assert.hasAllKeys(asked[0]?.body.schema.properties, ["title", "needsRefinement"]);
       assert.deepEqual(asked[0]?.body.model, {
@@ -134,7 +134,7 @@ describe("context-agent text generation", () => {
       );
       assert.include(misshapen.detail, 'required property "title"');
 
-      // An app from before `/api/generation` does not know the route.
+      // An app from before `/api/text-generation` does not know the route.
       const older = app(404, {});
       const unknown = yield* Effect.flip(
         older.textGeneration.generateThreadTitle(title("claude-opus-5-5")),

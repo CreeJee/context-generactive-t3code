@@ -4,7 +4,7 @@ import {
   contextAgentProjects,
   shownContextAgentProject,
 } from "@t3tools/client-runtime/context-agent-wiki";
-import type { ContextAgentAppSettings } from "@t3tools/contracts/contextAgentSettings";
+import type { ContextAgentEngineSettings } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -17,7 +17,7 @@ import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
 
 /** The app's project a page shows: the one chosen, or else the settings filter's, or the first. */
 export function useContextAgentProject(
-  settings: ContextAgentAppSettings,
+  settings: ContextAgentEngineSettings,
   environmentId: EnvironmentId,
 ) {
   const { projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();

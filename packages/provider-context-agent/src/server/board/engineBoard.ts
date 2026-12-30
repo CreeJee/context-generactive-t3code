@@ -1,5 +1,5 @@
 /**
- * What the context-agent app answers about one conversation's board. An item this client cannot
+ * What the context-agent engine answers about one conversation's board. An item this client cannot
  * read leaves out only itself, so an app older or newer than it still shows as much as it can.
  *
  * @module provider-context-agent/server/board/engineBoard
@@ -236,7 +236,7 @@ const EngineRunningBoard = Schema.Struct({
   unjudgedExpectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
   /** Set while the Goal's own verification waits without a verdict. */
   unjudgedGoal: AbsentAsNull(Schema.Unknown),
-  schedule: AbsentAsNull(
+  mergeSettings: AbsentAsNull(
     Schema.Struct({
       targetBranch: AbsentAsNull(Schema.String),
       merge: OmittedWhenNull(EngineMerge),
@@ -266,9 +266,9 @@ const EngineGoal = Schema.Struct({
 });
 
 /** The conversation's Goal and Plan status; chat mode has neither, whatever it had before. */
-const EngineSessionWorkflow = readAs(
+const EngineSessionGoalState = readAs(
   Schema.Struct({
-    workflow: Schema.Struct({
+    goalState: Schema.Struct({
       phase: Schema.String,
       goal: OmittedWhenNull(EngineGoal),
       stageOnly: AbsentAsFalse,
@@ -280,14 +280,14 @@ const EngineSessionWorkflow = readAs(
     stageOnly: Schema.Boolean,
     planStatus: Schema.NullOr(ContextAgentPlanStatus),
   }),
-  ({ workflow: { phase, goal, stageOnly, plan } }) =>
+  ({ goalState: { phase, goal, stageOnly, plan } }) =>
     phase === "chat"
       ? { goal: null, stageOnly: false, planStatus: null }
       : { goal, stageOnly, planStatus: plan?.status ?? null },
 );
-export type EngineSessionWorkflow = typeof EngineSessionWorkflow.Type;
+export type EngineSessionGoalState = typeof EngineSessionGoalState.Type;
 
-export const readSessionWorkflow = sessionReader(() => "", EngineSessionWorkflow);
+export const readSessionGoalState = sessionReader(() => "", EngineSessionGoalState);
 
 const readGoalTaskContracts = sessionReader(
   () => "board",
@@ -319,14 +319,14 @@ const readGoalTaskFolder = sessionReader(
 export const readGoalTaskDetails = Effect.fn("ContextAgentEngineBoard.readGoalTaskDetails")(
   function* (
     httpClient: HttpClient.HttpClient,
-    appUrl: string,
+    engineUrl: string,
     sessionId: string,
     goalTaskId: string,
   ): Effect.fn.Return<ContextAgentGoalTaskDetails | null, ContextAgentReadError> {
     const [tasks, folder] = yield* Effect.all(
       [
-        readGoalTaskContracts(httpClient, appUrl, sessionId),
-        readGoalTaskFolder(httpClient, appUrl, sessionId, goalTaskId),
+        readGoalTaskContracts(httpClient, engineUrl, sessionId),
+        readGoalTaskFolder(httpClient, engineUrl, sessionId, goalTaskId),
       ],
       { concurrency: "unbounded" },
     );
@@ -334,7 +334,9 @@ export const readGoalTaskDetails = Effect.fn("ContextAgentEngineBoard.readGoalTa
       return null;
     }
     if (!EngineRead.$is("read")(tasks) || !EngineRead.$is("read")(folder)) {
-      return yield* new ContextAgentReadError({ message: "The context-agent app did not answer." });
+      return yield* new ContextAgentReadError({
+        message: "The context-agent engine did not answer.",
+      });
     }
     return Option.match(
       Arr.findFirst(tasks.value.goalTasks, ({ goalTask }) => goalTask.id === goalTaskId),

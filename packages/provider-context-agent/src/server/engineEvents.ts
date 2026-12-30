@@ -1,5 +1,5 @@
 /**
- * The context-agent app's event streams. Its change streams name the topics that changed, for the
+ * The context-agent engine's event streams. Its change streams name the topics that changed, for the
  * app itself or for one conversation; what changed is read again over its HTTP API.
  *
  * @module provider-context-agent/server/engineEvents
@@ -16,7 +16,7 @@ import * as Sse from "effect/encoding/Sse";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { normalizeAppUrl, sessionUrl } from "./engineHttp.ts";
+import { normalizeEngineUrl, sessionUrl } from "./engineHttp.ts";
 
 /** The app sends a heartbeat every 15 seconds, so a change stream silent this long is gone. */
 const SILENCE_LIMIT = Duration.seconds(45);
@@ -70,21 +70,21 @@ const changedTopics = (
 /** The topics of the app's own settings, accounts and models that change (`GET /api/events`). */
 export const appChanges = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
 ): Stream.Stream<string> =>
-  changedTopics(httpClient, `${normalizeAppUrl(appUrl)}/api/events`, "global");
+  changedTopics(httpClient, `${normalizeEngineUrl(engineUrl)}/api/events`, "global");
 
 /** The topics of one conversation that change (`GET /api/sessions/:session/events`). */
 export const conversationChanges = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   reconnectDelay?: Duration.Input,
 ): Stream.Stream<string> =>
-  changedTopics(httpClient, sessionUrl(appUrl, sessionId, "events"), "session", reconnectDelay);
+  changedTopics(httpClient, sessionUrl(engineUrl, sessionId, "events"), "session", reconnectDelay);
 
 /**
- * The topics after which the provider's models may differ: the app's models, endpoints, profiles
+ * The topics after which the provider's models may differ: the app's models, endpoints, accounts
  * or selection, and its sign-in state.
  */
 export const MODEL_TOPICS: ReadonlyArray<string> = ["models", "auth"];
@@ -92,9 +92,9 @@ export const MODEL_TOPICS: ReadonlyArray<string> = ["models", "auth"];
 /** The app's changes that may change the provider's models. */
 export const modelChanges = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
 ): Stream.Stream<string> =>
   Stream.filter(
-    appChanges(httpClient, appUrl),
+    appChanges(httpClient, engineUrl),
     (topic) => topic === ALL_TOPICS || MODEL_TOPICS.includes(topic),
   );

@@ -29,7 +29,7 @@ export interface LiveAgentRun {
 }
 
 export interface FollowAgentRunTarget {
-  readonly appUrl: string;
+  readonly engineUrl: string;
   readonly sessionId: string;
   readonly subagentId: string;
   readonly runId: string;
@@ -134,7 +134,7 @@ export const followAgentRun = (
     Effect.gen(function* () {
       const lastRead = yield* Ref.make("-1");
       const path = `subagents/${encodeURIComponent(target.subagentId)}/runs/${encodeURIComponent(target.runId)}/events`;
-      const request = HttpClientRequest.get(sessionUrl(target.appUrl, target.sessionId, path));
+      const request = HttpClientRequest.get(sessionUrl(target.engineUrl, target.sessionId, path));
       // Each connection reads on from the last event the one before it read. A refused run is not
       // this agent's, or its log is gone: nothing more will come.
       const connection = Ref.get(lastRead).pipe(

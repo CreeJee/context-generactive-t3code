@@ -11,7 +11,7 @@ import { useEnvironments } from "../state/environments";
 
 const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
 
-/** Around every page of the context-agent app's settings; the address alone goes to Goals. */
+/** Around every page of the context-agent engine's settings; the address alone goes to Goals. */
 function ContextAgentSettingsRoute() {
   const { instanceId } = Route.useSearch();
   const { environment, scope } = useSettingsScope();
@@ -25,8 +25,8 @@ function ContextAgentSettingsRoute() {
     return (
       <p className="p-8 text-sm text-muted-foreground">
         {scope.kind === "environment"
-          ? gt`Reconnect ${{ label: scope.label }} to change its context-agent app.`
-          : gt`Connect an environment to change its context-agent app.`}
+          ? gt`Reconnect ${{ label: scope.label }} to change its context-agent engine.`
+          : gt`Connect an environment to change its context-agent engine.`}
       </p>
     );
   }

@@ -1,6 +1,6 @@
 /**
  * context-agent's text generation: the app answers one model call in the shape of the operation's
- * JSON Schema (`POST /api/generation`), with no tools, memory or conversation.
+ * JSON Schema (`POST /api/text-generation`), with no tools, memory or conversation.
  *
  * @module provider-context-agent/server/textGeneration
  */
@@ -20,8 +20,8 @@ import * as TextGenerationOperations from "@t3tools/provider-core/server/textGen
 import { toJsonSchemaObject } from "@t3tools/provider-core/server/textGenerationUtils";
 
 import { engineSelectionFor } from "./adapter.ts";
-import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
-import { normalizeAppUrl } from "./engineHttp.ts";
+import type { ContextAgentEngineUnavailableError } from "./engine.ts";
+import { normalizeEngineUrl } from "./engineHttp.ts";
 import type { ContextAgentEngineCatalog } from "./status.ts";
 
 // The app gives up after two minutes; waiting a little longer hears it say so.
@@ -42,36 +42,37 @@ const decodeRefusal = Schema.decodeUnknownOption(
 
 const REFUSALS: Readonly<Record<string, (issues: ReadonlyArray<string>) => string>> = {
   model_selection_required: () =>
-    "Select a model in the context-agent app, or choose one for this text.",
+    "Select a model in the context-agent engine, or choose one for this text.",
   login_required: () =>
-    "The context-agent app is not signed in to this model's provider. Sign in from the provider's settings.",
-  provider_unavailable: () => "The context-agent app cannot use this model's provider right now.",
+    "The context-agent engine is not signed in to this model's provider. Sign in from the provider's settings.",
+  provider_unavailable: () =>
+    "The context-agent engine cannot use this model's provider right now.",
   model_unavailable: () =>
-    "The context-agent app does not list this model with that effort. Choose another model.",
-  model_list_failed: () => "The context-agent app could not read the provider's models.",
-  generation_failed: () => "The model failed to answer in the context-agent app.",
-  generation_timeout: () => "The model did not answer in time.",
+    "The context-agent engine does not list this model with that effort. Choose another model.",
+  model_list_failed: () => "The context-agent engine could not read the provider's models.",
+  text_generation_failed: () => "The model failed to answer in the context-agent engine.",
+  text_generation_timeout: () => "The model did not answer in time.",
   output_schema_mismatch: (issues) =>
     `The model's answer did not have the requested shape: ${issues.slice(0, 3).join("; ")}`,
 };
 
 function refusalDetail(status: number, answer: string): string {
   const refusal = decodeRefusal(answer);
-  // An app older than `/api/generation` answers its unknown route with an empty 404.
+  // An app older than `/api/text-generation` answers its unknown route with an empty 404.
   if (Option.isNone(refusal) && status === 404) {
-    return "This context-agent app cannot generate text. Update the app to use it here.";
+    return "This context-agent engine cannot generate text. Update the app to use it here.";
   }
   return refusal.pipe(
     Option.flatMap(({ error, issues = [] }) =>
       Option.map(Record.get(REFUSALS, error), (detail) => detail(issues)),
     ),
-    Option.getOrElse(() => "The context-agent app refused the text generation request."),
+    Option.getOrElse(() => "The context-agent engine refused the text generation request."),
   );
 }
 
 export interface ContextAgentTextGenerationInput {
   /** The app's URL: the running app's, or one this server starts. */
-  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+  readonly engineUrl: Effect.Effect<string, ContextAgentEngineUnavailableError>;
   readonly httpClient: HttpClient.HttpClient;
   /** The engine's catalog, as the status probe last saw it, keyed by T3 slug. */
   readonly engineCatalog: () => Effect.Effect<ContextAgentEngineCatalog>;
@@ -109,14 +110,14 @@ export function makeContextAgentTextGeneration(
       // A slug the engine does not list leaves the choice to the app's own selection.
       const model = yield* engineSelectionFor(input, request.modelSelection);
       const images = yield* readImages(request.attachments);
-      const appUrl = yield* input.appUrl.pipe(
+      const engineUrl = yield* input.engineUrl.pipe(
         Effect.mapError(
           (cause) =>
             new TextGenerationError({ operation: request.operation, detail: cause.message, cause }),
         ),
       );
       const response = yield* input.httpClient.execute(
-        HttpClientRequest.post(`${normalizeAppUrl(appUrl)}/api/generation`).pipe(
+        HttpClientRequest.post(`${normalizeEngineUrl(engineUrl)}/api/text-generation`).pipe(
           HttpClientRequest.bodyJsonUnsafe({
             prompt: request.prompt,
             schema: toJsonSchemaObject(request.outputSchema),
@@ -143,7 +144,7 @@ export function makeContextAgentTextGeneration(
             Effect.fail(
               new TextGenerationError({
                 operation: request.operation,
-                detail: "The context-agent app did not answer in time.",
+                detail: "The context-agent engine did not answer in time.",
               }),
             ),
         }),
@@ -152,7 +153,7 @@ export function makeContextAgentTextGeneration(
             ? cause
             : new TextGenerationError({
                 operation: request.operation,
-                detail: "The context-agent app is not reachable. Try again.",
+                detail: "The context-agent engine is not reachable. Try again.",
                 cause,
               }),
         ),

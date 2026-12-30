@@ -11,7 +11,7 @@ import {
   withToggledTopic,
 } from "@t3tools/client-runtime/context-agent-memory";
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   ContextAgentKnowledgeTrackingState,
   type ContextAgentMemorySearchItem,
   type ContextAgentProjectKnowledgeJobsData,
@@ -96,7 +96,7 @@ function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) 
 export function ContextAgentMobileMemoryBrowser(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly onError: (message: string) => void;
 }) {
   const { projects, project, chooseProject } = useContextAgentProject(
@@ -134,7 +134,7 @@ function ProjectMemory(props: {
   const m = useMessages();
   const [draftQuery, setDraftQuery] = useState("");
   const [search, setSearch] = useState(initialMemorySearch);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
 
   const memoryQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectMemory({
@@ -212,7 +212,7 @@ function ProjectMemory(props: {
         <View className="gap-3 px-4 py-3">
           {isUnsupported ? (
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt`Update and restart the context-agent app to browse and search the project knowledge base.`}
+              {gt`Update and restart the context-agent engine to browse and search the project knowledge base.`}
             </Text>
           ) : null}
 
@@ -220,7 +220,7 @@ function ProjectMemory(props: {
             <View className="flex-row flex-wrap gap-1.5">
               <Chip
                 size="small"
-                label={`${gt`Total nodes`}: ${memoryData.counts.totalNodes.toLocaleString()}`}
+                label={`${gt`Total nodes`}: ${memoryData.counts.totalEntries.toLocaleString()}`}
               />
               <Chip
                 size="small"
@@ -378,10 +378,10 @@ function ProjectMemory(props: {
           ) : (
             <>
               {items.map((item) => {
-                const selected = selectedNodeId === item.nodeId;
+                const selected = selectedEntryId === item.memoryEntryId;
                 return (
                   <View
-                    key={`${item.projectId}-${item.nodeId}`}
+                    key={`${item.projectId}-${item.memoryEntryId}`}
                     className={cn(
                       "gap-2 rounded-xl border p-3",
                       selected ? "border-focus bg-card-alt" : "border-border-subtle bg-subtle",
@@ -413,7 +413,7 @@ function ProjectMemory(props: {
                     ) : null}
                     <SnippetText item={item} />
                     <Text textRole="caption" className="font-mono text-foreground-muted">
-                      {formatMobileTimestamp(item.createdAt)} · {item.nodeId}
+                      {formatMobileTimestamp(item.createdAt)} · {item.memoryEntryId}
                     </Text>
                     {item.topics.length > 0 ? (
                       <View className="flex-row flex-wrap gap-1">
@@ -432,7 +432,7 @@ function ProjectMemory(props: {
                       size="compact"
                       tone={selected ? "primary" : "secondary"}
                       label={gt`Inspect evidence & trace`}
-                      onPress={() => setSelectedNodeId(item.nodeId)}
+                      onPress={() => setSelectedEntryId(item.memoryEntryId)}
                     />
                   </View>
                 );
@@ -455,9 +455,9 @@ function ProjectMemory(props: {
 
       <ContextAgentMobileEvidenceSheet
         target={props.target}
-        nodeId={selectedNodeId}
+        memoryEntryId={selectedEntryId}
         crossProject={search.crossProject}
-        onSelectNode={setSelectedNodeId}
+        onSelectEntry={setSelectedEntryId}
       />
     </>
   );

@@ -10,10 +10,10 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { makeContextAgentAccountsFeeds } from "./accountsFeed.ts";
+import { makeContextAgentLiveAccounts } from "./liveAccounts.ts";
 import recorded from "./fixtures/accounts.json" with { type: "json" };
 
-const APP_URL = "http://127.0.0.1:5173/";
+const ENGINE_URL = "http://127.0.0.1:5173/";
 const OPENAI_ACCOUNTS = "/api/accounts?provider=openai";
 
 interface EventStream {
@@ -54,7 +54,7 @@ const makeApp = Effect.gen(function* () {
               status: 200,
               body: {
                 type: "subscription",
-                profiles: [{ id: "openai-profile-1", label: state.label, selected: true }],
+                accounts: [{ id: "openai-profile-1", label: state.label, selected: true }],
               },
             }
           : Object.hasOwn(recorded, path)
@@ -94,9 +94,9 @@ describe("context-agent accounts feed", () => {
   it.effect("shares one read and one event stream, and reads again on each announced change", () =>
     Effect.gen(function* () {
       const app = yield* makeApp;
-      const feeds = yield* makeContextAgentAccountsFeeds(app.client, options);
+      const feeds = yield* makeContextAgentLiveAccounts(app.client, options);
       const scope = yield* Scope.make();
-      const first = yield* watch(feeds.subscribe(APP_URL), scope);
+      const first = yield* watch(feeds.subscribe(ENGINE_URL), scope);
       const second = yield* watch(feeds.subscribe("http://127.0.0.1:5173"), scope);
       assert.strictEqual(openaiLabel(yield* Queue.take(first)), "ChatGPT 1");
       assert.strictEqual(openaiLabel(yield* Queue.take(second)), "ChatGPT 1");
@@ -122,9 +122,9 @@ describe("context-agent accounts feed", () => {
     Effect.gen(function* () {
       const app = yield* makeApp;
       app.state.running = false;
-      const feeds = yield* makeContextAgentAccountsFeeds(app.client, options);
+      const feeds = yield* makeContextAgentLiveAccounts(app.client, options);
       const scope = yield* Scope.make();
-      const view = yield* watch(feeds.subscribe(APP_URL), scope);
+      const view = yield* watch(feeds.subscribe(ENGINE_URL), scope);
       assert.isTrue(ContextAgentAccountsUpdate.guards.Unreachable(yield* Queue.take(view)));
       app.state.running = true;
       // The event stream connects again after its wait and opens with `ready`.
@@ -139,16 +139,16 @@ describe("context-agent accounts feed", () => {
   it.effect("reads the models again when an account changes", () =>
     Effect.gen(function* () {
       const app = yield* makeApp;
-      const feeds = yield* makeContextAgentAccountsFeeds(app.client, options);
+      const feeds = yield* makeContextAgentLiveAccounts(app.client, options);
       const read = yield* Queue.unbounded<number>();
-      yield* feeds.subscribeModelChoices(APP_URL).pipe(
+      yield* feeds.subscribeModelChoices(ENGINE_URL).pipe(
         Stream.filter(({ reading }) => !reading),
         Stream.runForEach(({ choices }) => Queue.offer(read, choices.length)),
         Effect.forkScoped,
       );
       assert.strictEqual(yield* Queue.take(read), 25);
       app.state.label = "Work";
-      yield* feeds.refresh(APP_URL);
+      yield* feeds.refresh(ENGINE_URL);
       assert.strictEqual(yield* Queue.take(read), 25);
     }),
   );
@@ -156,14 +156,14 @@ describe("context-agent accounts feed", () => {
   it.effect("a refresh reads again for the open views and does nothing with none open", () =>
     Effect.gen(function* () {
       const app = yield* makeApp;
-      const feeds = yield* makeContextAgentAccountsFeeds(app.client, options);
-      yield* feeds.refresh(APP_URL);
+      const feeds = yield* makeContextAgentLiveAccounts(app.client, options);
+      yield* feeds.refresh(ENGINE_URL);
       assert.strictEqual(yield* app.reads, 0);
       const scope = yield* Scope.make();
-      const view = yield* watch(feeds.subscribe(APP_URL), scope);
+      const view = yield* watch(feeds.subscribe(ENGINE_URL), scope);
       yield* Queue.take(view);
       app.state.label = "Renamed";
-      yield* feeds.refresh(APP_URL);
+      yield* feeds.refresh(ENGINE_URL);
       assert.strictEqual(openaiLabel(yield* Queue.take(view)), "Renamed");
       yield* Scope.close(scope, Exit.void);
     }),

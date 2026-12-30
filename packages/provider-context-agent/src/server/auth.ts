@@ -1,5 +1,5 @@
 /**
- * Sign-in to the context-agent app from T3. A ChatGPT or Claude subscription adds an account
+ * Sign-in to the context-agent engine from T3. A ChatGPT or Claude subscription adds an account
  * through the app's own OAuth login; an OpenAI-compatible endpoint is registered by its address
  * and key. The app keeps every credential: T3 relays the login and passes a key on once.
  *
@@ -19,12 +19,12 @@ import type * as HttpClient from "effect/http/HttpClient";
 
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
-import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import type { ContextAgentEngineUnavailableError } from "./engine.ts";
 import {
   acceptEngineAnswer,
   engineFailures,
   getFromEngine,
-  normalizeAppUrl,
+  normalizeEngineUrl,
   postToEngine,
   readEngineAnswer,
 } from "./engineHttp.ts";
@@ -39,13 +39,13 @@ export const CONTEXT_AGENT_AUTH_METHODS: ReadonlyArray<ProviderAuthMethod> = [
   {
     id: "openai",
     name: "ChatGPT",
-    description: "Add a ChatGPT subscription account to the context-agent app.",
+    description: "Add a ChatGPT subscription account to the context-agent engine.",
     type: "agent",
   },
   {
     id: "anthropic",
     name: "Claude",
-    description: "Add a Claude subscription account to the context-agent app.",
+    description: "Add a Claude subscription account to the context-agent engine.",
     type: "agent",
   },
   {
@@ -65,7 +65,7 @@ const AccountLogin = JsonTaggedUnion({
 });
 const isPendingLogin = AccountLogin.guards.pending;
 const SubscriptionAccounts = Schema.Struct({
-  profiles: Schema.Array(Schema.Struct({ id: Schema.String })),
+  accounts: Schema.Array(Schema.Struct({ id: Schema.String })),
   login: AccountLogin,
 });
 type SubscriptionAccounts = typeof SubscriptionAccounts.Type;
@@ -81,7 +81,7 @@ const COMPATIBLE_FIELDS = [
 export interface ContextAgentAuthOptions {
   readonly instanceId: ProviderInstanceId;
   /** The app's URL: the running app's, or one this server starts. */
-  readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+  readonly engineUrl: Effect.Effect<string, ContextAgentEngineUnavailableError>;
   /** Names the app the sign-ins belong to: its storage folder, as its port changes. */
   readonly credentialKey: string;
   readonly httpClient: HttpClient.HttpClient;
@@ -105,10 +105,10 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
   const failuresOf = (operation: string) =>
     engineFailures((_reason, detail) => failure(operation, detail));
   const baseUrl = (operation: string) =>
-    options.appUrl.pipe(
+    options.engineUrl.pipe(
       Effect.mapBoth({
         onFailure: (error) => failure(operation, error.message),
-        onSuccess: normalizeAppUrl,
+        onSuccess: normalizeEngineUrl,
       }),
     );
   const get = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -134,7 +134,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
   const finishLogin = (provider: Subscription, view: SubscriptionAccounts) => {
     const name = SUBSCRIPTION_NAMES[provider];
     const stopped = () =>
-      Effect.fail(failure("start", `The ${name} sign-in was stopped in the context-agent app.`));
+      Effect.fail(failure("start", `The ${name} sign-in was stopped in the context-agent engine.`));
     return AccountLogin.match(view.login, {
       completed: () => Effect.void,
       error: ({ error }) =>
@@ -142,7 +142,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
           failure(
             "start",
             error === "credential_unavailable"
-              ? `The context-agent app could not save the ${name} account in this computer's keychain.`
+              ? `The context-agent engine could not save the ${name} account in this computer's keychain.`
               : `The ${name} sign-in failed. Start again.`,
           ),
         ),
@@ -157,7 +157,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
   ) {
     const name = SUBSCRIPTION_NAMES[provider];
     // The app names each account; the user can rename it there later.
-    const label = `${name} ${(yield* accounts(provider)).profiles.length + 1}`;
+    const label = `${name} ${(yield* accounts(provider)).accounts.length + 1}`;
     const started = yield* accountCommand("start", { provider, intent: "add", label });
     if (!isPendingLogin(started.login)) return yield* finishLogin(provider, started);
     const url = started.login.authorizationUrl;
@@ -249,7 +249,7 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
     ) {
       if (isSubscription(methodId)) yield* addSubscription(methodId, context);
       else if (methodId === COMPATIBLE) yield* registerEndpoint(context);
-      else return yield* failure("start", "The context-agent app has no such sign-in.");
+      else return yield* failure("start", "The context-agent engine has no such sign-in.");
       yield* options.onChanged;
     }),
     logout: Effect.gen(function* () {
@@ -257,13 +257,13 @@ export const makeContextAgentAuth = Effect.fn("makeContextAgentAuth")(function* 
       if (!isSubscription(current))
         return yield* failure(
           "logout",
-          "The context-agent app runs on an OpenAI-compatible endpoint, which has no sign-in to end. Remove it from the app's accounts instead.",
+          "The context-agent engine runs on an OpenAI-compatible endpoint, which has no sign-in to end. Remove it from the app's accounts instead.",
         );
       yield* post("logout", "/api/auth", { intent: "logout", provider: current }).pipe(
         Effect.flatMap(acceptEngineAnswer(failuresOf("logout"))),
       );
       yield* options.onChanged;
-      return `Signed out of ${SUBSCRIPTION_NAMES[current]} in the context-agent app.`;
+      return `Signed out of ${SUBSCRIPTION_NAMES[current]} in the context-agent engine.`;
     }),
   });
   const { start } = flow;

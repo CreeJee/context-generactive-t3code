@@ -221,7 +221,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsProviderAccounts: msg("Providers"),
   SettingsContextAgentGoals: msg("Goals"),
   SettingsContextAgentMemory: msg({
-    context: "what the context-agent app remembers of conversations",
+    context: "what the context-agent engine remembers of conversations",
   })`Memory`,
   SettingsContextAgentKnowledge: msg("Wiki"),
   SettingsContextAgentTools: msg("Built-in tools"),

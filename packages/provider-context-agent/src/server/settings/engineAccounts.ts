@@ -1,5 +1,5 @@
 /**
- * The context-agent app's accounts over its HTTP API: read from `/api/accounts` into T3's
+ * The context-agent engine's accounts over its HTTP API: read from `/api/accounts` into T3's
  * contract, their models from `/api/models` only when a picker asks, and changed by T3's account
  * commands. Nothing is kept here; every answer is the app's.
  *
@@ -31,7 +31,7 @@ import {
   engineFailures,
   getFromEngine,
   isRouteMissing,
-  normalizeAppUrl,
+  normalizeEngineUrl,
   postToEngine,
   readEngineAnswer,
   sendToEngine,
@@ -45,7 +45,7 @@ import { EngineModelSelection } from "./engineSettings.ts";
 const COMPATIBLE = "openai-compatible" as const;
 
 const EngineSubscription = JsonTaggedStruct("subscription", {
-  profiles: ContextAgentSubscription.fields.accounts,
+  accounts: ContextAgentSubscription.fields.accounts,
 });
 
 const endpointModelFields = Struct.omit(ContextAgentEndpointModel.fields, ["publishedReasoning"]);
@@ -121,9 +121,9 @@ const readSelectedModel = (httpClient: HttpClient.HttpClient, base: string) =>
  */
 export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(function* (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
 ) {
-  const base = normalizeAppUrl(appUrl);
+  const base = normalizeEngineUrl(engineUrl);
   const accountsUrl = `${base}/api/accounts?provider=`;
   const [openai, anthropic, registered, { selected, ...selection }] = yield* Effect.all(
     [
@@ -136,10 +136,10 @@ export const readContextAgentAccounts = Effect.fn("contextAgent.readAccounts")(f
   );
   return {
     subscriptions: [
-      { provider: "openai", accounts: openai.profiles },
-      { provider: "anthropic", accounts: anthropic.profiles },
+      { provider: "openai", accounts: openai.accounts },
+      { provider: "anthropic", accounts: anthropic.accounts },
     ],
-    endpoints: yield* purgeLegacyBridgeEndpoints(httpClient, appUrl, registered.accounts),
+    endpoints: yield* purgeLegacyBridgeEndpoints(httpClient, engineUrl, registered.accounts),
     defaultModel:
       selected === null
         ? null
@@ -164,10 +164,10 @@ export type ContextAgentModelSources = Pick<ContextAgentAccounts, "subscriptions
  */
 export const readContextAgentModelChoices = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   { subscriptions, endpoints }: ContextAgentModelSources,
 ): Stream.Stream<ContextAgentModelChoices> => {
-  const base = normalizeAppUrl(appUrl);
+  const base = normalizeEngineUrl(engineUrl);
   const sources = [
     ...subscriptions
       .filter(({ accounts }) => accounts.length > 0)
@@ -219,10 +219,10 @@ const results = ContextAgentAccountCommandResult.cases;
 /** Carries out one account command in the app; a change's result reaches clients as an update. */
 export const runContextAgentAccountCommand = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   command: ContextAgentAccountCommand,
 ): Effect.Effect<ContextAgentAccountCommandResult, ContextAgentAccountError> => {
-  const base = normalizeAppUrl(appUrl);
+  const base = normalizeEngineUrl(engineUrl);
   const post = (path: string, body: object) =>
     postToEngine(httpClient, `${base}${path}`, body, failures);
   /** The app answers a change with the provider's accounts, which the subscription re-reads. */
@@ -233,11 +233,11 @@ export const runContextAgentAccountCommand = (
     );
   /** A change that carries a key. The key travels over plain HTTP, so only to this machine. */
   const changeWithKey = (apiKey: string | null | undefined, body: object, where: string) =>
-    typeof apiKey === "string" && Option.isNone(engineMcpUrl(appUrl))
+    typeof apiKey === "string" && Option.isNone(engineMcpUrl(engineUrl))
       ? Effect.fail(
           accountError(
             "not_loopback",
-            `A key is passed only to a context-agent app on this machine. ${where}`,
+            `A key is passed only to a context-agent engine on this machine. ${where}`,
           ),
         )
       : change(body);

@@ -23,7 +23,7 @@ import {
   readGoalTaskDetails,
   readDecisions,
   readRunningBoard,
-  readSessionWorkflow,
+  readSessionGoalState,
   readToolApprovals,
 } from "./engineBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
@@ -394,7 +394,7 @@ describe("context-agent decisions and approvals", () => {
           "": [
             200,
             {
-              workflow: {
+              goalState: {
                 phase: "planning",
                 goal: { statement: "Ship staged work", status: "active" },
                 stageOnly: true,
@@ -414,9 +414,9 @@ describe("context-agent decisions and approvals", () => {
           assert.isTrue(runningBoard.value.allGoalTasksSuspended);
           assert.strictEqual(runningBoard.value.goalTasks[0]?.commitSha, "fedcba9876543210");
         }
-        const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
+        const goalState = yield* readSessionGoalState(client, "http://engine.test", "session-1");
         assert.deepEqual(
-          workflow,
+          goalState,
           EngineRead.read({
             value: {
               goal: { statement: "Ship staged work", status: "active" },

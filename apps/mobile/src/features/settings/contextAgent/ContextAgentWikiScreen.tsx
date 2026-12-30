@@ -23,7 +23,7 @@ import type {
   ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   type ContextAgentChallengedProvenance,
   type ContextAgentProjectDomainQuestion,
   ContextAgentProjectWikiResult,
@@ -57,7 +57,7 @@ import {
 import { ContextAgentMobileSettingsShell } from "./ContextAgentMobileSettingsShell";
 import {
   PendingWikiChanges,
-  WikiCompileRow,
+  WikiProposalJobRow,
   WikiHistorySection,
 } from "./ContextAgentMobileWikiChanges";
 
@@ -84,7 +84,7 @@ export function SettingsContextAgentWikiRouteScreen() {
 function WikiPage(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly onNotify: (message: string) => void;
   readonly onError: (message: string) => void;
 }) {
@@ -97,7 +97,7 @@ function WikiPage(props: {
     return (
       <SettingsSection title={gt`Wiki`}>
         <Text textRole="footnote" className="p-4 text-foreground-muted">
-          {gt`The context-agent app has no projects yet. Open one there first.`}
+          {gt`The context-agent engine has no projects yet. Open one there first.`}
         </Text>
       </SettingsSection>
     );
@@ -144,7 +144,7 @@ function ProjectWiki({
   const [view, setView] = useState(initialWikiView);
   const changeView = (update: Partial<WikiView>) =>
     setView((current) => ({ ...current, ...update }));
-  const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
+  const [evidenceEntryId, setEvidenceEntryId] = useState<string | null>(null);
   // Kept here, so vocabulary entries being edited outlive a look at another part of the wiki.
   const [openVocabularyEntries, setOpenVocabularyEntries] = useState<
     ReadonlyArray<OpenVocabularyEntry>
@@ -173,12 +173,12 @@ function ProjectWiki({
     <>
       <SettingsSection title={gt`Wiki`}>
         {projectRow}
-        <WikiCompileRow knowledgeJobs={knowledgeJobs} />
+        <WikiProposalJobRow knowledgeJobs={knowledgeJobs} />
       </SettingsSection>
 
       {wikiUnsupported ? (
         <Text textRole="footnote" className="px-2 text-foreground-muted">
-          {gt`Update and restart the context-agent app to see the project's wiki.`}
+          {gt`Update and restart the context-agent engine to see the project's wiki.`}
         </Text>
       ) : wikiData === null || content === null ? (
         wikiQuery.error !== null ? (
@@ -405,7 +405,7 @@ function ProjectWiki({
                           <ProvenanceBlock
                             provenance={rule.provenance}
                             challenged={rule.challenged}
-                            onInspectEvidence={setEvidenceNodeId}
+                            onInspectEvidence={setEvidenceEntryId}
                           />
                           {rule.openQuestions.length > 0 ? (
                             <View className="flex-row flex-wrap items-center gap-1.5">
@@ -491,7 +491,7 @@ function ProjectWiki({
                       <ProvenanceBlock
                         provenance={article.provenance}
                         challenged={article.challenged}
-                        onInspectEvidence={setEvidenceNodeId}
+                        onInspectEvidence={setEvidenceEntryId}
                       />
                     </View>
                   ))
@@ -614,22 +614,22 @@ function ProjectWiki({
 
       <ContextAgentMobileEvidenceSheet
         target={target}
-        nodeId={evidenceNodeId}
+        memoryEntryId={evidenceEntryId}
         crossProject={false}
-        onSelectNode={setEvidenceNodeId}
+        onSelectEntry={setEvidenceEntryId}
       />
     </>
   );
 }
 
 function ProvenanceBlock({
-  provenance: { source, quote, nodeId },
+  provenance: { source, quote, memoryEntryId },
   challenged,
   onInspectEvidence,
 }: {
   readonly provenance: ContextAgentWikiProvenance;
   readonly challenged: ContextAgentChallengedProvenance | null;
-  readonly onInspectEvidence: (nodeId: string) => void;
+  readonly onInspectEvidence: (memoryEntryId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -643,12 +643,12 @@ function ProvenanceBlock({
           </Text>
         ) : null}
       </View>
-      {nodeId ? (
+      {memoryEntryId ? (
         <Button
           size="compact"
           icon="magnifyingglass"
           label={gt`Inspect evidence & trace`}
-          onPress={() => onInspectEvidence(nodeId)}
+          onPress={() => onInspectEvidence(memoryEntryId)}
         />
       ) : null}
       {challenged ? (

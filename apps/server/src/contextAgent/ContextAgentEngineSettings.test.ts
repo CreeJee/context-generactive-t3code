@@ -1,13 +1,13 @@
 import { assert, it } from "@effect/vitest";
 import {
-  ContextAgentAppSettingsCommand,
-  ContextAgentAppSettingsUpdate,
+  ContextAgentEngineSettingsCommand,
+  ContextAgentEngineSettingsUpdate,
   ContextAgentImprovements,
   ContextAgentImprovementScanCommand,
 } from "@t3tools/contracts/contextAgentSettings";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import type { ContextAgentEngine } from "@t3tools/provider-context-agent/server";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
@@ -17,7 +17,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { ContextAgentAppSettings, layer } from "./ContextAgentAppSettings.ts";
+import { ContextAgentEngineSettings, layer } from "./ContextAgentEngineSettings.ts";
 
 const WORK = ProviderInstanceId.make("contextAgentWork");
 const WORK_APP = "http://127.0.0.1:5190";
@@ -27,7 +27,7 @@ const NO_MODEL = { model: null };
 /** The memory and tool settings of an app that has imported nothing, has no Kagi key and makes no images. */
 const PART_ANSWERS: Readonly<Record<string, object>> = {
   "/api/settings/conversation": { summaryStartPercent: 25 },
-  "/api/settings/recall": { crossProjectRecall: false },
+  "/api/settings/memory-search": { crossProjectMemorySearch: false },
   "/api/settings/embedding": {
     choice: "auto",
     running: { type: "other" },
@@ -38,15 +38,15 @@ const PART_ANSWERS: Readonly<Record<string, object>> = {
       version: 3,
       status: "pending",
       scanned: 0,
-      repairedEdges: 0,
-      suppressedEdges: 0,
+      repairedLinks: 0,
+      suppressedLinks: 0,
       retiredTopics: 0,
       error: null,
     },
   },
   "/api/settings/model-downloads": [],
   "/api/settings/interpretation": { failed: 0 },
-  "/api/settings/imports": {
+  "/api/settings/conversation-imports": {
     enabled: false,
     interpret: false,
     sources: [],
@@ -54,12 +54,12 @@ const PART_ANSWERS: Readonly<Record<string, object>> = {
     failures: [],
     unindexed: 0,
     activity: null,
-    watch: null,
+    health: null,
   },
   "/api/settings/kagi": { keyRegistered: false, enabled: false },
   "/api/settings/image": {
     imageGenerationEnabled: false,
-    crossProviderMediaConsent: { version: 1, pairs: {} },
+    crossProviderImageConsent: { version: 1, pairs: {} },
   },
 };
 
@@ -92,10 +92,10 @@ const makeApps = Effect.sync(() => {
             configured: concurrency[url.host],
             effective: concurrency[url.host],
             projectOrder: [],
-            roleModels: { planner: null, executor: null, verifier: null },
+            roleModels: { planner: null, goalTaskAgent: null, verifier: null },
           }),
         ),
-        Match.whenOr("/api/settings/skill-router", "/api/settings/improvement-model", () =>
+        Match.whenOr("/api/settings/skill-selection", "/api/settings/improvement-model", () =>
           answer(NO_MODEL),
         ),
         Match.when("/api/projects", () => answer([])),
@@ -112,81 +112,88 @@ const makeApps = Effect.sync(() => {
   return { client, sent };
 });
 
-const concurrency = (update: ContextAgentAppSettingsUpdate) =>
-  ContextAgentAppSettingsUpdate.match(update, {
+const concurrency = (update: ContextAgentEngineSettingsUpdate) =>
+  ContextAgentEngineSettingsUpdate.match(update, {
     Available: ({ settings }) => settings.goals.concurrency,
     Unreachable: () => "Unreachable",
     UnknownInstance: () => "UnknownInstance",
   });
 
-const appSettingsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentApp>) =>
+const engineSettingsLayer = (
+  client: HttpClient.HttpClient,
+  appLayer: Layer.Layer<ContextAgentEngine>,
+) =>
   layer.pipe(Layer.provide(appLayer), Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
 
 // Live: the service waits a moment to gather a burst of the app's changes before reading.
 it.live("follows the instance's app, and a command's change reaches the open views", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const app = yield* makeTestContextAgentApp();
+    const app = yield* makeTestContextAgentEngine();
     yield* Effect.gen(function* () {
-      const appSettings = yield* ContextAgentAppSettings;
-      const seen = yield* Queue.unbounded<ContextAgentAppSettingsUpdate>();
-      yield* appSettings.subscribe(WORK).pipe(
+      const engineSettings = yield* ContextAgentEngineSettings;
+      const seen = yield* Queue.unbounded<ContextAgentEngineSettingsUpdate>();
+      yield* engineSettings.subscribe(WORK).pipe(
         Stream.runForEach((update) => Queue.offer(seen, update)),
         Effect.forkScoped,
       );
-      assert.isTrue(ContextAgentAppSettingsUpdate.guards.UnknownInstance(yield* Queue.take(seen)));
+      assert.isTrue(
+        ContextAgentEngineSettingsUpdate.guards.UnknownInstance(yield* Queue.take(seen)),
+      );
       yield* app.set(WORK, WORK_APP);
       assert.strictEqual(concurrency(yield* Queue.take(seen)), 6);
 
-      yield* appSettings.command({
+      yield* engineSettings.command({
         instanceId: WORK,
-        command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 3 }),
+        command: ContextAgentEngineSettingsCommand.cases.SetConcurrency.make({ concurrency: 3 }),
       });
       assert.strictEqual(concurrency(yield* Queue.take(seen)), 3);
       assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/settings/goal-board"]);
 
-      const unknown = yield* appSettings
+      const unknown = yield* engineSettings
         .command({
           instanceId: ProviderInstanceId.make("claudeAgent"),
-          command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: null }),
+          command: ContextAgentEngineSettingsCommand.cases.SetConcurrency.make({
+            concurrency: null,
+          }),
         })
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");
       assert.lengthOf(apps.sent, 1);
 
       yield* app.set(WORK, null);
-      assert.isTrue(ContextAgentAppSettingsUpdate.guards.Unreachable(yield* Queue.take(seen)));
-      const stopped = yield* appSettings
+      assert.isTrue(ContextAgentEngineSettingsUpdate.guards.Unreachable(yield* Queue.take(seen)));
+      const stopped = yield* engineSettings
         .command({
           instanceId: WORK,
-          command: ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 2 }),
+          command: ContextAgentEngineSettingsCommand.cases.SetConcurrency.make({ concurrency: 2 }),
         })
         .pipe(Effect.flip);
       assert.strictEqual(stopped.reason, "unreachable");
-    }).pipe(Effect.provide(appSettingsLayer(apps.client, app.layer)), Effect.scoped);
+    }).pipe(Effect.provide(engineSettingsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );
 
 it.effect("reads improvements from the instance's app and starts its scan there", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const app = yield* makeTestContextAgentApp({ [WORK]: WORK_APP });
+    const app = yield* makeTestContextAgentEngine({ [WORK]: WORK_APP });
     yield* Effect.gen(function* () {
-      const appSettings = yield* ContextAgentAppSettings;
+      const engineSettings = yield* ContextAgentEngineSettings;
       assert.deepEqual(
-        yield* appSettings.readImprovements({ instanceId: WORK }),
+        yield* engineSettings.readImprovements({ instanceId: WORK }),
         ContextAgentImprovements.cases.Read.make({ state: { _tag: "Idle" }, scan: null }),
       );
-      yield* appSettings.improvementScan({
+      yield* engineSettings.improvementScan({
         instanceId: WORK,
         command: ContextAgentImprovementScanCommand.cases.Start.make({}),
       });
       assert.deepEqual(apps.sent, ["127.0.0.1:5190/api/settings/improvements"]);
 
-      const unknown = yield* appSettings
+      const unknown = yield* engineSettings
         .readImprovements({ instanceId: ProviderInstanceId.make("claudeAgent") })
         .pipe(Effect.flip);
       assert.strictEqual(unknown.reason, "unknown_instance");
-    }).pipe(Effect.provide(appSettingsLayer(apps.client, app.layer)), Effect.scoped);
+    }).pipe(Effect.provide(engineSettingsLayer(apps.client, app.layer)), Effect.scoped);
   }),
 );

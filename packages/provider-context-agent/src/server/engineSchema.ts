@@ -1,5 +1,5 @@
 /**
- * Pieces for reading the context-agent app's JSON straight into T3's contract: a contract's own
+ * Pieces for reading the context-agent engine's JSON straight into T3's contract: a contract's own
  * fields read what the app names alike, and these read the rest.
  * @module provider-context-agent/server/engineSchema
  */

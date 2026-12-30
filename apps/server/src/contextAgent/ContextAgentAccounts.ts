@@ -7,8 +7,8 @@ import {
 } from "@t3tools/contracts/contextAgentSettings";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ContextAgentApp,
-  makeContextAgentAccountsFeeds,
+  ContextAgentEngine,
+  makeContextAgentLiveAccounts,
   runContextAgentAccountCommand,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
@@ -20,7 +20,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 /**
- * The accounts of the context-agent app a provider instance is set to, as its settings show them.
+ * The accounts of the context-agent engine a provider instance is set to, as its settings show them.
  * The app keeps every account and key; nothing here is persisted.
  */
 export class ContextAgentAccounts extends Context.Service<
@@ -42,33 +42,33 @@ export class ContextAgentAccounts extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentAccounts") {}
 
 /** Where a context-agent instance's app answers: no such instance, no app, or the app's URL. */
-export type FollowedContextAgentApp = Data.TaggedEnum<{
+export type FollowedContextAgentEngine = Data.TaggedEnum<{
   UnknownInstance: {};
   Unreachable: {};
   Answering: { readonly url: string };
 }>;
-export const FollowedContextAgentApp = Data.taggedEnum<FollowedContextAgentApp>();
+export const FollowedContextAgentEngine = Data.taggedEnum<FollowedContextAgentEngine>();
 
 /**
  * The app of a context-agent instance now and whenever it moves: the instance registers or goes
  * away, or its app starts again on another port. Following it starts the app when none runs.
  */
-export const followContextAgentApp = (
-  app: ContextAgentApp["Service"],
+export const followContextAgentEngine = (
+  app: ContextAgentEngine["Service"],
   instanceId: ProviderInstanceId,
-): Stream.Stream<FollowedContextAgentApp> =>
+): Stream.Stream<FollowedContextAgentEngine> =>
   app.followLaunch(instanceId).pipe(
     Stream.switchMap(
       Option.match({
         onNone: () =>
-          Stream.succeed<FollowedContextAgentApp>(FollowedContextAgentApp.UnknownInstance()),
+          Stream.succeed<FollowedContextAgentEngine>(FollowedContextAgentEngine.UnknownInstance()),
         onSome: (launch) =>
           app.follow(launch).pipe(
             Stream.map(
               Option.match({
-                onNone: (): FollowedContextAgentApp => FollowedContextAgentApp.Unreachable(),
-                onSome: (url): FollowedContextAgentApp =>
-                  FollowedContextAgentApp.Answering({ url }),
+                onNone: (): FollowedContextAgentEngine => FollowedContextAgentEngine.Unreachable(),
+                onSome: (url): FollowedContextAgentEngine =>
+                  FollowedContextAgentEngine.Answering({ url }),
               }),
             ),
           ),
@@ -77,27 +77,27 @@ export const followContextAgentApp = (
   );
 
 /** Why an instance's app could not be reached, in the words a client error carries. */
-export interface ContextAgentAppMissing {
+export interface ContextAgentEngineMissing {
   readonly reason: "unknown_instance" | "unreachable";
   readonly message: string;
 }
 
 /** The URL of a context-agent instance's app, which is started when none runs. */
-export const contextAgentAppUrlOf = (
-  app: ContextAgentApp["Service"],
+export const contextAgentEngineUrlOf = (
+  app: ContextAgentEngine["Service"],
   instanceId: ProviderInstanceId,
-): Effect.Effect<string, ContextAgentAppMissing> =>
+): Effect.Effect<string, ContextAgentEngineMissing> =>
   Effect.flatMap(
     app.launchOf(instanceId),
     Option.match({
       onNone: () =>
-        Effect.fail<ContextAgentAppMissing>({
+        Effect.fail<ContextAgentEngineMissing>({
           reason: "unknown_instance",
           message: "No context-agent provider has this id.",
         }),
       onSome: (launch) =>
         app.url(launch).pipe(
-          Effect.mapError((error): ContextAgentAppMissing => ({
+          Effect.mapError((error): ContextAgentEngineMissing => ({
             reason: "unreachable",
             message: error.message,
           })),
@@ -106,14 +106,14 @@ export const contextAgentAppUrlOf = (
   );
 
 const make = Effect.gen(function* () {
-  const app = yield* ContextAgentApp;
+  const app = yield* ContextAgentEngine;
   const httpClient = yield* HttpClient.HttpClient;
-  const feeds = yield* makeContextAgentAccountsFeeds(httpClient);
+  const feeds = yield* makeContextAgentLiveAccounts(httpClient);
 
   const subscribe = (instanceId: ProviderInstanceId) =>
-    followContextAgentApp(app, instanceId).pipe(
+    followContextAgentEngine(app, instanceId).pipe(
       Stream.switchMap(
-        FollowedContextAgentApp.$match({
+        FollowedContextAgentEngine.$match({
           UnknownInstance: () =>
             Stream.succeed(ContextAgentAccountsUpdate.cases.UnknownInstance.make({})),
           Unreachable: () => Stream.succeed(ContextAgentAccountsUpdate.cases.Unreachable.make({})),
@@ -124,9 +124,9 @@ const make = Effect.gen(function* () {
 
   const noModelChoices: ContextAgentModelChoices = { choices: [], reading: false, failures: [] };
   const subscribeModelChoices = (instanceId: ProviderInstanceId) =>
-    followContextAgentApp(app, instanceId).pipe(
+    followContextAgentEngine(app, instanceId).pipe(
       Stream.switchMap(
-        FollowedContextAgentApp.$match({
+        FollowedContextAgentEngine.$match({
           UnknownInstance: () => Stream.succeed(noModelChoices),
           Unreachable: () => Stream.succeed(noModelChoices),
           Answering: ({ url }) => feeds.subscribeModelChoices(url),
@@ -138,12 +138,12 @@ const make = Effect.gen(function* () {
     instanceId,
     command,
   }: ContextAgentAccountCommandInput) {
-    const appUrl = yield* contextAgentAppUrlOf(app, instanceId).pipe(
+    const engineUrl = yield* contextAgentEngineUrlOf(app, instanceId).pipe(
       Effect.mapError((missing) => new ContextAgentAccountError(missing)),
     );
-    const result = yield* runContextAgentAccountCommand(httpClient, appUrl, command);
+    const result = yield* runContextAgentAccountCommand(httpClient, engineUrl, command);
     // The app also announces the change; reading at once shows it without that wait.
-    if (ContextAgentAccountCommandResult.guards.Changed(result)) yield* feeds.refresh(appUrl);
+    if (ContextAgentAccountCommandResult.guards.Changed(result)) yield* feeds.refresh(engineUrl);
     return result;
   });
 

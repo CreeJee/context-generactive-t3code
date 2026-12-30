@@ -22,7 +22,7 @@ import type {
   ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   type ContextAgentChallengedProvenance,
   type ContextAgentProjectDomainQuestion,
   ContextAgentProjectWikiResult,
@@ -50,7 +50,11 @@ import { ContextAgentVocabulary } from "./ContextAgentVocabulary";
 import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
 import { ContextAgentProjectRow, useContextAgentProject } from "./ContextAgentProjectRow";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
-import { PendingWikiChanges, WikiCompileRow, WikiHistorySection } from "./ContextAgentWikiChanges";
+import {
+  PendingWikiChanges,
+  WikiProposalJobRow,
+  WikiHistorySection,
+} from "./ContextAgentWikiChanges";
 import { SettingsSection } from "./settingsLayout";
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
@@ -70,11 +74,11 @@ function CopyButton({ text, label }: { readonly text: string; readonly label: st
 function ProvenanceLine(props: {
   readonly provenance: ContextAgentWikiProvenance;
   readonly challenged: ContextAgentChallengedProvenance | null;
-  readonly onInspectEvidence: (nodeId: string) => void;
+  readonly onInspectEvidence: (memoryEntryId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { source, quote, nodeId } = props.provenance;
+  const { source, quote, memoryEntryId } = props.provenance;
   return (
     <div className="flex flex-col gap-1 text-xs">
       <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
@@ -82,8 +86,12 @@ function ProvenanceLine(props: {
           {m(WIKI_PROVENANCE_LABELS[source])}
         </Badge>
         {quote ? <span className="italic">“{quote}”</span> : null}
-        {nodeId ? (
-          <Button size="xs" variant="outline" onClick={() => props.onInspectEvidence(nodeId)}>
+        {memoryEntryId ? (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => props.onInspectEvidence(memoryEntryId)}
+          >
             <SearchIcon aria-hidden />
             {gt`Inspect evidence & trace`}
           </Button>
@@ -313,7 +321,7 @@ function ProjectDomainQuestionCard(props: {
 export function ContextAgentWikiSettings(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
 }) {
   const gt = useGT();
   const { projects, project, chooseProject } = useContextAgentProject(
@@ -324,7 +332,7 @@ export function ContextAgentWikiSettings(props: {
     return (
       <SettingsSection title={gt`Wiki`}>
         <p className="p-4 text-sm text-muted-foreground">
-          {gt`The context-agent app has no projects yet. Open one there first.`}
+          {gt`The context-agent engine has no projects yet. Open one there first.`}
         </p>
       </SettingsSection>
     );
@@ -354,7 +362,7 @@ function ProjectWiki(props: {
   const [view, setView] = useState(initialWikiView);
   const changeView = (update: Partial<WikiView>) =>
     setView((current) => ({ ...current, ...update }));
-  const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
+  const [evidenceEntryId, setEvidenceEntryId] = useState<string | null>(null);
   // Kept here, so vocabulary entries being edited outlive a look at another part of the wiki.
   const [openVocabularyEntries, setOpenVocabularyEntries] = useState<
     ReadonlyArray<OpenVocabularyEntry>
@@ -383,14 +391,14 @@ function ProjectWiki(props: {
     <>
       <SettingsSection title={gt`Wiki`}>
         {props.projectRow}
-        <WikiCompileRow knowledgeJobs={knowledgeJobs} />
+        <WikiProposalJobRow knowledgeJobs={knowledgeJobs} />
       </SettingsSection>
 
       <SettingsSection title={gt`Contents`}>
         <div className="flex flex-col gap-4 p-3 sm:p-4">
           {wikiUnsupported ? (
             <p className="text-sm text-muted-foreground">
-              {gt`Update and restart the context-agent app to see the project's wiki.`}
+              {gt`Update and restart the context-agent engine to see the project's wiki.`}
             </p>
           ) : wikiData === null || content === null ? (
             wikiQuery.error !== null ? (
@@ -600,7 +608,7 @@ function ProjectWiki(props: {
                               <ProvenanceLine
                                 provenance={rule.provenance}
                                 challenged={rule.challenged}
-                                onInspectEvidence={setEvidenceNodeId}
+                                onInspectEvidence={setEvidenceEntryId}
                               />
                               {rule.openQuestions.length > 0 ? (
                                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -680,7 +688,7 @@ function ProjectWiki(props: {
                         <ProvenanceLine
                           provenance={article.provenance}
                           challenged={article.challenged}
-                          onInspectEvidence={setEvidenceNodeId}
+                          onInspectEvidence={setEvidenceEntryId}
                         />
                       </div>
                     ))
@@ -802,9 +810,9 @@ function ProjectWiki(props: {
 
       <ContextAgentEvidenceSheet
         target={props.target}
-        nodeId={evidenceNodeId}
+        memoryEntryId={evidenceEntryId}
         crossProject={false}
-        onSelectNode={setEvidenceNodeId}
+        onSelectEntry={setEvidenceEntryId}
       />
     </>
   );

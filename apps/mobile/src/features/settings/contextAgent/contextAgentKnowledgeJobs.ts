@@ -13,7 +13,7 @@ import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSett
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
 
-/** One project of a context-agent app. */
+/** One project of a context-agent engine. */
 export interface ContextAgentProjectTarget {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;

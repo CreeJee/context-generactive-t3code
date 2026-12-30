@@ -4,9 +4,12 @@ import * as Option from "effect/Option";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { readContextAgentReportDeliveryStatus, readContextAgentReportEvidence } from "./reports.ts";
+import {
+  readContextAgentReportDeliveryStatus,
+  readContextAgentReportEvidence,
+} from "./problemReports.ts";
 
-const APP_URL = "http://127.0.0.1:4123/";
+const ENGINE_URL = "http://127.0.0.1:4123/";
 
 const sampleBundle = {
   version: 3,
@@ -30,9 +33,9 @@ const sampleBundle = {
     items: [{ kind: "mcp", name: "t3-code", scope: "user", status: "failed", code: "timeout" }],
     truncated: false,
   },
-  loops: {
+  conversationImports: {
     status: "available",
-    items: [{ loop: "imports.watch", health: "Healthy" }],
+    items: [{ health: "Healthy" }],
     truncated: false,
   },
   boards: {
@@ -105,14 +108,14 @@ describe("context-agent reports bridge", () => {
           ),
         ),
       );
-      const status = yield* readContextAgentReportDeliveryStatus(okClient, APP_URL);
+      const status = yield* readContextAgentReportDeliveryStatus(okClient, ENGINE_URL);
       assert.deepEqual(
         status,
         Option.some({ configured: true, webhookIdSuffix: "9876", defectReports: false }),
       );
 
       const failingClient = HttpClient.make(() => Effect.die(new Error("connection refused")));
-      const missing = yield* readContextAgentReportDeliveryStatus(failingClient, APP_URL);
+      const missing = yield* readContextAgentReportDeliveryStatus(failingClient, ENGINE_URL);
       assert.isTrue(Option.isNone(missing));
     }),
   );
@@ -130,14 +133,14 @@ describe("context-agent reports bridge", () => {
               Response.json([{ id: "proj-1" }, { id: "proj-2" }]),
             );
           }
-          if (url.pathname === "/api/reports/delivery") {
+          if (url.pathname === "/api/problem-reports/delivery") {
             return HttpClientResponse.fromWeb(
               request,
               Response.json({ configured: true, webhookIdSuffix: "4321", defectReports: true }),
             );
           }
           if (
-            url.pathname === "/api/reports/evidence" &&
+            url.pathname === "/api/problem-reports/evidence" &&
             url.searchParams.get("project") === "proj-2" &&
             url.searchParams.get("session") === "sess-9"
           ) {
@@ -150,10 +153,10 @@ describe("context-agent reports bridge", () => {
         }),
       );
 
-      const evidence = yield* readContextAgentReportEvidence(client, APP_URL, "sess-9");
+      const evidence = yield* readContextAgentReportEvidence(client, ENGINE_URL, "sess-9");
       assert.isTrue(Option.isSome(evidence));
       if (Option.isSome(evidence)) {
-        assert.equal(evidence.value.appUrl, "http://127.0.0.1:4123");
+        assert.equal(evidence.value.engineUrl, "http://127.0.0.1:4123");
         assert.equal(evidence.value.projectId, "proj-2");
         assert.equal(evidence.value.sessionId, "sess-9");
         assert.equal(evidence.value.bundle.environment.release, "0.4.1");
@@ -165,8 +168,8 @@ describe("context-agent reports bridge", () => {
         });
         assert.deepEqual(JSON.parse(evidence.value.rawJson), sampleBundle);
       }
-      assert.include(visited, "/api/reports/evidence?project=proj-1&session=sess-9");
-      assert.include(visited, "/api/reports/evidence?project=proj-2&session=sess-9");
+      assert.include(visited, "/api/problem-reports/evidence?project=proj-1&session=sess-9");
+      assert.include(visited, "/api/problem-reports/evidence?project=proj-2&session=sess-9");
     }),
   );
 
@@ -185,7 +188,7 @@ describe("context-agent reports bridge", () => {
         }),
       );
 
-      const evidence = yield* readContextAgentReportEvidence(client, APP_URL, "missing");
+      const evidence = yield* readContextAgentReportEvidence(client, ENGINE_URL, "missing");
       assert.isTrue(Option.isNone(evidence));
     }),
   );

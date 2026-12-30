@@ -10,7 +10,7 @@ import * as UrlParams from "effect/http/UrlParams";
 import { followAgentRun } from "./agentRun.ts";
 
 const target = {
-  appUrl: "http://engine.test/",
+  engineUrl: "http://engine.test/",
   sessionId: "session-1",
   subagentId: "goal-task-c1-g1",
   runId: "run-1",

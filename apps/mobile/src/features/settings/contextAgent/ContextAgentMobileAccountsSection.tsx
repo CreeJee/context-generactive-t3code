@@ -198,14 +198,14 @@ export function ContextAgentMobileAccountsSection({
           {query.error === null ? <AppActivityIndicator size="small" /> : null}
           <Text textRole="footnote" className="min-w-0 flex-1 text-foreground-muted">
             {query.error === null
-              ? gt`Reading the context-agent app's accounts…`
-              : gt`Could not read the context-agent app's accounts.`}
+              ? gt`Reading the context-agent engine's accounts…`
+              : gt`Could not read the context-agent engine's accounts.`}
           </Text>
         </View>
       ) : isUnreachableAccounts(update) ? (
         <Text textRole="footnote" className="px-4 pb-4 text-foreground-muted">
           <T>
-            The context-agent app did not answer or could not list its accounts. Check that it is
+            The context-agent engine did not answer or could not list its accounts. Check that it is
             running; this list follows it once it answers.
           </T>
         </Text>
@@ -315,7 +315,7 @@ function AccountsContent({
               <Button
                 size="compact"
                 label={gt({
-                  context: "add a subscription account to the context-agent app",
+                  context: "add a subscription account to the context-agent engine",
                 })`Add account`}
                 disabled={controls.disabled || authBusy || activeAuth}
                 onPress={() => {
@@ -547,7 +547,7 @@ function DefaultModelSection({
           {gt`Default model`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
-          {gt`The model the context-agent app runs when a client names none.`}
+          {gt`The model the context-agent engine runs when a client names none.`}
         </Text>
         {defaultModelFailure === undefined ? null : (
           <Text textRole="caption" accessibilityRole="alert" className="text-danger-foreground">
@@ -697,7 +697,7 @@ function SubscriptionAccountRow({
           onPress={() => {
             Dialog.alert(
               gt`Remove account?`,
-              gt`Remove "${{ label }}" from the context-agent app?`,
+              gt`Remove "${{ label }}" from the context-agent engine?`,
               [
                 { text: gt`Cancel`, style: "cancel" },
                 {
@@ -819,7 +819,9 @@ function AddEndpointForm({
         onSubmitEditing={submit}
       />
       <Text textRole="footnote" className="text-foreground-muted">
-        <T>A key goes only to a context-agent app on this machine, and only into its keychain.</T>
+        <T>
+          A key goes only to a context-agent engine on this machine, and only into its keychain.
+        </T>
       </Text>
       <View className="flex-row gap-2">
         <Button
@@ -940,7 +942,7 @@ function EndpointCard({
               onPress={() => {
                 Dialog.alert(
                   gt`Remove endpoint?`,
-                  gt`Remove "${{ label: endpoint.label }}" from the context-agent app?`,
+                  gt`Remove "${{ label: endpoint.label }}" from the context-agent engine?`,
                   [
                     { text: gt`Cancel`, style: "cancel" },
                     {

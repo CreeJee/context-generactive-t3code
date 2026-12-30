@@ -1,4 +1,4 @@
-import type { ContextAgentReportBundle } from "@t3tools/provider-context-agent/server";
+import type { ContextAgentDiagnosticBundle } from "@t3tools/provider-context-agent/server";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
 
@@ -251,12 +251,12 @@ export interface TriageTargetThread {
   readonly latestRunError: string | null;
 }
 
-/** A secret-redacted `ReportBundle` fetched from the context-agent engine for this session. */
+/** A secret-redacted `DiagnosticBundle` fetched from the context-agent engine for this session. */
 export interface TriageContextAgentReport {
   readonly evidenceFilePath: string;
   readonly projectId: string;
   readonly sessionId: string;
-  readonly bundle: ContextAgentReportBundle;
+  readonly bundle: ContextAgentDiagnosticBundle;
 }
 
 /** Local developer Discord webhook endpoint on the running context-agent engine. */
@@ -383,7 +383,8 @@ const targetThreadSection = (thread: TriageTargetThread) => {
 
 const contextAgentReportSection = (report: TriageContextAgentReport) => {
   const { bundle } = report;
-  const { environment, session, defects, boards, integrations, loops, timeline } = bundle;
+  const { environment, session, defects, boards, integrations, conversationImports, timeline } =
+    bundle;
   const failedIntegrations = integrations.items.filter(
     (item) => item.status !== "ready" && item.status !== "connected",
   );
@@ -404,7 +405,7 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
     "",
     "## Context-agent evidence bundle",
     "",
-    `Pre-collected and secret-redacted \`ReportBundle\` (v${bundle.version}, collected at ${bundle.collectedAt}):`,
+    `Pre-collected and secret-redacted \`DiagnosticBundle\` (v${bundle.version}, collected at ${bundle.collectedAt}):`,
     "",
     `- File: ${report.evidenceFilePath}`,
     `- Engine project / session: \`${report.projectId}\` / \`${report.sessionId}\` (ref \`${session.ref}\`, ${session.runCount} runs)`,
@@ -428,10 +429,10 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
       );
     }
   }
-  if (loops.items.length > 0) {
-    lines.push("", "### Loops");
-    for (const loop of loops.items) {
-      lines.push(`- \`${loop.loop}\`: ${loop.health}`);
+  if (conversationImports.items.length > 0) {
+    lines.push("", "### Conversation import health");
+    for (const item of conversationImports.items) {
+      lines.push(`- ${item.health}`);
     }
   }
   if (failingBoards.length > 0) {

@@ -564,9 +564,9 @@ import {
   ContextAgentAccountsUpdate,
   ContextAgentAnswerProjectDomainQuestionInput,
   ContextAgentAnswerProjectDomainQuestionResult,
-  ContextAgentAppSettingsCommandInput,
-  ContextAgentAppSettingsError,
-  ContextAgentAppSettingsUpdate,
+  ContextAgentEngineSettingsCommandInput,
+  ContextAgentEngineSettingsError,
+  ContextAgentEngineSettingsUpdate,
   ContextAgentEditProjectVocabularyInput,
   ContextAgentEditProjectVocabularyResult,
   ContextAgentImprovementScanInput,
@@ -583,7 +583,7 @@ import {
   ContextAgentReadProjectWikiInput,
   ContextAgentSearchProjectMemoryInput,
   ContextAgentSubscribeAccountsInput,
-  ContextAgentSubscribeAppSettingsInput,
+  ContextAgentSubscribeEngineSettingsInput,
 } from "./contextAgentSettings.ts";
 
 export const WS_METHODS = {
@@ -2660,22 +2660,22 @@ const WsContextAgentAccountCommandRpc = Rpc.make(CONTEXT_AGENT_SETTINGS_WS_METHO
   error: Schema.Union([ContextAgentAccountError, EnvironmentAuthorizationError]),
 });
 
-const WsContextAgentSubscribeAppSettingsRpc = Rpc.make(
-  CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings,
+const WsContextAgentSubscribeEngineSettingsRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeEngineSettings,
   {
-    payload: ContextAgentSubscribeAppSettingsInput,
-    success: ContextAgentAppSettingsUpdate,
+    payload: ContextAgentSubscribeEngineSettingsInput,
+    success: ContextAgentEngineSettingsUpdate,
     error: EnvironmentAuthorizationError,
     stream: true,
   },
 );
 
-const WsContextAgentAppSettingsCommandRpc = Rpc.make(
-  CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand,
+const WsContextAgentEngineSettingsCommandRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.engineSettingsCommand,
   {
-    payload: ContextAgentAppSettingsCommandInput,
+    payload: ContextAgentEngineSettingsCommandInput,
     success: Schema.Void,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2684,7 +2684,7 @@ const WsContextAgentReadImprovementsRpc = Rpc.make(
   {
     payload: ContextAgentReadImprovementsInput,
     success: ContextAgentImprovements,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2693,7 +2693,7 @@ const WsContextAgentImprovementScanRpc = Rpc.make(
   {
     payload: ContextAgentImprovementScanInput,
     success: Schema.Void,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2702,7 +2702,7 @@ const WsContextAgentReadProjectWikiRpc = Rpc.make(
   {
     payload: ContextAgentReadProjectWikiInput,
     success: ContextAgentProjectWikiResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2711,7 +2711,7 @@ const WsContextAgentSearchProjectMemoryRpc = Rpc.make(
   {
     payload: ContextAgentSearchProjectMemoryInput,
     success: ContextAgentProjectMemoryResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2720,7 +2720,7 @@ const WsContextAgentReadMemoryEvidenceRpc = Rpc.make(
   {
     payload: ContextAgentReadMemoryEvidenceInput,
     success: ContextAgentMemoryEvidenceResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2729,7 +2729,7 @@ const WsContextAgentAnswerProjectDomainQuestionRpc = Rpc.make(
   {
     payload: ContextAgentAnswerProjectDomainQuestionInput,
     success: ContextAgentAnswerProjectDomainQuestionResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2738,7 +2738,7 @@ const WsContextAgentReadProjectKnowledgeJobsRpc = Rpc.make(
   {
     payload: ContextAgentReadProjectKnowledgeJobsInput,
     success: ContextAgentProjectKnowledgeJobsResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2747,7 +2747,7 @@ const WsContextAgentRunProjectKnowledgeJobRpc = Rpc.make(
   {
     payload: ContextAgentRunProjectKnowledgeJobInput,
     success: ContextAgentProjectKnowledgeJobsResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2756,7 +2756,7 @@ const WsContextAgentEditProjectVocabularyRpc = Rpc.make(
   {
     payload: ContextAgentEditProjectVocabularyInput,
     success: ContextAgentEditProjectVocabularyResult,
-    error: Schema.Union([ContextAgentAppSettingsError, EnvironmentAuthorizationError]),
+    error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -3293,8 +3293,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentSubscribeAccountsRpc,
   WsContextAgentSubscribeModelChoicesRpc,
   WsContextAgentAccountCommandRpc,
-  WsContextAgentSubscribeAppSettingsRpc,
-  WsContextAgentAppSettingsCommandRpc,
+  WsContextAgentSubscribeEngineSettingsRpc,
+  WsContextAgentEngineSettingsCommandRpc,
   WsContextAgentReadImprovementsRpc,
   WsContextAgentImprovementScanRpc,
   WsContextAgentReadProjectWikiRpc,

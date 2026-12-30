@@ -1,5 +1,5 @@
 {
-  "workflow": {
+  "goalState": {
     "phase": "running",
     "goal": {
       "version": 2,
@@ -26,6 +26,6 @@
       "updatedAt": "2026-12-05T18:12:39.474Z"
     },
     "plan": null,
-    "ledger": []
+    "expectedResultVerdicts": []
   }
 }

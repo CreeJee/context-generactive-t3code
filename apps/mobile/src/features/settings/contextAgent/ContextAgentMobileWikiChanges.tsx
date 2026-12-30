@@ -10,7 +10,7 @@ import {
   ContextAgentProjectKnowledgeJobCommand,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
-  ContextAgentWikiCompileState,
+  ContextAgentWikiProposalJobState,
 } from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -29,10 +29,10 @@ import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 type KnowledgeJobs = ReturnType<typeof useKnowledgeJobs>;
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
-const isRunningCompile = ContextAgentWikiCompileState.guards.Running;
+const isRunningCompile = ContextAgentWikiProposalJobState.guards.Running;
 
 /** Looks through the project's memory for entries to propose to the wiki. */
-export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
+export function WikiProposalJobRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
   const gt = useGT();
   const m = useMessages();
   const { jobs, pending, run } = knowledgeJobs;
@@ -43,9 +43,9 @@ export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: Know
         {gt`Propose entries from memory`}
       </Text>
       <Text textRole="footnote" className="text-foreground-muted">
-        {m(wikiCompileLabel(jobs.wikiCompilation))}
+        {m(wikiCompileLabel(jobs.wikiProposalJob))}
       </Text>
-      {isRunningCompile(jobs.wikiCompilation) ? (
+      {isRunningCompile(jobs.wikiProposalJob) ? (
         <Button
           size="compact"
           label={gt`Stop`}
@@ -84,7 +84,7 @@ export function PendingWikiChanges(props: {
   const m = useMessages();
   const [reviewedId, setReviewedId] = useState<string | null>(null);
   const { jobs, pending, run } = props.knowledgeJobs;
-  const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiCompilation));
+  const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiProposalJob));
   return props.changes.map((change) => {
     const reviewing = reviewedId === change.id;
     const proposalId = change.id;

@@ -272,7 +272,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
-          verification: "interface",
+          verification: "wiki_rule",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
           extractedSignature: "export function parse(input: string): void",

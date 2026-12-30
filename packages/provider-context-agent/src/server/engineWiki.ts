@@ -1,5 +1,5 @@
 /**
- * The wiki entries, conflicts, Domain Questions and assumptions the context-agent app sends, for one
+ * The wiki entries, conflicts, Domain Questions and assumptions the context-agent engine sends, for one
  * Goal on its board and for a whole project in the settings alike, with long texts cut.
  * @module provider-context-agent/server/engineWiki
  */
@@ -37,10 +37,16 @@ export const MarkdownText = CutText(24_000);
 const listedEntry = <Entry extends Schema.Constraint>(value: Entry) =>
   Schema.Struct({ value, fromOverlay: Schema.Boolean });
 
-const EngineWikiProvenance = Schema.Struct({
-  ...ContextAgentWikiProvenance.fields,
-  quote: NoteText,
-});
+const EngineWikiProvenance = readAs(
+  Schema.Struct({
+    ...ContextAgentWikiProvenance.fields,
+    quote: NoteText,
+    memoryEntryId: AbsentAsNull(Schema.String),
+  }),
+  Schema.toType(ContextAgentWikiProvenance),
+  ({ memoryEntryId, ...source }) =>
+    memoryEntryId === null ? source : { ...source, memoryEntryId },
+);
 
 const EngineDomainRule = Schema.Struct({
   ...ContextAgentWikiDomainRule.fields,

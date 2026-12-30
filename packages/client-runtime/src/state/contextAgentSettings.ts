@@ -4,7 +4,7 @@ import {
   ContextAgentImprovementScanState,
   ContextAgentKnowledgeTrackingState,
   ContextAgentProjectKnowledgeJobsResult,
-  ContextAgentWikiCompileState,
+  ContextAgentWikiProposalJobState,
 } from "@t3tools/contracts/contextAgentSettings";
 import type * as Atom from "effect/reactivity/Atom";
 
@@ -37,15 +37,15 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand,
     }),
     // The app's own settings while its settings page is open.
-    appSettings: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    engineSettings: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:context-agent:app-settings",
-      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings,
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeEngineSettings,
       idleTtlMs: 0,
     }),
     // One change to the app's own settings.
-    appSettingsCommand: createEnvironmentRpcCommand(runtime, {
+    engineSettingsCommand: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:app-settings-command",
-      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand,
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.engineSettingsCommand,
     }),
     // The app's improvements, read when their section opens and every two seconds while a scan
     // runs: the documents are large, so no feed carries them.
@@ -101,7 +101,7 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       isFinal: (result) =>
         !ContextAgentProjectKnowledgeJobsResult.guards.Available(result) ||
         (!ContextAgentKnowledgeTrackingState.guards.Running(result.jobs.tracking) &&
-          !ContextAgentWikiCompileState.guards.Running(result.jobs.wikiCompilation)),
+          !ContextAgentWikiProposalJobState.guards.Running(result.jobs.wikiProposalJob)),
     }),
     // Starts or stops a project's provenance batch tracking or LLM Wiki compilation job.
     runProjectKnowledgeJob: createEnvironmentRpcCommand(runtime, {

@@ -1,12 +1,12 @@
 /**
- * The context-agent app's improvements over its HTTP API, read into T3's contract: where its scan
+ * The context-agent engine's improvements over its HTTP API, read into T3's contract: where its scan
  * of the open projects' history stands, the work specifications it last recorded, and starting or
  * stopping a scan. Read only when a client asks; the settings feed does not carry them.
  *
  * @module provider-context-agent/server/settings/engineImprovements
  */
 import {
-  type ContextAgentAppSettingsError,
+  type ContextAgentEngineSettingsError,
   ContextAgentImprovementItem,
   ContextAgentImprovementReading,
   ContextAgentImprovementReport,
@@ -23,7 +23,11 @@ import type * as HttpClient from "effect/http/HttpClient";
 
 import { KnownCode, readAs } from "../engineSchema.ts";
 import { engineUnionOf, JsonTaggedUnion } from "../engineUnion.ts";
-import { getAppSettingAnswer, postAppSetting, readAppSettingAnswer } from "./appSettingsHttp.ts";
+import {
+  getEngineSettingAnswer,
+  postEngineSetting,
+  readEngineSettingAnswer,
+} from "./engineSettingsHttp.ts";
 import { MEMORY_JOB_FAILURES } from "./engineKnowledge.ts";
 
 export const IMPROVEMENTS_PATH = "/api/settings/improvements";
@@ -90,11 +94,11 @@ const decodeImprovementRefusal = Schema.decodeUnknownOption(
   ),
 );
 
-export const readImprovements = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  Effect.flatMap(getAppSettingAnswer(httpClient, appUrl, IMPROVEMENTS_PATH), (answer) =>
+export const readImprovements = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
+  Effect.flatMap(getEngineSettingAnswer(httpClient, engineUrl, IMPROVEMENTS_PATH), (answer) =>
     Option.match(answer.status === 200 ? Option.none() : decodeImprovementRefusal(answer.body), {
-      onNone: (): Effect.Effect<ContextAgentImprovements, ContextAgentAppSettingsError> =>
-        Effect.map(readAppSettingAnswer(EngineImprovements)(answer), (read) =>
+      onNone: (): Effect.Effect<ContextAgentImprovements, ContextAgentEngineSettingsError> =>
+        Effect.map(readEngineSettingAnswer(EngineImprovements)(answer), (read) =>
           ContextAgentImprovements.cases.Read.make(read),
         ),
       onSome: ({ reason }) =>
@@ -111,10 +115,10 @@ const encodeScanCommand = Schema.encodeEffect(engineUnionOf(ContextAgentImprovem
 /** Starts or stops the scan; clients read where it stands again. */
 export const runImprovementScan = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   command: ContextAgentImprovementScanCommand,
 ) =>
   encodeScanCommand(command).pipe(
     Effect.orDie,
-    Effect.flatMap((body) => postAppSetting(httpClient, appUrl, IMPROVEMENTS_PATH, body)),
+    Effect.flatMap((body) => postEngineSetting(httpClient, engineUrl, IMPROVEMENTS_PATH, body)),
   );

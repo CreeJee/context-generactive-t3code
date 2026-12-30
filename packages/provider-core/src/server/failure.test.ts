@@ -190,8 +190,8 @@ it("says why a context-agent session could not open", () => {
   assert.equal(makeProviderFailure({ cause: Cause.fail(failure) }).message, missing.message);
 
   const unavailable = {
-    _tag: "ContextAgentAppUnavailableError",
-    message: "The context-agent app stopped before it answered (exit code 1).",
+    _tag: "ContextAgentEngineUnavailableError",
+    message: "The context-agent engine stopped before it answered (exit code 1).",
   };
   const notStarted = {
     _tag: "ProviderSessionOpenError",

@@ -14,7 +14,7 @@ import {
   wholeNumber,
 } from "@t3tools/client-runtime/context-agent-settings-content";
 import {
-  ContextAgentAppSettingsCommand,
+  ContextAgentEngineSettingsCommand,
   ContextAgentClaudeImageConsent,
   type ContextAgentGoalSettings,
   type ContextAgentImageSettings,
@@ -52,16 +52,18 @@ import {
   formatMobileTimestamp,
 } from "./ContextAgentMobileSettingsShell";
 
-const makeSetConcurrency = ContextAgentAppSettingsCommand.cases.SetConcurrency.make;
-const makeMoveProject = ContextAgentAppSettingsCommand.cases.MoveProject.make;
-const makeSetRoleModel = ContextAgentAppSettingsCommand.cases.SetRoleModel.make;
-const makeSetSkillRouterModel = ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make;
-const makeSetImprovementModel = ContextAgentAppSettingsCommand.cases.SetImprovementModel.make;
-const makeSetKagiEnabled = ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make;
-const makeRegisterKagiKey = ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make;
-const makeRemoveKagiKey = ContextAgentAppSettingsCommand.cases.RemoveKagiKey.make;
-const makeSetImageGeneration = ContextAgentAppSettingsCommand.cases.SetImageGeneration.make;
-const makeSetClaudeImageConsent = ContextAgentAppSettingsCommand.cases.SetClaudeImageConsent.make;
+const makeSetConcurrency = ContextAgentEngineSettingsCommand.cases.SetConcurrency.make;
+const makeMoveProject = ContextAgentEngineSettingsCommand.cases.MoveProject.make;
+const makeSetRoleModel = ContextAgentEngineSettingsCommand.cases.SetRoleModel.make;
+const makeSetSkillSelectionModel =
+  ContextAgentEngineSettingsCommand.cases.SetSkillSelectionModel.make;
+const makeSetImprovementModel = ContextAgentEngineSettingsCommand.cases.SetImprovementModel.make;
+const makeSetKagiEnabled = ContextAgentEngineSettingsCommand.cases.SetKagiEnabled.make;
+const makeRegisterKagiKey = ContextAgentEngineSettingsCommand.cases.RegisterKagiKey.make;
+const makeRemoveKagiKey = ContextAgentEngineSettingsCommand.cases.RemoveKagiKey.make;
+const makeSetImageGeneration = ContextAgentEngineSettingsCommand.cases.SetImageGeneration.make;
+const makeSetClaudeImageConsent =
+  ContextAgentEngineSettingsCommand.cases.SetClaudeImageConsent.make;
 const makeStartScan = ContextAgentImprovementScanCommand.cases.Start.make;
 const makeStopScan = ContextAgentImprovementScanCommand.cases.Stop.make;
 
@@ -179,7 +181,7 @@ function RoleModelRows({
           divider
           title={m(title)}
           description={m(description)}
-          unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}
+          unsetLabel={gt({ context: "the context-agent engine's default model" })`Default model`}
           selection={goals.roleModels[role]}
           accounts={accounts}
           controls={controls}
@@ -209,7 +211,7 @@ function ProjectOrderSection({
     >
       {ordered.length === 0 ? (
         <Text textRole="footnote" className="p-4 text-foreground-muted">
-          <T>The context-agent app has no projects yet.</T>
+          <T>The context-agent engine has no projects yet.</T>
         </Text>
       ) : (
         ordered.map((project, index) => (
@@ -285,10 +287,10 @@ export function SettingsContextAgentToolsRouteScreen() {
               title={gt`Skill picker model`}
               description={gt`When a model searches skills, this model keeps only the results that fit the task. It is called once per search, for every project.`}
               unsetLabel={gt({ context: "skill picker model" })`Off`}
-              selection={settings.goals.skillRouterModel}
+              selection={settings.goals.skillSelectionModel}
               accounts={accounts}
               controls={controls}
-              onChange={(selection) => makeSetSkillRouterModel({ selection })}
+              onChange={(selection) => makeSetSkillSelectionModel({ selection })}
             />
           </SettingsSection>
           <KagiSection kagi={settings.kagi} controls={controls} />
@@ -341,7 +343,7 @@ function KagiSection({
       {registered ? (
         <View className="gap-2 border-t border-border-subtle px-4 py-3">
           <Text textRole="footnote" className="text-foreground-muted">
-            {gt`Saved in the context-agent app's keychain. It is not shown again.`}
+            {gt`Saved in the context-agent engine's keychain. It is not shown again.`}
           </Text>
           <Button
             size="compact"
@@ -351,7 +353,7 @@ function KagiSection({
             onPress={() => {
               Dialog.alert(
                 gt`Remove Kagi key?`,
-                gt`The context-agent app deletes it from the keychain and turns web search off. To use Kagi again, enter a new key.`,
+                gt`The context-agent engine deletes it from the keychain and turns web search off. To use Kagi again, enter a new key.`,
                 [
                   { text: gt`Cancel`, style: "cancel" },
                   {
@@ -369,7 +371,7 @@ function KagiSection({
         <View className="gap-2 border-t border-border-subtle px-4 py-3">
           <Text textRole="footnote" className="text-foreground-muted">
             <T>
-              A key goes only to a context-agent app on this machine, and only into its keychain.
+              A key goes only to a context-agent engine on this machine, and only into its keychain.
               Saving it does not turn search on.
             </T>
           </Text>
@@ -460,7 +462,9 @@ export function SettingsContextAgentImprovementsRouteScreen() {
               target={target}
               title={gt`Improvement scan model`}
               description={gt`The model that reads a project and proposes improvements to it.`}
-              unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}
+              unsetLabel={gt({
+                context: "the context-agent engine's default model",
+              })`Default model`}
               selection={settings.goals.improvementModel}
               accounts={accounts}
               controls={controls}

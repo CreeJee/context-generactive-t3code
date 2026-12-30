@@ -1,5 +1,5 @@
 /**
- * Reads of one of the context-agent app's conversations and the commands sent to it.
+ * Reads of one of the context-agent engine's conversations and the commands sent to it.
  *
  * @module provider-context-agent/server/engineSession
  */
@@ -55,13 +55,13 @@ export const sessionReader = <
   const decode = Schema.decodeOption(Schema.fromJsonString(schema));
   return (
     httpClient: HttpClient.HttpClient,
-    appUrl: string,
+    engineUrl: string,
     sessionId: string,
     ...args: Args
   ): Effect.Effect<EngineRead<S["Type"] | Refused>> =>
     sendToEngine(
       httpClient,
-      HttpClientRequest.get(sessionUrl(appUrl, sessionId, path(...args))),
+      HttpClientRequest.get(sessionUrl(engineUrl, sessionId, path(...args))),
       ENGINE_FAILURE_MESSAGES,
     ).pipe(
       Effect.map((answer) => {
@@ -91,7 +91,7 @@ const commandFailures = engineFailures(
 /** Posts one command to the conversation; the app's answer is its body. */
 export const postSessionCommand = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   command: {
     readonly path: string;
@@ -104,7 +104,7 @@ export const postSessionCommand = (
   Effect.flatMap(
     postToEngine(
       httpClient,
-      sessionUrl(appUrl, sessionId, command.path),
+      sessionUrl(engineUrl, sessionId, command.path),
       command.body,
       commandFailures,
     ),
@@ -118,7 +118,7 @@ export const postSessionCommand = (
             Option.flatMap(code, (name) => Record.get(command.refusals, name)),
             () => "refused",
           ),
-          message: `The context-agent app refused ${command.what} (${answer.status}${named}).`,
+          message: `The context-agent engine refused ${command.what} (${answer.status}${named}).`,
         }),
       );
     },

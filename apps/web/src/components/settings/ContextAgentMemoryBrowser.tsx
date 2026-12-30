@@ -11,7 +11,7 @@ import {
   withToggledTopic,
 } from "@t3tools/client-runtime/context-agent-memory";
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   ContextAgentKnowledgeTrackingState,
   type ContextAgentMemorySearchItem,
   type ContextAgentProjectKnowledgeJobsData,
@@ -77,7 +77,7 @@ function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectKn
 export function ContextAgentMemoryBrowser(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
 }) {
   const { projects, project, chooseProject } = useContextAgentProject(
     props.settings,
@@ -109,7 +109,7 @@ function ProjectMemory(props: {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [draftQuery, setDraftQuery] = useState("");
   const [search, setSearch] = useState(initialMemorySearch);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
 
   const memoryQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectMemory({
@@ -187,14 +187,14 @@ function ProjectMemory(props: {
         <div className="flex flex-col gap-3 p-3 sm:p-4">
           {isUnsupported ? (
             <p className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
-              {gt`Update and restart the context-agent app to browse and search the project knowledge base.`}
+              {gt`Update and restart the context-agent engine to browse and search the project knowledge base.`}
             </p>
           ) : null}
 
           {memoryData !== null ? (
             <div className="flex flex-wrap gap-2 text-xs">
               <Badge variant="secondary" size="sm">
-                {gt`Total nodes`}: {memoryData.counts.totalNodes.toLocaleString()}
+                {gt`Total nodes`}: {memoryData.counts.totalEntries.toLocaleString()}
               </Badge>
               <Badge variant="outline" size="sm">
                 {gt`Topics`}: {memoryData.counts.topicCount.toLocaleString()}
@@ -354,10 +354,10 @@ function ProjectMemory(props: {
           ) : (
             <div className="flex flex-col gap-2">
               {items.map((item) => {
-                const selected = selectedNodeId === item.nodeId;
+                const selected = selectedEntryId === item.memoryEntryId;
                 return (
                   <div
-                    key={`${item.projectId}-${item.nodeId}`}
+                    key={`${item.projectId}-${item.memoryEntryId}`}
                     className={
                       selected
                         ? "flex flex-col gap-2 rounded-lg border border-ring bg-accent/30 p-3"
@@ -391,7 +391,7 @@ function ProjectMemory(props: {
                       <Button
                         size="xs"
                         variant={selected ? "default" : "outline"}
-                        onClick={() => setSelectedNodeId(item.nodeId)}
+                        onClick={() => setSelectedEntryId(item.memoryEntryId)}
                       >
                         {gt`Inspect evidence & trace`}
                       </Button>
@@ -399,7 +399,7 @@ function ProjectMemory(props: {
                     <SnippetText item={item} />
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span>{formatDateTimeTimestamp(item.createdAt, timestampFormat)}</span>
-                      <span className="font-mono">{item.nodeId}</span>
+                      <span className="font-mono">{item.memoryEntryId}</span>
                       {item.topics.map((topic) => (
                         <Button
                           key={topic}
@@ -437,9 +437,9 @@ function ProjectMemory(props: {
 
       <ContextAgentEvidenceSheet
         target={props.target}
-        nodeId={selectedNodeId}
+        memoryEntryId={selectedEntryId}
         crossProject={search.crossProject}
-        onSelectNode={setSelectedNodeId}
+        onSelectEntry={setSelectedEntryId}
       />
     </>
   );

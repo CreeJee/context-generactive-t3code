@@ -9,12 +9,12 @@ import * as HttpClient from "effect/http/HttpClient";
 
 import { ContextAgentSettings } from "../settings.ts";
 import { makeContextAgentAcpAdapterFlavor, preflightContextAgentSession } from "./adapter.ts";
-import { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import { ContextAgentEngineUnavailableError } from "./engine.ts";
 import { buildInitialContextAgentSnapshot, ContextAgentExecutableMissingError } from "./status.ts";
 
 const settings = Schema.decodeSync(ContextAgentSettings)({ enabled: true });
 const isExecutableMissing = Schema.is(ContextAgentExecutableMissingError);
-const isAppUnavailable = Schema.is(ContextAgentAppUnavailableError);
+const isAppUnavailable = Schema.is(ContextAgentEngineUnavailableError);
 
 describe("context-agent compaction", () => {
   it.effect("offers T3's own compaction, which sends the bridge's /compact", () =>
@@ -27,7 +27,7 @@ describe("context-agent compaction", () => {
         httpClient: HttpClient.make(() => Effect.die("this test asks the app nothing")),
         engineInstalled: Effect.void,
         findExecutable: Effect.succeed("/usr/local/bin/context-agent"),
-        appUrl: Effect.die("this test needs no app"),
+        engineUrl: Effect.die("this test needs no app"),
       });
       const provider = yield* buildInitialContextAgentSnapshot(settings);
       // T3 offers `/compact` only for a provider whose commands name it, and then compacts by
@@ -50,7 +50,7 @@ describe("context-agent session preflight", () => {
           settings,
           engineInstalled: Effect.void,
           findExecutable: missing,
-          appUrl: Effect.as(Ref.set(looked, true), "http://127.0.0.1:5173"),
+          engineUrl: Effect.as(Ref.set(looked, true), "http://127.0.0.1:5173"),
         }),
       );
       assert.isTrue(Predicate.isTagged(error, "AcpSpawnError"));
@@ -66,8 +66,10 @@ describe("context-agent session preflight", () => {
           settings,
           engineInstalled: Effect.void,
           findExecutable: found,
-          appUrl: Effect.fail(
-            new ContextAgentAppUnavailableError({ detail: "The app stopped before it answered." }),
+          engineUrl: Effect.fail(
+            new ContextAgentEngineUnavailableError({
+              detail: "The app stopped before it answered.",
+            }),
           ),
         }),
       );
@@ -84,7 +86,7 @@ describe("context-agent session preflight", () => {
         settings,
         engineInstalled: Effect.void,
         findExecutable: found,
-        appUrl: Effect.succeed("http://127.0.0.1:62644"),
+        engineUrl: Effect.succeed("http://127.0.0.1:62644"),
       });
       assert.strictEqual(url, "http://127.0.0.1:62644");
     }),
@@ -99,7 +101,7 @@ describe("context-agent session preflight", () => {
         findExecutable: Effect.flatMap(Deferred.isDone(installed), (done) =>
           done ? found : missing,
         ),
-        appUrl: Effect.succeed("http://127.0.0.1:62644"),
+        engineUrl: Effect.succeed("http://127.0.0.1:62644"),
       }).pipe(Effect.forkChild({ startImmediately: true }));
       yield* Deferred.succeed(installed, undefined);
       assert.strictEqual(yield* Fiber.join(session), "http://127.0.0.1:62644");

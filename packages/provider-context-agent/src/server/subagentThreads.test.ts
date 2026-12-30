@@ -5,7 +5,7 @@ import type * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import { ContextAgentEngineUnavailableError } from "./engine.ts";
 import { readSubagentThread, RETRY_PROMPT, subagentUpdateOfCall } from "./subagentThreads.ts";
 
 const callUpdate = (status: "pending" | "completed" | "failed", meta?: Schema.JsonObject) =>
@@ -76,7 +76,7 @@ const read = (
   const { status = "running", error = null, older = null, messages } = answer;
   return readSubagentThread(
     {
-      appUrl: Effect.succeed("http://engine.test"),
+      engineUrl: Effect.succeed("http://engine.test"),
       httpClient: HttpClient.make((request) =>
         Effect.sync(() => {
           assert.strictEqual(new URL(request.url).pathname, "/api/sessions/session-1/subagents/a1");
@@ -213,7 +213,7 @@ describe("context-agent subagent transcripts", () => {
       const call = { sessionId: "session-1", childSessionId: "a1:call-1", prompt: "List it" };
       const gone = yield* readSubagentThread(
         {
-          appUrl: Effect.succeed("http://engine.test"),
+          engineUrl: Effect.succeed("http://engine.test"),
           httpClient: HttpClient.make((request) =>
             Effect.succeed(
               HttpClientResponse.fromWeb(
@@ -228,7 +228,7 @@ describe("context-agent subagent transcripts", () => {
       assert.strictEqual(gone.ended?.status, "cancelled");
       const down = yield* readSubagentThread(
         {
-          appUrl: Effect.fail(new ContextAgentAppUnavailableError({ detail: "It stopped." })),
+          engineUrl: Effect.fail(new ContextAgentEngineUnavailableError({ detail: "It stopped." })),
           httpClient: HttpClient.make(() => Effect.die("no app to ask")),
         },
         call,

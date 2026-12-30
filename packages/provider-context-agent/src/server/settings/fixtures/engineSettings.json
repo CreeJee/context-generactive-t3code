@@ -12,7 +12,7 @@
           "model": "qwen",
           "reasoningEffort": "medium"
         },
-        "executor": null,
+        "goalTaskAgent": null,
         "verifier": {
           "provider": "anthropic",
           "account": "anthropic-profile-1",
@@ -22,7 +22,7 @@
       }
     }
   },
-  "/api/settings/skill-router": {
+  "/api/settings/skill-selection": {
     "status": 200,
     "body": {
       "model": {
@@ -46,7 +46,7 @@
         "id": "project-web",
         "root": "/Users/me/work/web",
         "name": "web",
-        "crossRecallExcluded": true,
+        "crossProjectMemorySearchExcluded": true,
         "permissionMode": "full",
         "createdAt": "2026-09-15T06:12:45.881Z",
         "hiddenAt": null,
@@ -56,7 +56,7 @@
         "id": "project-api",
         "root": "/Users/me/work/api",
         "name": "api",
-        "crossRecallExcluded": false,
+        "crossProjectMemorySearchExcluded": false,
         "permissionMode": "default",
         "createdAt": "2026-09-20T02:00:00.000Z",
         "hiddenAt": null,
@@ -66,7 +66,7 @@
         "id": "project-docs",
         "root": "/Users/me/work/docs",
         "name": "docs",
-        "crossRecallExcluded": false,
+        "crossProjectMemorySearchExcluded": false,
         "permissionMode": "default",
         "createdAt": "2026-10-01T09:30:00.000Z",
         "hiddenAt": null,
@@ -80,10 +80,10 @@
       "summaryStartPercent": 25
     }
   },
-  "/api/settings/recall": {
+  "/api/settings/memory-search": {
     "status": 200,
     "body": {
-      "crossProjectRecall": true
+      "crossProjectMemorySearch": true
     }
   },
   "/api/settings/embedding": {
@@ -107,8 +107,8 @@
         "version": 3,
         "status": "completed",
         "scanned": 168823,
-        "repairedEdges": 4,
-        "suppressedEdges": 2,
+        "repairedLinks": 4,
+        "suppressedLinks": 2,
         "retiredTopics": 1,
         "error": null
       }
@@ -138,7 +138,7 @@
       "failed": 3
     }
   },
-  "/api/settings/imports": {
+  "/api/settings/conversation-imports": {
     "status": 200,
     "body": {
       "enabled": true,
@@ -149,7 +149,7 @@
           "root": "/Users/me/.claude/projects",
           "transcripts": 742,
           "migrated": 698,
-          "nodes": 245933,
+          "memoryEntries": 245933,
           "failed": 2
         },
         {
@@ -157,7 +157,7 @@
           "root": "/Users/me/.codex/sessions",
           "transcripts": 40,
           "migrated": 40,
-          "nodes": 9120,
+          "memoryEntries": 9120,
           "failed": 0
         }
       ],
@@ -195,7 +195,7 @@
         "startedAt": "2026-12-07T06:08:46.729Z",
         "finishedAt": "2026-12-07T06:08:58.876Z"
       },
-      "watch": {
+      "health": {
         "type": "Retrying",
         "attempt": 2,
         "of": 5
@@ -213,7 +213,7 @@
     "status": 200,
     "body": {
       "imageGenerationEnabled": true,
-      "crossProviderMediaConsent": {
+      "crossProviderImageConsent": {
         "version": 1,
         "pairs": {
           "anthropic->openai:media.image.generate": "ask"

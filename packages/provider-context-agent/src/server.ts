@@ -1,17 +1,17 @@
 export { ContextAgentDriver, type ContextAgentDriverEnv } from "./server/driver.ts";
 export { ContextAgentSettings } from "./settings.ts";
 export {
-  ContextAgentApp,
-  ContextAgentAppUnavailableError,
+  ContextAgentEngine,
+  ContextAgentEngineUnavailableError,
   type ContextAgentLaunch,
-  layer as contextAgentAppLayer,
-} from "./server/engineApp.ts";
+  layer as contextAgentEngineLayer,
+} from "./server/engine.ts";
 export {
-  makeContextAgentBoardFeeds,
-  type ContextAgentBoardFeeds,
+  makeContextAgentLiveBoard,
+  type ContextAgentLiveBoard,
   type ContextAgentBoardTarget,
   type ContextAgentGoalTaskAgentTarget,
-} from "./server/board/boardFeed.ts";
+} from "./server/board/liveBoard.ts";
 export {
   answerDeveloperDecision,
   answerDomainQuestion,
@@ -32,20 +32,20 @@ export {
   listContextAgentConversations,
 } from "./server/conversations.ts";
 export {
-  ContextAgentReportBundle,
+  ContextAgentDiagnosticBundle,
   ContextAgentReportDeliveryStatus,
   type ContextAgentReportEvidence,
   readContextAgentReportDeliveryStatus,
   readContextAgentReportEvidence,
-} from "./server/reports.ts";
+} from "./server/problemReports.ts";
 export { runContextAgentAccountCommand } from "./server/settings/engineAccounts.ts";
 export {
-  makeContextAgentAccountsFeeds,
-  type ContextAgentAccountsFeeds,
-} from "./server/settings/accountsFeed.ts";
+  makeContextAgentLiveAccounts,
+  type ContextAgentLiveAccounts,
+} from "./server/settings/liveAccounts.ts";
 export {
-  runContextAgentAppSettingsCommand,
-  type ContextAgentAppSettingsPart,
+  runContextAgentEngineSettingsCommand,
+  type ContextAgentEngineSettingsPart,
 } from "./server/settings/engineSettings.ts";
 export { readImprovements, runImprovementScan } from "./server/settings/engineImprovements.ts";
 export {
@@ -58,6 +58,6 @@ export {
   searchProjectMemory,
 } from "./server/settings/engineKnowledge.ts";
 export {
-  makeContextAgentAppSettingsFeeds,
-  type ContextAgentAppSettingsFeeds,
-} from "./server/settings/appSettingsFeed.ts";
+  makeContextAgentLiveEngineSettings,
+  type ContextAgentLiveEngineSettings,
+} from "./server/settings/liveEngineSettings.ts";

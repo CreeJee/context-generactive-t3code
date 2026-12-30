@@ -129,7 +129,7 @@
       "conflictRounds": 0
     }
   ],
-  "schedule": {
+  "mergeSettings": {
     "targetBranch": "main",
     "dependsOn": [],
     "waitingOn": [],

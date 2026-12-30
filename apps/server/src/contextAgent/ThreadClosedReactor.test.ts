@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -63,7 +63,7 @@ interface Answer {
 const isStopRequest = Schema.is(Schema.Struct({ type: Schema.Literal("Control") }));
 
 /**
- * The context-agent app. While `up` it answers every request and `sent` receives each one; a Goal
+ * The context-agent engine. While `up` it answers every request and `sent` receives each one; a Goal
  * stop answers with `stopAnswer`. While down, nothing answers.
  */
 const engine = Effect.gen(function* () {
@@ -116,14 +116,14 @@ const layerTest = Effect.gen(function* () {
   const { layer, ...app } = yield* engine;
   const saved = yield* Ref.make<ReadonlyArray<GoalStopStore.GoalStop>>([]);
   // The context-agent instance's app answers here.
-  const contextAgentApp = yield* makeTestContextAgentApp({
+  const contextAgentEngine = yield* makeTestContextAgentEngine({
     [ProviderInstanceId.make("contextAgent")]: "http://engine.test/",
   });
   const layerServices = Layer.mergeAll(
     layerRuntime,
     CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase)),
     ServerSettings.layerTest({}),
-    contextAgentApp.layer,
+    contextAgentEngine.layer,
     layer,
   );
   const layerReactor = ThreadClosedReactor.layer.pipe(
@@ -234,7 +234,7 @@ const restore = (threadId: ThreadId, closing: "archive" | "settle") =>
 const stopped = (sessionId: string): ReadonlyArray<Sent> => [
   {
     url: `http://engine.test/api/sessions/${sessionId}`,
-    body: { type: "Control", workflowAction: "stop" },
+    body: { type: "Control", goalAction: "stop" },
   },
   {
     url: `http://engine.test/api/sessions/${sessionId}`,

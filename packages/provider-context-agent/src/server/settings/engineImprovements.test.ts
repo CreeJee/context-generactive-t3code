@@ -11,7 +11,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { readImprovements, runImprovementScan } from "./engineImprovements.ts";
 
-const APP_URL = "http://127.0.0.1:5173/";
+const ENGINE_URL = "http://127.0.0.1:5173/";
 
 /** The app answering every request with `status` and `body`, keeping what it was sent. */
 const app = (status: number, body: object) => {
@@ -37,7 +37,7 @@ const evidence = {
   latestAt: "2026-12-01T10:00:00.000Z",
 };
 
-describe("context-agent app improvements", () => {
+describe("context-agent engine improvements", () => {
   it.effect("reads a running scan and the last result, without the evidence", () =>
     Effect.gen(function* () {
       const { client, sent } = app(200, {
@@ -94,7 +94,7 @@ describe("context-agent app improvements", () => {
           ],
         },
       });
-      const improvements = yield* readImprovements(client, APP_URL);
+      const improvements = yield* readImprovements(client, ENGINE_URL);
       assert.deepEqual(sent, [{ method: "GET", path: "/api/settings/improvements", body: "" }]);
       assert.deepEqual(
         improvements,
@@ -156,7 +156,7 @@ describe("context-agent app improvements", () => {
           { type: "failed", reason: "disk_full", at: "2026-12-07T09:00:00.000Z" },
           { type: "stopped", at: "2026-12-07T09:01:00.000Z" },
         ],
-        (state) => readImprovements(app(200, { state, scan: null }).client, APP_URL),
+        (state) => readImprovements(app(200, { state, scan: null }).client, ENGINE_URL),
       );
       assert.deepEqual(states, [
         ContextAgentImprovements.cases.Read.make({
@@ -195,7 +195,7 @@ describe("context-agent app improvements", () => {
           { error: "improvement_failed", reason: "report" },
           { error: "improvement_failed" },
         ],
-        (body) => readImprovements(app(500, body).client, APP_URL),
+        (body) => readImprovements(app(500, body).client, ENGINE_URL),
       );
       assert.deepEqual(unreadable, [
         ContextAgentImprovements.cases.Unreadable.make({ failure: "storage" }),
@@ -204,15 +204,15 @@ describe("context-agent app improvements", () => {
       ]);
 
       const refusal = yield* Effect.flip(
-        readImprovements(app(403, { error: "cross_site" }).client, APP_URL),
+        readImprovements(app(403, { error: "cross_site" }).client, ENGINE_URL),
       );
       assert.strictEqual(refusal.reason, "refused");
       const unreadableAnswer = yield* Effect.flip(
-        readImprovements(app(200, { state: { type: "paused" }, scan: null }).client, APP_URL),
+        readImprovements(app(200, { state: { type: "paused" }, scan: null }).client, ENGINE_URL),
       );
       assert.strictEqual(
         unreadableAnswer.message,
-        "The context-agent app's answer was unreadable.",
+        "The context-agent engine's answer was unreadable.",
       );
     }),
   );
@@ -222,12 +222,12 @@ describe("context-agent app improvements", () => {
       const { client, sent } = app(200, { state: { type: "idle" } });
       yield* runImprovementScan(
         client,
-        APP_URL,
+        ENGINE_URL,
         ContextAgentImprovementScanCommand.cases.Start.make({}),
       );
       yield* runImprovementScan(
         client,
-        APP_URL,
+        ENGINE_URL,
         ContextAgentImprovementScanCommand.cases.Stop.make({}),
       );
       assert.deepEqual(sent, [

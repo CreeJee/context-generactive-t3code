@@ -25,8 +25,8 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   subscribeAccounts: "contextAgent.subscribeAccounts",
   subscribeModelChoices: "contextAgent.subscribeModelChoices",
   accountCommand: "contextAgent.accountCommand",
-  subscribeAppSettings: "contextAgent.subscribeAppSettings",
-  appSettingsCommand: "contextAgent.appSettingsCommand",
+  subscribeEngineSettings: "contextAgent.subscribeEngineSettings",
+  engineSettingsCommand: "contextAgent.engineSettingsCommand",
   readImprovements: "contextAgent.readImprovements",
   improvementScan: "contextAgent.improvementScan",
   readProjectWiki: "contextAgent.readProjectWiki",
@@ -268,11 +268,11 @@ export class ContextAgentAccountError extends Schema.TaggedError<ContextAgentAcc
   },
 ) {}
 
-export const ContextAgentSubscribeAppSettingsInput = Schema.Struct({
+export const ContextAgentSubscribeEngineSettingsInput = Schema.Struct({
   instanceId: ProviderInstanceId,
 });
-export type ContextAgentSubscribeAppSettingsInput =
-  typeof ContextAgentSubscribeAppSettingsInput.Type;
+export type ContextAgentSubscribeEngineSettingsInput =
+  typeof ContextAgentSubscribeEngineSettingsInput.Type;
 
 /**
  * A model the app runs for a role, as the app stores it. `account` names the subscription account
@@ -288,7 +288,7 @@ export const ContextAgentModelSelection = Schema.Struct({
 export type ContextAgentModelSelection = typeof ContextAgentModelSelection.Type;
 
 /** The roles a Goal's board runs: writing the Plan, carrying out a Goal task, and judging the result. */
-export const ContextAgentGoalRole = Schema.Literals(["planner", "executor", "verifier"]);
+export const ContextAgentGoalRole = Schema.Literals(["planner", "goalTaskAgent", "verifier"]);
 export type ContextAgentGoalRole = typeof ContextAgentGoalRole.Type;
 
 /** A project the app has, in the order its Goal tasks get free slots. */
@@ -313,11 +313,11 @@ export const ContextAgentGoalSettings = Schema.Struct({
   /** Each role's model; null runs the role on the app's default model. */
   roleModels: Schema.Struct({
     planner: Schema.NullOr(ContextAgentModelSelection),
-    executor: Schema.NullOr(ContextAgentModelSelection),
+    goalTaskAgent: Schema.NullOr(ContextAgentModelSelection),
     verifier: Schema.NullOr(ContextAgentModelSelection),
   }),
   /** The model that picks the skills a search found for the task; null leaves the search's order. */
-  skillRouterModel: Schema.NullOr(ContextAgentModelSelection),
+  skillSelectionModel: Schema.NullOr(ContextAgentModelSelection),
   /** The model that reads a project's repeated corrections and failures; null runs the default. */
   improvementModel: Schema.NullOr(ContextAgentModelSelection),
 });
@@ -347,7 +347,7 @@ export type ContextAgentRecallProject = typeof ContextAgentRecallProject.Type;
 /** Where a conversation's memory search may look. */
 export const ContextAgentRecallSettings = Schema.Struct({
   /** Search also finds other projects' conversations, except projects that opted out. */
-  crossProjectRecall: Schema.Boolean,
+  crossProjectMemorySearch: Schema.Boolean,
   /** The projects the app shows, in the app's order. */
   projects: Schema.Array(ContextAgentRecallProject),
 });
@@ -393,8 +393,8 @@ export type ContextAgentWebGpuCheck = typeof ContextAgentWebGpuCheck.Type;
 /** The app's automatic check of memory links that earlier versions left wrong. */
 export const ContextAgentMemoryRepair = Schema.Struct({
   status: Schema.Literals(["pending", "running", "completed", "failed"]),
-  repairedEdges: Schema.Int,
-  suppressedEdges: Schema.Int,
+  repairedLinks: Schema.Int,
+  suppressedLinks: Schema.Int,
   retiredTopics: Schema.Int,
   /** The app's words for a failed check. */
   error: Schema.NullOr(Schema.String),
@@ -448,8 +448,8 @@ export const ContextAgentImportedSource = Schema.Struct({
   root: Schema.String,
   transcripts: Schema.Int,
   migrated: Schema.Int,
-  /** Memory nodes the import wrote. */
-  nodes: Schema.Int,
+  /** Memory entries the import wrote. */
+  memoryEntries: Schema.Int,
   failed: Schema.Int,
 });
 export type ContextAgentImportedSource = typeof ContextAgentImportedSource.Type;
@@ -524,13 +524,13 @@ export type ContextAgentImportActivity = typeof ContextAgentImportActivity.Type;
  * The health of the import that runs every five minutes. `Exhausted` stopped retrying after the
  * same failure; it and `Defected` start again only when asked.
  */
-export const ContextAgentImportWatch = Schema.TaggedUnion({
+export const ContextAgentConversationImportHealth = Schema.TaggedUnion({
   Healthy: {},
   Retrying: { attempt: Schema.Int, of: Schema.Int },
   Exhausted: { error: Schema.String },
   Defected: {},
 });
-export type ContextAgentImportWatch = typeof ContextAgentImportWatch.Type;
+export type ContextAgentConversationImportHealth = typeof ContextAgentConversationImportHealth.Type;
 
 /** How the app imports Claude Code's and Codex CLI's conversations on this computer. */
 export const ContextAgentImportSettings = Schema.Struct({
@@ -545,7 +545,7 @@ export const ContextAgentImportSettings = Schema.Struct({
   unindexed: Schema.Int,
   activity: Schema.NullOr(ContextAgentImportActivity),
   /** Null while not watching or before the first pass. */
-  watch: Schema.NullOr(ContextAgentImportWatch),
+  health: Schema.NullOr(ContextAgentConversationImportHealth),
 });
 export type ContextAgentImportSettings = typeof ContextAgentImportSettings.Type;
 
@@ -577,7 +577,7 @@ export const ContextAgentImageSettings = Schema.Struct({
 export type ContextAgentImageSettings = typeof ContextAgentImageSettings.Type;
 
 /** The app's own settings, which apply to every project and client; each key is read on its own. */
-export const ContextAgentAppSettings = Schema.Struct({
+export const ContextAgentEngineSettings = Schema.Struct({
   goals: ContextAgentGoalSettings,
   conversation: ContextAgentConversationSettings,
   recall: ContextAgentRecallSettings,
@@ -588,21 +588,21 @@ export const ContextAgentAppSettings = Schema.Struct({
   kagi: ContextAgentKagiSettings,
   image: ContextAgentImageSettings,
 });
-export type ContextAgentAppSettings = typeof ContextAgentAppSettings.Type;
+export type ContextAgentEngineSettings = typeof ContextAgentEngineSettings.Type;
 
 /**
  * The app's settings as it last answered them, one update per change. `Unreachable` and
  * `UnknownInstance` mean what they mean for the accounts.
  */
-export const ContextAgentAppSettingsUpdate = Schema.TaggedUnion({
-  Available: { settings: ContextAgentAppSettings },
+export const ContextAgentEngineSettingsUpdate = Schema.TaggedUnion({
+  Available: { settings: ContextAgentEngineSettings },
   Unreachable: {},
   UnknownInstance: {},
 });
-export type ContextAgentAppSettingsUpdate = typeof ContextAgentAppSettingsUpdate.Type;
+export type ContextAgentEngineSettingsUpdate = typeof ContextAgentEngineSettingsUpdate.Type;
 
 /** What a client changes in the app's settings; the settings subscription carries the result. */
-export const ContextAgentAppSettingsCommand = Schema.TaggedUnion({
+export const ContextAgentEngineSettingsCommand = Schema.TaggedUnion({
   /** Null goes back to the machine's default. */
   SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
   /** Puts the project in front of `before`, or last when it is null. */
@@ -613,12 +613,12 @@ export const ContextAgentAppSettingsCommand = Schema.TaggedUnion({
     selection: Schema.NullOr(ContextAgentModelSelection),
   },
   /** Null turns skill picking off. */
-  SetSkillRouterModel: { selection: Schema.NullOr(ContextAgentModelSelection) },
+  SetSkillSelectionModel: { selection: Schema.NullOr(ContextAgentModelSelection) },
   /** Null reads improvements with the app's default model. */
   SetImprovementModel: { selection: Schema.NullOr(ContextAgentModelSelection) },
   /** From 0 to 50; applies from the next answer. */
   SetSummaryStart: { percent: Schema.Int },
-  SetCrossProjectRecall: { enabled: Schema.Boolean },
+  SetCrossProjectMemorySearch: { enabled: Schema.Boolean },
   /** False keeps the project's conversations out of other projects' search. */
   SetProjectFoundByOthers: { projectId: Schema.String, found: Schema.Boolean },
   /** Applies when the app next starts. */
@@ -631,8 +631,8 @@ export const ContextAgentAppSettingsCommand = Schema.TaggedUnion({
   /** Starts an import pass; the settings follow its progress. */
   RunImport: {},
   /** Turning it on also imports what is there now. */
-  SetImportWatch: { enabled: Schema.Boolean },
-  RestartImportWatch: {},
+  SetConversationImportEnabled: { enabled: Schema.Boolean },
+  RestartConversationImport: {},
   SetImportInterpret: { interpret: Schema.Boolean },
   /**
    * Stores the key in the app's keychain, leaving Kagi off. A key goes only to an app on the same
@@ -647,20 +647,21 @@ export const ContextAgentAppSettingsCommand = Schema.TaggedUnion({
   SetImageGeneration: { enabled: Schema.Boolean },
   SetClaudeImageConsent: { consent: ContextAgentClaudeImageConsent },
 });
-export type ContextAgentAppSettingsCommand = typeof ContextAgentAppSettingsCommand.Type;
+export type ContextAgentEngineSettingsCommand = typeof ContextAgentEngineSettingsCommand.Type;
 
-export const ContextAgentAppSettingsCommandInput = Schema.Struct({
+export const ContextAgentEngineSettingsCommandInput = Schema.Struct({
   instanceId: ProviderInstanceId,
-  command: ContextAgentAppSettingsCommand,
+  command: ContextAgentEngineSettingsCommand,
 });
-export type ContextAgentAppSettingsCommandInput = typeof ContextAgentAppSettingsCommandInput.Type;
+export type ContextAgentEngineSettingsCommandInput =
+  typeof ContextAgentEngineSettingsCommandInput.Type;
 
 /**
  * Why a settings command did nothing. The reasons are the account commands': no such instance,
  * a silent app, a key kept from an app on another machine, or the app's refusal.
  */
-export class ContextAgentAppSettingsError extends Schema.TaggedError<ContextAgentAppSettingsError>()(
-  "ContextAgentAppSettingsError",
+export class ContextAgentEngineSettingsError extends Schema.TaggedError<ContextAgentEngineSettingsError>()(
+  "ContextAgentEngineSettingsError",
   {
     reason: Schema.Literals(["unknown_instance", "unreachable", "not_loopback", "refused"]),
     message: Schema.String,
@@ -770,11 +771,11 @@ export const ContextAgentImprovementScanInput = Schema.Struct({
 export type ContextAgentImprovementScanInput = typeof ContextAgentImprovementScanInput.Type;
 
 export const ContextAgentChallengedProvenance = Schema.Struct({
-  nodeId: Schema.String,
+  memoryEntryId: Schema.String,
   appliedCount: Schema.Int,
   unconfirmedCount: Schema.Int,
   latestReason: Schema.NullOr(Schema.String),
-  latestChallengingNodeId: Schema.NullOr(Schema.String),
+  latestChallengingEntryId: Schema.NullOr(Schema.String),
 });
 export type ContextAgentChallengedProvenance = typeof ContextAgentChallengedProvenance.Type;
 
@@ -867,7 +868,7 @@ export const ContextAgentTopicSummary = Schema.Struct({
 });
 export type ContextAgentTopicSummary = typeof ContextAgentTopicSummary.Type;
 
-export const ContextAgentMemoryNodeKind = Schema.Literals([
+export const ContextAgentMemoryEntryKind = Schema.Literals([
   "user",
   "assistant",
   "tool_call",
@@ -877,16 +878,16 @@ export const ContextAgentMemoryNodeKind = Schema.Literals([
   "note",
   "plan",
 ]);
-export type ContextAgentMemoryNodeKind = typeof ContextAgentMemoryNodeKind.Type;
+export type ContextAgentMemoryEntryKind = typeof ContextAgentMemoryEntryKind.Type;
 
 export const ContextAgentMemorySearchItem = Schema.Struct({
-  nodeId: Schema.String,
+  memoryEntryId: Schema.String,
   projectId: Schema.String,
   projectName: Schema.String,
   fromOtherProject: Schema.Boolean,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
-  kind: ContextAgentMemoryNodeKind,
+  kind: ContextAgentMemoryEntryKind,
   isNote: Schema.Boolean,
   createdAt: Schema.String,
   snippet: Schema.String,
@@ -904,7 +905,7 @@ export const ContextAgentProjectMemoryData = Schema.Struct({
   query: Schema.String,
   mode: Schema.Literals(["search", "browse"]),
   counts: Schema.Struct({
-    totalNodes: Schema.Int,
+    totalEntries: Schema.Int,
     topicCount: Schema.Int,
     noteCount: Schema.Int,
     planCount: Schema.Int,
@@ -953,7 +954,7 @@ export const ContextAgentKnowledgeCoverage = Schema.Struct({
   pendingStatements: Schema.Int,
   unqueuedStatements: Schema.Int,
   failedStatements: Schema.Int,
-  unembeddedNodes: Schema.Int,
+  unembeddedEntries: Schema.Int,
 });
 export type ContextAgentKnowledgeCoverage = typeof ContextAgentKnowledgeCoverage.Type;
 
@@ -988,16 +989,16 @@ export const ContextAgentKnowledgeTrackingState = Schema.TaggedUnion({
 });
 export type ContextAgentKnowledgeTrackingState = typeof ContextAgentKnowledgeTrackingState.Type;
 
-export const ContextAgentWikiCompileAdded = Schema.Struct({
+export const ContextAgentWikiProposalJobAdded = Schema.Struct({
   domainPages: Schema.Int,
   domainRules: Schema.Int,
   knowledgeArticles: Schema.Int,
   adrs: Schema.Int,
   vocabularyEntries: Schema.Int,
 });
-export type ContextAgentWikiCompileAdded = typeof ContextAgentWikiCompileAdded.Type;
+export type ContextAgentWikiProposalJobAdded = typeof ContextAgentWikiProposalJobAdded.Type;
 
-export const ContextAgentWikiCompileState = Schema.TaggedUnion({
+export const ContextAgentWikiProposalJobState = Schema.TaggedUnion({
   Idle: {},
   Running: {
     startedAt: Schema.String,
@@ -1010,7 +1011,7 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
     startedAt: Schema.String,
     completedAt: Schema.String,
     clustersProcessed: Schema.Int,
-    added: ContextAgentWikiCompileAdded,
+    added: ContextAgentWikiProposalJobAdded,
     skippedImpure: Schema.Int,
     skippedWithoutUserStatement: Schema.Int,
     skippedNonReusableKnowledge: Schema.Int,
@@ -1023,7 +1024,7 @@ export const ContextAgentWikiCompileState = Schema.TaggedUnion({
     at: Schema.String,
   },
 });
-export type ContextAgentWikiCompileState = typeof ContextAgentWikiCompileState.Type;
+export type ContextAgentWikiProposalJobState = typeof ContextAgentWikiProposalJobState.Type;
 
 export const ContextAgentWikiProposal = Schema.Struct({
   proposalId: Schema.String,
@@ -1036,7 +1037,7 @@ export const ContextAgentProjectKnowledgeJobsData = Schema.Struct({
   projectId: Schema.String,
   coverage: ContextAgentKnowledgeCoverage,
   tracking: ContextAgentKnowledgeTrackingState,
-  wikiCompilation: ContextAgentWikiCompileState,
+  wikiProposalJob: ContextAgentWikiProposalJobState,
   pendingWikiProposals: Schema.Array(ContextAgentWikiProposal),
 });
 export type ContextAgentProjectKnowledgeJobsData = typeof ContextAgentProjectKnowledgeJobsData.Type;
@@ -1109,7 +1110,7 @@ export type ContextAgentEditProjectVocabularyResult =
 
 export const ContextAgentMemoryExcerpt = Schema.Struct({
   id: Schema.String,
-  kind: ContextAgentMemoryNodeKind,
+  kind: ContextAgentMemoryEntryKind,
   projectId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   recordedAt: Schema.String,
@@ -1119,18 +1120,18 @@ export const ContextAgentMemoryExcerpt = Schema.Struct({
 });
 export type ContextAgentMemoryExcerpt = typeof ContextAgentMemoryExcerpt.Type;
 
-export const ContextAgentMemoryTraceNode = Schema.Struct({
+export const ContextAgentMemoryTraceEntry = Schema.Struct({
   id: Schema.String,
-  kind: ContextAgentMemoryNodeKind,
+  kind: ContextAgentMemoryEntryKind,
   projectId: Schema.String,
   createdAt: Schema.String,
   snippet: Schema.String,
 });
-export type ContextAgentMemoryTraceNode = typeof ContextAgentMemoryTraceNode.Type;
+export type ContextAgentMemoryTraceEntry = typeof ContextAgentMemoryTraceEntry.Type;
 
 export const ContextAgentMemoryEvidenceData = Schema.Struct({
-  nodeId: Schema.String,
-  kind: ContextAgentMemoryNodeKind,
+  memoryEntryId: Schema.String,
+  kind: ContextAgentMemoryEntryKind,
   createdAt: Schema.String,
   projectId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
@@ -1159,10 +1160,10 @@ export const ContextAgentMemoryEvidenceData = Schema.Struct({
     }),
   ),
   trace: Schema.Struct({
-    chain: Schema.Array(ContextAgentMemoryTraceNode),
+    chain: Schema.Array(ContextAgentMemoryTraceEntry),
     challengedBy: Schema.Array(
       Schema.Struct({
-        ...ContextAgentMemoryTraceNode.fields,
+        ...ContextAgentMemoryTraceEntry.fields,
         relation: Schema.Literals(["corrects", "retracts"]),
         target: Schema.String,
         reason: Schema.NullOr(Schema.String),
@@ -1170,7 +1171,7 @@ export const ContextAgentMemoryEvidenceData = Schema.Struct({
     ),
     unconfirmed: Schema.Array(
       Schema.Struct({
-        ...ContextAgentMemoryTraceNode.fields,
+        ...ContextAgentMemoryTraceEntry.fields,
         possibleRelation: Schema.Literals(["corrects", "retracts"]),
         target: Schema.String,
         reason: Schema.NullOr(Schema.String),
@@ -1190,7 +1191,7 @@ export type ContextAgentMemoryEvidenceResult = typeof ContextAgentMemoryEvidence
 export const ContextAgentReadMemoryEvidenceInput = Schema.Struct({
   instanceId: ProviderInstanceId,
   projectId: Schema.String,
-  nodeId: Schema.String,
+  memoryEntryId: Schema.String,
   offset: Schema.optionalKey(Schema.Int),
   crossProject: Schema.optionalKey(Schema.Boolean),
 });

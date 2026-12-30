@@ -13,7 +13,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 
-/** One project of a context-agent app. */
+/** One project of a context-agent engine. */
 export interface ContextAgentProjectTarget {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;

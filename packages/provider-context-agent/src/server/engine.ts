@@ -1,7 +1,7 @@
 /**
- * The context-agent app the provider works through: the one `<storage>/backend.lock` names (the
+ * The context-agent engine the provider works through: the one `<storage>/backend.lock` names (the
  * user's, a development server's), or one this server starts and stops when it stops itself.
- * @module provider-context-agent/server/engineApp
+ * @module provider-context-agent/server/engine
  */
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
@@ -31,13 +31,13 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-/** The app's storage folder in the home folder, when `CONTEXT_AGENT_HOME` doesn't name one. */
+/** The engine's storage folder in the home folder, when `CONTEXT_AGENT_HOME` doesn't name one. */
 const DEFAULT_STORAGE_FOLDER = ".context-generactive-agent";
 
-/** How long an app that another process started may take to answer. */
-const RUNNING_APP_TIMEOUT = Duration.seconds(60);
+/** How long an engine that another process started may take to answer. */
+const RUNNING_ENGINE_TIMEOUT = Duration.seconds(60);
 /**
- * How long an app this server started may take to answer while its process runs. Its first start
+ * How long an engine this server started may take to answer while its process runs. Its first start
  * unpacks its runtime, and one after an update can spend minutes migrating a database of several
  * gigabytes. Stopping it midway undoes that work, so each new start would run out of time again.
  */
@@ -46,7 +46,7 @@ const START_TIMEOUT = Duration.minutes(5);
 const START_POLL = Duration.millis(250);
 /** A failed start is not tried again sooner, so a broken install does not spawn in a loop. */
 const START_COOLDOWN = Duration.seconds(10);
-/** How often a followed app's lock file is read, for an app that started again on another port. */
+/** How often a followed app's lock file is read, for an engine that started again on another port. */
 const FOLLOW_INTERVAL = Duration.seconds(3);
 /** A refused connection answers at once. A port nobody serves should not hold the caller. */
 const ANSWER_TIMEOUT = Duration.seconds(3);
@@ -59,27 +59,30 @@ export interface ContextAgentLaunch {
   readonly command: string;
   /** The instance's environment, as the bridge gets it. */
   readonly environment: NodeJS.ProcessEnv;
-  /** Where a started app runs. The app opens no project in the home folder. */
+  /** Where a started app runs. The engine opens no project in the home folder. */
   readonly home: string;
-  /** The app's storage folder, which holds its lock file. */
-  readonly storageRoot: string;
+  /** The engine's storage folder, which holds its lock file. */
+  readonly storageFolder: string;
   /** False while the provider is off: its app is found, but never started. */
   readonly canStart: boolean;
-  /** Runs before starting the app (for example, waiting for a pinned download to finish). */
-  readonly beforeStart?: Effect.Effect<void, ContextAgentAppUnavailableError>;
+  /** Runs before starting the engine (for example, waiting for a pinned download to finish). */
+  readonly beforeStart?: Effect.Effect<void, ContextAgentEngineUnavailableError>;
   /** Resolves the spawn environment (for example, loading the managed secret key) before start. */
-  readonly prepareEnvironment?: Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError>;
+  readonly prepareEnvironment?: Effect.Effect<
+    NodeJS.ProcessEnv,
+    ContextAgentEngineUnavailableError
+  >;
 }
 
-/** The storage folder the app picks: `CONTEXT_AGENT_HOME`, else `~/.context-generactive-agent`. */
-export const contextAgentStorageRoot = (
+/** The storage folder the engine picks: `CONTEXT_AGENT_HOME`, else `~/.context-generactive-agent`. */
+export const contextAgentStorageFolder = (
   path: Path.Path,
   input: { readonly environment: NodeJS.ProcessEnv; readonly home: string },
 ): string => input.environment.CONTEXT_AGENT_HOME ?? path.join(input.home, DEFAULT_STORAGE_FOLDER);
 
-/** The app is not running and could not be started, or it runs but does not answer. */
-export class ContextAgentAppUnavailableError extends Schema.TaggedError<ContextAgentAppUnavailableError>()(
-  "ContextAgentAppUnavailableError",
+/** The engine is not running and could not be started, or it runs but does not answer. */
+export class ContextAgentEngineUnavailableError extends Schema.TaggedError<ContextAgentEngineUnavailableError>()(
+  "ContextAgentEngineUnavailableError",
   {
     detail: Schema.String,
     cause: Schema.optional(Schema.Defect()),
@@ -105,86 +108,86 @@ export const canMigrateFromOsKeychain = (
 ): boolean =>
   platform !== "linux" || (environment.DBUS_SESSION_BUS_ADDRESS?.trim().length ?? 0) > 0;
 
-export const makeContextAgentSecretEnvironment = Effect.fn("ContextAgentApp.makeSecretEnvironment")(
-  function* (input: {
-    readonly credentials: ProviderHost.ProviderCredentials;
-    readonly path: Path.Path;
-    readonly platform: NodeJS.Platform;
-    readonly storageRoot: string;
-  }) {
-    const random = yield* SecureRandom.SecureRandom;
-    const gate = yield* Semaphore.make(1);
-    const cached = yield* Ref.make<Option.Option<string>>(Option.none());
-    const secretDirectory = input.path.join(input.storageRoot, "secrets");
+export const makeContextAgentSecretEnvironment = Effect.fn(
+  "ContextAgentEngine.makeSecretEnvironment",
+)(function* (input: {
+  readonly credentials: ProviderHost.ProviderCredentials;
+  readonly path: Path.Path;
+  readonly platform: NodeJS.Platform;
+  readonly storageFolder: string;
+}) {
+  const random = yield* SecureRandom.SecureRandom;
+  const gate = yield* Semaphore.make(1);
+  const cached = yield* Ref.make<Option.Option<string>>(Option.none());
+  const secretDirectory = input.path.join(input.storageFolder, "secrets");
 
-    const secretKey = gate.withPermit(
-      Effect.gen(function* () {
-        const inMemory = yield* Ref.get(cached);
-        if (Option.isSome(inMemory)) return inMemory.value;
-        const stored = yield* input.credentials.get.pipe(
-          Effect.mapError(
-            (cause) =>
-              new ContextAgentAppUnavailableError({
-                detail: `Context Agent could not read the secret key for ${input.storageRoot}: ${cause.message}`,
-                cause,
-              }),
-          ),
-        );
-        const bytes = Option.isSome(stored)
-          ? stored.value.byteLength === SECRET_KEY_BYTES
-            ? stored.value
-            : yield* new ContextAgentAppUnavailableError({
-                detail: `Context Agent found an invalid secret key (${stored.value.byteLength} bytes, expected ${SECRET_KEY_BYTES}) for ${input.storageRoot}.`,
-              })
-          : yield* random.randomBytes(SECRET_KEY_BYTES).pipe(
-              Effect.tap((generated) =>
-                input.credentials.set(generated).pipe(
-                  Effect.mapError(
-                    (cause) =>
-                      new ContextAgentAppUnavailableError({
-                        detail: `Context Agent could not save the secret key for ${input.storageRoot}: ${cause.message}`,
-                        cause,
-                      }),
-                  ),
+  const secretKey = gate.withPermit(
+    Effect.gen(function* () {
+      const inMemory = yield* Ref.get(cached);
+      if (Option.isSome(inMemory)) return inMemory.value;
+      const stored = yield* input.credentials.get.pipe(
+        Effect.mapError(
+          (cause) =>
+            new ContextAgentEngineUnavailableError({
+              detail: `Context Agent could not read the secret key for ${input.storageFolder}: ${cause.message}`,
+              cause,
+            }),
+        ),
+      );
+      const bytes = Option.isSome(stored)
+        ? stored.value.byteLength === SECRET_KEY_BYTES
+          ? stored.value
+          : yield* new ContextAgentEngineUnavailableError({
+              detail: `Context Agent found an invalid secret key (${stored.value.byteLength} bytes, expected ${SECRET_KEY_BYTES}) for ${input.storageFolder}.`,
+            })
+        : yield* random.randomBytes(SECRET_KEY_BYTES).pipe(
+            Effect.tap((generated) =>
+              input.credentials.set(generated).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ContextAgentEngineUnavailableError({
+                      detail: `Context Agent could not save the secret key for ${input.storageFolder}: ${cause.message}`,
+                      cause,
+                    }),
                 ),
               ),
-            );
-        const encoded = Base64.encode(bytes);
-        yield* Ref.set(cached, Option.some(encoded));
-        return encoded;
-      }),
-    );
+            ),
+          );
+      const encoded = Base64.encode(bytes);
+      yield* Ref.set(cached, Option.some(encoded));
+      return encoded;
+    }),
+  );
 
-    return (
-      environment: NodeJS.ProcessEnv,
-    ): Effect.Effect<NodeJS.ProcessEnv, ContextAgentAppUnavailableError> =>
-      hasConfiguredSecretBackend(environment)
-        ? Effect.succeed(environment)
-        : Effect.map(secretKey, (key): NodeJS.ProcessEnv => ({
-            ...environment,
-            CONTEXT_AGENT_SECRET_DIRECTORY: secretDirectory,
-            CONTEXT_AGENT_SECRET_KEY: key,
-            ...(canMigrateFromOsKeychain(input.platform, environment)
-              ? { CONTEXT_AGENT_SECRET_MIGRATE_KEYCHAIN: "1" }
-              : {}),
-          }));
-  },
-);
+  return (
+    environment: NodeJS.ProcessEnv,
+  ): Effect.Effect<NodeJS.ProcessEnv, ContextAgentEngineUnavailableError> =>
+    hasConfiguredSecretBackend(environment)
+      ? Effect.succeed(environment)
+      : Effect.map(secretKey, (key): NodeJS.ProcessEnv => ({
+          ...environment,
+          CONTEXT_AGENT_SECRET_DIRECTORY: secretDirectory,
+          CONTEXT_AGENT_SECRET_KEY: key,
+          ...(canMigrateFromOsKeychain(input.platform, environment)
+            ? { CONTEXT_AGENT_SECRET_MIGRATE_KEYCHAIN: "1" }
+            : {}),
+        }));
+});
 
-/** The app's address on this machine; the app listens on 127.0.0.1. */
-export const contextAgentAppUrl = (port: number): string => `http://127.0.0.1:${port}`;
+/** The engine's address on this machine; the engine listens on 127.0.0.1. */
+export const contextAgentEngineUrl = (port: number): string => `http://127.0.0.1:${port}`;
 
 /** `<storage>/backend.lock`: the owning process, and the port of its app (0 for a command). */
 const decodeLock = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ pid: Schema.Int, port: Schema.Int })),
 );
 
-/** `GET /api/version`: the app names its release. */
+/** `GET /api/version`: the engine names its release. */
 const decodeVersion = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ release: Schema.String })),
 );
 
-/** Whether a process with this id runs. A lock outlives an app that crashed. */
+/** Whether a process with this id runs. A lock outlives an engine that crashed. */
 const isRunning = (pid: number) =>
   Effect.try({ try: () => process.kill(pid, 0), catch: () => "gone" as const }).pipe(
     Effect.as(true),
@@ -198,8 +201,8 @@ type StartResult = Data.TaggedEnum<{
 }>;
 const StartResult = Data.taggedEnum<StartResult>();
 
-export class ContextAgentApp extends Context.Service<
-  ContextAgentApp,
+export class ContextAgentEngine extends Context.Service<
+  ContextAgentEngine,
   {
     /** Lets the instance's app be found, and started, by the instance's id while the scope lasts. */
     readonly register: (
@@ -214,17 +217,17 @@ export class ContextAgentApp extends Context.Service<
     readonly followLaunch: (
       instanceId: ProviderInstanceId,
     ) => Stream.Stream<Option.Option<ContextAgentLaunch>>;
-    /** The app's URL once it answers: the running app's, or one this server starts. */
+    /** The engine's URL once it answers: the running engine's, or one this server starts. */
     readonly url: (
       launch: ContextAgentLaunch,
-    ) => Effect.Effect<string, ContextAgentAppUnavailableError>;
+    ) => Effect.Effect<string, ContextAgentEngineUnavailableError>;
     /**
-     * The app's URL now and whenever the app starts again on another port. None while no app
-     * runs and none could start. A URL can be one of an app still starting.
+     * The engine's URL now and whenever the engine starts again on another port. None while no engine
+     * runs and none could start. A URL can be one of an engine still starting.
      */
     readonly follow: (launch: ContextAgentLaunch) => Stream.Stream<Option.Option<string>>;
   }
->()("@t3tools/provider-context-agent/server/engineApp/ContextAgentApp") {}
+>()("@t3tools/provider-context-agent/server/engine/ContextAgentEngine") {}
 
 interface Registered {
   readonly launch: ContextAgentLaunch;
@@ -232,7 +235,7 @@ interface Registered {
 
 interface FailedStart {
   readonly at: number;
-  readonly error: ContextAgentAppUnavailableError;
+  readonly error: ContextAgentEngineUnavailableError;
 }
 
 /** Polls `step` until it returns Some, for at most `timeout`. */
@@ -252,24 +255,24 @@ const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   // Apps this server starts live in it, so they stop when the server stops.
-  const appsScope = yield* Effect.scope;
+  const enginesScope = yield* Effect.scope;
   const starts = yield* KeyedLock.make<string>();
   const failedStarts = yield* Ref.make<ReadonlyMap<string, FailedStart>>(new Map());
   const registry = yield* SubscriptionRef.make<ReadonlyMap<ProviderInstanceId, Registered>>(
     new Map(),
   );
 
-  /** The URL of the app that owns the storage folder, while its process runs. */
-  const ownerUrl = Effect.fn("ContextAgentApp.ownerUrl")(function* (storageRoot: string) {
+  /** The URL of the engine that owns the storage folder, while its process runs. */
+  const ownerUrl = Effect.fn("ContextAgentEngine.ownerUrl")(function* (storageFolder: string) {
     const text = yield* fileSystem
-      .readFileString(path.join(storageRoot, "backend.lock"))
+      .readFileString(path.join(storageFolder, "backend.lock"))
       .pipe(Effect.option);
     const owner = Option.filter(Option.flatMap(text, decodeLock), (lock) => lock.port > 0);
     if (Option.isNone(owner) || !(yield* isRunning(owner.value.pid))) return Option.none<string>();
-    return Option.some(contextAgentAppUrl(owner.value.port));
+    return Option.some(contextAgentEngineUrl(owner.value.port));
   });
 
-  /** Whether the app answers at the URL, and not some other program that took its old port. */
+  /** Whether the engine answers at the URL, and not some other program that took its old port. */
   const answers = (url: string) =>
     Effect.scoped(
       httpClient.execute(HttpClientRequest.get(`${url}/api/version`)).pipe(
@@ -284,46 +287,48 @@ const make = Effect.gen(function* () {
     );
 
   /**
-   * The app that owns the storage folder, once it answers; none when no app owns it. The app
+   * The engine that owns the storage folder, once it answers; none when no engine owns it. The engine
    * writes its lock before it listens, so an owner that is starting is waited for.
    */
-  const runningApp = Effect.fn("ContextAgentApp.runningApp")(function* (storageRoot: string) {
+  const runningEngine = Effect.fn("ContextAgentEngine.runningEngine")(function* (
+    storageFolder: string,
+  ) {
     const found = yield* pollUntilReady(
       Effect.gen(function* () {
-        const owner = yield* ownerUrl(storageRoot);
+        const owner = yield* ownerUrl(storageFolder);
         if (Option.isNone(owner)) return Option.some(Option.none<string>());
         return (yield* answers(owner.value)) ? Option.some(owner) : Option.none();
       }),
-      RUNNING_APP_TIMEOUT,
+      RUNNING_ENGINE_TIMEOUT,
     );
     if (Option.isSome(found)) return found.value;
-    return yield* new ContextAgentAppUnavailableError({
-      detail: `The context-agent app that uses ${storageRoot} is running but does not answer.`,
+    return yield* new ContextAgentEngineUnavailableError({
+      detail: `The context-agent engine that uses ${storageFolder} is running but does not answer.`,
     });
   });
 
   /**
-   * Starts the app on a free port and waits until it answers. It runs in the home folder, where
+   * Starts the engine on a free port and waits until it answers. It runs in the home folder, where
    * it opens no project, and in this server's scope, which stops it.
    */
-  const start = Effect.fn("ContextAgentApp.start")(function* (launch: ContextAgentLaunch) {
-    const scope = yield* Scope.fork(appsScope);
+  const start = Effect.fn("ContextAgentEngine.start")(function* (launch: ContextAgentLaunch) {
+    const scope = yield* Scope.fork(enginesScope);
     const failure = (detail: string) =>
       Effect.andThen(
         Scope.close(scope, Exit.void),
-        Effect.fail(new ContextAgentAppUnavailableError({ detail })),
+        Effect.fail(new ContextAgentEngineUnavailableError({ detail })),
       );
     const handle = yield* spawner
       .spawn(
         ChildProcess.make(
           launch.command,
-          ["--port", "auto", "--no-open", "--storage", launch.storageRoot],
+          ["--port", "auto", "--no-open", "--storage", launch.storageFolder],
           {
             cwd: launch.home,
             env: launch.environment,
             extendEnv: false,
             stdin: "ignore",
-            // The app releases its lock as it stops; one that hangs is killed.
+            // The engine releases its lock as it stops; one that hangs is killed.
             forceKillAfter: "5 seconds",
           },
         ),
@@ -332,7 +337,7 @@ const make = Effect.gen(function* () {
         Effect.provideService(Scope.Scope, scope),
         Effect.catch((error) =>
           failure(
-            `Context Agent could not start the context-agent app (\`${launch.command}\`): ${error.message}`,
+            `Context Agent could not start the context-agent engine (\`${launch.command}\`): ${error.message}`,
           ),
         ),
       );
@@ -351,13 +356,13 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => null),
       Effect.flatMap((code) => Ref.set(exitCode, Option.some(code))),
       Effect.andThen(Scope.close(scope, Exit.void)),
-      Effect.forkIn(appsScope),
+      Effect.forkIn(enginesScope),
     );
 
     const result = yield* pollUntilReady(
       Effect.gen(function* () {
-        // Checked first: an app that started meanwhile takes the folder, and this one hands over.
-        const owner = yield* ownerUrl(launch.storageRoot);
+        // Checked first: an engine that started meanwhile takes the folder, and this one hands over.
+        const owner = yield* ownerUrl(launch.storageFolder);
         if (Option.isSome(owner) && (yield* answers(owner.value)))
           return Option.some<StartResult>(StartResult.Answered({ url: owner.value }));
         return Option.map(yield* Ref.get(exitCode), (code): StartResult =>
@@ -370,31 +375,31 @@ const make = Effect.gen(function* () {
     const saying = said === "" ? "" : `\n${said}`;
     if (Option.isNone(result))
       return yield* failure(
-        `The context-agent app did not answer within ${Duration.format(START_TIMEOUT)}.${saying}`,
+        `The context-agent engine did not answer within ${Duration.format(START_TIMEOUT)}.${saying}`,
       );
     return yield* StartResult.$match(result.value, {
       Exited: ({ code }) =>
         failure(
-          `The context-agent app stopped before it answered (exit code ${code ?? "unknown"}).${saying}`,
+          `The context-agent engine stopped before it answered (exit code ${code ?? "unknown"}).${saying}`,
         ),
       Answered: ({ url }) =>
-        Effect.logInfo("Context Agent started the context-agent app", {
+        Effect.logInfo("Context Agent started the context-agent engine", {
           url,
-          storageRoot: launch.storageRoot,
+          storageFolder: launch.storageFolder,
         }).pipe(Effect.as(url)),
     });
   });
 
   const url = (launch: ContextAgentLaunch) =>
     starts.withLock(
-      launch.storageRoot,
+      launch.storageFolder,
       Effect.gen(function* () {
-        const running = yield* runningApp(launch.storageRoot);
+        const running = yield* runningEngine(launch.storageFolder);
         if (Option.isSome(running)) return running.value;
         if (!launch.canStart)
-          return yield* new ContextAgentAppUnavailableError({
+          return yield* new ContextAgentEngineUnavailableError({
             detail:
-              "The context-agent app is not running. Context Agent starts it only while the context-agent provider is on.",
+              "The context-agent engine is not running. Context Agent starts it only while the context-agent provider is on.",
           });
         if (launch.beforeStart !== undefined) {
           yield* launch.beforeStart;
@@ -404,19 +409,19 @@ const make = Effect.gen(function* () {
             ? launch.environment
             : yield* launch.prepareEnvironment;
         const now = yield* Clock.currentTimeMillis;
-        const failed = (yield* Ref.get(failedStarts)).get(launch.storageRoot);
+        const failed = (yield* Ref.get(failedStarts)).get(launch.storageFolder);
         if (failed !== undefined && now - failed.at < Duration.toMillis(START_COOLDOWN))
           return yield* failed.error;
         return yield* start({ ...launch, environment }).pipe(
           Effect.tapError((error) =>
             Ref.update(failedStarts, (current) =>
-              new Map(current).set(launch.storageRoot, { at: now, error }),
+              new Map(current).set(launch.storageFolder, { at: now, error }),
             ),
           ),
           Effect.tap(() =>
             Ref.update(failedStarts, (current) => {
               const next = new Map(current);
-              next.delete(launch.storageRoot);
+              next.delete(launch.storageFolder);
               return next;
             }),
           ),
@@ -424,10 +429,10 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  /** The app's URL as its lock file names it, or as a start gives it when no app runs. */
+  /** The engine's URL as its lock file names it, or as a start gives it when no engine runs. */
   const locate = (launch: ContextAgentLaunch) =>
     Effect.flatMap(
-      ownerUrl(launch.storageRoot),
+      ownerUrl(launch.storageFolder),
       Option.match({
         onSome: (found) => Effect.succeedSome(found),
         onNone: () => Effect.option(url(launch)),
@@ -438,15 +443,15 @@ const make = Effect.gen(function* () {
     (instanceId: ProviderInstanceId) => (current: ReadonlyMap<ProviderInstanceId, Registered>) =>
       Option.fromNullishOr(current.get(instanceId));
 
-  const register = Effect.fn("ContextAgentApp.register")(function* (
+  const register = Effect.fn("ContextAgentEngine.register")(function* (
     instanceId: ProviderInstanceId,
     launch: ContextAgentLaunch,
   ) {
     const entry: Registered = { launch };
     yield* Ref.update(failedStarts, (current) => {
-      if (!current.has(launch.storageRoot)) return current;
+      if (!current.has(launch.storageFolder)) return current;
       const next = new Map(current);
-      next.delete(launch.storageRoot);
+      next.delete(launch.storageFolder);
       return next;
     });
     yield* Effect.acquireRelease(
@@ -461,7 +466,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const launchOf = Effect.fn("ContextAgentApp.launchOf")(function* (
+  const launchOf = Effect.fn("ContextAgentEngine.launchOf")(function* (
     instanceId: ProviderInstanceId,
   ) {
     return Option.map(
@@ -470,7 +475,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return ContextAgentApp.of({
+  return ContextAgentEngine.of({
     register,
     launchOf,
     followLaunch: (instanceId) =>
@@ -491,4 +496,4 @@ const make = Effect.gen(function* () {
 });
 
 /** Apps it starts stop when the layer's scope closes, with the server. */
-export const layer = Layer.effect(ContextAgentApp, make);
+export const layer = Layer.effect(ContextAgentEngine, make);

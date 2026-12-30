@@ -26,11 +26,11 @@ import { ContextAgentBoard } from "./ContextAgentBoard.ts";
 import {
   attentionFor,
   boardWaits,
-  ContextAgentGoalWatch,
+  ContextAgentGoalNotifications,
   isUserSettle,
   layer,
   newWaits,
-} from "./ContextAgentGoalWatch.ts";
+} from "./ContextAgentGoalNotifications.ts";
 
 const snapshot = (parts: Partial<ContextAgentBoardSnapshot> = {}): ContextAgentBoardSnapshot => ({
   sessionId: "session-1",
@@ -308,7 +308,7 @@ describe("context-agent Goal watch", () => {
       Effect.gen(function* () {
         const { boards, dispatched, watchLayer } = yield* watchOneThread(true);
         yield* Effect.gen(function* () {
-          const watch = yield* ContextAgentGoalWatch;
+          const watch = yield* ContextAgentGoalNotifications;
           const told = yield* Queue.unbounded<ContextAgentAttention>();
           yield* watch.attention.pipe(
             Stream.runForEach((attention) => Queue.offer(told, attention)),
@@ -347,7 +347,7 @@ describe("context-agent Goal watch", () => {
     Effect.gen(function* () {
       const { boards, dispatched, watchLayer } = yield* watchOneThread(false);
       yield* Effect.gen(function* () {
-        const watch = yield* ContextAgentGoalWatch;
+        const watch = yield* ContextAgentGoalNotifications;
         const told = yield* Queue.unbounded<ContextAgentAttention>();
         yield* watch.attention.pipe(
           Stream.runForEach((attention) => Queue.offer(told, attention)),
@@ -384,7 +384,7 @@ describe("context-agent Goal watch and settling", () => {
     Effect.gen(function* () {
       const { boards, events, following, dispatched, watchLayer } = yield* watchOneThread(true);
       yield* Effect.gen(function* () {
-        const watch = yield* ContextAgentGoalWatch;
+        const watch = yield* ContextAgentGoalNotifications;
         const told = yield* Queue.unbounded<ContextAgentAttention>();
         yield* watch.attention.pipe(
           Stream.runForEach((attention) => Queue.offer(told, attention)),

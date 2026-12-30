@@ -291,9 +291,9 @@ export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
     otherGoalTaskId: Schema.String,
     files: Schema.Array(Schema.String),
   }),
-  /** Goal-level blind interface or behavioral spec verification rejected the Goal branch twice. */
+  /** The Goal branch failed wiki rule verification or behavioral tests twice. */
   Schema.TaggedStruct("SpecVerificationRejected", {
-    verification: Schema.Literals(["interface", "behavioral_spec"]),
+    verification: Schema.Literals(["wiki_rule", "behavioral_test"]),
     rejections: NonNegativeInt,
     specSummary: Schema.String,
     extractedSignature: Schema.String,
@@ -392,7 +392,7 @@ export type ContextAgentWikiProvenanceSource = typeof ContextAgentWikiProvenance
 export const ContextAgentWikiProvenance = Schema.Struct({
   source: ContextAgentWikiProvenanceSource,
   quote: Schema.String,
-  nodeId: Schema.optionalKey(Schema.String),
+  memoryEntryId: Schema.optionalKey(Schema.String),
 });
 export type ContextAgentWikiProvenance = typeof ContextAgentWikiProvenance.Type;
 

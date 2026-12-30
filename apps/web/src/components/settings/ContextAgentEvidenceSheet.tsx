@@ -46,16 +46,16 @@ function CopySnippetButton({ text, label }: { readonly text: string; readonly la
 /** The original text of one memory, what corrected it since, and what it came from. */
 export function ContextAgentEvidenceSheet(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly nodeId: string | null;
+  readonly memoryEntryId: string | null;
   readonly crossProject: boolean;
-  readonly onSelectNode: (nodeId: string | null) => void;
+  readonly onSelectEntry: (memoryEntryId: string | null) => void;
 }) {
   const gt = useGT();
   return (
     <Sheet
-      open={props.nodeId !== null}
+      open={props.memoryEntryId !== null}
       onOpenChange={(open) => {
-        if (!open) props.onSelectNode(null);
+        if (!open) props.onSelectEntry(null);
       }}
     >
       <SheetPopup side="right">
@@ -66,12 +66,12 @@ export function ContextAgentEvidenceSheet(props: {
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto px-6 pb-6">
-          {props.nodeId === null ? null : (
+          {props.memoryEntryId === null ? null : (
             <Evidence
               target={props.target}
-              nodeId={props.nodeId}
+              memoryEntryId={props.memoryEntryId}
               crossProject={props.crossProject}
-              onSelectNode={props.onSelectNode}
+              onSelectEntry={props.onSelectEntry}
             />
           )}
         </div>
@@ -82,24 +82,30 @@ export function ContextAgentEvidenceSheet(props: {
 
 function Evidence(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly nodeId: string;
+  readonly memoryEntryId: string;
   readonly crossProject: boolean;
-  readonly onSelectNode: (nodeId: string) => void;
+  readonly onSelectEntry: (memoryEntryId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { nodeId, crossProject, onSelectNode } = props;
+  const { memoryEntryId, crossProject, onSelectEntry } = props;
   const { environmentId, instanceId, projectId } = props.target;
-  const [offsetByNode, setOffsetByNode] = useState<Readonly<Record<string, number>>>({});
+  const [offsetByEntry, setOffsetByEntry] = useState<Readonly<Record<string, number>>>({});
   const evidenceQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.memoryEvidence({
       environmentId,
-      input: { instanceId, projectId, nodeId, offset: offsetByNode[nodeId] ?? 0, crossProject },
+      input: {
+        instanceId,
+        projectId,
+        memoryEntryId,
+        offset: offsetByEntry[memoryEntryId] ?? 0,
+        crossProject,
+      },
     }),
   );
-  const setNodeOffset = (id: string, nextOffset: number) => {
-    setOffsetByNode((current) => ({ ...current, [id]: Math.max(0, nextOffset) }));
+  const setEntryOffset = (id: string, nextOffset: number) => {
+    setOffsetByEntry((current) => ({ ...current, [id]: Math.max(0, nextOffset) }));
   };
 
   if (evidenceQuery.error !== null) {
@@ -120,14 +126,14 @@ function Evidence(props: {
   if (isUnsupportedEvidence(evidenceQuery.data)) {
     return (
       <p className="rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-        {gt`Update and restart the context-agent app to inspect original evidence and traces.`}
+        {gt`Update and restart the context-agent engine to inspect original evidence and traces.`}
       </p>
     );
   }
   if (isNotFoundEvidence(evidenceQuery.data)) {
     return (
       <p className="rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-        {gt`This memory node was not found or is outside the selected project recall scope.`}
+        {gt`This memory entry was not found or is outside the selected search scope.`}
       </p>
     );
   }
@@ -146,7 +152,7 @@ function Evidence(props: {
         <CopySnippetButton text={detail.text} label={gt`Copy text`} />
       </div>
 
-      <p className="font-mono text-xs text-muted-foreground">{detail.nodeId}</p>
+      <p className="font-mono text-xs text-muted-foreground">{detail.memoryEntryId}</p>
       <p className="text-xs text-muted-foreground">
         {gt`Recorded`}: {formatDateTimeTimestamp(detail.createdAt, timestampFormat)} ·{" "}
         {gt`Characters`}: {detail.offset}–{detail.endOffset} / {detail.totalChars}
@@ -161,7 +167,7 @@ function Evidence(props: {
           size="xs"
           variant="outline"
           disabled={detail.offset <= 0 || evidenceQuery.isPending}
-          onClick={() => setNodeOffset(detail.nodeId, Math.max(0, detail.offset - 4_000))}
+          onClick={() => setEntryOffset(detail.memoryEntryId, Math.max(0, detail.offset - 4_000))}
         >
           {gt`Previous page`}
         </Button>
@@ -170,7 +176,7 @@ function Evidence(props: {
           variant="outline"
           disabled={!detail.hasMore || detail.nextOffset === null || evidenceQuery.isPending}
           onClick={() => {
-            if (detail.nextOffset !== null) setNodeOffset(detail.nodeId, detail.nextOffset);
+            if (detail.nextOffset !== null) setEntryOffset(detail.memoryEntryId, detail.nextOffset);
           }}
         >
           {gt`Next page`}
@@ -200,7 +206,7 @@ function Evidence(props: {
                   </Badge>
                   <span className="font-mono text-muted-foreground">{entry.id}</span>
                 </div>
-                <Button size="xs" variant="outline" onClick={() => onSelectNode(entry.id)}>
+                <Button size="xs" variant="outline" onClick={() => onSelectEntry(entry.id)}>
                   {gt`Jump to correcting statement`}
                 </Button>
               </div>
@@ -232,7 +238,7 @@ function Evidence(props: {
                   </Badge>
                   <span className="font-mono text-muted-foreground">{entry.id}</span>
                 </div>
-                <Button size="xs" variant="outline" onClick={() => onSelectNode(entry.id)}>
+                <Button size="xs" variant="outline" onClick={() => onSelectEntry(entry.id)}>
                   {gt`Inspect node`}
                 </Button>
               </div>
@@ -253,7 +259,7 @@ function Evidence(props: {
               <button
                 key={step.id}
                 type="button"
-                onClick={() => onSelectNode(step.id)}
+                onClick={() => onSelectEntry(step.id)}
                 className="flex flex-col gap-0.5 rounded-md border border-border/60 bg-background/60 p-2 text-left text-xs transition-colors hover:bg-accent/50"
               >
                 <div className="flex flex-wrap items-center gap-1.5">

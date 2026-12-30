@@ -1,5 +1,5 @@
 /**
- * What web and mobile share to show and change the context-agent app's memory.
+ * What web and mobile share to show and change the context-agent engine's memory.
  *
  * @module client-runtime/contextAgentMemory
  */
@@ -13,12 +13,12 @@ import {
   type ContextAgentImportFailureReason,
   type ContextAgentImportSettings,
   type ContextAgentImportSource,
-  ContextAgentImportWatch,
+  ContextAgentConversationImportHealth,
   type ContextAgentKnowledgeJobFailure,
   ContextAgentKnowledgeTrackingState,
   type ContextAgentMemoryEvidenceData,
   type ContextAgentMemoryKindFilter,
-  type ContextAgentMemoryNodeKind,
+  type ContextAgentMemoryEntryKind,
   type ContextAgentMemoryRepair,
   type ContextAgentMemorySearchItem,
   ContextAgentModelDownload,
@@ -185,8 +185,8 @@ export const modelDownloadContent = (
 export const memoryRepairLabel = ({
   status,
   error,
-  repairedEdges,
-  suppressedEdges,
+  repairedLinks,
+  suppressedLinks,
   retiredTopics,
 }: ContextAgentMemoryRepair): string | Msg | null =>
   Match.value(status).pipe(
@@ -194,8 +194,8 @@ export const memoryRepairLabel = ({
     Match.when("running", () => msg("Checking the stored memory.")),
     Match.when("failed", () => msg`The check failed: ${{ error: error ?? "" }}`),
     Match.when("completed", () =>
-      repairedEdges + suppressedEdges + retiredTopics > 0
-        ? msg`Fixed ${{ repaired: repairedEdges }} evidence links and ${{ suppressed: suppressedEdges }} meaning links, and retired ${{ retired: retiredTopics }} stray topics.`
+      repairedLinks + suppressedLinks + retiredTopics > 0
+        ? msg`Fixed ${{ repaired: repairedLinks }} evidence links and ${{ suppressed: suppressedLinks }} meaning links, and retired ${{ retired: retiredTopics }} stray topics.`
         : null,
     ),
     Match.exhaustive,
@@ -243,11 +243,11 @@ const importActivityLines = (
       msg`The import stopped partway at ${{ time: formatTime(finishedAt) }}. ${{ reason: resolve(IMPORT_CRASH_LABELS[reason]) }}`,
     ],
     Running: ({ checked, total, written, failed }) => [
-      msg`Reading conversations: ${{ checked: checked.toLocaleString() }} of ${{ total: total.toLocaleString() }} checked, ${{ written: written.toLocaleString() }} memory nodes added.`,
+      msg`Reading conversations: ${{ checked: checked.toLocaleString() }} of ${{ total: total.toLocaleString() }} checked, ${{ written: written.toLocaleString() }} memory entries added.`,
       unreadConversationsLabel(failed),
     ],
     Finished: ({ finishedAt, checked, written, failed }) => [
-      msg`At ${{ time: formatTime(finishedAt) }}, checked ${{ checked: checked.toLocaleString() }} conversations and added ${{ written: written.toLocaleString() }} memory nodes.`,
+      msg`At ${{ time: formatTime(finishedAt) }}, checked ${{ checked: checked.toLocaleString() }} conversations and added ${{ written: written.toLocaleString() }} memory entries.`,
       unreadConversationsLabel(failed),
     ],
   });
@@ -273,8 +273,10 @@ export const importStatusText = (
     resolve,
   );
 
-export const importWatchLabel = (watch: ContextAgentImportWatch): string | Msg =>
-  ContextAgentImportWatch.match(watch, {
+export const conversationImportHealthLabel = (
+  watch: ContextAgentConversationImportHealth,
+): string | Msg =>
+  ContextAgentConversationImportHealth.match(watch, {
     Healthy: () => msg("Watching."),
     Retrying: ({ attempt, of }) => msg`Retrying, ${{ attempt }} of ${{ of }}.`,
     Exhausted: () =>
@@ -283,16 +285,19 @@ export const importWatchLabel = (watch: ContextAgentImportWatch): string | Msg =
   });
 
 /** A watch that starts again only when the user restarts it. */
-export const isStoppedImportWatch = ContextAgentImportWatch.isAnyOf(["Exhausted", "Defected"]);
+export const isStoppedConversationImportHealth = ContextAgentConversationImportHealth.isAnyOf([
+  "Exhausted",
+  "Defected",
+]);
 
 /** What was read of one agent. Conversations read before stay counted after their files go. */
 export const importedSourceText = (
-  { transcripts, migrated, nodes, failed }: ContextAgentImportedSource,
+  { transcripts, migrated, memoryEntries, failed }: ContextAgentImportedSource,
   resolve: M = mSource,
 ): string | null =>
   sentences(
     [
-      msg`Found ${{ transcripts: transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: migrated.toLocaleString() }} into ${{ nodes: nodes.toLocaleString() }} memory nodes.`,
+      msg`Found ${{ transcripts: transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: migrated.toLocaleString() }} into ${{ memoryEntries: memoryEntries.toLocaleString() }} memory entries.`,
       unreadConversationsLabel(failed),
     ],
     resolve,
@@ -437,7 +442,7 @@ export const MEMORY_NODE_KIND_LABELS = {
   topic: msg("Topic"),
   note: msg("Note"),
   plan: msg("Plan"),
-} satisfies Record<ContextAgentMemoryNodeKind, string | Msg>;
+} satisfies Record<ContextAgentMemoryEntryKind, string | Msg>;
 
 export const MEMORY_ASSESSMENT_LABELS = {
   no_recorded_change: msg("No recorded change"),
@@ -516,7 +521,7 @@ export const memorySearchContent = (
   const items = [
     ...new Map(
       [...search.earlierPages, ...(memory?.items ?? [])].map((item) => [
-        `${item.projectId}-${item.nodeId}`,
+        `${item.projectId}-${item.memoryEntryId}`,
         item,
       ]),
     ).values(),
@@ -531,12 +536,12 @@ export const memorySearchContent = (
     nextPage,
     nothingFoundLabel:
       memory?.mode === "search"
-        ? msg("No matching memory nodes were found for this query.")
+        ? msg("No matching memory entries were found for this query.")
         : showsOnlyCurated
           ? msg(
               "No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw messages.",
             )
-          : msg("No stored memory nodes match the current filters yet."),
+          : msg("No stored memory entries match the current filters yet."),
     /** Whether the kinds of memory left out may hold something. */
     canShowAllKinds: memory?.mode === "browse" && showsOnlyCurated,
   };

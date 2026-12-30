@@ -3,7 +3,7 @@
     "status": 200,
     "body": {
       "type": "subscription",
-      "profiles": [
+      "accounts": [
         {
           "id": "openai-profile-1",
           "provider": "openai",
@@ -21,7 +21,7 @@
     "status": 200,
     "body": {
       "type": "subscription",
-      "profiles": [
+      "accounts": [
         {
           "id": "anthropic-profile-1",
           "provider": "anthropic",

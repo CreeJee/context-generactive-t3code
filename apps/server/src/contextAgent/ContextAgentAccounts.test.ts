@@ -5,8 +5,8 @@ import {
   ContextAgentAccountsUpdate,
 } from "@t3tools/contracts/contextAgentSettings";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ContextAgentApp } from "@t3tools/provider-context-agent/server";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import type { ContextAgentEngine } from "@t3tools/provider-context-agent/server";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Match from "effect/Match";
@@ -45,17 +45,17 @@ const makeApps = Effect.sync(() => {
           ? new TextDecoder().decode(request.body.body)
           : "{}";
         labels[url.host] = JSON.parse(text).label;
-        return answer({ type: "subscription", profiles: [] });
+        return answer({ type: "subscription", accounts: [] });
       }
       return Match.value(path).pipe(
         Match.when("/api/accounts?provider=openai", () =>
           answer({
             type: "subscription",
-            profiles: [{ id: "p1", label: labels[url.host], selected: true }],
+            accounts: [{ id: "p1", label: labels[url.host], selected: true }],
           }),
         ),
         Match.when("/api/accounts?provider=anthropic", () =>
-          answer({ type: "subscription", profiles: [] }),
+          answer({ type: "subscription", accounts: [] }),
         ),
         Match.when("/api/accounts?provider=openai-compatible", () =>
           answer({ type: "compatible-endpoint", accounts: [] }),
@@ -75,14 +75,14 @@ const openaiLabel = (update: ContextAgentAccountsUpdate) =>
     UnknownInstance: () => "UnknownInstance",
   });
 
-const accountsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentApp>) =>
+const accountsLayer = (client: HttpClient.HttpClient, appLayer: Layer.Layer<ContextAgentEngine>) =>
   layer.pipe(Layer.provide(appLayer), Layer.provide(Layer.succeed(HttpClient.HttpClient, client)));
 
 // Live: the service waits a moment to gather a burst of the app's changes before reading.
 it.live("follows the instance's app as it registers, moves, stops and goes away", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const app = yield* makeTestContextAgentApp();
+    const app = yield* makeTestContextAgentEngine();
     yield* Effect.gen(function* () {
       const accounts = yield* ContextAgentAccounts;
       const seen = yield* Queue.unbounded<ContextAgentAccountsUpdate>();
@@ -107,7 +107,7 @@ it.live("follows the instance's app as it registers, moves, stops and goes away"
 it.live("a command's change reaches the open views without waiting for the app", () =>
   Effect.gen(function* () {
     const apps = yield* makeApps;
-    const app = yield* makeTestContextAgentApp({ [WORK]: "http://127.0.0.1:5190" });
+    const app = yield* makeTestContextAgentEngine({ [WORK]: "http://127.0.0.1:5190" });
     yield* Effect.gen(function* () {
       const accounts = yield* ContextAgentAccounts;
       const seen = yield* Queue.unbounded<ContextAgentAccountsUpdate>();

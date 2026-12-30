@@ -1,5 +1,5 @@
 /**
- * The context-agent app's settings of the tools its models and commands call, over its HTTP API,
+ * The context-agent engine's settings of the tools its models and commands call, over its HTTP API,
  * read into T3's contract: Kagi's web search and page reading, and image generation.
  *
  * @module provider-context-agent/server/settings/engineToolSettings
@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
 import { engineMcpUrl } from "../engineMcpServer.ts";
-import { getAppSetting, getAppSettingUnless, settingsError } from "./appSettingsHttp.ts";
+import { getEngineSetting, getEngineSettingUnless, settingsError } from "./engineSettingsHttp.ts";
 
 export const IMAGE_SETTINGS_PATH = "/api/settings/image";
 
@@ -24,18 +24,18 @@ const CLAUDE_IMAGE_PAIR = "anthropic->openai:media.image.generate";
 
 const ImageView = Schema.Struct({
   imageGenerationEnabled: Schema.Boolean,
-  crossProviderMediaConsent: Schema.Struct({
+  crossProviderImageConsent: Schema.Struct({
     pairs: Schema.Record(Schema.String, ContextAgentClaudeImageConsent),
   }),
 });
 
 /** A pair the user never chose is not allowed, as the app decides. */
-export const readImageSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
+export const readImageSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
   Effect.map(
-    getAppSetting(httpClient, appUrl, ImageView, IMAGE_SETTINGS_PATH),
-    ({ imageGenerationEnabled, crossProviderMediaConsent }): ContextAgentImageSettings => ({
+    getEngineSetting(httpClient, engineUrl, ImageView, IMAGE_SETTINGS_PATH),
+    ({ imageGenerationEnabled, crossProviderImageConsent }): ContextAgentImageSettings => ({
       enabled: imageGenerationEnabled,
-      claudeConsent: crossProviderMediaConsent.pairs[CLAUDE_IMAGE_PAIR] ?? "disabled",
+      claudeConsent: crossProviderImageConsent.pairs[CLAUDE_IMAGE_PAIR] ?? "disabled",
     }),
   );
 
@@ -46,10 +46,10 @@ const KagiView = Schema.Struct({ keyRegistered: Schema.Boolean, enabled: Schema.
 
 const kagiStates = ContextAgentKagiSettings.cases;
 
-export const readKagiSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
+export const readKagiSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
   Effect.map(
     // A locked or refusing keychain is the part's own state, not a silent app.
-    getAppSettingUnless(httpClient, appUrl, KagiView, KAGI_SETTINGS_PATH, "keychain_failed"),
+    getEngineSettingUnless(httpClient, engineUrl, KagiView, KAGI_SETTINGS_PATH, "keychain_failed"),
     Option.match({
       onNone: (): ContextAgentKagiSettings => kagiStates.KeychainUnavailable.make({}),
       onSome: ({ keyRegistered, enabled }): ContextAgentKagiSettings =>
@@ -58,12 +58,12 @@ export const readKagiSettings = (httpClient: HttpClient.HttpClient, appUrl: stri
   );
 
 /** A key travels to the app over plain HTTP, so only to an app on this machine. */
-export const keyGoesToThisMachine = (appUrl: string) =>
-  Option.isNone(engineMcpUrl(appUrl))
+export const keyGoesToThisMachine = (engineUrl: string) =>
+  Option.isNone(engineMcpUrl(engineUrl))
     ? Effect.fail(
         settingsError(
           "not_loopback",
-          "A key is passed only to a context-agent app on this machine. Change it where the app runs.",
+          "A key is passed only to a context-agent engine on this machine. Change it where the app runs.",
         ),
       )
     : Effect.void;

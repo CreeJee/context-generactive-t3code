@@ -107,7 +107,7 @@ import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
-import { contextAgentAppLayer } from "@t3tools/provider-context-agent/server";
+import { contextAgentEngineLayer } from "@t3tools/provider-context-agent/server";
 
 const layerOfflineHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -203,7 +203,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   ServerEnvironment.layer,
   AssetSigner.layer,
   AnalyticsService.layer,
-  contextAgentAppLayer,
+  contextAgentEngineLayer,
   DocumentText.layer,
   EnvironmentThemeService.layer,
   HomeWidgets.layer,

@@ -4,14 +4,14 @@
  * @module client-runtime/contextAgentWiki
  */
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   type ContextAgentChallengedProvenance,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentProjectOverlaySummary,
   type ContextAgentProjectDomainQuestion,
   type ContextAgentProjectWikiData,
   type ContextAgentVocabularyEntry,
-  ContextAgentWikiCompileState,
+  ContextAgentWikiProposalJobState,
   type ContextAgentWikiProposal,
 } from "@t3tools/contracts/contextAgentSettings";
 import {
@@ -35,7 +35,7 @@ export interface ContextAgentProjectChoice {
 
 /** The app's projects, in the order Goals run in, then the others. */
 export function contextAgentProjects(
-  settings: ContextAgentAppSettings,
+  settings: ContextAgentEngineSettings,
 ): ReadonlyArray<ContextAgentProjectChoice> {
   const byId = new Map<string, ContextAgentProjectChoice>();
   for (const { id, name, root } of [...settings.goals.projectOrder, ...settings.recall.projects]) {
@@ -184,9 +184,11 @@ export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
     fields.some((field) => field.toLowerCase().includes(needle));
   const { vocabulary } = wiki;
   const openQuestions = wiki.questions.filter(questionNeedsAttention);
-  const challengedByNode = new Map(wiki.challengedProvenance.map((entry) => [entry.nodeId, entry]));
-  const challengedOf = ({ nodeId }: ContextAgentWikiProvenance) =>
-    nodeId === undefined ? null : (challengedByNode.get(nodeId) ?? null);
+  const challengedByEntry = new Map(
+    wiki.challengedProvenance.map((entry) => [entry.memoryEntryId, entry]),
+  );
+  const challengedOf = ({ memoryEntryId }: ContextAgentWikiProvenance) =>
+    memoryEntryId === undefined ? null : (challengedByEntry.get(memoryEntryId) ?? null);
   const supersededAdrs = Arr.groupBy(
     wiki.adrs.filter(({ status }) => status === "superseded"),
     ({ supersededBy }) => supersededBy ?? "",
@@ -285,8 +287,8 @@ export const domainQuestionStatusLabel = ({ answer }: ContextAgentDomainQuestion
     : QUESTION_RESOLUTION_LABELS[answer.resolution];
 
 /** Where the search for wiki entries in the project's memory stands. */
-export const wikiCompileLabel = (state: ContextAgentWikiCompileState): string | Msg =>
-  ContextAgentWikiCompileState.match(state, {
+export const wikiCompileLabel = (state: ContextAgentWikiProposalJobState): string | Msg =>
+  ContextAgentWikiProposalJobState.match(state, {
     Idle: () =>
       msg(
         "Reads notes, plans and corrections, and proposes rules, decisions and vocabulary. Nothing joins the wiki until you approve it.",

@@ -1,13 +1,13 @@
 import { commandFailureMessage } from "@t3tools/client-runtime/context-agent-settings-content";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts/contextAgentSettings";
+import type { ContextAgentEngineSettingsCommand } from "@t3tools/contracts/contextAgentSettings";
 import { type M, mSource } from "gt-react";
 
 import { toastManager } from "../ui/toast";
 
 /** Sends one settings command; a failure is told in a toast and answers false. */
 export type RunCommand = (
-  command: ContextAgentAppSettingsCommand,
+  command: ContextAgentEngineSettingsCommand,
   failureTitle: string,
 ) => Promise<boolean>;
 

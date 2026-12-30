@@ -1,6 +1,6 @@
 /**
- * The engine's MCP endpoint (`<appUrl>/mcp`) as the environment MCP server `context-agent`, so
- * Claude and Codex threads get its tools. The token the app keeps in its storage folder goes to
+ * The engine's MCP endpoint (`<engineUrl>/mcp`) as the environment MCP server `context-agent`, so
+ * Claude and Codex threads get its tools. The token the engine keeps in its storage folder goes to
  * T3's secret store as a sensitive header, and never to a log.
  *
  * @module provider-context-agent/server/engineMcpServer
@@ -16,35 +16,35 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import { ENGINE_MCP_SERVER_NAME } from "./constants.ts";
-import { contextAgentStorageRoot } from "./engineApp.ts";
-import { normalizeAppUrl } from "./engineHttp.ts";
+import { contextAgentStorageFolder } from "./engine.ts";
+import { normalizeEngineUrl } from "./engineHttp.ts";
 
 export { ENGINE_MCP_SERVER_NAME };
 
 /** The host names the endpoint answers to; it refuses every other `Host`. */
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** 32 random bytes as 64 lowercase hex characters, as the app writes it. */
+/** 32 random bytes as 64 lowercase hex characters, as the engine writes it. */
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
 /**
- * `<appUrl>/mcp` when the app answers on this machine. The endpoint answers no other host name,
+ * `<engineUrl>/mcp` when the engine answers on this machine. The endpoint answers no other host name,
  * and the token belongs to this machine's app, so it is never sent anywhere else.
  */
-export const engineMcpUrl = (appUrl: string): Option.Option<string> => {
-  const url = normalizeAppUrl(appUrl);
+export const engineMcpUrl = (engineUrl: string): Option.Option<string> => {
+  const url = normalizeEngineUrl(engineUrl);
   return URL.canParse(url) && LOOPBACK_HOSTNAMES.has(new URL(url).hostname)
     ? Option.some(`${url}/mcp`)
     : Option.none();
 };
 
-/** `<storage>/mcp-token`; the storage folder is `CONTEXT_AGENT_HOME`, as for the app. */
+/** `<storage>/mcp-token`; the storage folder is `CONTEXT_AGENT_HOME`, as for the engine. */
 export const engineMcpTokenFile = Effect.fn("ContextAgent.engineMcpTokenFile")(function* (input: {
   readonly environment: NodeJS.ProcessEnv;
   readonly home: string;
 }) {
   const path = yield* Path.Path;
-  return path.join(contextAgentStorageRoot(path, input), "mcp-token");
+  return path.join(contextAgentStorageFolder(path, input), "mcp-token");
 });
 
 /** The token the file holds, if it holds one. */
@@ -80,19 +80,19 @@ const logResult = (result: ProviderMcpServerResult) =>
       : Effect.logInfo(`context-agent MCP server ${result}`, { server: ENGINE_MCP_SERVER_NAME });
 
 /**
- * Brings the engine's MCP server in line with the provider: kept at the app's endpoint and token
- * while the provider is on and the app answers on this machine, released otherwise. A token file
- * that is missing leaves the server as it is: the app makes one when it starts, and until then a
- * running app still takes the token it started with.
+ * Brings the engine's MCP server in line with the provider: kept at the engine's endpoint and token
+ * while the provider is on and the engine answers on this machine, released otherwise. A token file
+ * that is missing leaves the server as it is: the engine makes one when it starts, and until then a
+ * running engine still takes the token it started with.
  */
 export const syncEngineMcpServer = Effect.fn("ContextAgent.syncEngineMcpServer")(
   function* (input: {
     readonly server: ProviderMcpServer;
     readonly enabled: boolean;
-    readonly appUrl: string;
+    readonly engineUrl: string;
     readonly tokenFile: string;
   }) {
-    const url = engineMcpUrl(input.appUrl);
+    const url = engineMcpUrl(input.engineUrl);
     if (!input.enabled || Option.isNone(url)) {
       return yield* logResult(yield* input.server.release);
     }

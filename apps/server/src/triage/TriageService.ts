@@ -23,7 +23,7 @@ import {
 import { triageSourceCacheDir, writeTriageSession } from "./triageSession.ts";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  ContextAgentApp,
+  ContextAgentEngine,
   type ContextAgentReportEvidence,
   readContextAgentReportEvidence,
 } from "@t3tools/provider-context-agent/server";
@@ -34,7 +34,7 @@ import {
 import { SOURCE_REPOSITORY_URL } from "@t3tools/shared/sourceRepository";
 import * as Option from "effect/Option";
 import * as HttpClient from "effect/http/HttpClient";
-import { contextAgentAppUrlOf } from "../contextAgent/ContextAgentAccounts.ts";
+import { contextAgentEngineUrlOf } from "../contextAgent/ContextAgentAccounts.ts";
 import { contextAgentConversation } from "../contextAgent/ContextAgentBoard.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
 
@@ -93,7 +93,7 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const projectionStore = yield* Effect.serviceOption(ProjectionStoreV2.ProjectionStoreV2);
-  const contextAgentApp = yield* Effect.serviceOption(ContextAgentApp);
+  const contextAgentEngine = yield* Effect.serviceOption(ContextAgentEngine);
   const httpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
   const sourceDir = triageSourceCacheDir(config.baseDir, path);
   // Beside the cache, not in it: the playbook has agents prune the cache, and a
@@ -330,20 +330,20 @@ const make = Effect.gen(function* () {
     const conversation = contextAgentConversation(records.providerThreads);
     if (
       Option.isSome(conversation) &&
-      Option.isSome(contextAgentApp) &&
+      Option.isSome(contextAgentEngine) &&
       Option.isSome(httpClient)
     ) {
-      const appUrl = yield* contextAgentAppUrlOf(
-        contextAgentApp.value,
+      const engineUrl = yield* contextAgentEngineUrlOf(
+        contextAgentEngine.value,
         conversation.value.providerInstanceId,
       ).pipe(
         Effect.timeoutOption("5 seconds"),
         Effect.catchCause(() => Effect.succeedNone),
       );
-      if (Option.isSome(appUrl)) {
+      if (Option.isSome(engineUrl)) {
         const evidence = yield* readContextAgentReportEvidence(
           httpClient.value,
-          appUrl.value,
+          engineUrl.value,
           conversation.value.sessionId,
         ).pipe(
           Effect.timeoutOption("5 seconds"),
@@ -354,7 +354,7 @@ const make = Effect.gen(function* () {
           contextAgentEvidence = evidence.value;
           if (evidence.value.delivery?.configured === true) {
             reportDelivery = {
-              deliveryUrl: `${evidence.value.appUrl}/api/reports/delivery`,
+              deliveryUrl: `${evidence.value.engineUrl}/api/problem-reports/delivery`,
               webhookIdSuffix: evidence.value.delivery.webhookIdSuffix,
               defectReports: evidence.value.delivery.defectReports,
             };

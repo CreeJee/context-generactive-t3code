@@ -231,7 +231,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
   expect(
     decisionTitle(
       ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
-        verification: "interface",
+        verification: "wiki_rule",
         rejections: 2,
         specSummary: "Parser API",
         extractedSignature: "parse(): void",
@@ -239,7 +239,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
       }),
       m,
     ),
-  ).toBe("The blind interface verification rejected the Goal branch twice.");
+  ).toBe("The Goal branch failed wiki rule verification twice.");
   expect(
     decisionTitle(
       ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
