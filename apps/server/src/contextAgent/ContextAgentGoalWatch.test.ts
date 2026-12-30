@@ -61,7 +61,7 @@ const board = (
   plannerStalled: false,
   targetBranch: null,
   merge: null,
-  outcomes: [],
+  expectedResults: [],
   cards: approvalCards.map((id, index) => ({
     id,
     number: index + 1,
@@ -71,7 +71,7 @@ const board = (
     approval: { review: null },
     failures: 0,
     stop: null,
-    outcomes: [],
+    expectedResults: [],
     dependsOn: [],
   })),
 });

@@ -7,8 +7,8 @@
 import {
   ContextAgentBoardAgentRole,
   ContextAgentBoardCard,
+  ContextAgentBoardExpectedResult,
   ContextAgentBoardLoop,
-  ContextAgentBoardOutcome,
   ContextAgentCardDetails,
   ContextAgentCardFailure,
   ContextAgentCardStop,
@@ -16,13 +16,13 @@ import {
   ContextAgentDecision,
   type ContextAgentDecisionChoice,
   ContextAgentDecisionQuestion,
+  ContextAgentExpectedResultState,
   ContextAgentGoalBoard,
   ContextAgentGoalMerge,
   ContextAgentGoalMergeState,
   ContextAgentGoalQuestions,
   ContextAgentGoalStatus,
   ContextAgentGoalWiki,
-  ContextAgentOutcomeState,
   ContextAgentPlanStatus,
   ContextAgentPreReleaseBriefing,
   ContextAgentReadError,
@@ -75,7 +75,7 @@ import {
 
 const TitleText = CutText(200);
 const NoteText = CutText(800);
-const OutcomeText = CutText(500);
+const ExpectedResultText = CutText(500);
 
 const IsoTime = readAs(Schema.Finite, Schema.String, (millis) =>
   DateTime.formatIso(DateTime.makeUnsafe(millis)),
@@ -107,7 +107,7 @@ export const readBoardAgents = sessionReader(
 
 /** A card of the Plan, before what the kanban loop knows of it joins. */
 const EnginePlanCard = Schema.Struct({
-  ...Struct.omit(ContextAgentBoardCard.fields, ["failures", "stop", "commitSha"]),
+  ...Struct.omit(ContextAgentBoardCard.to.fields, ["failures", "stop", "commitSha"]),
   title: TitleText,
   approval: AbsentAsNull(
     Schema.Struct({
@@ -116,9 +116,9 @@ const EnginePlanCard = Schema.Struct({
       ),
     }),
   ),
-  outcomes: AbsentAsEmpty(ContextAgentBoardCard.fields.outcomes),
-  dependsOn: AbsentAsEmpty(ContextAgentBoardCard.fields.dependsOn),
-});
+  expectedResults: AbsentAsEmpty(ContextAgentBoardCard.to.fields.expectedResults),
+  dependsOn: AbsentAsEmpty(ContextAgentBoardCard.to.fields.dependsOn),
+}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
 
 const readPlanEntry = Schema.decodeUnknownOption(
   Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) }),
@@ -139,33 +139,37 @@ const EnginePlanCards = readAs(
     ),
 );
 
-const EngineOutcome = readAs(
+const EngineExpectedResult = readAs(
   Schema.Struct({
     id: Schema.String,
-    text: OutcomeText,
+    text: ExpectedResultText,
     status: Schema.Struct({
-      type: CaseName(ContextAgentOutcomeState),
-      summary: AbsentAsNull(OutcomeText),
+      type: CaseName(ContextAgentExpectedResultState),
+      summary: AbsentAsNull(ExpectedResultText),
     }),
   }),
-  ContextAgentBoardOutcome,
-  ({ status: { type, summary }, ...outcome }) => ({ ...outcome, state: type, summary }),
+  Schema.toType(ContextAgentBoardExpectedResult),
+  ({ status: { type, summary }, ...expectedResult }) => ({
+    ...expectedResult,
+    state: type,
+    summary,
+  }),
 );
 
 const EngineBoard = Schema.Struct({
   plan: AbsentAsNull(Schema.Struct({ status: OmittedWhenNull(ContextAgentPlanStatus) })),
   cards: EnginePlanCards,
-  outcomes: AbsentAsEmpty(ReadableItems(EngineOutcome)),
-});
+  expectedResults: AbsentAsEmpty(ReadableItems(EngineExpectedResult)),
+}).pipe(Schema.encodeKeys({ expectedResults: "outcomes" }));
 export type EngineBoard = typeof EngineBoard.Type;
 
-/** The Plan's cards, in its order, and the Goal's outcomes with where each stands. */
+/** The Plan's cards, in its order, and the Goal's expected results with where each stands. */
 export const readBoard = sessionReader(() => "board", EngineBoard);
 
 const Names = AbsentAsEmpty(Schema.Array(Schema.String));
 const listed = (names: ReadonlyArray<string>) => (names.length === 0 ? null : names.join(", "));
 
-/** Why a checker did not pass work: a rejection's words, or else the files it changed. */
+/** Why a verifier did not pass work: a rejection's words, or else the files it changed. */
 const EngineVerdict = readAs(
   Schema.Struct({ note: AbsentAsNull(Schema.String), files: Names }),
   Schema.NullOr(Schema.String),
@@ -228,8 +232,9 @@ const EngineKanban = Schema.Struct({
   goalPaused: AbsentAsFalse,
   allHeld: AbsentAsFalse,
   unjudgedCards: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
-  unjudgedOutcomes: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
-  goalCheck: AbsentAsNull(Schema.Unknown),
+  unjudgedExpectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
+  /** Set while the Goal's own verification waits without a verdict. */
+  unjudgedGoal: AbsentAsNull(Schema.Unknown),
   schedule: AbsentAsNull(
     Schema.Struct({
       targetBranch: AbsentAsNull(Schema.String),
@@ -246,7 +251,9 @@ const EngineKanban = Schema.Struct({
       }),
     ),
   ),
-});
+}).pipe(
+  Schema.encodeKeys({ unjudgedExpectedResults: "unjudgedOutcomes", unjudgedGoal: "goalCheck" }),
+);
 export type EngineKanban = typeof EngineKanban.Type;
 export const NOT_RUNNING: EngineKanban = Schema.decodeSync(EngineKanban)({ active: false });
 
@@ -268,7 +275,7 @@ const EngineSessionWorkflow = readAs(
     }),
   }),
   Schema.Struct({
-    goal: ContextAgentGoalBoard.fields.goal,
+    goal: ContextAgentGoalBoard.to.fields.goal,
     stageOnly: Schema.Boolean,
     planStatus: Schema.NullOr(ContextAgentPlanStatus),
   }),
@@ -408,7 +415,7 @@ const choicesOf = ContextAgentDecisionQuestion.match({
     pullRequestAvailable ? choices("create_pr", "manual_merge") : choices("manual_merge"),
   MergeConflict: () => choices("resolved", "stop"),
   FileOverlap: () => choices("wait", "proceed"),
-  SpecCheckRejected: () => choices("redesign", "update_wiki"),
+  SpecVerificationRejected: () => choices("redesign", "update_wiki"),
   PreReleaseReview: ({ protectedBranch, pullRequestAvailable }) =>
     !protectedBranch
       ? choices("merge", "rework")
@@ -417,19 +424,27 @@ const choicesOf = ContextAgentDecisionQuestion.match({
         : choices("manual_merge", "rework"),
 });
 
+/** A decision's kind as the app names it. */
+export const engineDecisionKind = (kind: string) =>
+  kind === "SpecVerificationRejected" ? "SpecCheckRejected" : kind;
+
 /** Only a decision that still waits for a person reads; the others are closed. */
 const EngineDecision = readAs(
   Schema.Struct({
     ...Struct.omit(ContextAgentDecision.fields, ["question", "choices", "askedAt"]),
     kind: engineUnionOf(ContextAgentDecisionQuestion, {
-      nameOf: (tag) => tag,
+      nameOf: engineDecisionKind,
       fields: {
         files: FileNames,
         specSummary: NoteText,
         extractedSignature: CutText(2_000),
         rejectionReason: NoteText,
       },
-      keys: { pullRequestAvailable: "prAvailable", vocabularyChanges: "glossaryChanges" },
+      keys: {
+        pullRequestAvailable: "prAvailable",
+        verification: "check",
+        vocabularyChanges: "glossaryChanges",
+      },
     }),
     state: Schema.Struct({ type: Schema.Literal("Pending") }),
     createdAt: IsoTime,

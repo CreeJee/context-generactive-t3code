@@ -1937,7 +1937,9 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "context-agent-wiki-vocabulary",
     title: msg("Vocabulary"),
     to: "/settings/context-agent/knowledge",
-    searchTerms: [msg("context-agent vocabulary terms phrases code names synonyms add edit")],
+    searchTerms: [
+      msg("context-agent vocabulary terms phrases English names code synonyms add edit"),
+    ],
     contextAgentOnly: true,
   },
   {

@@ -103,7 +103,7 @@ const card = (
   approval,
   failures: 0,
   stop: null,
-  outcomes: [],
+  expectedResults: [],
   dependsOn: [],
 });
 
@@ -119,7 +119,7 @@ const snapshot: ContextAgentBoardSnapshot = {
     plannerStalled: false,
     targetBranch: "main",
     merge: null,
-    outcomes: [],
+    expectedResults: [],
     cards: [
       card("c1", "developer_decision"),
       card("c2", "backlog", { review: { decision: "ask", reason: "It touches CI." } }),
@@ -248,7 +248,7 @@ it("shows a read-only client what waits, without the answers", () => {
   }
 });
 
-it("renders Checkpoint 1, domain questions, SpecCheckRejected and Checkpoint 2 briefing", async () => {
+it("renders Checkpoint 1, domain questions, a spec verification decision and Checkpoint 2 briefing", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",
@@ -261,7 +261,7 @@ it("renders Checkpoint 1, domain questions, SpecCheckRejected and Checkpoint 2 b
       plannerStalled: false,
       targetBranch: "main",
       merge: null,
-      outcomes: [],
+      expectedResults: [],
       cards: [],
     },
     decisions: [
@@ -271,8 +271,8 @@ it("renders Checkpoint 1, domain questions, SpecCheckRejected and Checkpoint 2 b
         cardId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
-          check: "interface",
+        question: ContextAgentDecisionQuestion.cases.SpecVerificationRejected.make({
+          verification: "interface",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
           extractedSignature: "export function parse(input: string): void",
@@ -439,7 +439,7 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       allHeld: false,
       targetBranch: "main",
       merge: null,
-      outcomes: [],
+      expectedResults: [],
       cards: [
         { ...card("c1", "ready"), held: false },
         { ...card("c2", "backlog"), held: true },
@@ -501,7 +501,7 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       stageOnly: false,
       planStatus: "executing",
       allHeld: true,
-      unjudgedChecks: 2,
+      unjudgedVerifications: 2,
     },
   };
   board.sent = [];
@@ -511,13 +511,13 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
       "All remaining cards are on hold: release a card to continue.",
     );
     expect(heldSheet.container.textContent).toContain(
-      "2 checks ended without a verdict and wait to run again.",
+      "2 verifications ended without a verdict and wait to run again.",
     );
-    await heldSheet.press("Check again");
+    await heldSheet.press("Verify again");
     expect(board.sent).toEqual([
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.RerunUnjudgedChecks.make({}) },
+        input: { threadId, command: ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}) },
       },
     ]);
   } finally {

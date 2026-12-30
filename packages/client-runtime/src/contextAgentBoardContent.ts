@@ -32,7 +32,7 @@ import {
   MERGE_STATE_LABELS,
   preReleaseReviewQuestion,
   QUESTION_RESOLUTION_LABELS,
-  unjudgedCheckCount,
+  unjudgedVerificationCount,
   WIKI_ENTRY_KIND_LABELS,
   WIKI_PROVENANCE_LABELS,
 } from "./contextAgentBoardPresentation.ts";
@@ -135,9 +135,9 @@ const RESTART_LOOP_ANSWER: BoardAnswer = {
   primary: false,
 };
 
-const RERUN_UNJUDGED_CHECKS_ANSWER: BoardAnswer = {
-  label: msg({ context: "runs unjudged context-agent board checks again" })`Check again`,
-  command: ContextAgentCommand.cases.RerunUnjudgedChecks.make({}),
+const RERUN_UNJUDGED_VERIFICATIONS_ANSWER: BoardAnswer = {
+  label: msg({ context: "runs unjudged context-agent board verifications again" })`Verify again`,
+  command: ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
   primary: false,
 };
 
@@ -165,7 +165,7 @@ export interface BoardNotice {
   readonly text: string | Msg;
   /** Whether it keeps the board from going on. */
   readonly warning: boolean;
-  /** What the merge says beside its state, such as why the Goal check failed. */
+  /** What the merge says beside its state, such as why the Goal did not pass verification. */
   readonly note: string | null;
   readonly pullRequestUrl: string | null;
   readonly answer: BoardAnswer | null;
@@ -206,7 +206,7 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       boardNotice({
         kind: "planner",
         text: msg(
-          "The planner stopped: several tries met no new outcome. A message in this thread wakes it.",
+          "The planner stopped: several tries met no new expected result. A message in this thread wakes it.",
         ),
       }),
     );
@@ -219,7 +219,7 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       }),
     );
   }
-  const unjudged = unjudgedCheckCount(board);
+  const unjudged = unjudgedVerificationCount(board);
   if (unjudged > 0) {
     notices.push(
       boardNotice({
@@ -227,11 +227,11 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
         text: msg`${plural(
           { count: unjudged },
           {
-            one: part`${{ count: unjudged }} check ended without a verdict and waits to run again.`,
-            other: part`${{ count: unjudged }} checks ended without a verdict and wait to run again.`,
+            one: part`${{ count: unjudged }} verification ended without a verdict and waits to run again.`,
+            other: part`${{ count: unjudged }} verifications ended without a verdict and wait to run again.`,
           },
         )}`,
-        answer: RERUN_UNJUDGED_CHECKS_ANSWER,
+        answer: RERUN_UNJUDGED_VERIFICATIONS_ANSWER,
       }),
     );
   }
@@ -277,8 +277,10 @@ export function cardPlanLines(
 ): ReadonlyArray<string> {
   const numbers = new Map(board.cards.map((other) => [other.id, `#${other.number}`]));
   const lines: Array<string> = [];
-  if (card.outcomes.length > 0) {
-    lines.push(resolve(msg`Serves ${{ outcomes: card.outcomes.join(", ") }}`));
+  if (card.expectedResults.length > 0) {
+    lines.push(
+      resolve(msg`Expected results: ${{ expectedResults: card.expectedResults.join(", ") }}`),
+    );
   }
   if (card.dependsOn.length > 0) {
     const cards = card.dependsOn.map((id) => numbers.get(id) ?? id).join(", ");

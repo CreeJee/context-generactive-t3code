@@ -24,7 +24,7 @@ import {
   readCommandAnswer,
 } from "../engineSession.ts";
 import { CaseName, JsonTaggedUnion } from "../engineUnion.ts";
-import { readKanban } from "./engineBoard.ts";
+import { engineDecisionKind, readKanban } from "./engineBoard.ts";
 
 const MESSAGE_REFUSALS: CommandRefusals = {
   subagent_not_found: "agent_not_found",
@@ -134,7 +134,12 @@ export const answerDecision = (
   Effect.asVoid(
     postSessionCommand(httpClient, appUrl, sessionId, {
       path: `decisions/${encodeURIComponent(requestId)}`,
-      body: { goalInstanceId, cardId, factsSeq, answer: { type: kind, choice } },
+      body: {
+        goalInstanceId,
+        cardId,
+        factsSeq,
+        answer: { type: engineDecisionKind(kind), choice },
+      },
       what: "the answer",
       refusals: DECISION_REFUSALS,
     }),
@@ -163,7 +168,7 @@ export const EngineKanbanCommand = JsonTaggedUnion({
   Hold: { cardId: Schema.String },
   Release: { cardId: Schema.String },
   RestartLoop: {},
-  /** Runs the unjudged checks again, under the name engine 0.11.4 takes. */
+  /** Runs the unjudged verifications again, under the name engine 0.11.4 takes. */
   RecheckOutcomes: {},
 });
 export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
@@ -175,7 +180,7 @@ const nameOfKanbanCommand = EngineKanbanCommand.match({
   Hold: cardChange,
   Release: cardChange,
   RestartLoop: () => "the restart",
-  RecheckOutcomes: () => "the rerun of the unjudged checks",
+  RecheckOutcomes: () => "the rerun of the unjudged verifications",
 });
 
 /** A change was applied, or stored for the Goal's planner; what runs the loop always applies. */
@@ -190,9 +195,9 @@ const readKanbanChange = readCommandAnswer(
 );
 
 /**
- * Approves, cancels, holds or releases a card, restarts the board's loop, or reruns checks that
- * ended without a verdict. The Goal's planner reconciles a change to a running card, which is only
- * `requested` until then.
+ * Approves, cancels, holds or releases a card, restarts the board's loop, or reruns verifications
+ * that ended without a verdict. The Goal's planner reconciles a change to a running card, which is
+ * only `requested` until then.
  */
 export const changeKanban = (
   httpClient: HttpClient.HttpClient,

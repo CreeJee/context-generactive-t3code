@@ -18,18 +18,18 @@ import {
   GOAL_BOARD_STATE_LABELS,
   goalBoardState,
   groupBoardCards,
-  OUTCOME_STATE_LABELS,
+  EXPECTED_RESULT_STATE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
   ContextAgentBoardAgent,
   ContextAgentBoardCard,
-  ContextAgentBoardOutcome,
+  ContextAgentBoardExpectedResult,
   ContextAgentCardStatus,
   ContextAgentDecision,
   ContextAgentGoalBoard,
-  ContextAgentOutcomeState,
+  ContextAgentExpectedResultState,
 } from "@t3tools/contracts/contextAgentBoard";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
@@ -78,13 +78,13 @@ const CARD_STATUS_ICONS = {
   blocked: BanIcon,
 } satisfies Record<ContextAgentCardStatus, LucideIcon>;
 
-const OUTCOME_STATE_ICONS = {
+const EXPECTED_RESULT_STATE_ICONS = {
   unplanned: CircleDashedIcon,
   in_progress: CircleDotIcon,
-  awaiting_check: ClockIcon,
+  awaiting_verification: ClockIcon,
   met: CircleCheckIcon,
   not_met: CircleXIcon,
-} satisfies Record<ContextAgentOutcomeState, LucideIcon>;
+} satisfies Record<ContextAgentExpectedResultState, LucideIcon>;
 
 const NOTICE_ICONS = {
   paused: PauseIcon,
@@ -210,27 +210,33 @@ function BoardNotices(props: BoardContext) {
   );
 }
 
-function OutcomeRow({ outcome }: { readonly outcome: ContextAgentBoardOutcome }) {
+function ExpectedResultRow({
+  expectedResult,
+}: {
+  readonly expectedResult: ContextAgentBoardExpectedResult;
+}) {
   const m = useMessages();
-  const Icon = OUTCOME_STATE_ICONS[outcome.state];
+  const Icon = EXPECTED_RESULT_STATE_ICONS[expectedResult.state];
   return (
     <li className="flex min-w-0 items-start gap-2">
       <Icon
         aria-hidden
         className={cn(
           "mt-0.5 size-3.5 shrink-0 text-muted-foreground",
-          outcome.state === "met" && "text-success-foreground",
-          outcome.state === "not_met" && "text-destructive",
+          expectedResult.state === "met" && "text-success-foreground",
+          expectedResult.state === "not_met" && "text-destructive",
         )}
       />
       <div className="min-w-0 flex-1">
         <p className="wrap-anywhere text-sm text-foreground/90">
-          <span className="me-1.5 font-mono text-2xs text-muted-foreground">{outcome.id}</span>
-          {outcome.text}
+          <span className="me-1.5 font-mono text-2xs text-muted-foreground">
+            {expectedResult.id}
+          </span>
+          {expectedResult.text}
         </p>
         <p className="text-xs text-muted-foreground">
-          {m(OUTCOME_STATE_LABELS[outcome.state])}
-          {outcome.summary === null ? null : `: ${outcome.summary}`}
+          {m(EXPECTED_RESULT_STATE_LABELS[expectedResult.state])}
+          {expectedResult.summary === null ? null : `: ${expectedResult.summary}`}
         </p>
       </div>
     </li>
@@ -277,7 +283,7 @@ function CardTask(props: BoardContext & { readonly cardId: string }) {
       )}
       {details.acceptanceCriteria.length === 0 ? null : (
         <div>
-          <p className="font-medium text-muted-foreground">{gt`Done when`}</p>
+          <p className="font-medium text-muted-foreground">{gt`Acceptance criteria`}</p>
           <ul className="ms-4 list-disc text-foreground/85">
             {details.acceptanceCriteria.map((criterion, index) => (
               // oxlint-disable-next-line react/no-array-index-key -- criteria have no identity besides position
@@ -440,8 +446,8 @@ function CardGroupSection(props: BoardContext & { readonly group: BoardCardGroup
 }
 
 /**
- * A context-agent thread's Goal board, read-only: the Goal and how it stands, its outcomes, and
- * the Plan's cards grouped by where they stand. A card opens to its details and task; its agent
+ * A context-agent thread's Goal board, read-only: the Goal and how it stands, its expected results,
+ * and the Plan's cards grouped by where they stand. A card opens to its details and task; its agent
  * opens as a tab of its own.
  */
 export function GoalBoardView(props: {
@@ -514,14 +520,14 @@ export function GoalBoardView(props: {
         {update.briefing === undefined || asksPreReleaseReview(decisions) ? null : (
           <PreReleaseBriefingSection briefing={update.briefing} questions={update.questions} />
         )}
-        {board.outcomes.length === 0 ? null : (
-          <section aria-labelledby="context-agent-board-outcomes" className="pt-2.5">
-            <SectionHeading id="context-agent-board-outcomes">
-              <T context="heading of a context-agent Goal's outcomes">Outcomes</T>
+        {board.expectedResults.length === 0 ? null : (
+          <section aria-labelledby="context-agent-board-expected-results" className="pt-2.5">
+            <SectionHeading id="context-agent-board-expected-results">
+              <T context="heading of a Goal's expected results">Expected results</T>
             </SectionHeading>
             <ul className="flex flex-col gap-2 px-3">
-              {board.outcomes.map((outcome) => (
-                <OutcomeRow key={outcome.id} outcome={outcome} />
+              {board.expectedResults.map((expectedResult) => (
+                <ExpectedResultRow key={expectedResult.id} expectedResult={expectedResult} />
               ))}
             </ul>
           </section>

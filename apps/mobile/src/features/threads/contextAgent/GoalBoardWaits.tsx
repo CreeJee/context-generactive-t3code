@@ -13,7 +13,7 @@ import {
   isStagedPlanWaiting,
   isWikiSpecWaiting,
   preReleaseReviewQuestion,
-  specCheckQuestion,
+  specVerificationQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentBoardAgent,
@@ -35,7 +35,7 @@ import { PreReleaseBriefingBlock } from "./GoalBoardBriefing";
 import { GoalBoardHeading } from "./GoalBoardFold";
 import { WikiSpecPrompt } from "./GoalBoardWiki";
 
-/** What the decision asks, from the facts the board read, plus Checkpoint ② / spec-check details. */
+/** What the decision asks, plus the details of Checkpoint ② or of the spec verification. */
 function DecisionDetail({
   decision,
   questions,
@@ -48,23 +48,23 @@ function DecisionDetail({
   const gt = useGT();
   const m = useMessages();
   const { question } = decision;
-  const specCheck = specCheckQuestion(question);
+  const specVerification = specVerificationQuestion(question);
   const preRelease = preReleaseReviewQuestion(question);
   return (
     <View className="gap-1.5">
       <Text selectable className="text-xs leading-normal text-foreground-muted">
         {decisionDetailText(question, m)}
       </Text>
-      {specCheck === null ? null : (
+      {specVerification === null ? null : (
         <View className="gap-1 rounded-xl border border-border/60 bg-subtle p-2.5">
-          {specCheck.specSummary === "" ? null : (
+          {specVerification.specSummary === "" ? null : (
             <Text selectable className="text-xs text-foreground">
-              {gt`Spec:`} {specCheck.specSummary}
+              {gt`Spec:`} {specVerification.specSummary}
             </Text>
           )}
-          {specCheck.extractedSignature === "" ? null : (
+          {specVerification.extractedSignature === "" ? null : (
             <Text selectable className="font-mono text-2xs text-foreground">
-              {specCheck.extractedSignature}
+              {specVerification.extractedSignature}
             </Text>
           )}
         </View>

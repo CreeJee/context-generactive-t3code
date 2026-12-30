@@ -93,7 +93,7 @@ function TranscriptMessage({ message }: { readonly message: ContextAgentTranscri
 
 /**
  * The text box under an agent's conversation. A card's agent takes a message whether it runs or
- * ended; a check or merge that ended takes none, and the box says so.
+ * ended; a verification or merge that ended takes none, and the box says so.
  */
 function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardAgent | null) {
   const gt = useGT();
@@ -114,7 +114,7 @@ function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardA
   };
 
   const statusText = closed
-    ? gt`Checks and merges take no messages after they end.`
+    ? gt`Verification and merge agents take no messages after they end.`
     : outcome === null
       ? null
       : cardAgentMessageOutcomeText(outcome, m);

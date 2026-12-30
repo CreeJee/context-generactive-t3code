@@ -21,7 +21,7 @@ import {
   groupBoardCards,
   isAllHeldWaiting,
   isStagedPlanWaiting,
-  unjudgedCheckCount,
+  unjudgedVerificationCount,
 } from "./contextAgentBoardPresentation.ts";
 
 const card = (
@@ -37,7 +37,7 @@ const card = (
   approval,
   failures: 0,
   stop: null,
-  outcomes: [],
+  expectedResults: [],
   dependsOn: [],
 });
 
@@ -75,7 +75,7 @@ const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard
   plannerStalled: false,
   targetBranch: null,
   merge: null,
-  outcomes: [],
+  expectedResults: [],
   cards: [],
   ...overrides,
 });
@@ -141,7 +141,7 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
         plannerStalled: false,
         targetBranch: null,
         merge: null,
-        outcomes: [],
+        expectedResults: [],
         cards: [card("c1", "backlog", { review: null }), card("c2", "developer_decision")],
       },
       decisions: [
@@ -173,13 +173,15 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
 
 it("words an answer by what it does for its kind of decision", () => {
   expect(m(decisionChoiceLabel("IntegrationConflict", "resolved"))).toBe(
-    "I resolved it; check again",
+    "I resolved it; verify again",
   );
   expect(m(decisionChoiceLabel("MergeConflict", "resolved"))).toBe("I resolved it; merge again");
   expect(m(decisionChoiceLabel("MergeConflict", "stop"))).toBe("Stop merging by itself");
   expect(m(decisionChoiceLabel("RetryExhausted", "stop"))).toBe("Stop the card");
-  expect(m(decisionChoiceLabel("SpecCheckRejected", "redesign"))).toBe("Redesign the code");
-  expect(m(decisionChoiceLabel("SpecCheckRejected", "update_wiki"))).toBe("Update the wiki spec");
+  expect(m(decisionChoiceLabel("SpecVerificationRejected", "redesign"))).toBe("Redesign the code");
+  expect(m(decisionChoiceLabel("SpecVerificationRejected", "update_wiki"))).toBe(
+    "Update the wiki spec",
+  );
   expect(m(decisionChoiceLabel("PreReleaseReview", "merge"))).toBe("Merge now");
   expect(m(decisionChoiceLabel("PreReleaseReview", "rework"))).toBe("Send back for rework");
 });
@@ -223,8 +225,8 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
   ).toBe(0);
   expect(
     decisionTitle(
-      ContextAgentDecisionQuestion.cases.SpecCheckRejected.make({
-        check: "interface",
+      ContextAgentDecisionQuestion.cases.SpecVerificationRejected.make({
+        verification: "interface",
         rejections: 2,
         specSummary: "Parser API",
         extractedSignature: "parse(): void",
@@ -232,7 +234,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
       }),
       m,
     ),
-  ).toBe("The blind interface review rejected the Goal branch twice.");
+  ).toBe("The blind interface verification rejected the Goal branch twice.");
   expect(
     decisionTitle(
       ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
@@ -286,7 +288,7 @@ it("identifies staged plans, all-held pauses, and card hold eligibility", () => 
     planStatus: "ready",
     targetBranch: "main",
     merge: null,
-    outcomes: [],
+    expectedResults: [],
     cards: [
       card("c1", "ready"),
       { ...card("c2", "backlog"), held: true },
@@ -298,9 +300,13 @@ it("identifies staged plans, all-held pauses, and card hold eligibility", () => 
   expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
   expect(isAllHeldWaiting({ ...stagedBoard, running: true, allHeld: true })).toBe(true);
   expect(isAllHeldWaiting(stagedBoard)).toBe(false);
-  expect(unjudgedCheckCount({ ...stagedBoard, running: true, unjudgedChecks: 2 })).toBe(2);
-  expect(unjudgedCheckCount({ ...stagedBoard, running: false, unjudgedChecks: 2 })).toBe(0);
-  expect(unjudgedCheckCount(null)).toBe(0);
+  expect(
+    unjudgedVerificationCount({ ...stagedBoard, running: true, unjudgedVerifications: 2 }),
+  ).toBe(2);
+  expect(
+    unjudgedVerificationCount({ ...stagedBoard, running: false, unjudgedVerifications: 2 }),
+  ).toBe(0);
+  expect(unjudgedVerificationCount(null)).toBe(0);
 
   expect(canToggleCardHold(stagedBoard, stagedBoard.cards[0]!)).toBe(true);
   expect(canToggleCardHold(stagedBoard, stagedBoard.cards[1]!)).toBe(true);

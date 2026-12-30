@@ -417,7 +417,7 @@ export function vocabularyDraftProblem(draft: VocabularyDraft): string | Msg | n
   if (term.length > VOCABULARY_NAME_LIMIT)
     return msg`The term can be at most ${{ limit: VOCABULARY_NAME_LIMIT }} characters long.`;
   if ((codeTerm ?? "").length > VOCABULARY_NAME_LIMIT)
-    return msg`The code name can be at most ${{ limit: VOCABULARY_NAME_LIMIT }} characters long.`;
+    return msg`The English name can be at most ${{ limit: VOCABULARY_NAME_LIMIT }} characters long.`;
   if (meaning.length > VOCABULARY_MEANING_LIMIT)
     return msg`The meaning can be at most ${{ limit: VOCABULARY_MEANING_LIMIT }} characters long. It has ${{ length: meaning.length }}.`;
   if (longSynonym !== undefined)

@@ -817,7 +817,7 @@ export const ContextAgentProjectAssumption = Schema.Struct({
 });
 export type ContextAgentProjectAssumption = typeof ContextAgentProjectAssumption.Type;
 
-/** One term or phrase of a project's vocabulary; a term with a code name lives in the wiki. */
+/** One term or phrase of a project's vocabulary; a term with an English name lives in the wiki. */
 export const ContextAgentProjectVocabularyEntry = Schema.Struct({
   term: Schema.String,
   codeTerm: Schema.NullOr(Schema.String),

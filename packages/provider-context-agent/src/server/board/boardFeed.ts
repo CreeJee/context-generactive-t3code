@@ -151,13 +151,13 @@ const toBoardAgent = (
  * conversation has neither a Goal nor a Plan. A loop not read yet reads as not running.
  */
 const goalBoard = (
-  { plan, outcomes, cards }: EngineBoard,
+  { plan, expectedResults, cards }: EngineBoard,
   kanban: EngineKanban = NOT_RUNNING,
   workflow?: EngineSessionWorkflow,
 ): ContextAgentGoalBoard | null => {
   const goal = workflow?.goal ?? null;
   if (plan === null && goal === null) return null;
-  const { active, loop, plannerStalled, goalPaused, allHeld, goalCheck, schedule } = kanban;
+  const { active, loop, plannerStalled, goalPaused, allHeld, schedule } = kanban;
   const inLoop = new Map(kanban.cards.map((card) => [card.cardId, card]));
   return {
     goal,
@@ -166,13 +166,15 @@ const goalBoard = (
     loop: loop?.type ?? "healthy",
     plannerStalled,
     allHeld,
-    unjudgedChecks:
-      kanban.unjudgedCards.length + kanban.unjudgedOutcomes.length + (goalCheck === null ? 0 : 1),
+    unjudgedVerifications:
+      kanban.unjudgedCards.length +
+      kanban.unjudgedExpectedResults.length +
+      (kanban.unjudgedGoal === null ? 0 : 1),
     stageOnly: workflow?.stageOnly ?? false,
     planStatus: plan?.status ?? workflow?.planStatus ?? null,
     targetBranch: schedule?.targetBranch ?? null,
     merge: schedule?.merge ?? null,
-    outcomes,
+    expectedResults,
     cards: cards.map((card) => {
       const known = inLoop.get(card.id);
       return {

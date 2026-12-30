@@ -11,7 +11,7 @@ import {
 export const CARD_AGENT_ROLE_ICONS = {
   card: BotIcon,
   card_verify: ListChecksIcon,
-  outcome_verify: TargetIcon,
+  expected_result_verify: TargetIcon,
   goal_verify: ShieldCheckIcon,
   goal_merge: MergeIcon,
 } satisfies Record<ContextAgentBoardAgentRole, LucideIcon>;

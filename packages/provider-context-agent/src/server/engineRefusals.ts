@@ -48,7 +48,7 @@ const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
   project_not_found: "The context-agent app no longer has this project.",
   wiki_proposal_not_pending: "These proposed wiki entries are no longer waiting for approval.",
   glossary_word_not_found: "The vocabulary no longer has this term.",
-  glossary_word_taken: "The vocabulary already has a term with this name or code name.",
+  glossary_word_taken: "The vocabulary already has a term with this name or English name.",
   glossary_word_changed:
     "This term was changed elsewhere since you opened it. Your list has been refreshed.",
   glossary_full: "The vocabulary is full. Remove a term first.",

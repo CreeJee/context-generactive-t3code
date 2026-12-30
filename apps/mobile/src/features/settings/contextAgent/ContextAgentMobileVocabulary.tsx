@@ -221,8 +221,8 @@ function VocabularyForm(props: {
         <VocabularyConflictNotice entry={entry} conflict={conflict} onChange={props.onChange} />
       )}
       {field("term", gt({ context: "a word or phrase in the project's vocabulary" })`Term`)}
-      {field("codeTerm", gt`Code name`, {
-        placeholder: gt`Leave empty when the code has none`,
+      {field("codeTerm", gt`English name`, {
+        placeholder: gt`Names in code follow it. Optional`,
       })}
       {field("meaning", gt`Meaning`)}
       {field("forbiddenSynonyms", gt`Expressions to avoid`, {

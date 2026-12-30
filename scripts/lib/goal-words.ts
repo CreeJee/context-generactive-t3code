@@ -1,0 +1,86 @@
+/**
+ * The Goal words of `docs/internals/context-agent-vocabulary.md`, each with its one English and one
+ * Korean name, and the catalog messages that break a pair.
+ */
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+
+/** An app's committed messages in one language, by key. */
+export const Catalog = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+type Catalog = typeof Catalog.Type;
+
+const GOAL_WORDS = [
+  // `/goal` is a command, which stays as it is typed.
+  { pair: "Goal = Goal", english: /(?<!\/)\bgoals?\b/iu, korean: /Goal/u },
+  { pair: "Planner = 플래너", english: /\bplanners?\b/iu, korean: /플래너/u },
+  {
+    pair: "Expected result = 기대 결과",
+    english: /\bexpected results?\b/iu,
+    korean: /기대 결과/u,
+  },
+  {
+    pair: "Acceptance criteria = 완료 조건",
+    english: /\bacceptance criteria\b/iu,
+    korean: /완료 조건/u,
+  },
+];
+
+/** Elsewhere `Verify` also means signing in or checking a download, which Korean words differently. */
+const OWN_SCREEN_WORDS = [
+  ...GOAL_WORDS,
+  {
+    pair: "Verification = 검증",
+    english: /\bverif(?:y|ies|ied|ying|ications?|iers?)\b/iu,
+    korean: /검증/u,
+  },
+];
+
+/** Names Context Agent's own screens avoid for these words, in either language. */
+const AVOIDED_NAMES =
+  /\boutcomes?\b|\bdone when\b|\borchestrator\b|\b(?:goal|card|spec) check\b|목표|오케스트레이터|(?:Goal|카드|스펙|결과) 확인/iu;
+
+/** A message's words. A value in it is a nested `[name]`, or `[name, "plural", branches]`. */
+const wordsOf = (message: unknown): ReadonlyArray<string> => {
+  if (Predicate.isString(message)) return [message];
+  if (Array.isArray(message))
+    return message.flatMap((part) => wordsOf(Array.isArray(part) ? part[2] : part));
+  return Predicate.isObject(message) ? Object.values(message).flatMap(wordsOf) : [];
+};
+
+/** The runs of words between quotes, tags and braces, which source code and a message share. */
+const phrasesOf = (text: string): ReadonlyArray<string> =>
+  text
+    .split(/["'`<>{}$]/u)
+    .map((phrase) => phrase.replace(/\s+/gu, " ").trim())
+    .filter((phrase) => /\p{L}/u.test(phrase));
+
+/**
+ * Each message whose Korean and English do not name a Goal word alike, with the pair it breaks.
+ * `ownSources` is the source of Context Agent's own screens: a catalog does not say where a message is from.
+ */
+export const brokenGoalWords = ({
+  english,
+  korean,
+  ownSources,
+}: {
+  readonly english: Catalog;
+  readonly korean: Catalog;
+  readonly ownSources: ReadonlyArray<string>;
+}): ReadonlyArray<string> => {
+  const ownPhrases = new Set(ownSources.flatMap(phrasesOf));
+  return Object.entries(english).flatMap(([key, message]) => {
+    const isOwn = wordsOf(message)
+      .flatMap(phrasesOf)
+      .every((phrase) => ownPhrases.has(phrase));
+    const [source, translation] = [wordsOf(message).join(" "), wordsOf(korean[key]).join(" ")];
+    const broken = (isOwn ? OWN_SCREEN_WORDS : GOAL_WORDS)
+      .filter((word) => word.english.test(source) !== word.korean.test(translation))
+      .map(({ pair }) => pair);
+    const avoided = isOwn
+      ? [source, translation].flatMap((text) => AVOIDED_NAMES.exec(text)?.[0] ?? [])
+      : [];
+    return [...broken, ...avoided.map((name) => `avoided name "${name}"`)].map(
+      (reason) => `${key}: ${reason}\n  en: ${source}\n  ko: ${translation}`,
+    );
+  });
+};

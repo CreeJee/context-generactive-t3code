@@ -40,8 +40,8 @@ export const JsonTaggedUnion = <const CasesByTag extends Record<string, Schema.S
 };
 
 /**
- * The name of a case where the contract keeps only the name: `awaiting_check` for the app's
- * `AwaitingCheck`. `renamed` holds the ones that differ in more than spelling.
+ * The name of a case where the contract keeps only the name: `in_progress` for the app's
+ * `InProgress`. `renamed` holds the ones that differ in more than spelling.
  */
 export const CaseName = <Names extends Schema.Codec<string, string>>(
   names: Names,
