@@ -72,7 +72,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion
   | typeof CONTEXT_AGENT_WS_METHODS.subscribeBoard
-  | typeof CONTEXT_AGENT_WS_METHODS.subscribeCardAgent
+  | typeof CONTEXT_AGENT_WS_METHODS.subscribeGoalTaskAgent
   | typeof CONTEXT_AGENT_WS_METHODS.subscribeAttention
   | typeof CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts
   | typeof CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices

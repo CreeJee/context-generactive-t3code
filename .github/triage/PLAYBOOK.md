@@ -80,7 +80,7 @@ Then work from evidence, not assumption. In rough order of value:
 
 - The `context-agent-evidence.json` bundle named in the context file (when present):
   it is already secret-redacted and holds the session's `failedSpans`, `spanTotals`,
-  `defects`, `boards` card failures, and numbered `run-N/call-M` timeline. Map its
+  `defects`, `boards` Goal task failures, and numbered `run-N/call-M` timeline. Map its
   span paths, defect locations, and failure codes against the source clone first.
 - The trace file (`server.trace.ndjson`) around the time of the problem, plus the
   service log or desktop backend logs from the context file if they exist. Recent

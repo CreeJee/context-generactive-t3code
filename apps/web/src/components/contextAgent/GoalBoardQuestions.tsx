@@ -217,7 +217,7 @@ export function QuestionsSection(
 
       {questions.reconcilingCount === 0 ? null : (
         <p className="text-xs text-warning-foreground">
-          {gt`${{ count: questions.reconcilingCount }} answers are still reconciling against cards.`}
+          {gt`${{ count: questions.reconcilingCount }} answers are still reconciling against Goal tasks.`}
         </p>
       )}
 

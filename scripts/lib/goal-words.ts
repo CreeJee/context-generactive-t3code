@@ -28,7 +28,7 @@ const GOAL_WORDS = [
 /** Elsewhere `Verify` also means signing in or checking a download, which Korean words differently. */
 const OWN_SCREEN_WORDS = [
   ...GOAL_WORDS,
-  { pair: "Card = 카드", english: /\bcards?\b/iu, korean: /카드/u },
+  { pair: "Goal task = Goal 태스크", english: /\bGoal tasks?\b/iu, korean: /Goal 태스크/u },
   { pair: "Board = 보드", english: /\bboards?\b/iu, korean: /보드/u },
   {
     pair: "Orchestration = 오케스트레이션",
@@ -44,7 +44,7 @@ const OWN_SCREEN_WORDS = [
 
 /** Names Context Agent's own screens avoid for these words, in either language. */
 const AVOIDED_NAMES =
-  /\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\bboard loop\b|\b(?:goal|card|spec) check\b|목표|오케스트레이터|칸반|보드 루프|(?:Goal|카드|스펙|결과) 확인/iu;
+  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\bboard loop\b|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
 
 /** A message's words. A value in it is a nested `[name]`, or `[name, "plural", branches]`. */
 const wordsOf = (message: unknown): ReadonlyArray<string> => {

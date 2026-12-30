@@ -18,7 +18,7 @@ const sampleBundle = {
     runtime: "node 22.12.0",
     provider: "anthropic",
     model: "claude-sonnet-4-5",
-    cardConcurrency: 2,
+    goalTaskConcurrency: 2,
   },
   session: {
     ref: "ab12cd34",
@@ -42,7 +42,9 @@ const sampleBundle = {
         ref: "goal-1",
         status: "running",
         health: "Retrying(2)",
-        cards: [{ card: "card-1", failureStreak: 2, replans: 1, reason: "Verification failed" }],
+        goalTasks: [
+          { goalTask: "goal-task-1", failureStreak: 2, replans: 1, reason: "Verification failed" },
+        ],
       },
     ],
     truncated: false,

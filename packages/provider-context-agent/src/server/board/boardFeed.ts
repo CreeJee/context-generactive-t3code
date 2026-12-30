@@ -8,8 +8,8 @@
 import type {
   ContextAgentBoardAgent,
   ContextAgentBoardUpdate,
-  ContextAgentCardAgentSnapshot,
-  ContextAgentCardAgentUpdate,
+  ContextAgentGoalTaskAgentSnapshot,
+  ContextAgentGoalTaskAgentUpdate,
   ContextAgentGoalBoard,
 } from "@t3tools/contracts/contextAgentBoard";
 import type * as Duration from "effect/Duration";
@@ -54,7 +54,7 @@ export interface ContextAgentBoardTarget {
 }
 
 /** One agent's conversation on a board, and how many of its newest messages a view shows. */
-export interface ContextAgentCardAgentTarget extends ContextAgentBoardTarget {
+export interface ContextAgentGoalTaskAgentTarget extends ContextAgentBoardTarget {
   readonly subagentId: string;
   readonly limit: number;
 }
@@ -114,14 +114,14 @@ const UNREAD_BOARD: BoardReads = unread(BOARD_TOPICS);
 
 const agentReaders = (
   httpClient: HttpClient.HttpClient,
-  { appUrl, sessionId, subagentId, limit }: ContextAgentCardAgentTarget,
+  { appUrl, sessionId, subagentId, limit }: ContextAgentGoalTaskAgentTarget,
 ) => ({
   transcript: readAgentTranscript(httpClient, appUrl, sessionId, subagentId, limit),
   board: readBoard(httpClient, appUrl, sessionId),
 });
 type AgentReads = Answers<ReturnType<typeof agentReaders>>;
 
-/** An agent's conversation changes as it saves steps and as it ends, its card's title with the board. */
+/** An agent's conversation changes as it saves steps and as it ends, its Goal task's title with the board. */
 const AGENT_TOPICS = {
   transcript: ["subagents", "subagent-progress"],
   board: RUN_STATE,
@@ -130,44 +130,47 @@ const UNREAD_AGENT: AgentReads = unread(AGENT_TOPICS);
 
 const toBoardAgent = (
   { id, name, status, createdAt, updatedAt, board }: EngineBoardAgent,
-  cards: EngineBoard["cards"] = [],
+  goalTasks: EngineBoard["goalTasks"] = [],
 ): ContextAgentBoardAgent => ({
   id,
   name,
   role: board.role,
-  cardId: board.cardId,
-  // The app's own title wins: a card of an earlier Goal may share its id with a current card.
-  cardTitle:
-    board.cardTitle === undefined
-      ? (cards.find((card) => card.id === board.cardId)?.title ?? null)
-      : board.cardTitle,
+  goalTaskId: board.goalTaskId,
+  // The app's own title wins: a Goal task of an earlier Goal may share its id with a current Goal task.
+  goalTaskTitle:
+    board.goalTaskTitle === undefined
+      ? (goalTasks.find((goalTask) => goalTask.id === board.goalTaskId)?.title ?? null)
+      : board.goalTaskTitle,
   status,
   startedAt: createdAt,
   endedAt: status === "running" ? null : updatedAt,
 });
 
 /**
- * The Goal and its Plan as a board, with what Goal orchestration knows of each card; null while the
+ * The Goal and its Plan as a board, with what Goal orchestration knows of each Goal task; null while the
  * conversation has neither a Goal nor a Plan. An orchestration not read yet reads as not running.
  */
 const goalBoard = (
-  { plan, expectedResults, cards }: EngineBoard,
+  { plan, expectedResults, goalTasks }: EngineBoard,
   runningBoard: EngineRunningBoard = NOT_RUNNING,
   workflow?: EngineSessionWorkflow,
 ): ContextAgentGoalBoard | null => {
   const goal = workflow?.goal ?? null;
   if (plan === null && goal === null) return null;
-  const { active, orchestration, plannerStalled, goalPaused, allHeld, schedule } = runningBoard;
-  const inLoop = new Map(runningBoard.cards.map((card) => [card.cardId, card]));
+  const { active, orchestration, plannerStalled, goalPaused, allGoalTasksSuspended, schedule } =
+    runningBoard;
+  const runningGoalTasks = new Map(
+    runningBoard.goalTasks.map((goalTask) => [goalTask.goalTaskId, goalTask]),
+  );
   return {
     goal,
     running: active,
     paused: goalPaused,
     orchestration: orchestration?.type ?? "healthy",
     plannerStalled,
-    allHeld,
+    allGoalTasksSuspended,
     unjudgedVerifications:
-      runningBoard.unjudgedCards.length +
+      runningBoard.unjudgedGoalTasks.length +
       runningBoard.unjudgedExpectedResults.length +
       (runningBoard.unjudgedGoal === null ? 0 : 1),
     stageOnly: workflow?.stageOnly ?? false,
@@ -175,12 +178,12 @@ const goalBoard = (
     targetBranch: schedule?.targetBranch ?? null,
     merge: schedule?.merge ?? null,
     expectedResults,
-    cards: cards.map((card) => {
-      const known = inLoop.get(card.id);
+    goalTasks: goalTasks.map((goalTask) => {
+      const known = runningGoalTasks.get(goalTask.id);
       return {
-        ...card,
+        ...goalTask,
         failures: known?.failures ?? 0,
-        stop: known?.reason ?? null,
+        pendingReason: known?.reason ?? null,
         commitSha: known?.commitSha ?? null,
       };
     }),
@@ -217,7 +220,7 @@ const boardSnapshot =
     return Option.some({
       sessionId,
       goalInstanceId,
-      agents: goalAgents.map((agent) => toBoardAgent(agent, board?.cards)),
+      agents: goalAgents.map((agent) => toBoardAgent(agent, board?.goalTasks)),
       ...(board && { board: goalBoard(board, runningBoard, valueOf(reads.workflow)) }),
       ...(decisions && { decisions }),
       ...(approvals && {
@@ -231,7 +234,7 @@ const boardSnapshot =
 
 /** One agent's saved conversation, and its run still going; null for an agent not on the board. */
 type AgentView = {
-  readonly saved: ContextAgentCardAgentSnapshot;
+  readonly saved: ContextAgentGoalTaskAgentSnapshot;
   readonly activeRunId: string | null;
 } | null;
 
@@ -250,7 +253,7 @@ const agentView =
     return Option.some({
       saved: {
         sessionId,
-        agent: toBoardAgent(subagent, valueOf(board)?.cards),
+        agent: toBoardAgent(subagent, valueOf(board)?.goalTasks),
         messages,
         hasOlder: older !== null,
       },
@@ -265,7 +268,7 @@ const agentView =
  */
 const withLiveRun =
   (limit: number) =>
-  (view: AgentView, run: Option.Option<LiveAgentRun>): ContextAgentCardAgentUpdate => {
+  (view: AgentView, run: Option.Option<LiveAgentRun>): ContextAgentGoalTaskAgentUpdate => {
     if (view === null) return null;
     const { saved, activeRunId } = view;
     if (Option.isNone(run) || run.value.runId !== activeRunId) return saved;
@@ -319,8 +322,8 @@ export interface ContextAgentBoardFeeds {
    * conversation or the agent.
    */
   readonly subscribeAgent: (
-    target: ContextAgentCardAgentTarget,
-  ) => Stream.Stream<ContextAgentCardAgentUpdate>;
+    target: ContextAgentGoalTaskAgentTarget,
+  ) => Stream.Stream<ContextAgentGoalTaskAgentUpdate>;
 }
 
 const boardKey = ({ appUrl, sessionId }: ContextAgentBoardTarget): ContextAgentBoardTarget => ({
@@ -361,7 +364,7 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
 
   const agents = yield* shareViews(
     Effect.fn("ContextAgentBoardFeeds.followAgent")(function* (
-      target: ContextAgentCardAgentTarget,
+      target: ContextAgentGoalTaskAgentTarget,
     ) {
       const readers = agentReaders(httpClient, target);
       const { values, refresh } = yield* followView(

@@ -173,21 +173,21 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                       ? gt`Open approval`
                       : gt`Open question`
                     : info?.statusLabel;
-                const canOpenCardAgent = !child && isContextAgent;
+                const canOpenGoalTaskAgent = !child && isContextAgent;
                 return (
                   <Pressable
                     key={item.taskId}
-                    disabled={!child && !canOpenCardAgent}
-                    accessibilityRole={child ? "link" : canOpenCardAgent ? "button" : "text"}
+                    disabled={!child && !canOpenGoalTaskAgent}
+                    accessibilityRole={child ? "link" : canOpenGoalTaskAgent ? "button" : "text"}
                     onPress={() => {
                       if (child) {
                         openThread(child, item.label);
                         return;
                       }
-                      if (canOpenCardAgent) {
+                      if (canOpenGoalTaskAgent) {
                         void Haptics.selectionAsync();
                         navigation.dispatch(
-                          StackActions.replace("ContextAgentCardAgent", {
+                          StackActions.replace("ContextAgentGoalTaskAgent", {
                             environmentId: target.environmentId,
                             threadId: target.threadId,
                             subagentId: item.taskId,

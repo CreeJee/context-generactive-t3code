@@ -1342,7 +1342,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           userAction(state, scopedThreadKey(ref), (current) => {
             const surface = contextAgentSurface(target);
             const next = upsertSurface(current, surface);
-            // A later click names the agent as its row does now, such as after a card was renamed.
+            // A later click names the agent as its row does now, such as after a Goal task was renamed.
             return {
               ...next,
               surfaces: next.surfaces.map((entry) => (entry.id === surface.id ? surface : entry)),

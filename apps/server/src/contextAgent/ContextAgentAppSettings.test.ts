@@ -63,7 +63,7 @@ const PART_ANSWERS: Readonly<Record<string, object>> = {
   },
 };
 
-/** Apps answering by their address: each runs its own number of cards at once. */
+/** Apps answering by their address: each runs its own number of Goal tasks at once. */
 const makeApps = Effect.sync(() => {
   const concurrency: Record<string, number> = { "127.0.0.1:5173": 2, "127.0.0.1:5190": 6 };
   const sent: Array<string> = [];

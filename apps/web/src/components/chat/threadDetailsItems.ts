@@ -2,7 +2,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 import { arrayMove } from "@dnd-kit/sortable";
 import { msg } from "gt-react";
 
-// Ids are stored in client settings, so never rename one.
+// Ids are stored in client settings: a renamed one keeps its old id in RENAMED_IDS.
 export const THREAD_DETAILS_ITEMS = [
   { id: "environment", label: msg("Environment"), defaultVisible: true },
   { id: "workspace", label: msg("Local checkout or worktree"), defaultVisible: true },
@@ -29,8 +29,10 @@ export const THREAD_DETAILS_ITEMS = [
   },
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
   {
-    id: "cardAgents",
-    label: msg({ context: "thread details item: agents a context-agent Goal runs" })`Card agents`,
+    id: "goalTaskAgents",
+    label: msg({
+      context: "thread details item: agents a context-agent Goal runs",
+    })`Goal task agents`,
     defaultVisible: true,
   },
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
@@ -52,6 +54,13 @@ type ThreadDetailsItemSettings = Pick<
   "threadDetailsItems" | "threadDetailsUsageEnabled"
 >;
 
+const RENAMED_IDS = new Map([["cardAgents", "goalTaskAgents"]]);
+const currentId = (id: string) => RENAMED_IDS.get(id) ?? id;
+const savedItems = ({ threadDetailsItems }: Pick<ClientSettings, "threadDetailsItems">) =>
+  Object.fromEntries(
+    Object.entries(threadDetailsItems).map(([id, visible]) => [currentId(id), visible]),
+  );
+
 // Items split out of an older one start as that one was set, until changed here.
 const SPLIT_FROM = { repositories: "gitActions", workspace: "environment" } as const;
 
@@ -66,11 +75,9 @@ function defaultVisible(item: ThreadDetailsItem, settings: ThreadDetailsItemSett
 export function resolveThreadDetailsVisibility(
   settings: ThreadDetailsItemSettings,
 ): ThreadDetailsVisibility {
+  const saved = savedItems(settings);
   return Object.fromEntries(
-    THREAD_DETAILS_ITEMS.map((item) => [
-      item.id,
-      settings.threadDetailsItems[item.id] ?? defaultVisible(item, settings),
-    ]),
+    THREAD_DETAILS_ITEMS.map((item) => [item.id, saved[item.id] ?? defaultVisible(item, settings)]),
   ) as Record<ThreadDetailsItemId, boolean>;
 }
 
@@ -80,7 +87,7 @@ export function setThreadDetailsItem(
   item: ThreadDetailsItem,
   visible: boolean,
 ): ClientSettings["threadDetailsItems"] {
-  const { [item.id]: _previous, ...rest } = settings.threadDetailsItems;
+  const { [item.id]: _previous, ...rest } = savedItems(settings);
   const next = visible === defaultVisible(item, settings) ? rest : { ...rest, [item.id]: visible };
   // Changing the older item would otherwise change the split one's default with it.
   const split = Object.entries(SPLIT_FROM).find(([, from]) => from === item.id)?.[0];
@@ -94,7 +101,7 @@ export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibi
 }
 
 // The card's movable blocks. A block in a group shares one section with group neighbors next to it.
-// Ids are stored in client settings, so never rename one.
+// Ids are stored in client settings: a renamed one keeps its old id in RENAMED_IDS.
 export const THREAD_DETAILS_BLOCKS = [
   { id: "environment", group: "workspace", label: msg("Environment") },
   { id: "workspace", group: "workspace", label: msg("Local checkout or worktree") },
@@ -111,9 +118,11 @@ export const THREAD_DETAILS_BLOCKS = [
   { id: "automations", group: null, label: msg("Automations") },
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
   {
-    id: "cardAgents",
+    id: "goalTaskAgents",
     group: null,
-    label: msg({ context: "thread details item: agents a context-agent Goal runs" })`Card agents`,
+    label: msg({
+      context: "thread details item: agents a context-agent Goal runs",
+    })`Goal task agents`,
   },
   { id: "tasks", group: null, label: msg("Agent tasks") },
   { id: "usage", group: null, label: msg("Usage limits") },
@@ -135,9 +144,11 @@ export function resolveThreadDetailsOrder(
 ): ReadonlyArray<ThreadDetailsBlockId> {
   const order = [
     ...new Set(
-      settings.threadDetailsOrder.filter((id): id is ThreadDetailsBlockId =>
-        DEFAULT_BLOCK_ORDER.includes(id as ThreadDetailsBlockId),
-      ),
+      settings.threadDetailsOrder
+        .map(currentId)
+        .filter((id): id is ThreadDetailsBlockId =>
+          DEFAULT_BLOCK_ORDER.includes(id as ThreadDetailsBlockId),
+        ),
     ),
   ];
   DEFAULT_BLOCK_ORDER.forEach((id, index) => {

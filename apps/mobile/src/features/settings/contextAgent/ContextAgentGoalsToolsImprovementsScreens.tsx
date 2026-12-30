@@ -109,7 +109,7 @@ function ConcurrencyRow({
     void controls
       .run(
         makeSetConcurrency({ concurrency: value }),
-        gt`Could not change how many cards run at once`,
+        gt`Could not change how many Goal tasks run at once`,
       )
       .then((ok) => {
         if (ok) setDraft(null);
@@ -119,10 +119,10 @@ function ConcurrencyRow({
     <View className="gap-2 px-4 py-3">
       <View className="gap-0.5">
         <Text textRole="body" className="text-foreground">
-          {gt`Cards at once`}
+          {gt`Goal tasks at once`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
-          {gt`Cards from every Goal together run at most this many at once. Saving applies at once, and running cards keep going.`}
+          {gt`Goal tasks from every Goal together run at most this many at once. Saving applies at once, and running Goal tasks keep going.`}
         </Text>
         <Text textRole="caption" className="text-foreground-muted">
           {m(concurrencyLabel(goals))}
@@ -131,7 +131,7 @@ function ConcurrencyRow({
       <View className="flex-row flex-wrap items-center gap-2">
         <AppTextInput
           className="w-24"
-          accessibilityLabel={gt`Cards at once`}
+          accessibilityLabel={gt`Goal tasks at once`}
           keyboardType="number-pad"
           value={shown}
           editable={!controls.disabled}
@@ -205,7 +205,7 @@ function ProjectOrderSection({
   return (
     <SettingsSection
       title={gt`Project order`}
-      footer={gt`Cards of a project higher up run first. Within a project, the board's thread order decides.`}
+      footer={gt`Goal tasks of a project higher up run first. Within a project, the board's thread order decides.`}
     >
       {ordered.length === 0 ? (
         <Text textRole="footnote" className="p-4 text-foreground-muted">

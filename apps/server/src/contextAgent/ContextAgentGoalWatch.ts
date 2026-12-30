@@ -27,7 +27,7 @@ import { ContextAgentBoard, contextAgentConversation } from "./ContextAgentBoard
 
 /**
  * Follows the boards of context-agent threads whose Goal is set, in the background: when a Goal
- * starts waiting for the user (a card's decision, a card or tool call to approve) or ends done or
+ * starts waiting for the user (a Goal task's decision, a Goal task or tool call to approve) or ends done or
  * failed, the thread comes back from settled, auto-settled included, and connected clients are
  * told. Auto-settling only tidies the list; the Goal keeps running and must reach the user.
  */
@@ -40,17 +40,17 @@ export class ContextAgentGoalWatch extends Context.Service<
 >()("ca-desktop/contextAgent/ContextAgentGoalWatch") {}
 
 /** The kinds of wait a board shows, each established once its part of the board was read. */
-type WaitCategory = "decisions" | "cards" | "wiki" | "staged" | "holds" | "calls" | "goal";
+type WaitCategory = "decisions" | "goalTasks" | "wiki" | "staged" | "suspended" | "calls" | "goal";
 
 /** What a board waits for the user on, by kind; a kind not read yet is left out. */
 type BoardWaits = Partial<Record<WaitCategory, ReadonlySet<string>>>;
 
 const CATEGORY_REASONS = {
   decisions: "decision",
-  cards: "approval",
+  goalTasks: "approval",
   wiki: "approval",
   staged: "approval",
-  holds: "decision",
+  suspended: "decision",
   calls: "approval",
   goal: "completed",
 } satisfies Record<WaitCategory, ContextAgentAttentionReason>;
@@ -81,19 +81,19 @@ export function boardWaits(snapshot: ContextAgentBoardSnapshot): BoardWaits {
     ...(board === undefined
       ? {}
       : {
-          cards: new Set(
-            (board?.cards ?? [])
-              .filter((card) => card.approval !== null)
-              .map((card) => `card:${card.id}`),
+          goalTasks: new Set(
+            (board?.goalTasks ?? [])
+              .filter((goalTask) => goalTask.approval !== null)
+              .map((goalTask) => `goalTask:${goalTask.id}`),
           ),
           staged: new Set(
             board?.stageOnly === true && board.planStatus === "ready" && !board.running
               ? [`staged:${snapshot.goalInstanceId ?? board.goal?.statement ?? "plan"}`]
               : [],
           ),
-          holds: new Set(
-            board?.running === true && board.allHeld === true
-              ? [`holds:${snapshot.goalInstanceId ?? board.goal?.statement ?? "board"}`]
+          suspended: new Set(
+            board?.running === true && board.allGoalTasksSuspended === true
+              ? [`suspended:${snapshot.goalInstanceId ?? board.goal?.statement ?? "board"}`]
               : [],
           ),
           goal: new Set(ended),

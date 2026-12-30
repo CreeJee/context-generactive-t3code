@@ -5504,7 +5504,7 @@ describe("AcpAdapter", () => {
         sessionId: SESSION_ID,
         state: "running",
       });
-      yield* acp.controller().emitSessionUpdate(u.msg("Planning the cards."));
+      yield* acp.controller().emitSessionUpdate(u.msg("Planning the Goal tasks."));
       assert.lengthOf(acp.offers, 1);
 
       const answer = yield* acp
@@ -5649,10 +5649,10 @@ describe("AcpAdapter", () => {
       if (pendingWork === undefined) {
         return yield* Effect.die("context-agent runtime must report background work");
       }
-      const cardAgent = {
-        taskId: "card-1",
+      const goalTaskAgent = {
+        taskId: "goal-task-1",
         kind: "subagent",
-        description: "카드 작업: 로그인 화면",
+        description: "Goal 태스크 작업: 로그인 화면",
       } as const;
 
       yield* acp.thread.turn("turn 1");
@@ -5670,17 +5670,17 @@ describe("AcpAdapter", () => {
       );
       assert.isFalse(yield* pendingWork);
 
-      // A card agent starts with no turn running, so the thread takes the roster directly.
+      // A Goal task agent starts with no turn running, so the thread takes the roster directly.
       yield* acp.controller().emitExtNotification(CONTEXT_AGENT_AGENTS_NOTIFICATION, {
         sessionId: SESSION_ID,
-        agents: [{ id: "card-1", title: "카드 작업: 로그인 화면" }],
+        agents: [{ id: "goal-task-1", title: "Goal 태스크 작업: 로그인 화면" }],
       });
       const shown = yield* acp.harness.awaitEventOf(
         "provider_thread.updated",
         (e) => (e.providerThread.pendingBackgroundTasks?.length ?? 0) > 0,
       );
       assert.isTrue(shown.sessionScoped === true);
-      assert.deepEqual(shown.providerThread.pendingBackgroundTasks, [cardAgent]);
+      assert.deepEqual(shown.providerThread.pendingBackgroundTasks, [goalTaskAgent]);
       assert.isTrue(yield* pendingWork);
 
       // A turn that runs while the agent works keeps it on the thread.
@@ -5695,7 +5695,7 @@ describe("AcpAdapter", () => {
             : [event.providerThread.pendingBackgroundTasks],
         );
       assert.isNotEmpty(snapshots);
-      for (const roster of snapshots) assert.deepEqual(roster, [cardAgent]);
+      for (const roster of snapshots) assert.deepEqual(roster, [goalTaskAgent]);
 
       // Stop after the turn asks the bridge to stop its agents instead of ending the bridge, and
       // the agents show until it reports them gone.

@@ -1,6 +1,6 @@
 import {
   type ContextAgentBoardAgent,
-  type ContextAgentBoardCard,
+  type ContextAgentGoalTask,
   ContextAgentDeveloperDecisionQuestion,
   type ContextAgentGoalBoard,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -12,49 +12,49 @@ import {
   BoardCommandResult,
   boardCommandResultText,
   boardWaitingCount,
-  canToggleCardHold,
-  cardCurrentAgent,
+  canToggleGoalTaskSuspension,
+  goalTaskCurrentAgent,
   createGoalAttentionGate,
   decisionChoiceLabel,
   decisionTitle,
   goalBoardState,
-  groupBoardCards,
-  isAllHeldWaiting,
+  groupGoalTasks,
+  areAllGoalTasksSuspended,
   isStagedPlanWaiting,
   unjudgedVerificationCount,
 } from "./contextAgentBoardPresentation.ts";
 
-const card = (
+const goalTask = (
   id: string,
-  status: ContextAgentBoardCard["status"],
-  approval: ContextAgentBoardCard["approval"] = null,
-): ContextAgentBoardCard => ({
+  status: ContextAgentGoalTask["status"],
+  approval: ContextAgentGoalTask["approval"] = null,
+): ContextAgentGoalTask => ({
   id,
   number: Number(id.slice(1)),
   title: id,
   status,
-  held: false,
+  suspended: false,
   approval,
   failures: 0,
-  stop: null,
+  pendingReason: null,
   expectedResults: [],
   dependsOn: [],
 });
 
-it("groups cards that wait for a person first and done ones last, each in Plan order", () => {
-  const groups = groupBoardCards([
-    card("c1", "done"),
-    card("c2", "in_progress"),
-    card("c3", "backlog", { review: null }),
-    card("c4", "backlog"),
-    card("c5", "developer_decision"),
-    card("c6", "verify"),
-    card("c7", "blocked"),
-    card("c8", "ready"),
-    card("c9", "done"),
-    card("c10", "backlog"),
+it("groups Goal tasks that wait for a person first and done ones last, each in Plan order", () => {
+  const groups = groupGoalTasks([
+    goalTask("c1", "done"),
+    goalTask("c2", "in_progress"),
+    goalTask("c3", "backlog", { review: null }),
+    goalTask("c4", "backlog"),
+    goalTask("c5", "developer_decision"),
+    goalTask("c6", "verify"),
+    goalTask("c7", "blocked"),
+    goalTask("c8", "ready"),
+    goalTask("c9", "done"),
+    goalTask("c10", "backlog"),
   ]);
-  expect(groups.map((group) => [group.key, group.cards.map(({ id }) => id)])).toEqual([
+  expect(groups.map((group) => [group.key, group.goalTasks.map(({ id }) => id)])).toEqual([
     ["developer_decision", ["c5"]],
     ["approval", ["c3"]],
     ["blocked", ["c7"]],
@@ -64,7 +64,7 @@ it("groups cards that wait for a person first and done ones last, each in Plan o
     ["backlog", ["c4", "c10"]],
     ["done", ["c1", "c9"]],
   ]);
-  expect(groupBoardCards([])).toEqual([]);
+  expect(groupGoalTasks([])).toEqual([]);
 });
 
 const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard => ({
@@ -76,7 +76,7 @@ const board = (overrides: Partial<ContextAgentGoalBoard>): ContextAgentGoalBoard
   targetBranch: null,
   merge: null,
   expectedResults: [],
-  cards: [],
+  goalTasks: [],
   ...overrides,
 });
 
@@ -99,29 +99,31 @@ const agent = (
   id: string,
   status: ContextAgentBoardAgent["status"],
   startedAt: string,
-  cardId: string | null = "c1",
+  goalTaskId: string | null = "c1",
 ): ContextAgentBoardAgent => ({
   id,
   name: id,
-  role: "card",
-  cardId,
-  cardTitle: null,
+  role: "goal_task",
+  goalTaskId,
+  goalTaskTitle: null,
   status,
   startedAt,
   endedAt: status === "running" ? null : startedAt,
 });
 
-it("links a card to its running agent, or else its latest one", () => {
+it("links a Goal task to its running agent, or else its latest one", () => {
   const first = agent("g1", "failed", "2026-12-06T10:00:00.000Z");
   const second = agent("g2", "running", "2026-12-06T11:00:00.000Z");
   const other = agent("g3", "running", "2026-12-06T12:00:00.000Z", "c2");
-  expect(cardCurrentAgent(card("c1", "in_progress"), [first, second, other])?.id).toBe("g2");
+  expect(goalTaskCurrentAgent(goalTask("c1", "in_progress"), [first, second, other])?.id).toBe(
+    "g2",
+  );
   const third = agent("g4", "completed", "2026-12-06T13:00:00.000Z");
-  expect(cardCurrentAgent(card("c1", "done"), [first, third])?.id).toBe("g4");
-  expect(cardCurrentAgent(card("c9", "backlog"), [first])).toBeNull();
+  expect(goalTaskCurrentAgent(goalTask("c1", "done"), [first, third])?.id).toBe("g4");
+  expect(goalTaskCurrentAgent(goalTask("c9", "backlog"), [first])).toBeNull();
 });
 
-it("counts decisions, cards waiting for approval and agents' tool calls as waiting", () => {
+it("counts decisions, Goal tasks waiting for approval and agents' tool calls as waiting", () => {
   expect(boardWaitingCount(null)).toBe(0);
   const snapshot = {
     sessionId: "session",
@@ -142,13 +144,16 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
         targetBranch: null,
         merge: null,
         expectedResults: [],
-        cards: [card("c1", "backlog", { review: null }), card("c2", "developer_decision")],
+        goalTasks: [
+          goalTask("c1", "backlog", { review: null }),
+          goalTask("c2", "developer_decision"),
+        ],
       },
       decisions: [
         {
           requestId: "r1",
           goalInstanceId: "goal-1",
-          cardId: "c2",
+          goalTaskId: "c2",
           factsSeq: 1,
           factsChanged: false,
           question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({
@@ -161,7 +166,7 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
       approvals: [
         {
           id: "a1",
-          subagentId: "card-c3-g1",
+          subagentId: "goal-task-c3-g1",
           toolName: "run_command",
           detail: "ls",
           reason: "Unsure.",
@@ -179,7 +184,7 @@ it("words an answer by what it does for its kind of decision", () => {
   );
   expect(m(decisionChoiceLabel("MergeConflict", "resolved"))).toBe("I resolved it; merge again");
   expect(m(decisionChoiceLabel("MergeConflict", "stop"))).toBe("Stop merging by itself");
-  expect(m(decisionChoiceLabel("RetryExhausted", "stop"))).toBe("Stop the card");
+  expect(m(decisionChoiceLabel("RetryExhausted", "stop"))).toBe("Stop the Goal task");
   expect(m(decisionChoiceLabel("SpecVerificationRejected", "redesign"))).toBe("Redesign the code");
   expect(m(decisionChoiceLabel("SpecVerificationRejected", "update_wiki"))).toBe(
     "Update the wiki spec",
@@ -277,7 +282,7 @@ it("tells the same waits of a thread once, though the subscription reads them ag
   expect(isNew(there, attention("decision:r1"))).toBe(true);
 });
 
-it("identifies staged plans, all-held pauses, and card hold eligibility", () => {
+it("identifies staged plans, all-suspended pauses, and which Goal tasks can be suspended", () => {
   const stagedBoard: ContextAgentGoalBoard = {
     goal: { statement: "Ship staged work", status: "active" },
     running: false,
@@ -289,17 +294,19 @@ it("identifies staged plans, all-held pauses, and card hold eligibility", () => 
     targetBranch: "main",
     merge: null,
     expectedResults: [],
-    cards: [
-      card("c1", "ready"),
-      { ...card("c2", "backlog"), held: true },
-      card("c3", "in_progress"),
-      card("c4", "ready", { review: null }),
+    goalTasks: [
+      goalTask("c1", "ready"),
+      { ...goalTask("c2", "backlog"), suspended: true },
+      goalTask("c3", "in_progress"),
+      goalTask("c4", "ready", { review: null }),
     ],
   };
   expect(isStagedPlanWaiting(stagedBoard)).toBe(true);
   expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
-  expect(isAllHeldWaiting({ ...stagedBoard, running: true, allHeld: true })).toBe(true);
-  expect(isAllHeldWaiting(stagedBoard)).toBe(false);
+  expect(
+    areAllGoalTasksSuspended({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
+  ).toBe(true);
+  expect(areAllGoalTasksSuspended(stagedBoard)).toBe(false);
   expect(
     unjudgedVerificationCount({ ...stagedBoard, running: true, unjudgedVerifications: 2 }),
   ).toBe(2);
@@ -308,14 +315,14 @@ it("identifies staged plans, all-held pauses, and card hold eligibility", () => 
   ).toBe(0);
   expect(unjudgedVerificationCount(null)).toBe(0);
 
-  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[0]!)).toBe(true);
-  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[1]!)).toBe(true);
-  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[2]!)).toBe(false);
-  expect(canToggleCardHold(stagedBoard, stagedBoard.cards[3]!)).toBe(false);
+  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[0]!)).toBe(true);
+  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[1]!)).toBe(true);
+  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[2]!)).toBe(false);
+  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[3]!)).toBe(false);
   expect(
-    canToggleCardHold(
+    canToggleGoalTaskSuspension(
       { ...stagedBoard, goal: { statement: "Done", status: "completed" } },
-      stagedBoard.cards[0]!,
+      stagedBoard.goalTasks[0]!,
     ),
   ).toBe(false);
 
@@ -341,8 +348,8 @@ it("identifies staged plans, all-held pauses, and card hold eligibility", () => 
         ...stagedBoard,
         running: true,
         stageOnly: false,
-        allHeld: true,
-        cards: [],
+        allGoalTasksSuspended: true,
+        goalTasks: [],
       },
     }),
   ).toBe(1);

@@ -13,7 +13,7 @@ export type GoalBoardTarget = {
 };
 
 /** One of the board's agents, opened from the board sheet. */
-export type CardAgentTarget = GoalBoardTarget & {
+export type GoalTaskAgentTarget = GoalBoardTarget & {
   /** The engine's subagent id, as the board's agents carry it. */
   readonly subagentId: string;
   /** What the board called the agent when it was opened. */

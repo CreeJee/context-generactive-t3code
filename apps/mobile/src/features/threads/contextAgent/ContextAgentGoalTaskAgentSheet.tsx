@@ -1,15 +1,15 @@
 import {
   BoardCommandResult,
-  cardAgentMessageResultText,
-  cardAgentRoleLabel,
-  cardAgentTakesMessages,
+  goalTaskAgentMessageResultText,
+  goalTaskAgentRoleLabel,
+  goalTaskAgentTakesMessages,
   transcriptToolStateLabel,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT,
   type ContextAgentBoardAgent,
-  type ContextAgentCardAgentUpdate,
+  type ContextAgentGoalTaskAgentUpdate,
   ContextAgentCommand,
   type ContextAgentTranscriptMessage,
   type ContextAgentTranscriptTool,
@@ -34,7 +34,7 @@ import { useEnvironmentQuery } from "../../../state/query";
 import { useEnvironmentScope } from "../../../state/session";
 import { useMarkdownPreviewStyles } from "../../files/FileMarkdownPreview";
 import { useBoardCommand } from "./GoalBoardAnswers";
-import { BOARD_AGENT_STATUS, type CardAgentTarget } from "./goalBoardTarget";
+import { BOARD_AGENT_STATUS, type GoalTaskAgentTarget } from "./goalBoardTarget";
 
 const MESSAGES_PER_PAGE = 50;
 
@@ -92,21 +92,24 @@ function TranscriptMessage({ message }: { readonly message: ContextAgentTranscri
 }
 
 /**
- * The text box under an agent's conversation. A card's agent takes a message whether it runs or
+ * The text box under an agent's conversation. A Goal task's agent takes a message whether it runs or
  * ended; a verification or merge that ended takes none, and the box says so.
  */
-function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardAgent | null) {
+function useGoalTaskAgentComposer(
+  target: GoalTaskAgentTarget,
+  agent: ContextAgentBoardAgent | null,
+) {
   const gt = useGT();
   const m = useMessages();
   const { run, busy: sending, result } = useBoardCommand(target);
   const [draft, setDraft] = useState("");
-  const closed = agent !== null && !cardAgentTakesMessages(agent);
+  const closed = agent !== null && !goalTaskAgentTakesMessages(agent);
   const text = draft.trim();
   const canSend = agent !== null && !sending && !closed && text !== "";
 
   const send = async () => {
     if (!canSend) return;
-    const message = ContextAgentCommand.cases.SendCardAgentMessage.make({
+    const message = ContextAgentCommand.cases.SendGoalTaskAgentMessage.make({
       subagentId: target.subagentId,
       text,
     });
@@ -117,7 +120,7 @@ function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardA
     ? gt`Verification and merge agents take no messages after they end.`
     : result === null
       ? null
-      : cardAgentMessageResultText(result, m);
+      : goalTaskAgentMessageResultText(result, m);
   const status =
     statusText === null ? null : (
       <Text
@@ -162,38 +165,40 @@ function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardA
  * One context-agent board agent's conversation, newest at the bottom, following the agent as it
  * works. A client that can operate the thread also writes to the agent here.
  */
-export function ContextAgentCardAgentSheet({ route }: StaticScreenProps<CardAgentTarget>) {
+export function ContextAgentGoalTaskAgentSheet({ route }: StaticScreenProps<GoalTaskAgentTarget>) {
   const target = route.params;
   const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
   const [limit, setLimit] = useState(MESSAGES_PER_PAGE);
   const query = useEnvironmentQuery(
-    contextAgentBoardEnvironment.cardAgent({
+    contextAgentBoardEnvironment.goalTaskAgent({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, subagentId: target.subagentId, limit },
     }),
   );
   // Kept from earlier renders: React's pattern for information from previous renders. Asking for
   // older messages opens a new subscription; the transcript stays until that one answers.
-  const [kept, setKept] = useState<{ readonly update: ContextAgentCardAgentUpdate } | null>(null);
+  const [kept, setKept] = useState<{ readonly update: ContextAgentGoalTaskAgentUpdate } | null>(
+    null,
+  );
   if (query.isSuccess && kept?.update !== query.data) setKept({ update: query.data });
   const update = query.isSuccess ? query.data : kept?.update;
   const canOperate = useEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope);
   const agent = update?.agent ?? null;
-  const composer = useCardAgentComposer(target, agent);
+  const composer = useGoalTaskAgentComposer(target, agent);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   // Follows new messages only while the reader is already at the end.
   const atEnd = useRef(true);
   const loadingOlder = !query.isSuccess && query.error === null;
 
-  const card = agent === null ? null : (agent.cardTitle ?? agent.cardId);
+  const goalTask = agent === null ? null : (agent.goalTaskTitle ?? agent.goalTaskId);
   const subtitle =
     agent === null
       ? undefined
-      : card === null
+      : goalTask === null
         ? m(BOARD_AGENT_STATUS[agent.status].label)
-        : `${card} · ${m(BOARD_AGENT_STATUS[agent.status].label)}`;
+        : `${goalTask} · ${m(BOARD_AGENT_STATUS[agent.status].label)}`;
 
   const body =
     update === undefined ? (
@@ -239,7 +244,7 @@ export function ContextAgentCardAgentSheet({ route }: StaticScreenProps<CardAgen
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
-        title={agent === null ? target.title : cardAgentRoleLabel(agent.role, m)}
+        title={agent === null ? target.title : goalTaskAgentRoleLabel(agent.role, m)}
         subtitle={subtitle}
         onClose={() => navigation.goBack()}
       />

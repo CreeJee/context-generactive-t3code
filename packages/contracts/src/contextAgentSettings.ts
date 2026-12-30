@@ -287,11 +287,11 @@ export const ContextAgentModelSelection = Schema.Struct({
 });
 export type ContextAgentModelSelection = typeof ContextAgentModelSelection.Type;
 
-/** The roles a Goal's board runs: writing the Plan, carrying out a card, and judging the result. */
+/** The roles a Goal's board runs: writing the Plan, carrying out a Goal task, and judging the result. */
 export const ContextAgentGoalRole = Schema.Literals(["planner", "executor", "verifier"]);
 export type ContextAgentGoalRole = typeof ContextAgentGoalRole.Type;
 
-/** A project the app has, in the order its Goals' cards get free slots. */
+/** A project the app has, in the order its Goal tasks get free slots. */
 export const ContextAgentOrderedProject = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -302,13 +302,13 @@ export type ContextAgentOrderedProject = typeof ContextAgentOrderedProject.Type;
 
 /** How the app runs Goals on a board, and the models it runs them and skill searches with. */
 export const ContextAgentGoalSettings = Schema.Struct({
-  /** Cards of every Goal that run at once: the number set, or null for the machine's default. */
+  /** Goal tasks of every Goal that run at once: the number set, or null for the machine's default. */
   concurrency: Schema.NullOr(Schema.Int),
   /** The number the app runs now, the machine's default when none is set. */
   effectiveConcurrency: Schema.Int,
-  /** The most cards the app runs at once. */
+  /** The most Goal tasks the app runs at once. */
   concurrencyLimit: Schema.Int,
-  /** The projects the app shows, the first one's cards first. */
+  /** The projects the app shows, the first one's Goal tasks first. */
   projectOrder: Schema.Array(ContextAgentOrderedProject),
   /** Each role's model; null runs the role on the app's default model. */
   roleModels: Schema.Struct({
@@ -696,11 +696,11 @@ export const ContextAgentImprovementScanState = Schema.TaggedUnion({
 });
 export type ContextAgentImprovementScanState = typeof ContextAgentImprovementScanState.Type;
 
-/** A repeated correction, a tool call that kept failing, or a board card that failed. */
+/** A repeated correction, a tool call that kept failing, or a Goal task that failed. */
 export const ContextAgentImprovementSource = Schema.Literals([
   "correction",
   "toolFailure",
-  "cardFailure",
+  "goalTaskFailure",
 ]);
 export type ContextAgentImprovementSource = typeof ContextAgentImprovementSource.Type;
 
@@ -1208,7 +1208,7 @@ export type ContextAgentAnswerProjectDomainQuestionInput =
 
 export const ContextAgentAnswerProjectDomainQuestionResult = Schema.Struct({
   resolution: ContextAgentDomainQuestionResolution,
-  reconcilingCardIds: Schema.Array(Schema.String),
+  reconcilingGoalTaskIds: Schema.Array(Schema.String),
   suggestedGoal: Schema.NullOr(ContextAgentDomainQuestionSuggestedGoal),
 });
 export type ContextAgentAnswerProjectDomainQuestionResult =

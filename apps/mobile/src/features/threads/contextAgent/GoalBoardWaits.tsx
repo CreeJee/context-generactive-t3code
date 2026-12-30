@@ -1,13 +1,13 @@
 import {
-  cardApprovalAnswers,
-  cardReviewText,
+  goalTaskApprovalAnswers,
+  goalTaskReviewText,
   decisionAnswers,
   START_BOARD_ANSWER,
   toolApprovalAnswers,
   toolApprovalReasonText,
 } from "@t3tools/client-runtime/context-agent-board-content";
 import {
-  cardAgentTitle,
+  goalTaskAgentTitle,
   decisionDetailText,
   decisionTitle,
   isStagedPlanWaiting,
@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentBoardAgent,
-  ContextAgentBoardCard,
+  ContextAgentGoalTask,
   ContextAgentDeveloperDecision,
   ContextAgentGoalBoard,
   ContextAgentDomainQuestions,
@@ -76,7 +76,7 @@ function DecisionDetail({
   );
 }
 
-/** A card's decision with its answers; a client that cannot run the thread only reads it. */
+/** A Goal task's decision with its answers; a client that cannot run the thread only reads it. */
 export function DecisionPrompt(
   props: GoalBoardAccess & {
     readonly decision: ContextAgentDeveloperDecision;
@@ -103,25 +103,25 @@ export function DecisionPrompt(
   );
 }
 
-/** Why a card waits for approval, as the reviewer put it, with Approve and Cancel. */
-export function CardApprovalPrompt(
-  props: GoalBoardAccess & { readonly card: ContextAgentBoardCard },
+/** Why a Goal task waits for approval, as the reviewer put it, with Approve and Cancel. */
+export function GoalTaskApprovalPrompt(
+  props: GoalBoardAccess & { readonly goalTask: ContextAgentGoalTask },
 ) {
-  const { card } = props;
+  const { goalTask } = props;
   const gt = useGT();
   const m = useMessages();
-  const review = cardReviewText(card, m);
+  const review = goalTaskReviewText(goalTask, m);
   return (
     <View className="gap-1.5">
       <Text className="font-t3-medium text-sm text-foreground">
-        {gt`The planner added this card while the board ran; it waits for your approval.`}
+        {gt`The planner added this Goal task while the board ran; it waits for your approval.`}
       </Text>
       {review === null ? null : (
         <Text selectable className="text-xs leading-normal text-foreground-muted">
           {review}
         </Text>
       )}
-      <BoardAnswers {...props} answers={cardApprovalAnswers(card)} />
+      <BoardAnswers {...props} answers={goalTaskApprovalAnswers(goalTask)} />
     </View>
   );
 }
@@ -145,7 +145,7 @@ function ToolApprovalRow(
       <View className="min-w-0 flex-1 gap-1">
         <Text className="text-sm text-foreground">
           <Text className="font-t3-medium">
-            {props.agent === null ? approval.subagentId : cardAgentTitle(props.agent, m)}
+            {props.agent === null ? approval.subagentId : goalTaskAgentTitle(props.agent, m)}
           </Text>
           {" · "}
           <Text className="font-mono text-xs">{approval.toolName}</Text>
@@ -167,10 +167,10 @@ function StagedPlanPrompt(props: GoalBoardAccess) {
   return (
     <View className="gap-1.5">
       <Text className="font-t3-medium text-sm text-foreground">
-        {gt`The Plan is ready for your review before cards start.`}
+        {gt`The Plan is ready for your review before Goal tasks start.`}
       </Text>
       <Text className="text-xs leading-normal text-foreground-muted">
-        {gt`Hold or inspect cards below, then start the board when ready.`}
+        {gt`Suspend or inspect Goal tasks below, then start the board when ready.`}
       </Text>
       <BoardAnswers {...props} answers={[START_BOARD_ANSWER]} />
     </View>
@@ -178,8 +178,8 @@ function StagedPlanPrompt(props: GoalBoardAccess) {
 }
 
 /**
- * What waits for a person outside the card list: Checkpoint ① spec review, the agents' tool calls,
- * and decisions about the Goal itself or a card no longer on the Plan.
+ * What waits for a person outside the Goal task list: Checkpoint ① spec review, the agents' tool calls,
+ * and decisions about the Goal itself or a Goal task no longer on the Plan.
  */
 export function WaitingSection(
   props: GoalBoardAccess & {

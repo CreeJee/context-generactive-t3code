@@ -105,7 +105,7 @@ export function contextAgentModeForPolicy(policy: {
 export const CONTEXT_AGENT_SLASH_COMMANDS = [
   {
     name: "goal",
-    description: "Work toward a goal with a Plan and a board of cards",
+    description: "Work toward a goal with a Plan and a board of Goal tasks",
     input: { hint: "Objective, or pause, resume, clear" },
   },
   { name: "execute", description: "Approve the Plan and start the board" },
@@ -116,8 +116,8 @@ export const CONTEXT_AGENT_SLASH_COMMANDS = [
   },
   {
     name: "board",
-    description: "Show the Goal board and edit its cards and decisions. Calls no model",
-    input: { hint: "show, add, edit, move, hold, approve, answer… (alone: every action)" },
+    description: "Show the Goal board and edit its Goal tasks and decisions. Calls no model",
+    input: { hint: "show, add, edit, move, suspend, approve, answer… (alone: every action)" },
   },
   {
     name: "image",

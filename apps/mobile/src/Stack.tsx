@@ -186,7 +186,7 @@ import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { isPresentedRoute } from "./native/workspace-stack-projection";
 import { workspaceDetailRouter } from "./features/layout/workspace/workspace-detail-selection";
 import { ContextAgentBoardSheet } from "./features/threads/contextAgent/ContextAgentBoardSheet";
-import { ContextAgentCardAgentSheet } from "./features/threads/contextAgent/ContextAgentCardAgentSheet";
+import { ContextAgentGoalTaskAgentSheet } from "./features/threads/contextAgent/ContextAgentGoalTaskAgentSheet";
 import {
   SettingsContextAgentGoalsRouteScreen,
   SettingsContextAgentImprovementsRouteScreen,
@@ -963,8 +963,8 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: sheetRoute({ detent: 0.75, androidMaxDetent: 0.95 }),
     }),
     // Android formSheets can't host the agent's text box.
-    ContextAgentCardAgent: createNativeStackScreen({
-      screen: ContextAgentCardAgentSheet,
+    ContextAgentGoalTaskAgent: createNativeStackScreen({
+      screen: ContextAgentGoalTaskAgentSheet,
       options: sheetRoute({ detent: 0.9, android: "fullScreen" }),
     }),
     LinkedThread: createNativeStackScreen({

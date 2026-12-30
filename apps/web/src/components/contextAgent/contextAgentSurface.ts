@@ -4,7 +4,7 @@
  */
 export type ContextAgentSurface = ContextAgentBoardSurface | ContextAgentAgentSurface;
 
-/** The thread's Goal board: one per thread, opened from the Goal line or the Card agents block. */
+/** The thread's Goal board: one per thread, opened from the Goal line or the Goal task agents block. */
 export type ContextAgentBoardSurface = {
   id: typeof CONTEXT_AGENT_BOARD_SURFACE_ID;
   kind: "context-agent";
@@ -16,7 +16,7 @@ export type ContextAgentAgentSurface = {
   kind: "context-agent";
   /** The engine's subagent id, as the board's agents carry it. */
   subagentId: string;
-  /** What the Card agents block called the agent when it was opened. */
+  /** What the Goal task agents block called the agent when it was opened. */
   title: string;
 };
 

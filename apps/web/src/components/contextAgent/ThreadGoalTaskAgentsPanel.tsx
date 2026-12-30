@@ -1,7 +1,7 @@
 import {
   boardWaitingCount,
-  cardAgentsByState,
-  cardAgentTitle,
+  goalTaskAgentsByState,
+  goalTaskAgentTitle,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ContextAgentBoardAgent } from "@t3tools/contracts/contextAgentBoard";
@@ -21,12 +21,12 @@ import {
   threadRelationshipStatusLabel,
 } from "../chat/ThreadRelationshipIcon";
 import { ThreadLineageGroup } from "../chat/ThreadRelationshipsControl";
-import { CARD_AGENT_ROLE_ICONS } from "./cardAgentPresentation";
+import { GOAL_TASK_AGENT_ROLE_ICONS } from "./goalTaskAgentPresentation";
 import { useIsContextAgentThread } from "./contextAgentThread";
 
 const agentStatus = (agent: ContextAgentBoardAgent) => agent.status;
 
-function CardAgentRow({
+function GoalTaskAgentRow({
   agent,
   onOpen,
 }: {
@@ -34,13 +34,13 @@ function CardAgentRow({
   readonly onOpen: (title: string) => void;
 }) {
   const m = useMessages();
-  const title = cardAgentTitle(agent, m);
+  const title = goalTaskAgentTitle(agent, m);
   const failed = agent.status === "failed";
   return (
     <li className="group relative flex h-8 items-center rounded-lg">
       <ThreadDetailsControl size="sm" variant="ghost" onClick={() => onOpen(title)}>
         <ThreadRelationshipIcon
-          fallbackIcon={CARD_AGENT_ROLE_ICONS[agent.role]}
+          fallbackIcon={GOAL_TASK_AGENT_ROLE_ICONS[agent.role]}
           status={agent.status}
         />
         <span className="min-w-0 flex-1 truncate text-left text-sm font-medium leading-4 text-foreground/85">
@@ -72,7 +72,7 @@ function CardAgentRow({
  * engine's, not T3 subagents, so they get their own block instead of joining the lineage. A row
  * opens the agent's conversation as a tab of the thread's panel, and the heading opens the board.
  */
-export function ThreadCardAgentsPanel(props: {
+export function ThreadGoalTaskAgentsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
@@ -89,14 +89,14 @@ export function ThreadCardAgentsPanel(props: {
       : null,
   );
   const agents = isContextAgent ? (data?.agents ?? []) : [];
-  // A Goal shows its board before its first card agent starts.
+  // A Goal shows its board before its first Goal task agent starts.
   const hasBoard = isContextAgent && data?.board != null;
   const waiting = isContextAgent ? boardWaitingCount(data) : 0;
   if (agents.length === 0 && !hasBoard) return null;
-  const { running, finished } = cardAgentsByState(agents);
+  const { running, finished } = goalTaskAgentsByState(agents);
   const renderRows = (rows: ReadonlyArray<ContextAgentBoardAgent>) =>
     rows.map((agent) => (
-      <CardAgentRow
+      <GoalTaskAgentRow
         key={agent.id}
         agent={agent}
         onOpen={(title) =>
@@ -109,13 +109,15 @@ export function ThreadCardAgentsPanel(props: {
     ));
   return (
     <ThreadDetailsSection
-      headingId="thread-details-card-agents-heading"
+      headingId="thread-details-goal-task-agents-heading"
       title={
         running.length > 0
-          ? gt`Card agents · ${{ runningCount: running.length }} running`
-          : gt({ context: "thread details section: agents a context-agent Goal runs" })`Card agents`
+          ? gt`Goal task agents · ${{ runningCount: running.length }} running`
+          : gt({
+              context: "thread details section: agents a context-agent Goal runs",
+            })`Goal task agents`
       }
-      data-thread-card-agents-panel
+      data-thread-goal-task-agents-panel
       actions={
         hasBoard ? (
           <ThreadDetailsControl
@@ -138,13 +140,13 @@ export function ThreadCardAgentsPanel(props: {
       }
     >
       {agents.length === 0 ? (
-        <p className="px-2.5 text-xs text-muted-foreground">{gt`No card agents yet.`}</p>
+        <p className="px-2.5 text-xs text-muted-foreground">{gt`No Goal task agents yet.`}</p>
       ) : null}
       <ThreadLineageGroup label={null} rows={running} expanded statusOf={agentStatus}>
         {renderRows}
       </ThreadLineageGroup>
       <ThreadLineageGroup
-        label={gt`Finished card agents`}
+        label={gt`Finished Goal task agents`}
         rows={finished}
         expanded={false}
         statusOf={agentStatus}

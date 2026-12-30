@@ -544,17 +544,17 @@ import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 import {
   CONTEXT_AGENT_WS_METHODS,
   ContextAgentBoardUpdate,
-  ContextAgentCardAgentUpdate,
-  ContextAgentCardDetailsResult,
+  ContextAgentGoalTaskAgentUpdate,
+  ContextAgentGoalTaskDetailsResult,
   ContextAgentCommandError,
   ContextAgentCommandInput,
   ContextAgentCommandResult,
-  ContextAgentReadCardInput,
+  ContextAgentReadGoalTaskInput,
   ContextAgentReadError,
   ContextAgentAttention,
   ContextAgentSubscribeAttentionInput,
   ContextAgentSubscribeBoardInput,
-  ContextAgentSubscribeCardAgentInput,
+  ContextAgentSubscribeGoalTaskAgentInput,
 } from "./contextAgentBoard.ts";
 import {
   CONTEXT_AGENT_SETTINGS_WS_METHODS,
@@ -2605,12 +2605,15 @@ const WsContextAgentSubscribeBoardRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.subscr
   stream: true,
 });
 
-const WsContextAgentSubscribeCardAgentRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.subscribeCardAgent, {
-  payload: ContextAgentSubscribeCardAgentInput,
-  success: ContextAgentCardAgentUpdate,
-  error: EnvironmentAuthorizationError,
-  stream: true,
-});
+const WsContextAgentSubscribeGoalTaskAgentRpc = Rpc.make(
+  CONTEXT_AGENT_WS_METHODS.subscribeGoalTaskAgent,
+  {
+    payload: ContextAgentSubscribeGoalTaskAgentInput,
+    success: ContextAgentGoalTaskAgentUpdate,
+    error: EnvironmentAuthorizationError,
+    stream: true,
+  },
+);
 
 const WsContextAgentCommandRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.command, {
   payload: ContextAgentCommandInput,
@@ -2618,9 +2621,9 @@ const WsContextAgentCommandRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.command, {
   error: Schema.Union([ContextAgentCommandError, EnvironmentAuthorizationError]),
 });
 
-const WsContextAgentReadCardRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.readCard, {
-  payload: ContextAgentReadCardInput,
-  success: ContextAgentCardDetailsResult,
+const WsContextAgentReadGoalTaskRpc = Rpc.make(CONTEXT_AGENT_WS_METHODS.readGoalTask, {
+  payload: ContextAgentReadGoalTaskInput,
+  success: ContextAgentGoalTaskDetailsResult,
   error: Schema.Union([ContextAgentReadError, EnvironmentAuthorizationError]),
 });
 
@@ -3283,9 +3286,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
   WsContextAgentSubscribeBoardRpc,
-  WsContextAgentSubscribeCardAgentRpc,
+  WsContextAgentSubscribeGoalTaskAgentRpc,
   WsContextAgentCommandRpc,
-  WsContextAgentReadCardRpc,
+  WsContextAgentReadGoalTaskRpc,
   WsContextAgentSubscribeAttentionRpc,
   WsContextAgentSubscribeAccountsRpc,
   WsContextAgentSubscribeModelChoicesRpc,

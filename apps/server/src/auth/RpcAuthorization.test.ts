@@ -64,16 +64,16 @@ describe("RPC authorization scopes", () => {
   });
 
   it("lets any reader follow a context-agent board, and only an operator command it", () => {
-    expect(requiredScopeForRpcMethod(CONTEXT_AGENT_WS_METHODS.subscribeCardAgent)).toBe(
+    expect(requiredScopeForRpcMethod(CONTEXT_AGENT_WS_METHODS.subscribeGoalTaskAgent)).toBe(
       AuthOrchestrationReadScope,
     );
-    expect(requiredScopeForRpcMethod(CONTEXT_AGENT_WS_METHODS.readCard)).toBe(
+    expect(requiredScopeForRpcMethod(CONTEXT_AGENT_WS_METHODS.readGoalTask)).toBe(
       AuthOrchestrationReadScope,
     );
     expect(requiredScopeForRpcMethod(CONTEXT_AGENT_WS_METHODS.subscribeAttention)).toBe(
       AuthOrchestrationReadScope,
     );
-    // A message to a Goal's agent steers it, wakes it or reopens its card; an answer decides
+    // A message to a Goal's agent steers it, wakes it or reopens its Goal task; an answer decides
     // what the Goal's work does next.
     expect(requiredScopeForRpcMethod(CONTEXT_AGENT_WS_METHODS.command)).toBe(
       AuthOrchestrationOperateScope,

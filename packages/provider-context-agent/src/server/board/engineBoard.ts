@@ -6,13 +6,13 @@
  */
 import {
   ContextAgentBoardAgentRole,
-  ContextAgentBoardCard,
+  ContextAgentGoalTask,
   ContextAgentBoardExpectedResult,
   ContextAgentGoalOrchestration,
-  ContextAgentCardDetails,
-  ContextAgentCardFailure,
-  ContextAgentCardStop,
-  ContextAgentCardStopReason,
+  ContextAgentGoalTaskDetails,
+  ContextAgentGoalTaskFailure,
+  ContextAgentGoalTaskPending,
+  ContextAgentGoalTaskPendingReason,
   ContextAgentDeveloperDecision,
   type ContextAgentDeveloperDecisionChoice,
   ContextAgentDeveloperDecisionQuestion,
@@ -92,10 +92,10 @@ const EngineBoardAgent = Schema.Struct({
   updatedAt: IsoTime,
   board: Schema.Struct({
     goalInstanceId: Schema.String,
-    cardId: Schema.NullOr(Schema.String),
+    goalTaskId: Schema.NullOr(Schema.String),
     role: ContextAgentBoardAgentRole,
-    /** Null when the card is not on the current Goal's Plan; a transcript leaves it out. */
-    cardTitle: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    /** Null when the Goal task is not on the current Goal's Plan; a transcript leaves it out. */
+    goalTaskTitle: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
 });
 export type EngineBoardAgent = typeof EngineBoardAgent.Type;
@@ -106,9 +106,9 @@ export const readBoardAgents = sessionReader(
   ReadableItems(EngineBoardAgent),
 );
 
-/** A card of the Plan, before what Goal orchestration knows of it joins. */
-const EnginePlanCard = Schema.Struct({
-  ...Struct.omit(ContextAgentBoardCard.fields, ["failures", "stop", "commitSha"]),
+/** A Goal task of the Plan, before what Goal orchestration knows of it joins. */
+const EngineGoalTask = Schema.Struct({
+  ...Struct.omit(ContextAgentGoalTask.fields, ["failures", "pendingReason", "commitSha"]),
   title: TitleText,
   approval: AbsentAsNull(
     Schema.Struct({
@@ -117,24 +117,24 @@ const EnginePlanCard = Schema.Struct({
       ),
     }),
   ),
-  expectedResults: AbsentAsEmpty(ContextAgentBoardCard.fields.expectedResults),
-  dependsOn: AbsentAsEmpty(ContextAgentBoardCard.fields.dependsOn),
+  expectedResults: AbsentAsEmpty(ContextAgentGoalTask.fields.expectedResults),
+  dependsOn: AbsentAsEmpty(ContextAgentGoalTask.fields.dependsOn),
 });
 
 const readPlanEntry = Schema.decodeUnknownOption(
-  Schema.Struct({ card: Schema.Record(Schema.String, Schema.Unknown) }),
+  Schema.Struct({ goalTask: Schema.Record(Schema.String, Schema.Unknown) }),
 );
-/** Cards are numbered before each is read, so one this client cannot read keeps its number. */
-const EnginePlanCards = readAs(
+/** Goal tasks are numbered before each is read, so one this client cannot read keeps its number. */
+const EngineGoalTasks = readAs(
   Schema.Array(Schema.Unknown),
-  ReadableItems(EnginePlanCard),
+  ReadableItems(EngineGoalTask),
   (entries) =>
     entries.map((entry, index) =>
       Option.getOrNull(
-        Option.map(readPlanEntry(entry), ({ card }) => ({
-          ...card,
+        Option.map(readPlanEntry(entry), ({ goalTask }) => ({
+          ...goalTask,
           number: index + 1,
-          held: Record.has(card, "hold"),
+          suspended: Record.has(goalTask, "suspended"),
         })),
       ),
     ),
@@ -159,12 +159,12 @@ const EngineExpectedResult = readAs(
 
 const EngineBoard = Schema.Struct({
   plan: AbsentAsNull(Schema.Struct({ status: OmittedWhenNull(ContextAgentPlanStatus) })),
-  cards: EnginePlanCards,
+  goalTasks: EngineGoalTasks,
   expectedResults: AbsentAsEmpty(ReadableItems(EngineExpectedResult)),
 });
 export type EngineBoard = typeof EngineBoard.Type;
 
-/** The Plan's cards, in its order, and the Goal's expected results with where each stands. */
+/** The Plan's Goal tasks, in its order, and the Goal's expected results with where each stands. */
 export const readBoard = sessionReader(() => "board", EngineBoard);
 
 const Names = AbsentAsEmpty(Schema.Array(Schema.String));
@@ -177,13 +177,13 @@ const EngineVerdict = readAs(
   ({ note, files }) => note ?? listed(files),
 );
 
-/** Why Goal orchestration stopped or delayed a card, with whatever explains it. */
-const EngineCardStop = readAs(
+/** Why Goal orchestration stopped or delayed a Goal task, with whatever explains it. */
+const EngineGoalTaskPending = readAs(
   Schema.Struct({
-    type: CaseName(ContextAgentCardStopReason, { DeadLettered: "unreadable" }),
+    type: CaseName(ContextAgentGoalTaskPendingReason, { DeadLettered: "unreadable" }),
     failure: OmittedWhenNull(
       Schema.Struct({
-        type: CaseName(ContextAgentCardFailure),
+        type: CaseName(ContextAgentGoalTaskFailure),
         verdict: AbsentAsNull(EngineVerdict),
       }),
     ),
@@ -193,7 +193,7 @@ const EngineCardStop = readAs(
     questionIds: Names,
     files: Names,
   }),
-  Schema.Struct({ ...ContextAgentCardStop.fields, note: Schema.NullOr(NoteText) }),
+  Schema.Struct({ ...ContextAgentGoalTaskPending.fields, note: Schema.NullOr(NoteText) }),
   ({ type, failure, verdict, note, reason, questionIds, files }) => ({
     reason: type,
     failure: failure?.type ?? null,
@@ -231,8 +231,8 @@ const EngineRunningBoard = Schema.Struct({
   ),
   plannerStalled: AbsentAsFalse,
   goalPaused: AbsentAsFalse,
-  allHeld: AbsentAsFalse,
-  unjudgedCards: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
+  allGoalTasksSuspended: AbsentAsFalse,
+  unjudgedGoalTasks: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
   unjudgedExpectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
   /** Set while the Goal's own verification waits without a verdict. */
   unjudgedGoal: AbsentAsNull(Schema.Unknown),
@@ -242,12 +242,12 @@ const EngineRunningBoard = Schema.Struct({
       merge: OmittedWhenNull(EngineMerge),
     }),
   ),
-  cards: AbsentAsEmpty(
+  goalTasks: AbsentAsEmpty(
     ReadableItems(
       Schema.Struct({
-        cardId: Schema.String,
+        goalTaskId: Schema.String,
         failures: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
-        reason: OmittedWhenNull(EngineCardStop),
+        reason: OmittedWhenNull(EngineGoalTaskPending),
         commitSha: AbsentAsNull(Schema.String),
       }),
     ),
@@ -289,12 +289,12 @@ export type EngineSessionWorkflow = typeof EngineSessionWorkflow.Type;
 
 export const readSessionWorkflow = sessionReader(() => "", EngineSessionWorkflow);
 
-const readCardTasks = sessionReader(
+const readGoalTaskContracts = sessionReader(
   () => "board",
   Schema.Struct({
-    cards: ReadableItems(
+    goalTasks: ReadableItems(
       Schema.Struct({
-        card: Schema.Struct({
+        goalTask: Schema.Struct({
           id: Schema.String,
           description: CutText(8_000).pipe(Schema.withDecodingDefault(Effect.succeed(""))),
           acceptanceCriteria: AbsentAsEmpty(Schema.Array(CutText(1_000))),
@@ -303,8 +303,8 @@ const readCardTasks = sessionReader(
     ),
   }),
 );
-const readCardFolder = sessionReader(
-  (cardId: string) => `board/cards/${encodeURIComponent(cardId)}/folder`,
+const readGoalTaskFolder = sessionReader(
+  (goalTaskId: string) => `board/goal-tasks/${encodeURIComponent(goalTaskId)}/folder`,
   Schema.NullOr(
     Schema.Struct({ path: Schema.String, branch: Schema.NullOr(Schema.String) }).pipe(
       Schema.encodeKeys({ path: "folder" }),
@@ -313,41 +313,43 @@ const readCardFolder = sessionReader(
 );
 
 /**
- * One card's task and folder, read when a person opens it. Null when the app does not know the
- * conversation or the board has no such card; a failure when the app does not answer.
+ * One Goal task's details and folder, read when a person opens it. Null when the app does not know the
+ * conversation or the board has no such Goal task; a failure when the app does not answer.
  */
-export const readCardDetails = Effect.fn("ContextAgentEngineBoard.readCardDetails")(function* (
-  httpClient: HttpClient.HttpClient,
-  appUrl: string,
-  sessionId: string,
-  cardId: string,
-): Effect.fn.Return<ContextAgentCardDetails | null, ContextAgentReadError> {
-  const [tasks, folder] = yield* Effect.all(
-    [
-      readCardTasks(httpClient, appUrl, sessionId),
-      readCardFolder(httpClient, appUrl, sessionId, cardId),
-    ],
-    { concurrency: "unbounded" },
-  );
-  if (EngineRead.$is("unknownSession")(tasks) || EngineRead.$is("unknownSession")(folder)) {
-    return null;
-  }
-  if (!EngineRead.$is("read")(tasks) || !EngineRead.$is("read")(folder)) {
-    return yield* new ContextAgentReadError({ message: "The context-agent app did not answer." });
-  }
-  return Option.match(
-    Arr.findFirst(tasks.value.cards, ({ card }) => card.id === cardId),
-    {
-      onNone: () => null,
-      onSome: ({ card: { description, acceptanceCriteria } }) => ({
-        cardId,
-        description,
-        acceptanceCriteria,
-        folder: folder.value,
-      }),
-    },
-  );
-});
+export const readGoalTaskDetails = Effect.fn("ContextAgentEngineBoard.readGoalTaskDetails")(
+  function* (
+    httpClient: HttpClient.HttpClient,
+    appUrl: string,
+    sessionId: string,
+    goalTaskId: string,
+  ): Effect.fn.Return<ContextAgentGoalTaskDetails | null, ContextAgentReadError> {
+    const [tasks, folder] = yield* Effect.all(
+      [
+        readGoalTaskContracts(httpClient, appUrl, sessionId),
+        readGoalTaskFolder(httpClient, appUrl, sessionId, goalTaskId),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (EngineRead.$is("unknownSession")(tasks) || EngineRead.$is("unknownSession")(folder)) {
+      return null;
+    }
+    if (!EngineRead.$is("read")(tasks) || !EngineRead.$is("read")(folder)) {
+      return yield* new ContextAgentReadError({ message: "The context-agent app did not answer." });
+    }
+    return Option.match(
+      Arr.findFirst(tasks.value.goalTasks, ({ goalTask }) => goalTask.id === goalTaskId),
+      {
+        onNone: () => null,
+        onSome: ({ goalTask: { description, acceptanceCriteria } }) => ({
+          goalTaskId,
+          description,
+          acceptanceCriteria,
+          folder: folder.value,
+        }),
+      },
+    );
+  },
+);
 
 /** How a call stands: a stopped agent leaves one without a result, which still shows as running. */
 const toolState = (call: string, result?: string): ContextAgentTranscriptTool["state"] =>
@@ -460,7 +462,7 @@ const OldestFirst = <Item extends { readonly askedAt: string }>(
     Arr.sort(Order.mapInput(Order.String, ({ askedAt }: Item) => askedAt)),
   );
 
-/** The cards' decisions that wait for a person. */
+/** The Goal tasks' decisions that wait for a person. */
 export const readDecisions = sessionReader(() => "decisions", OldestFirst(EngineDeveloperDecision));
 
 /** The arguments that say most about what a call does, the most telling first. */

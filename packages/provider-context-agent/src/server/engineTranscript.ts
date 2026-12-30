@@ -40,7 +40,7 @@ export const textOf = (parts: ReadonlyArray<MessagePart | null>): string =>
     .map(({ content }) => content)
     .join("\n\n");
 
-/** The longest text a client gets whole; a card's task with its Goal fits well within. */
+/** The longest text a client gets whole; a Goal task's contract with its Goal fits well within. */
 const TEXT_LIMIT = 16_000;
 export const cutShort = (text: string) =>
   text.length <= TEXT_LIMIT ? text : `${text.slice(0, TEXT_LIMIT)}\n\n…`;

@@ -166,7 +166,7 @@ export const ContextAgentWork = Schema.Struct({
 });
 
 /**
- * The bridge's list of the agents at work in a conversation (card agents and the agents a chat
+ * The bridge's list of the agents at work in a conversation (Goal task agents and the agents a chat
  * started), sent whole each time it changes; an empty list means none is left.
  */
 export const CONTEXT_AGENT_AGENTS_NOTIFICATION = "_context-agent/agents";

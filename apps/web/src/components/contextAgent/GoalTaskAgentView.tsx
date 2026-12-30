@@ -1,15 +1,15 @@
 import {
   BoardCommandResult,
-  cardAgentMessageResultText,
-  cardAgentRoleLabel,
-  cardAgentTakesMessages,
+  goalTaskAgentMessageResultText,
+  goalTaskAgentRoleLabel,
+  goalTaskAgentTakesMessages,
   transcriptToolStateLabel,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT,
   type ContextAgentBoardAgent,
-  type ContextAgentCardAgentUpdate,
+  type ContextAgentGoalTaskAgentUpdate,
   ContextAgentCommand,
   type ContextAgentTranscriptMessage,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -30,7 +30,7 @@ import {
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
-import { CARD_AGENT_ROLE_ICONS } from "./cardAgentPresentation";
+import { GOAL_TASK_AGENT_ROLE_ICONS } from "./goalTaskAgentPresentation";
 import { useBoardCommand } from "./GoalBoardAnswers";
 
 const MESSAGES_PER_PAGE = 50;
@@ -84,20 +84,22 @@ function TranscriptMessage({ message }: { readonly message: ContextAgentTranscri
   );
 }
 
-function CardAgentHeader({ agent }: { readonly agent: ContextAgentBoardAgent }) {
+function GoalTaskAgentHeader({ agent }: { readonly agent: ContextAgentBoardAgent }) {
   const m = useMessages();
-  const card = agent.cardTitle ?? agent.cardId;
+  const goalTask = agent.goalTaskTitle ?? agent.goalTaskId;
   return (
     <header className="flex shrink-0 items-center gap-2.5 border-b border-border/60 px-3 py-2">
       <ThreadRelationshipIcon
-        fallbackIcon={CARD_AGENT_ROLE_ICONS[agent.role]}
+        fallbackIcon={GOAL_TASK_AGENT_ROLE_ICONS[agent.role]}
         status={agent.status}
       />
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-sm font-medium text-foreground">
-          {cardAgentRoleLabel(agent.role, m)}
+          {goalTaskAgentRoleLabel(agent.role, m)}
         </h2>
-        {card === null ? null : <p className="truncate text-xs text-muted-foreground">{card}</p>}
+        {goalTask === null ? null : (
+          <p className="truncate text-xs text-muted-foreground">{goalTask}</p>
+        )}
       </div>
       <span
         className={cn(
@@ -111,7 +113,7 @@ function CardAgentHeader({ agent }: { readonly agent: ContextAgentBoardAgent }) 
   );
 }
 
-function CardAgentComposer(props: {
+function GoalTaskAgentComposer(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly agent: ContextAgentBoardAgent;
@@ -121,13 +123,13 @@ function CardAgentComposer(props: {
   const m = useMessages();
   const { run, busy: sending, result } = useBoardCommand(props);
   const [draft, setDraft] = useState("");
-  // A card's agent wakes on a message after it ends; a verification or a merge does not.
-  const closed = !cardAgentTakesMessages(agent);
+  // A Goal task's agent wakes on a message after it ends; a verification or a merge does not.
+  const closed = !goalTaskAgentTakesMessages(agent);
   const text = draft.trim();
 
   const send = async () => {
     if (sending || closed || text === "") return;
-    const message = ContextAgentCommand.cases.SendCardAgentMessage.make({
+    const message = ContextAgentCommand.cases.SendGoalTaskAgentMessage.make({
       subagentId: agent.id,
       text,
     });
@@ -173,7 +175,7 @@ function CardAgentComposer(props: {
             ? gt`Verification and merge agents take no messages after they end.`
             : result === null
               ? null
-              : cardAgentMessageResultText(result, m)}
+              : goalTaskAgentMessageResultText(result, m)}
         </p>
         <Button type="submit" size="xs" disabled={sending || closed || text === ""}>
           {sending ? <Spinner size="xs" /> : <SendIcon aria-hidden />}
@@ -188,21 +190,23 @@ function CardAgentComposer(props: {
  * One context-agent board agent's conversation, newest at the bottom, following the agent as it
  * works. A client that can operate the thread also writes to the agent here.
  */
-export function CardAgentView(props: {
+export function GoalTaskAgentView(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly subagentId: string;
 }) {
   const [limit, setLimit] = useState(MESSAGES_PER_PAGE);
   const query = useEnvironmentQuery(
-    contextAgentBoardEnvironment.cardAgent({
+    contextAgentBoardEnvironment.goalTaskAgent({
       environmentId: props.environmentId,
       input: { threadId: props.threadId, subagentId: props.subagentId, limit },
     }),
   );
   // Kept from earlier renders: React's pattern for information from previous renders. Asking for
   // older messages opens a new subscription; the transcript stays until that one answers.
-  const [kept, setKept] = useState<{ readonly update: ContextAgentCardAgentUpdate } | null>(null);
+  const [kept, setKept] = useState<{ readonly update: ContextAgentGoalTaskAgentUpdate } | null>(
+    null,
+  );
   if (query.isSuccess && kept?.update !== query.data) setKept({ update: query.data });
   const update = query.isSuccess ? query.data : kept?.update;
   const canOperate = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
@@ -231,7 +235,7 @@ export function CardAgentView(props: {
   const loadingOlder = !query.isSuccess && query.error === null;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <CardAgentHeader agent={update.agent} />
+      <GoalTaskAgentHeader agent={update.agent} />
       {/* column-reverse pins the scroll to the bottom while the reader is there; the single inner
           div keeps the messages in order. */}
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain">
@@ -265,7 +269,7 @@ export function CardAgentView(props: {
         </div>
       </div>
       {canOperate ? (
-        <CardAgentComposer
+        <GoalTaskAgentComposer
           environmentId={props.environmentId}
           threadId={props.threadId}
           agent={update.agent}

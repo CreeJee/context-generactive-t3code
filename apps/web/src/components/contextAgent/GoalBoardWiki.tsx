@@ -43,7 +43,7 @@ function WikiConflictList({
   );
 }
 
-/** Checkpoint ① prompt in WaitingSection before cards execute. */
+/** Checkpoint ① prompt in WaitingSection before Goal tasks execute. */
 export function WikiSpecPrompt(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
   const { wiki } = props;
   const gt = useGT();
@@ -51,7 +51,7 @@ export function WikiSpecPrompt(props: GoalBoardAccess & { readonly wiki: Context
   return (
     <div data-wiki-spec-wait className="flex flex-col gap-1.5 text-xs">
       <p className="font-medium text-foreground/85">
-        {gt`Review and approve the Goal's spec before cards run.`}
+        {gt`Review and approve the Goal's spec before Goal tasks run.`}
       </p>
       <p className="text-muted-foreground">{wikiSpecDraftText(wiki, m)}</p>
       <WikiConflictList conflicts={wiki.conflicts} />

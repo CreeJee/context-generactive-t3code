@@ -2,10 +2,10 @@ import "~/index.css";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type ContextAgentBoardAgent,
-  type ContextAgentBoardCard,
+  type ContextAgentGoalTask,
   type ContextAgentBoardUpdate,
-  type ContextAgentCardAgentUpdate,
-  type ContextAgentCardDetailsResult,
+  type ContextAgentGoalTaskAgentUpdate,
+  type ContextAgentGoalTaskDetailsResult,
   ContextAgentCommand,
   ContextAgentCommandError,
   ContextAgentCommandResult,
@@ -23,13 +23,13 @@ const state = vi.hoisted(() => ({
   driver: "contextAgent",
   board: null as ContextAgentBoardUpdate,
   subscribed: [] as unknown[],
-  transcripts: {} as Record<string, ContextAgentCardAgentUpdate>,
+  transcripts: {} as Record<string, ContextAgentGoalTaskAgentUpdate>,
   transcriptLimits: [] as number[],
   canOperate: true,
   commands: [] as unknown[],
   /** A refusal the next command gets, instead of its result. */
   refusal: null as ContextAgentCommandError["reason"] | null,
-  cardDetails: {} as Record<string, ContextAgentCardDetailsResult>,
+  goalTaskDetails: {} as Record<string, ContextAgentGoalTaskDetailsResult>,
 }));
 
 vi.mock(import("../../state/entities"), () => ({
@@ -56,11 +56,11 @@ vi.mock(import("../../state/contextAgentBoard"), () => ({
       state.subscribed.push(target);
       return target;
     }) as never,
-    cardAgent: ((target: { readonly input: { readonly limit: number } }) => {
+    goalTaskAgent: ((target: { readonly input: { readonly limit: number } }) => {
       state.transcriptLimits.push(target.input.limit);
       return target;
     }) as never,
-    card: ((target: unknown) => target) as never,
+    goalTask: ((target: unknown) => target) as never,
     attention: ((target: unknown) => target) as never,
     command: {} as never,
   },
@@ -68,18 +68,20 @@ vi.mock(import("../../state/contextAgentBoard"), () => ({
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((
-    target: { readonly input: { readonly subagentId?: string; readonly cardId?: string } } | null,
+    target: {
+      readonly input: { readonly subagentId?: string; readonly goalTaskId?: string };
+    } | null,
   ) => {
     const subagentId = target?.input.subagentId;
-    const cardId = target?.input.cardId;
+    const goalTaskId = target?.input.goalTaskId;
     return {
       data:
         target === null
           ? null
           : subagentId !== undefined
             ? (state.transcripts[subagentId] ?? null)
-            : cardId !== undefined
-              ? (state.cardDetails[cardId] ?? null)
+            : goalTaskId !== undefined
+              ? (state.goalTaskDetails[goalTaskId] ?? null)
               : state.board,
       isSuccess: target !== null,
       error: null,
@@ -102,15 +104,16 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
       }
       const results = ContextAgentCommandResult.cases;
       const result: ContextAgentCommandResult = ContextAgentCommand.match(value.input.command, {
-        SendCardAgentMessage: () => results.CardAgentMessageSent.make({ delivery: "queued" }),
+        SendGoalTaskAgentMessage: () =>
+          results.GoalTaskAgentMessageSent.make({ delivery: "queued" }),
         AnswerDeveloperDecision: () => results.DeveloperDecisionAnswered.make({}),
-        ApproveCard: () => results.CardApproved.make({}),
-        CancelCard: () => results.CardCancelled.make({ requested: false }),
+        ApproveGoalTask: () => results.GoalTaskApproved.make({}),
+        CancelGoalTask: () => results.GoalTaskCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartOrchestration: () => results.OrchestrationRestarted.make({}),
         RerunUnjudgedVerifications: () => results.UnjudgedVerificationsRerun.make({}),
-        HoldCard: () => results.CardHoldChanged.make({ held: true }),
-        ReleaseCard: () => results.CardHoldChanged.make({ held: false }),
+        SuspendGoalTask: () => results.GoalTaskSuspensionChanged.make({ suspended: true }),
+        ResumeGoalTask: () => results.GoalTaskSuspensionChanged.make({ suspended: false }),
         StartBoard: () => results.BoardStarted.make({}),
         ApproveWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "approved" }),
         ReopenWikiOverlay: () => results.WikiOverlayChanged.make({ overlayStatus: "draft" }),
@@ -133,11 +136,11 @@ import { render } from "../../../test/render";
 import { useClosedViewStore } from "../../closedViewStore";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { goalNowItem } from "../chat/ThreadActivityBanners";
-import { CardAgentView } from "./CardAgentView";
+import { GoalTaskAgentView } from "./GoalTaskAgentView";
 import { useGoalBoardOpener, useGoalBoardWaiting } from "./contextAgentThread";
 import { isContextAgentBoardSurface } from "./contextAgentSurface";
 import { GoalBoardView } from "./GoalBoardView";
-import { ThreadCardAgentsPanel } from "./ThreadCardAgentsPanel";
+import { ThreadGoalTaskAgentsPanel } from "./ThreadGoalTaskAgentsPanel";
 
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("thread");
@@ -151,24 +154,24 @@ const agent = (
   id,
   name: id,
   role,
-  cardId: role === "card" || role === "card_verify" ? "c1" : null,
-  cardTitle: role === "card" || role === "card_verify" ? "Write the parser" : null,
+  goalTaskId: role === "goal_task" || role === "goal_task_verify" ? "c1" : null,
+  goalTaskTitle: role === "goal_task" || role === "goal_task_verify" ? "Write the parser" : null,
   status,
   startedAt: "2026-12-06T10:00:00.000Z",
   endedAt: status === "running" ? null : "2026-12-06T10:05:00.000Z",
 });
 
-const boardCard = (
-  card: Pick<ContextAgentBoardCard, "id" | "number" | "title" | "status"> &
-    Partial<ContextAgentBoardCard>,
-): ContextAgentBoardCard => ({
-  held: false,
+const boardGoalTask = (
+  goalTask: Pick<ContextAgentGoalTask, "id" | "number" | "title" | "status"> &
+    Partial<ContextAgentGoalTask>,
+): ContextAgentGoalTask => ({
+  suspended: false,
   approval: null,
   failures: 0,
-  stop: null,
+  pendingReason: null,
   expectedResults: [],
   dependsOn: [],
-  ...card,
+  ...goalTask,
 });
 
 function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
@@ -182,10 +185,10 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
     sessionId: "session",
     goalInstanceId: "goal-1",
     agents: [
-      agent("verify", "card_verify", "running"),
-      agent("worker", "card", "running"),
+      agent("verify", "goal_task_verify", "running"),
+      agent("worker", "goal_task", "running"),
       agent("goal-verification", "goal_verify", "completed"),
-      agent("earlier", "card", "failed"),
+      agent("earlier", "goal_task", "failed"),
     ],
     board: {
       goal: { statement: "Ship the new parser", status: "active" },
@@ -199,9 +202,9 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
         { id: "O1", text: "The parser reads every fixture", state: "in_progress", summary: null },
         { id: "O2", text: "Errors name their line", state: "met", summary: "Checked 40 errors." },
       ],
-      cards: [
-        boardCard({ id: "c0", number: 1, title: "Read the grammar", status: "done" }),
-        boardCard({
+      goalTasks: [
+        boardGoalTask({ id: "c0", number: 1, title: "Read the grammar", status: "done" }),
+        boardGoalTask({
           id: "c1",
           number: 2,
           title: "Write the parser",
@@ -209,31 +212,41 @@ function setup(driver: string, { canOperate = true, hasOlder = false } = {}) {
           expectedResults: ["O1"],
           dependsOn: ["c0"],
         }),
-        boardCard({
+        boardGoalTask({
           id: "c2",
           number: 3,
           title: "Port the old tests",
           status: "developer_decision",
           failures: 3,
-          stop: { reason: "repeated_failure", failure: "verification", note: "Two tests fail." },
+          pendingReason: {
+            reason: "repeated_failure",
+            failure: "verification",
+            note: "Two tests fail.",
+          },
         }),
-        boardCard({
+        boardGoalTask({
           id: "c3",
           number: 4,
           title: "Rewrite billing",
           status: "backlog",
           approval: { review: { decision: "ask", reason: "It touches billing." } },
         }),
-        boardCard({ id: "c4", number: 5, title: "Write the docs", status: "backlog", held: true }),
+        boardGoalTask({
+          id: "c4",
+          number: 5,
+          title: "Write the docs",
+          status: "backlog",
+          suspended: true,
+        }),
       ],
     },
   };
-  state.cardDetails = {
+  state.goalTaskDetails = {
     c2: {
-      cardId: "c2",
+      goalTaskId: "c2",
       description: "Port the tests from v1.",
       acceptanceCriteria: ["Every old test passes"],
-      folder: { path: "/work/.worktrees/goal-1/c2", branch: "ctx/card/goal-1/c2" },
+      folder: { path: "/work/.worktrees/goal-1/c2", branch: "ctx/goal-task/goal-1/c2" },
     },
   };
   state.transcripts = Object.fromEntries(
@@ -276,7 +289,7 @@ function Panel() {
     </section>
   ) : (
     <section aria-label={surface.title} className="h-96">
-      <CardAgentView
+      <GoalTaskAgentView
         key={surface.id}
         environmentId={environmentId}
         threadId={threadId}
@@ -286,11 +299,11 @@ function Panel() {
   );
 }
 
-/** The Card agents block beside the thread's panel. */
+/** The Goal task agents block beside the thread's panel. */
 function ThreadWithPanel() {
   return (
     <>
-      <ThreadCardAgentsPanel environmentId={environmentId} threadId={threadId} />
+      <ThreadGoalTaskAgentsPanel environmentId={environmentId} threadId={threadId} />
       <Panel />
     </>
   );
@@ -321,20 +334,20 @@ function GoalLineWithPanel() {
   );
 }
 
-it("lists a context-agent thread's card agents, running ones apart from finished ones", async () => {
+it("lists a context-agent thread's Goal task agents, running ones apart from finished ones", async () => {
   setup("contextAgent");
   await using screen = await render(
-    <ThreadCardAgentsPanel environmentId={environmentId} threadId={threadId} />,
+    <ThreadGoalTaskAgentsPanel environmentId={environmentId} threadId={threadId} />,
   );
 
-  await expect.element(screen.getByText("Card agents · 2 running")).toBeVisible();
+  await expect.element(screen.getByText("Goal task agents · 2 running")).toBeVisible();
   const running = screen.getByRole("listitem");
-  // The card's own agent comes before the one verifying it.
+  // The Goal task's own agent comes before the one verifying it.
   await expect.element(running.nth(0)).toMatchTextContent(/^Write the parser/);
   await expect.element(running.nth(1)).toMatchTextContent(/^Verify Write the parser/);
   expect(running.all()).toHaveLength(2);
 
-  const finished = screen.getByRole("button", { name: /Finished card agents/ });
+  const finished = screen.getByRole("button", { name: /Finished Goal task agents/ });
   await expect.element(finished).toMatchTextContent("1 failed");
   await finished.click();
   await expect.element(screen.getByText("Goal verification")).toBeVisible();
@@ -344,7 +357,7 @@ it("lists a context-agent thread's card agents, running ones apart from finished
 it("stays hidden, and does not subscribe, for a thread of another provider", async () => {
   setup("claudeAgent");
   await using screen = await render(
-    <ThreadCardAgentsPanel environmentId={environmentId} threadId={threadId} />,
+    <ThreadGoalTaskAgentsPanel environmentId={environmentId} threadId={threadId} />,
   );
 
   expect(state.subscribed).toEqual([]);
@@ -360,7 +373,7 @@ it("opens an agent's conversation from its row and sends the agent a message", a
     selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, threadRef),
   ).toMatchObject({ kind: "context-agent", subagentId: "worker", title: "Write the parser" });
   const view = screen.getByRole("region", { name: "Write the parser" });
-  await expect.element(view.getByRole("heading", { name: "Card agent" })).toBeVisible();
+  await expect.element(view.getByRole("heading", { name: "Goal task agent" })).toBeVisible();
   await expect.element(view.getByText("Reading the grammar first.")).toBeVisible();
   await expect.element(view.getByText("read_file")).toBeVisible();
 
@@ -371,7 +384,7 @@ it("opens an agent's conversation from its row and sends the agent a message", a
   expect(state.commands).toEqual([
     {
       threadId,
-      command: ContextAgentCommand.cases.SendCardAgentMessage.make({
+      command: ContextAgentCommand.cases.SendGoalTaskAgentMessage.make({
         subagentId: "worker",
         text: "Use v2.",
       }),
@@ -383,7 +396,7 @@ it("opens an agent's conversation from its row and sends the agent a message", a
   await expect.element(view.getByRole("textbox")).toHaveValue("");
 
   // A verification that has ended takes no messages.
-  await screen.getByRole("button", { name: /Finished card agents/ }).click();
+  await screen.getByRole("button", { name: /Finished Goal task agents/ }).click();
   await screen.getByRole("button", { name: /^Goal verification/ }).click();
   const verification = screen.getByRole("region", { name: "Goal verification" });
   await expect
@@ -408,11 +421,11 @@ it("lets a read-only client read an agent's conversation and older messages, not
   await vi.waitFor(() => expect(state.transcriptLimits.at(-1)).toBe(100));
 });
 
-it("opens the Goal board from the Card agents block and lists its cards by where they stand", async () => {
+it("opens the Goal board from the Goal task agents block and lists its Goal tasks by where they stand", async () => {
   setup("contextAgent");
   await using screen = await render(<ThreadWithPanel />);
 
-  // The card waiting for approval is counted beside the action.
+  // The Goal task waiting for approval is counted beside the action.
   await screen.getByRole("button", { name: "Board 1 waiting" }).click();
   expect(
     selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, threadRef),
@@ -424,9 +437,9 @@ it("opens the Goal board from the Card agents block and lists its cards by where
   await expect.element(board.getByText(/^O1\s*The parser reads every fixture$/)).toBeVisible();
   await expect.element(board.getByText("Met: Checked 40 errors.")).toBeVisible();
 
-  // Cards that wait for a person come first; a card waiting for approval stands apart.
-  const groups = [...board.element().querySelectorAll("[data-card-group]")].map((group) =>
-    group.getAttribute("data-card-group"),
+  // Goal tasks that wait for a person come first; a Goal task waiting for approval stands apart.
+  const groups = [...board.element().querySelectorAll("[data-goal-task-group]")].map((group) =>
+    group.getAttribute("data-goal-task-group"),
   );
   expect(groups).toEqual(["developer_decision", "approval", "in_progress", "backlog", "done"]);
   const decision = board.getByRole("region", { name: "Needs a decision" });
@@ -436,16 +449,16 @@ it("opens the Goal board from the Card agents block and lists its cards by where
     .toMatchTextContent(/#4\s*Rewrite billing/);
   await expect
     .element(board.getByRole("region", { name: "Backlog" }))
-    .toMatchTextContent(/#5\s*Write the docs\s*On hold/);
+    .toMatchTextContent(/#5\s*Write the docs\s*Suspended/);
 
-  // Done cards start folded.
+  // Done Goal tasks start folded.
   const done = board.getByRole("region", { name: "Done" });
   expect(done.getByText("Read the grammar").all()).toHaveLength(0);
   await done.getByRole("button", { name: /Done/ }).click();
   await expect.element(done.getByText("Read the grammar")).toBeVisible();
 });
 
-it("opens the board from the Goal line, and a card to its details, task and agent", async () => {
+it("opens the board from the Goal line, and a Goal task to its details, task and agent", async () => {
   setup("contextAgent");
   await using screen = await render(<GoalLineWithPanel />);
 
@@ -480,7 +493,7 @@ it("offers no board on a thread of another provider", async () => {
   await using screen = await render(
     <>
       <GoalLineWithPanel />
-      <ThreadCardAgentsPanel environmentId={environmentId} threadId={threadId} />
+      <ThreadGoalTaskAgentsPanel environmentId={environmentId} threadId={threadId} />
     </>,
   );
 
@@ -491,7 +504,7 @@ it("offers no board on a thread of another provider", async () => {
   expect(state.subscribed).toEqual([]);
 });
 
-/** The board with a decision on a card, a merge decision, and an agent's tool call waiting. */
+/** The board with a decision on a Goal task, a merge decision, and an agent's tool call waiting. */
 function withWaits() {
   if (state.board === null) throw new Error("set up the board first");
   state.board = {
@@ -500,7 +513,7 @@ function withWaits() {
       {
         requestId: "r-c2",
         goalInstanceId: "goal-1",
-        cardId: "c2",
+        goalTaskId: "c2",
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
@@ -510,7 +523,7 @@ function withWaits() {
       {
         requestId: "r-merge",
         goalInstanceId: "goal-1",
-        cardId: "goal-merge",
+        goalTaskId: "goal-merge",
         factsSeq: 2,
         factsChanged: true,
         question: ContextAgentDeveloperDecisionQuestion.cases.ProtectedBranchMerge.make({
@@ -535,21 +548,21 @@ function withWaits() {
   };
 }
 
-it("answers a card's decision on its row and asks again when the facts changed", async () => {
+it("answers a Goal task's decision on its row and asks again when the facts changed", async () => {
   setup("contextAgent");
   withWaits();
   await using screen = await render(<GoalLineWithPanel />);
 
-  // Two decisions, a card waiting for approval and a tool call wait for the person.
+  // Two decisions, a Goal task waiting for approval and a tool call wait for the person.
   const goalLine = screen.getByRole("group", { name: "Goal line" });
   await expect.element(goalLine.getByText("4 waiting")).toBeVisible();
   await goalLine.getByRole("button", { name: "Board" }).click();
   const board = screen.getByRole("region", { name: "Board" });
 
-  // The decision shows on its card's row without opening the card.
+  // The decision shows on its Goal task's row without opening the Goal task.
   const decision = board
     .getByRole("region", { name: "Needs a decision" })
-    .getByRole("group", { name: "Every attempt of the card failed" });
+    .getByRole("group", { name: "Every attempt of the Goal task failed" });
   await expect.element(decision.getByText("It failed 3 times without finishing.")).toBeVisible();
   state.refusal = "facts_changed";
   await decision.getByRole("button", { name: "Try again" }).click();
@@ -558,14 +571,14 @@ it("answers a card's decision on its row and asks again when the facts changed",
       decision.getByText("The situation changed while you looked. Read it again and choose."),
     )
     .toBeVisible();
-  await decision.getByRole("button", { name: "Stop the card" }).click();
+  await decision.getByRole("button", { name: "Stop the Goal task" }).click();
   expect(state.commands).toEqual(
     (["requeue", "stop"] as const).map((choice) => ({
       threadId,
       command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
         requestId: "r-c2",
         goalInstanceId: "goal-1",
-        cardId: "c2",
+        goalTaskId: "c2",
         factsSeq: 1,
         kind: "RetryExhausted",
         choice,
@@ -573,7 +586,7 @@ it("answers a card's decision on its row and asks again when the facts changed",
     })),
   );
 
-  // A merge's decision has no card row: it waits in the section above the cards.
+  // A merge's decision has no Goal task row: it waits in the section above the Goal tasks.
   const waiting = board.getByRole("region", { name: "Waiting for you" });
   const merge = waiting.getByRole("group", {
     name: "The Goal would merge into a protected branch",
@@ -585,7 +598,7 @@ it("answers a card's decision on its row and asks again when the facts changed",
   expect(answered).toMatchObject({ requestId: "r-merge", factsSeq: 2, choice: "create_pr" });
 });
 
-it("approves and cancels a card, answers a tool call and restarts a stopped orchestration", async () => {
+it("approves and cancels a Goal task, answers a tool call and restarts a stopped orchestration", async () => {
   setup("contextAgent");
   withWaits();
   if (state.board?.board != null) {
@@ -602,7 +615,7 @@ it("approves and cancels a card, answers a tool call and restarts a stopped orch
     .element(approval.getByText("The reviewer asks you to decide: It touches billing."))
     .toBeVisible();
   await approval.getByRole("button", { name: "Approve" }).click();
-  await approval.getByRole("button", { name: "Cancel card" }).click();
+  await approval.getByRole("button", { name: "Cancel Goal task" }).click();
 
   const call = board.getByRole("region", { name: "Waiting for you" }).getByRole("listitem");
   await expect.element(call).toMatchTextContent(/Write the parser\s*·\s*run_command/);
@@ -620,8 +633,8 @@ it("approves and cancels a card, answers a tool call and restarts a stopped orch
   await board.getByRole("button", { name: "Restart" }).click();
 
   expect(state.commands.map((input) => (input as { command: unknown }).command)).toEqual([
-    ContextAgentCommand.cases.ApproveCard.make({ cardId: "c3" }),
-    ContextAgentCommand.cases.CancelCard.make({ cardId: "c3" }),
+    ContextAgentCommand.cases.ApproveGoalTask.make({ goalTaskId: "c3" }),
+    ContextAgentCommand.cases.CancelGoalTask.make({ goalTaskId: "c3" }),
     ContextAgentCommand.cases.AnswerApproval.make({ approvalId: "call-1", approved: false }),
     ContextAgentCommand.cases.RestartOrchestration.make({}),
   ]);
@@ -639,7 +652,7 @@ it("shows a read-only client what waits, without the answers", async () => {
   const board = screen.getByRole("region", { name: "Board" });
   await expect.element(board.getByText("It failed 3 times without finishing.")).toBeVisible();
   await expect.element(board.getByText("pnpm install --offline")).toBeVisible();
-  for (const name of ["Try again", "Approve", "Cancel card", "Allow", "Deny", "Restart"]) {
+  for (const name of ["Try again", "Approve", "Cancel Goal task", "Allow", "Deny", "Restart"]) {
     expect(board.getByRole("button", { name, exact: true }).all()).toHaveLength(0);
   }
 });
@@ -653,7 +666,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
       {
         requestId: "r-spec",
         goalInstanceId: "goal-1",
-        cardId: "@goal",
+        goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
@@ -669,7 +682,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
       {
         requestId: "r-release",
         goalInstanceId: "goal-1",
-        cardId: "@goal",
+        goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
@@ -761,7 +774,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
           defaultChoiceId: "yes",
           defaultRationale: "Avoid silent corruption",
           affectedRuleIds: ["parser.strict"],
-          affectedCardIds: ["c1"],
+          affectedGoalTaskIds: ["c1"],
           answer: null,
         },
       ],
@@ -777,8 +790,8 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
           assumptionId: "a1",
           summary: "UTF-8 input only",
           rationale: "Standard JSON/source input",
-          cardId: "c1",
-          recordedBy: "card_agent",
+          goalTaskId: "c1",
+          recordedBy: "goal_task_agent",
           createdAt: "2026-12-06T10:14:00.000Z",
         },
       ],
@@ -787,7 +800,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
   };
 
   await using screen = await render(<ThreadWithPanel />);
-  // 1 approval card + 2 decisions + 1 Checkpoint 1 draft wiki spec = 4 waiting.
+  // 1 approval Goal task + 2 decisions + 1 Checkpoint 1 draft wiki spec = 4 waiting.
   await expect.element(screen.getByRole("button", { name: "Board 4 waiting" })).toBeVisible();
   await screen.getByRole("button", { name: /^Board/ }).click();
   const board = screen.getByRole("region", { name: "Board" });
@@ -855,7 +868,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
     ContextAgentCommand.cases.AnswerDeveloperDecision.make({
       requestId: "r-release",
       goalInstanceId: "goal-1",
-      cardId: "@goal",
+      goalTaskId: "@goal",
       factsSeq: 1,
       kind: "PreReleaseReview",
       choice: "rework",
@@ -863,7 +876,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
   );
 });
 
-it("handles staged Start board, card hold toggles, short commitSha, and allHeld warning", async () => {
+it("handles staged Start board, suspend and resume buttons, short commitSha, and allGoalTasksSuspended warning", async () => {
   setup("contextAgent");
   const initialUpdate = state.board;
   const initialGoalBoard = initialUpdate?.board;
@@ -875,17 +888,29 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
     running: false,
     stageOnly: true,
     planStatus: "ready" as const,
-    allHeld: false,
-    cards: [
-      boardCard({
+    allGoalTasksSuspended: false,
+    goalTasks: [
+      boardGoalTask({
         id: "c0",
         number: 1,
         title: "Read the grammar",
         status: "done",
         commitSha: "abcdef1234567890",
       }),
-      boardCard({ id: "c4", number: 5, title: "Write the docs", status: "backlog", held: true }),
-      boardCard({ id: "c5", number: 6, title: "Add cli flags", status: "ready", held: false }),
+      boardGoalTask({
+        id: "c4",
+        number: 5,
+        title: "Write the docs",
+        status: "backlog",
+        suspended: true,
+      }),
+      boardGoalTask({
+        id: "c5",
+        number: 6,
+        title: "Add cli flags",
+        status: "ready",
+        suspended: false,
+      }),
     ],
   };
   state.board = {
@@ -908,15 +933,15 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
   await expect.element(stagedBoard.getByText("Commit abcdef12")).toBeVisible();
 
   await stagedBoard.getByRole("button", { name: /Add cli flags/ }).click();
-  await stagedBoard.getByRole("button", { name: "Put on hold" }).click();
+  await stagedBoard.getByRole("button", { name: "Suspend" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.HoldCard.make({ cardId: "c5" }),
+    ContextAgentCommand.cases.SuspendGoalTask.make({ goalTaskId: "c5" }),
   );
 
   await stagedBoard.getByRole("button", { name: /Write the docs/ }).click();
-  await stagedBoard.getByRole("button", { name: "Release hold" }).click();
+  await stagedBoard.getByRole("button", { name: "Resume" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.ReleaseCard.make({ cardId: "c4" }),
+    ContextAgentCommand.cases.ResumeGoalTask.make({ goalTaskId: "c4" }),
   );
 
   state.board = {
@@ -926,19 +951,23 @@ it("handles staged Start board, card hold toggles, short commitSha, and allHeld 
       running: true,
       stageOnly: false,
       planStatus: "executing",
-      allHeld: true,
+      allGoalTasksSuspended: true,
       unjudgedVerifications: 2,
     },
   };
-  await using heldScreen = await render(<ThreadWithPanel />);
-  const heldBoard = heldScreen.getByRole("region", { name: "Board" });
+  await using suspendedScreen = await render(<ThreadWithPanel />);
+  const suspendedBoard = suspendedScreen.getByRole("region", { name: "Board" });
   await expect
-    .element(heldBoard.getByText("All remaining cards are on hold: release a card to continue."))
+    .element(
+      suspendedBoard.getByText("All remaining Goal tasks are suspended: resume one to continue."),
+    )
     .toBeVisible();
   await expect
-    .element(heldBoard.getByText("2 verifications ended without a verdict and wait to run again."))
+    .element(
+      suspendedBoard.getByText("2 verifications ended without a verdict and wait to run again."),
+    )
     .toBeVisible();
-  await heldBoard.getByRole("button", { name: "Verify again" }).click();
+  await suspendedBoard.getByRole("button", { name: "Verify again" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
     ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
   );

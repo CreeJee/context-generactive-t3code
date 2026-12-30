@@ -12,7 +12,7 @@ import { followAgentRun } from "./agentRun.ts";
 const target = {
   appUrl: "http://engine.test/",
   sessionId: "session-1",
-  subagentId: "card-c1-g1",
+  subagentId: "goal-task-c1-g1",
   runId: "run-1",
 };
 
@@ -102,7 +102,7 @@ describe("followAgentRun", () => {
       });
       // The log ended with the run: it is not asked for again.
       assert.deepEqual(yield* Ref.get(engine.asked), [
-        "/api/sessions/session-1/subagents/card-c1-g1/runs/run-1/events?-1",
+        "/api/sessions/session-1/subagents/goal-task-c1-g1/runs/run-1/events?-1",
       ]);
     }),
   );

@@ -19,15 +19,15 @@ export function createContextAgentBoardEnvironmentAtoms<R, E>(
       idleTtlMs: 0,
     }),
     // One board agent's newest messages while its view is mounted.
-    cardAgent: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:context-agent:card-agent",
-      tag: CONTEXT_AGENT_WS_METHODS.subscribeCardAgent,
+    goalTaskAgent: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:context-agent:goal-task-agent",
+      tag: CONTEXT_AGENT_WS_METHODS.subscribeGoalTaskAgent,
       idleTtlMs: 0,
     }),
-    // One card's task and folder, read again each time a person opens the card.
-    card: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:context-agent:card",
-      tag: CONTEXT_AGENT_WS_METHODS.readCard,
+    // One Goal task's details and folder, read again each time a person opens the Goal task.
+    goalTask: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:context-agent:goal-task",
+      tag: CONTEXT_AGENT_WS_METHODS.readGoalTask,
       staleTimeMs: 0,
     }),
     // Each context-agent Goal of the environment that starts waiting for the user, while the app

@@ -209,7 +209,7 @@ function AppSettingsPage(props: {
   return app === null ? null : props.children(app);
 }
 
-/** How the app runs Goals: how many cards at once, which project first, and each role's model. */
+/** How the app runs Goals: how many Goal tasks at once, which project first, and each role's model. */
 export function ContextAgentGoalsPage() {
   return (
     <AppSettingsPage>
@@ -368,7 +368,7 @@ function ConcurrencyRow(props: {
     if (
       await props.controls.run(
         ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: value }),
-        gt`Could not change how many cards run at once`,
+        gt`Could not change how many Goal tasks run at once`,
       )
     )
       setDraft(null);
@@ -376,7 +376,7 @@ function ConcurrencyRow(props: {
   return (
     <SettingsRow
       {...searchable("context-agent-concurrency")}
-      description={gt`Cards from every Goal together run at most this many at once. Saving applies at once, and running cards keep going. Free slots go by the project order below, then by each board's thread order.`}
+      description={gt`Goal tasks from every Goal together run at most this many at once. Saving applies at once, and running Goal tasks keep going. Free slots go by the project order below, then by each board's thread order.`}
       status={m(concurrencyLabel(props.goals))}
       control={
         <form
@@ -392,7 +392,7 @@ function ConcurrencyRow(props: {
             className="w-20"
             min={1}
             max={concurrencyLimit}
-            aria-label={gt`Cards at once`}
+            aria-label={gt`Goal tasks at once`}
             value={shown}
             disabled={props.controls.disabled}
             onValueChange={setDraft}
@@ -434,7 +434,7 @@ function ProjectOrderRow(props: {
   return (
     <SettingsRow
       {...searchable("context-agent-project-order")}
-      description={gt`Cards of a project higher up run first. Within a project, the board's thread order decides.`}
+      description={gt`Goal tasks of a project higher up run first. Within a project, the board's thread order decides.`}
     >
       {ordered.length === 0 ? (
         <p className="pb-2 text-xs text-muted-foreground">

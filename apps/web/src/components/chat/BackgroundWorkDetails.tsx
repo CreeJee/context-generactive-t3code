@@ -142,14 +142,14 @@ function PendingSubagentRow({
   title,
   action,
   onOpenThread,
-  onOpenCardAgent,
+  onOpenGoalTaskAgent,
 }: {
   environmentId: EnvironmentId;
   childThreadId: ThreadId | null | undefined;
   title: string;
   action: React.ReactNode;
   onOpenThread: ComponentProps<typeof SubagentTurnItemLink>["onOpenThread"];
-  onOpenCardAgent?: (() => void) | undefined;
+  onOpenGoalTaskAgent?: (() => void) | undefined;
 }) {
   const m = useMessages();
   const trigger = useSideThreadTrigger();
@@ -165,8 +165,8 @@ function PendingSubagentRow({
         ? trigger((intent) => {
             onOpenThread(childThreadId, undefined, intent);
           })
-        : onOpenCardAgent
-          ? { onClick: onOpenCardAgent }
+        : onOpenGoalTaskAgent
+          ? { onClick: onOpenGoalTaskAgent }
           : { render: <div /> })}
     >
       <span
@@ -311,7 +311,7 @@ function BackgroundWorkDetailsContent(
                     title={title}
                     action={action}
                     onOpenThread={props.onOpenThread}
-                    onOpenCardAgent={
+                    onOpenGoalTaskAgent={
                       isContextAgent && !childThreadId
                         ? () =>
                             useRightPanelStore.getState().openContextAgent(parentRef, {
