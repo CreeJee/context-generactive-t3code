@@ -39,6 +39,22 @@ const OWN_SCREEN_WORDS = [
     english: /\bGoal checkpoints?\b/iu,
     korean: /Goal 체크포인트/u,
   },
+  {
+    pair: "Goal Task Merge = Goal 태스크 병합",
+    english: /\bGoal task merge\b/iu,
+    korean: /Goal 태스크 병합/u,
+  },
+  { pair: "Goal Merge = Goal 병합", english: /\bGoal merge\b/iu, korean: /Goal 병합/u },
+  {
+    pair: "Goal Branch = Goal 브랜치",
+    english: /\bGoal(?:['’]s)? branch(?:es)?\b/iu,
+    korean: /Goal 브랜치/u,
+  },
+  {
+    pair: "Goal Target Branch = Goal 대상 브랜치",
+    english: /\bGoal(?:['’]s)? target branch(?:es)?\b/iu,
+    korean: /Goal 대상 브랜치/u,
+  },
   { pair: "Goal task = Goal 태스크", english: /\bGoal tasks?\b/iu, korean: /Goal 태스크/u },
   { pair: "Board = 보드", english: /\bboards?\b/iu, korean: /보드/u },
   {

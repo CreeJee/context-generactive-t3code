@@ -153,7 +153,7 @@ export const ContextAgentGoalTask = Schema.Struct({
   failures: NonNegativeInt,
   /** Why the board stopped or delayed it; null while nothing does. */
   pendingReason: ForwardCompatibleNullable(ContextAgentGoalTaskPending),
-  /** The commit the Goal task landed on the Goal branch as; null before integration or on older servers. */
+  /** The commit the Goal task landed on the Goal branch as; null before the Goal task merge or on older servers. */
   commitSha: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The Goal's expected results it serves, by id. */
   expectedResults: Schema.Array(Schema.String),
@@ -193,7 +193,7 @@ export const ContextAgentGoalStatus = Schema.Literals([
 ]);
 export type ContextAgentGoalStatus = typeof ContextAgentGoalStatus.Type;
 
-/** Where the Goal's merge into its target branch stands, in the engine's words. */
+/** Progress of the Goal merge into the Goal target branch, in the engine's words. */
 export const ContextAgentGoalMergeState = Schema.Literals([
   "resolving_conflict",
   "verifying",
@@ -270,7 +270,7 @@ export type ContextAgentDeveloperDecisionKind = typeof ContextAgentDeveloperDeci
 
 /** What a Goal task's decision asks, with the facts the engine saw. File lists are cut short. */
 export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
-  /** Taking the Goal task into the Goal branch kept conflicting in these files. */
+  /** A Goal task merge conflict. The engine sends the existing IntegrationConflict tag. */
   Schema.TaggedStruct("IntegrationConflict", { files: Schema.Array(Schema.String) }),
   /** The planner could not tell how a change of the Goal affects the Goal task. */
   Schema.TaggedStruct("ImpactUnclear", { fromGoalVersion: Schema.Int, toGoalVersion: Schema.Int }),
