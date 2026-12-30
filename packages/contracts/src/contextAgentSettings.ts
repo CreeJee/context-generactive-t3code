@@ -33,8 +33,8 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   searchProjectMemory: "contextAgent.searchProjectMemory",
   readMemoryEvidence: "contextAgent.readMemoryEvidence",
   answerProjectDomainQuestion: "contextAgent.answerProjectDomainQuestion",
-  readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
-  runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
+  readProjectMemoryBatches: "contextAgent.readProjectMemoryBatches",
+  runProjectMemoryBatch: "contextAgent.runProjectMemoryBatch",
   editProjectVocabulary: "contextAgent.editProjectVocabulary",
 } as const;
 
@@ -390,7 +390,7 @@ export const ContextAgentWebGpuCheck = Schema.TaggedUnion({
 });
 export type ContextAgentWebGpuCheck = typeof ContextAgentWebGpuCheck.Type;
 
-/** The app's automatic check of memory links that earlier versions left wrong. */
+/** The app's automatic check of memory edges that earlier versions left wrong. */
 export const ContextAgentMemoryRepair = Schema.Struct({
   status: Schema.Literals(["pending", "running", "completed", "failed"]),
   repairedLinks: Schema.Int,
@@ -448,8 +448,8 @@ export const ContextAgentImportedSource = Schema.Struct({
   root: Schema.String,
   transcripts: Schema.Int,
   migrated: Schema.Int,
-  /** Memory entries the import wrote. */
-  memoryEntries: Schema.Int,
+  /** Memory nodes the import wrote. */
+  memoryNodes: Schema.Int,
   failed: Schema.Int,
 });
 export type ContextAgentImportedSource = typeof ContextAgentImportedSource.Type;
@@ -771,7 +771,7 @@ export const ContextAgentImprovementScanInput = Schema.Struct({
 export type ContextAgentImprovementScanInput = typeof ContextAgentImprovementScanInput.Type;
 
 export const ContextAgentChallengedProvenance = Schema.Struct({
-  memoryEntryId: Schema.String,
+  memoryNodeId: Schema.String,
   appliedCount: Schema.Int,
   unconfirmedCount: Schema.Int,
   latestReason: Schema.NullOr(Schema.String),
@@ -868,7 +868,7 @@ export const ContextAgentTopicSummary = Schema.Struct({
 });
 export type ContextAgentTopicSummary = typeof ContextAgentTopicSummary.Type;
 
-export const ContextAgentMemoryEntryKind = Schema.Literals([
+export const ContextAgentMemoryNodeKind = Schema.Literals([
   "user",
   "assistant",
   "tool_call",
@@ -878,16 +878,16 @@ export const ContextAgentMemoryEntryKind = Schema.Literals([
   "note",
   "plan",
 ]);
-export type ContextAgentMemoryEntryKind = typeof ContextAgentMemoryEntryKind.Type;
+export type ContextAgentMemoryNodeKind = typeof ContextAgentMemoryNodeKind.Type;
 
 export const ContextAgentMemorySearchItem = Schema.Struct({
-  memoryEntryId: Schema.String,
+  memoryNodeId: Schema.String,
   projectId: Schema.String,
   projectName: Schema.String,
   fromOtherProject: Schema.Boolean,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
-  kind: ContextAgentMemoryEntryKind,
+  kind: ContextAgentMemoryNodeKind,
   isNote: Schema.Boolean,
   createdAt: Schema.String,
   snippet: Schema.String,
@@ -938,7 +938,7 @@ export const ContextAgentSearchProjectMemoryInput = Schema.Struct({
 });
 export type ContextAgentSearchProjectMemoryInput = typeof ContextAgentSearchProjectMemoryInput.Type;
 
-export const ContextAgentKnowledgeJobFailure = Schema.Literals([
+export const ContextAgentMemoryBatchFailure = Schema.Literals([
   "storage",
   "embedding",
   "modelUnavailable",
@@ -946,9 +946,9 @@ export const ContextAgentKnowledgeJobFailure = Schema.Literals([
   "internal",
   "other",
 ]);
-export type ContextAgentKnowledgeJobFailure = typeof ContextAgentKnowledgeJobFailure.Type;
+export type ContextAgentMemoryBatchFailure = typeof ContextAgentMemoryBatchFailure.Type;
 
-export const ContextAgentKnowledgeCoverage = Schema.Struct({
+export const ContextAgentMemoryCoverage = Schema.Struct({
   eligibleStatements: Schema.Int,
   trackedStatements: Schema.Int,
   pendingStatements: Schema.Int,
@@ -956,9 +956,9 @@ export const ContextAgentKnowledgeCoverage = Schema.Struct({
   failedStatements: Schema.Int,
   unembeddedEntries: Schema.Int,
 });
-export type ContextAgentKnowledgeCoverage = typeof ContextAgentKnowledgeCoverage.Type;
+export type ContextAgentMemoryCoverage = typeof ContextAgentMemoryCoverage.Type;
 
-export const ContextAgentKnowledgeTrackingState = Schema.TaggedUnion({
+export const ContextAgentMemoryTrackingState = Schema.TaggedUnion({
   Idle: {},
   Running: {
     startedAt: Schema.String,
@@ -978,7 +978,7 @@ export const ContextAgentKnowledgeTrackingState = Schema.TaggedUnion({
     failedInRun: Schema.Int,
   },
   Failed: {
-    failure: ContextAgentKnowledgeJobFailure,
+    failure: ContextAgentMemoryBatchFailure,
     at: Schema.String,
     processed: Schema.Int,
   },
@@ -987,18 +987,18 @@ export const ContextAgentKnowledgeTrackingState = Schema.TaggedUnion({
     processed: Schema.Int,
   },
 });
-export type ContextAgentKnowledgeTrackingState = typeof ContextAgentKnowledgeTrackingState.Type;
+export type ContextAgentMemoryTrackingState = typeof ContextAgentMemoryTrackingState.Type;
 
-export const ContextAgentWikiProposalJobAdded = Schema.Struct({
+export const ContextAgentWikiDraftingAdded = Schema.Struct({
   domainPages: Schema.Int,
   domainRules: Schema.Int,
   knowledgeArticles: Schema.Int,
   adrs: Schema.Int,
   vocabularyEntries: Schema.Int,
 });
-export type ContextAgentWikiProposalJobAdded = typeof ContextAgentWikiProposalJobAdded.Type;
+export type ContextAgentWikiDraftingAdded = typeof ContextAgentWikiDraftingAdded.Type;
 
-export const ContextAgentWikiProposalJobState = Schema.TaggedUnion({
+export const ContextAgentWikiDraftingState = Schema.TaggedUnion({
   Idle: {},
   Running: {
     startedAt: Schema.String,
@@ -1011,20 +1011,20 @@ export const ContextAgentWikiProposalJobState = Schema.TaggedUnion({
     startedAt: Schema.String,
     completedAt: Schema.String,
     clustersProcessed: Schema.Int,
-    added: ContextAgentWikiProposalJobAdded,
+    added: ContextAgentWikiDraftingAdded,
     skippedImpure: Schema.Int,
     skippedWithoutUserStatement: Schema.Int,
     skippedNonReusableKnowledge: Schema.Int,
   },
   Failed: {
-    failure: ContextAgentKnowledgeJobFailure,
+    failure: ContextAgentMemoryBatchFailure,
     at: Schema.String,
   },
   Stopped: {
     at: Schema.String,
   },
 });
-export type ContextAgentWikiProposalJobState = typeof ContextAgentWikiProposalJobState.Type;
+export type ContextAgentWikiDraftingState = typeof ContextAgentWikiDraftingState.Type;
 
 export const ContextAgentWikiProposal = Schema.Struct({
   proposalId: Schema.String,
@@ -1033,23 +1033,23 @@ export const ContextAgentWikiProposal = Schema.Struct({
 });
 export type ContextAgentWikiProposal = typeof ContextAgentWikiProposal.Type;
 
-export const ContextAgentProjectKnowledgeJobsData = Schema.Struct({
+export const ContextAgentProjectMemoryBatchesData = Schema.Struct({
   projectId: Schema.String,
-  coverage: ContextAgentKnowledgeCoverage,
-  tracking: ContextAgentKnowledgeTrackingState,
-  wikiProposalJob: ContextAgentWikiProposalJobState,
+  coverage: ContextAgentMemoryCoverage,
+  tracking: ContextAgentMemoryTrackingState,
+  wikiDrafting: ContextAgentWikiDraftingState,
   pendingWikiProposals: Schema.Array(ContextAgentWikiProposal),
 });
-export type ContextAgentProjectKnowledgeJobsData = typeof ContextAgentProjectKnowledgeJobsData.Type;
+export type ContextAgentProjectMemoryBatchesData = typeof ContextAgentProjectMemoryBatchesData.Type;
 
-export const ContextAgentProjectKnowledgeJobsResult = Schema.TaggedUnion({
-  Available: { jobs: ContextAgentProjectKnowledgeJobsData },
+export const ContextAgentProjectMemoryBatchesResult = Schema.TaggedUnion({
+  Available: { jobs: ContextAgentProjectMemoryBatchesData },
   Unsupported: {},
 });
-export type ContextAgentProjectKnowledgeJobsResult =
-  typeof ContextAgentProjectKnowledgeJobsResult.Type;
+export type ContextAgentProjectMemoryBatchesResult =
+  typeof ContextAgentProjectMemoryBatchesResult.Type;
 
-export const ContextAgentProjectKnowledgeJobCommand = Schema.TaggedUnion({
+export const ContextAgentProjectMemoryBatchCommand = Schema.TaggedUnion({
   StartTracking: { retryFailed: Schema.optionalKey(Schema.Boolean) },
   StopTracking: {},
   StartWiki: {},
@@ -1057,23 +1057,23 @@ export const ContextAgentProjectKnowledgeJobCommand = Schema.TaggedUnion({
   ApproveWikiProposal: { proposalId: Schema.String },
   DiscardWikiProposal: { proposalId: Schema.String },
 });
-export type ContextAgentProjectKnowledgeJobCommand =
-  typeof ContextAgentProjectKnowledgeJobCommand.Type;
+export type ContextAgentProjectMemoryBatchCommand =
+  typeof ContextAgentProjectMemoryBatchCommand.Type;
 
-export const ContextAgentReadProjectKnowledgeJobsInput = Schema.Struct({
+export const ContextAgentReadProjectMemoryBatchesInput = Schema.Struct({
   instanceId: ProviderInstanceId,
   projectId: Schema.String,
 });
-export type ContextAgentReadProjectKnowledgeJobsInput =
-  typeof ContextAgentReadProjectKnowledgeJobsInput.Type;
+export type ContextAgentReadProjectMemoryBatchesInput =
+  typeof ContextAgentReadProjectMemoryBatchesInput.Type;
 
-export const ContextAgentRunProjectKnowledgeJobInput = Schema.Struct({
+export const ContextAgentRunProjectMemoryBatchInput = Schema.Struct({
   instanceId: ProviderInstanceId,
   projectId: Schema.String,
-  command: ContextAgentProjectKnowledgeJobCommand,
+  command: ContextAgentProjectMemoryBatchCommand,
 });
-export type ContextAgentRunProjectKnowledgeJobInput =
-  typeof ContextAgentRunProjectKnowledgeJobInput.Type;
+export type ContextAgentRunProjectMemoryBatchInput =
+  typeof ContextAgentRunProjectMemoryBatchInput.Type;
 
 /**
  * What the user changes in a project's vocabulary. `replaces` is the entry's koreanName before the
@@ -1110,7 +1110,7 @@ export type ContextAgentEditProjectVocabularyResult =
 
 export const ContextAgentMemoryExcerpt = Schema.Struct({
   id: Schema.String,
-  kind: ContextAgentMemoryEntryKind,
+  kind: ContextAgentMemoryNodeKind,
   projectId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   recordedAt: Schema.String,
@@ -1122,7 +1122,7 @@ export type ContextAgentMemoryExcerpt = typeof ContextAgentMemoryExcerpt.Type;
 
 export const ContextAgentMemoryTraceEntry = Schema.Struct({
   id: Schema.String,
-  kind: ContextAgentMemoryEntryKind,
+  kind: ContextAgentMemoryNodeKind,
   projectId: Schema.String,
   createdAt: Schema.String,
   snippet: Schema.String,
@@ -1130,8 +1130,8 @@ export const ContextAgentMemoryTraceEntry = Schema.Struct({
 export type ContextAgentMemoryTraceEntry = typeof ContextAgentMemoryTraceEntry.Type;
 
 export const ContextAgentMemoryEvidenceData = Schema.Struct({
-  memoryEntryId: Schema.String,
-  kind: ContextAgentMemoryEntryKind,
+  memoryNodeId: Schema.String,
+  kind: ContextAgentMemoryNodeKind,
   createdAt: Schema.String,
   projectId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
@@ -1191,7 +1191,7 @@ export type ContextAgentMemoryEvidenceResult = typeof ContextAgentMemoryEvidence
 export const ContextAgentReadMemoryEvidenceInput = Schema.Struct({
   instanceId: ProviderInstanceId,
   projectId: Schema.String,
-  memoryEntryId: Schema.String,
+  memoryNodeId: Schema.String,
   offset: Schema.optionalKey(Schema.Int),
   crossProject: Schema.optionalKey(Schema.Boolean),
 });

@@ -5199,10 +5199,10 @@ const layerWsRpc = (
             contextAgentEngineSettings.readMemoryEvidence(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: (input) =>
             contextAgentEngineSettings.answerProjectDomainQuestion(input),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: (input) =>
-            contextAgentEngineSettings.readProjectKnowledgeJobs(input),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: (input) =>
-            contextAgentEngineSettings.runProjectKnowledgeJob(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectMemoryBatches]: (input) =>
+            contextAgentEngineSettings.readProjectMemoryBatches(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectMemoryBatch]: (input) =>
+            contextAgentEngineSettings.runProjectMemoryBatch(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary]: (input) =>
             contextAgentEngineSettings.editProjectVocabulary(input),
         });

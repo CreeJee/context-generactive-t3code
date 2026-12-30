@@ -375,8 +375,8 @@ function MemoryRepairRow(props: { readonly repair: ContextAgentMemoryRepair }) {
   if (status === null) return null;
   return (
     <SettingsRow
-      title={gt`Memory link check`}
-      description={gt`Checks the memory links earlier versions left wrong. Statements and sound vectors are kept, and corrections stay as they are.`}
+      title={gt`Memory edge check`}
+      description={gt`Checks the memory edges earlier versions left wrong. Statements and sound vectors are kept, and corrections stay as they are.`}
       status={m(status)}
     />
   );

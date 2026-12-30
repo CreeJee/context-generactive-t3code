@@ -41,11 +41,10 @@ const EngineWikiProvenance = readAs(
   Schema.Struct({
     ...ContextAgentWikiProvenance.fields,
     quote: NoteText,
-    memoryEntryId: AbsentAsNull(Schema.String),
-  }),
+    memoryNodeId: AbsentAsNull(Schema.String),
+  }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
   Schema.toType(ContextAgentWikiProvenance),
-  ({ memoryEntryId, ...source }) =>
-    memoryEntryId === null ? source : { ...source, memoryEntryId },
+  ({ memoryNodeId, ...source }) => (memoryNodeId === null ? source : { ...source, memoryNodeId }),
 );
 
 const EngineDomainRule = Schema.Struct({

@@ -295,7 +295,7 @@ describe("context-agent engine settings", () => {
               root: "/Users/me/.claude/projects",
               transcripts: 742,
               migrated: 698,
-              memoryEntries: 245933,
+              memoryNodes: 245933,
               failed: 2,
             },
             {
@@ -303,7 +303,7 @@ describe("context-agent engine settings", () => {
               root: "/Users/me/.codex/sessions",
               transcripts: 40,
               migrated: 40,
-              memoryEntries: 9120,
+              memoryNodes: 9120,
               failed: 0,
             },
           ],

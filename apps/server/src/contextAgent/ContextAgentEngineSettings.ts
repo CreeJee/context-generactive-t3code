@@ -10,13 +10,13 @@ import {
   type ContextAgentImprovements,
   type ContextAgentMemoryEvidenceResult,
   type ContextAgentProjectMemoryResult,
-  type ContextAgentProjectKnowledgeJobsResult,
+  type ContextAgentProjectMemoryBatchesResult,
   type ContextAgentProjectWikiResult,
   type ContextAgentReadImprovementsInput,
   type ContextAgentReadMemoryEvidenceInput,
-  type ContextAgentReadProjectKnowledgeJobsInput,
+  type ContextAgentReadProjectMemoryBatchesInput,
   type ContextAgentReadProjectWikiInput,
-  type ContextAgentRunProjectKnowledgeJobInput,
+  type ContextAgentRunProjectMemoryBatchInput,
   type ContextAgentSearchProjectMemoryInput,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -27,11 +27,11 @@ import {
   makeContextAgentLiveEngineSettings,
   readImprovements,
   readMemoryEvidence,
-  readProjectKnowledgeJobs,
+  readProjectMemoryBatches,
   readProjectWiki,
   runContextAgentEngineSettingsCommand,
   runImprovementScan,
-  runProjectKnowledgeJob,
+  runProjectMemoryBatch,
   searchProjectMemory,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
@@ -84,12 +84,12 @@ export class ContextAgentEngineSettings extends Context.Service<
       ContextAgentAnswerProjectDomainQuestionResult,
       ContextAgentEngineSettingsError
     >;
-    readonly readProjectKnowledgeJobs: (
-      input: ContextAgentReadProjectKnowledgeJobsInput,
-    ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentEngineSettingsError>;
-    readonly runProjectKnowledgeJob: (
-      input: ContextAgentRunProjectKnowledgeJobInput,
-    ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentEngineSettingsError>;
+    readonly readProjectMemoryBatches: (
+      input: ContextAgentReadProjectMemoryBatchesInput,
+    ) => Effect.Effect<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError>;
+    readonly runProjectMemoryBatch: (
+      input: ContextAgentRunProjectMemoryBatchInput,
+    ) => Effect.Effect<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError>;
     readonly editProjectVocabulary: (
       input: ContextAgentEditProjectVocabularyInput,
     ) => Effect.Effect<ContextAgentEditProjectVocabularyResult, ContextAgentEngineSettingsError>;
@@ -158,8 +158,8 @@ const make = Effect.gen(function* () {
     searchProjectMemory: inApp("searchProjectMemory", searchProjectMemory),
     readMemoryEvidence: inApp("readMemoryEvidence", readMemoryEvidence),
     answerProjectDomainQuestion: inApp("answerProjectDomainQuestion", answerProjectDomainQuestion),
-    readProjectKnowledgeJobs: inApp("readProjectKnowledgeJobs", readProjectKnowledgeJobs),
-    runProjectKnowledgeJob: inApp("runProjectKnowledgeJob", runProjectKnowledgeJob),
+    readProjectMemoryBatches: inApp("readProjectMemoryBatches", readProjectMemoryBatches),
+    runProjectMemoryBatch: inApp("runProjectMemoryBatch", runProjectMemoryBatch),
     editProjectVocabulary: inApp("editProjectVocabulary", editProjectVocabulary),
   });
 });

@@ -571,9 +571,9 @@ import {
   ContextAgentEditProjectVocabularyResult,
   ContextAgentImprovementScanInput,
   ContextAgentImprovements,
-  ContextAgentProjectKnowledgeJobsResult,
-  ContextAgentReadProjectKnowledgeJobsInput,
-  ContextAgentRunProjectKnowledgeJobInput,
+  ContextAgentProjectMemoryBatchesResult,
+  ContextAgentReadProjectMemoryBatchesInput,
+  ContextAgentRunProjectMemoryBatchInput,
   ContextAgentMemoryEvidenceResult,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
@@ -2733,20 +2733,20 @@ const WsContextAgentAnswerProjectDomainQuestionRpc = Rpc.make(
   },
 );
 
-const WsContextAgentReadProjectKnowledgeJobsRpc = Rpc.make(
-  CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs,
+const WsContextAgentReadProjectMemoryBatchesRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectMemoryBatches,
   {
-    payload: ContextAgentReadProjectKnowledgeJobsInput,
-    success: ContextAgentProjectKnowledgeJobsResult,
+    payload: ContextAgentReadProjectMemoryBatchesInput,
+    success: ContextAgentProjectMemoryBatchesResult,
     error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
 
-const WsContextAgentRunProjectKnowledgeJobRpc = Rpc.make(
-  CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob,
+const WsContextAgentRunProjectMemoryBatchRpc = Rpc.make(
+  CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectMemoryBatch,
   {
-    payload: ContextAgentRunProjectKnowledgeJobInput,
-    success: ContextAgentProjectKnowledgeJobsResult,
+    payload: ContextAgentRunProjectMemoryBatchInput,
+    success: ContextAgentProjectMemoryBatchesResult,
     error: Schema.Union([ContextAgentEngineSettingsError, EnvironmentAuthorizationError]),
   },
 );
@@ -3301,7 +3301,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsContextAgentSearchProjectMemoryRpc,
   WsContextAgentReadMemoryEvidenceRpc,
   WsContextAgentAnswerProjectDomainQuestionRpc,
-  WsContextAgentReadProjectKnowledgeJobsRpc,
-  WsContextAgentRunProjectKnowledgeJobRpc,
+  WsContextAgentReadProjectMemoryBatchesRpc,
+  WsContextAgentRunProjectMemoryBatchRpc,
   WsContextAgentEditProjectVocabularyRpc,
 ).middleware(RpcScopeAuthorization);

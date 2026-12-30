@@ -18,7 +18,7 @@ import { SheetScrollView } from "../../../components/ui/SheetScrollView";
 import { copyTextWithHaptic } from "../../../lib/copyTextWithHaptic";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../../state/query";
-import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget } from "./contextAgentMemoryBatches";
 import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 
 const isUnsupportedEvidence = ContextAgentMemoryEvidenceResult.guards.Unsupported;
@@ -27,20 +27,20 @@ const isNotFoundEvidence = ContextAgentMemoryEvidenceResult.guards.NotFound;
 /** The original text of one memory, what corrected it since, and what it came from. */
 export function ContextAgentMobileEvidenceSheet(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly memoryEntryId: string | null;
+  readonly memoryNodeId: string | null;
   readonly crossProject: boolean;
-  readonly onSelectEntry: (memoryEntryId: string | null) => void;
+  readonly onSelectNode: (memoryNodeId: string | null) => void;
 }) {
   const gt = useGT();
-  if (props.memoryEntryId === null) return null;
+  if (props.memoryNodeId === null) return null;
   return (
-    <Sheet title={gt`Evidence & trace`} onClose={() => props.onSelectEntry(null)}>
+    <Sheet title={gt`Evidence & trace`} onClose={() => props.onSelectNode(null)}>
       <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 16 }}>
         <Evidence
           target={props.target}
-          memoryEntryId={props.memoryEntryId}
+          memoryNodeId={props.memoryNodeId}
           crossProject={props.crossProject}
-          onSelectEntry={props.onSelectEntry}
+          onSelectNode={props.onSelectNode}
         />
       </SheetScrollView>
     </Sheet>
@@ -49,29 +49,29 @@ export function ContextAgentMobileEvidenceSheet(props: {
 
 function Evidence(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly memoryEntryId: string;
+  readonly memoryNodeId: string;
   readonly crossProject: boolean;
-  readonly onSelectEntry: (memoryEntryId: string) => void;
+  readonly onSelectNode: (memoryNodeId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { memoryEntryId, crossProject, onSelectEntry } = props;
+  const { memoryNodeId, crossProject, onSelectNode } = props;
   const { environmentId, instanceId, projectId } = props.target;
-  const [offsetByEntry, setOffsetByEntry] = useState<Readonly<Record<string, number>>>({});
+  const [offsetByNode, setOffsetByNode] = useState<Readonly<Record<string, number>>>({});
   const evidenceQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.memoryEvidence({
       environmentId,
       input: {
         instanceId,
         projectId,
-        memoryEntryId,
-        offset: offsetByEntry[memoryEntryId] ?? 0,
+        memoryNodeId,
+        offset: offsetByNode[memoryNodeId] ?? 0,
         crossProject,
       },
     }),
   );
-  const setEntryOffset = (id: string, nextOffset: number) => {
-    setOffsetByEntry((current) => ({ ...current, [id]: Math.max(0, nextOffset) }));
+  const setNodeOffset = (id: string, nextOffset: number) => {
+    setOffsetByNode((current) => ({ ...current, [id]: Math.max(0, nextOffset) }));
   };
 
   if (evidenceQuery.error !== null) {
@@ -97,7 +97,7 @@ function Evidence(props: {
   if (isNotFoundEvidence(evidenceQuery.data)) {
     return (
       <Text textRole="footnote" className="text-foreground-muted">
-        {gt`This memory entry was not found or is outside the selected search scope.`}
+        {gt`This memory node was not found or is outside the selected search scope.`}
       </Text>
     );
   }
@@ -114,7 +114,7 @@ function Evidence(props: {
       </View>
 
       <Text selectable textRole="caption" className="font-mono text-foreground-muted">
-        {detail.memoryEntryId}
+        {detail.memoryNodeId}
       </Text>
       <Text textRole="caption" className="text-foreground-muted">
         {gt`Recorded`}: {formatMobileTimestamp(detail.createdAt)} · {gt`Characters`}:{" "}
@@ -138,14 +138,14 @@ function Evidence(props: {
           size="compact"
           label={gt`Previous page`}
           disabled={detail.offset <= 0 || evidenceQuery.isPending}
-          onPress={() => setEntryOffset(detail.memoryEntryId, Math.max(0, detail.offset - 4_000))}
+          onPress={() => setNodeOffset(detail.memoryNodeId, Math.max(0, detail.offset - 4_000))}
         />
         <Button
           size="compact"
           label={gt`Next page`}
           disabled={!detail.hasMore || detail.nextOffset === null || evidenceQuery.isPending}
           onPress={() => {
-            if (detail.nextOffset !== null) setEntryOffset(detail.memoryEntryId, detail.nextOffset);
+            if (detail.nextOffset !== null) setNodeOffset(detail.memoryNodeId, detail.nextOffset);
           }}
         />
       </View>
@@ -194,7 +194,7 @@ function Evidence(props: {
               <Button
                 size="compact"
                 label={gt`Jump to correcting statement`}
-                onPress={() => onSelectEntry(entry.id)}
+                onPress={() => onSelectNode(entry.id)}
               />
             </View>
           ))}
@@ -229,7 +229,7 @@ function Evidence(props: {
               <Button
                 size="compact"
                 label={gt`Inspect node`}
-                onPress={() => onSelectEntry(entry.id)}
+                onPress={() => onSelectNode(entry.id)}
               />
             </View>
           ))}
@@ -245,7 +245,7 @@ function Evidence(props: {
             <Pressable
               key={step.id}
               accessibilityRole="button"
-              onPress={() => onSelectEntry(step.id)}
+              onPress={() => onSelectNode(step.id)}
               className="gap-1 rounded-xl border border-border-subtle bg-subtle p-2.5 active:opacity-70"
             >
               <View className="flex-row flex-wrap items-center gap-1.5">

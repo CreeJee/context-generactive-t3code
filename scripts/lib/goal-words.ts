@@ -28,6 +28,13 @@ const GOAL_WORDS = [
 /** Elsewhere `Verify` also means signing in or checking a download, which Korean words differently. */
 const OWN_SCREEN_WORDS = [
   ...GOAL_WORDS,
+  { pair: "Memory Node = 메모리 노드", english: /\bmemory nodes?\b/iu, korean: /메모리 노드/u },
+  { pair: "Memory Edge = 메모리 엣지", english: /\bmemory edges?\b/iu, korean: /메모리 엣지/u },
+  {
+    pair: "Memory Batch Wiki Drafting = 메모리 배치 위키 초안 작성",
+    english: /\bmemory batch wiki drafting\b/iu,
+    korean: /메모리 배치 위키 초안 작성/u,
+  },
   { pair: "Model role = 모델 역할", english: /\bmodel roles?\b/iu, korean: /모델 역할/u },
   {
     pair: "Goal model role = Goal 모델 역할",

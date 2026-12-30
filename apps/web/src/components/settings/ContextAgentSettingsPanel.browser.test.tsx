@@ -13,17 +13,17 @@ import {
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
   ContextAgentKagiSettings,
-  ContextAgentKnowledgeTrackingState,
+  ContextAgentMemoryTrackingState,
   ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentModelChoices,
-  ContextAgentProjectKnowledgeJobCommand,
-  ContextAgentProjectKnowledgeJobsResult,
+  ContextAgentProjectMemoryBatchCommand,
+  ContextAgentProjectMemoryBatchesResult,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
   ContextAgentWebGpuCheck,
-  ContextAgentWikiProposalJobState,
+  ContextAgentWikiDraftingState,
 } from "@t3tools/contracts/contextAgentSettings";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -43,7 +43,7 @@ const state = vi.hoisted(() => ({
   improvements: null as ContextAgentImprovements | null,
   projectWiki: null as ContextAgentProjectWikiResult | null,
   projectMemory: null as ContextAgentProjectMemoryResult | null,
-  projectKnowledgeJobs: null as ContextAgentProjectKnowledgeJobsResult | null,
+  projectMemoryBatches: null as ContextAgentProjectMemoryBatchesResult | null,
   memoryEvidence: null as ContextAgentMemoryEvidenceResult | null,
   projects: [] as ReadonlyArray<{
     readonly id: string;
@@ -73,10 +73,10 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
     improvementScan: "improvementScan",
     projectWiki: () => "projectWiki",
     projectMemory: () => "projectMemory",
-    projectKnowledgeJobs: () => "projectKnowledgeJobs",
+    projectMemoryBatches: () => "projectMemoryBatches",
     memoryEvidence: () => "memoryEvidence",
     answerProjectDomainQuestion: "answerProjectDomainQuestion",
-    runProjectKnowledgeJob: "runProjectKnowledgeJob",
+    runProjectMemoryBatch: "runProjectMemoryBatch",
     editProjectVocabulary: "editProjectVocabulary",
   } as never,
 }));
@@ -96,8 +96,8 @@ vi.mock(import("../../state/query"), async (original) => ({
                 ? state.projectWiki
                 : atom === "projectMemory"
                   ? state.projectMemory
-                  : atom === "projectKnowledgeJobs"
-                    ? state.projectKnowledgeJobs
+                  : atom === "projectMemoryBatches"
+                    ? state.projectMemoryBatches
                     : atom === "memoryEvidence"
                       ? state.memoryEvidence
                       : null;
@@ -273,7 +273,7 @@ const others: Omit<ContextAgentEngineSettings, "goals"> = {
         root: "/Users/me/.claude/projects",
         transcripts: 10,
         migrated: 9,
-        memoryEntries: 12000,
+        memoryNodes: 12000,
         failed: 1,
       },
     ],
@@ -500,7 +500,7 @@ describe("ContextAgentSettingsPanel", () => {
     await expect
       .element(
         screen.getByText(
-          "Found 10 conversations on this computer. Read 9 into 12,000 memory entries. 1 could not be read.",
+          "Found 10 conversations on this computer. Read 9 into 12,000 memory nodes. 1 could not be read.",
         ),
       )
       .toBeVisible();
@@ -781,7 +781,7 @@ describe("ContextAgentSettingsPanel", () => {
                 slug: "refund",
                 ruleId: "r1",
                 body: "Refunds settle within 7 days",
-                provenance: { source: "memory", quote: "7 days", memoryEntryId: "node-orig" },
+                provenance: { source: "memory", quote: "7 days", memoryNodeId: "node-orig" },
                 specAnchor: { specKind: "e2e", specRef: "refund.e2e" },
               },
             ],
@@ -835,7 +835,7 @@ describe("ContextAgentSettingsPanel", () => {
         ],
         challengedProvenance: [
           {
-            memoryEntryId: "node-orig",
+            memoryNodeId: "node-orig",
             appliedCount: 1,
             unconfirmedCount: 0,
             latestReason: "Updated window to 14 days",
@@ -880,7 +880,7 @@ describe("ContextAgentSettingsPanel", () => {
         markdownFiles: { "knowledge/card-cycle.md": "# Card settlement cycle" },
       },
     });
-    state.projectKnowledgeJobs = ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+    state.projectMemoryBatches = ContextAgentProjectMemoryBatchesResult.cases.Available.make({
       jobs: {
         projectId: "p1",
         coverage: {
@@ -891,8 +891,8 @@ describe("ContextAgentSettingsPanel", () => {
           failedStatements: 1,
           unembeddedEntries: 4,
         },
-        tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
-        wikiProposalJob: ContextAgentWikiProposalJobState.cases.Idle.make({}),
+        tracking: ContextAgentMemoryTrackingState.cases.Idle.make({}),
+        wikiDrafting: ContextAgentWikiDraftingState.cases.Idle.make({}),
         pendingWikiProposals: [
           { proposalId: "proposal-1", openedAt: "2026-12-19T00:00:00.000Z", entryCount: 3 },
         ],
@@ -900,7 +900,7 @@ describe("ContextAgentSettingsPanel", () => {
     });
     state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({
       detail: {
-        memoryEntryId: "node-orig",
+        memoryNodeId: "node-orig",
         kind: "user",
         createdAt: "2026-12-18T00:00:00.000Z",
         projectId: "p1",
@@ -954,7 +954,7 @@ describe("ContextAgentSettingsPanel", () => {
       expect.objectContaining({
         input: expect.objectContaining({
           projectId: "web",
-          command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+          command: ContextAgentProjectMemoryBatchCommand.cases.ApproveWikiProposal.make({
             proposalId: "proposal-1",
           }),
         }),
@@ -1022,7 +1022,7 @@ describe("ContextAgentSettingsPanel", () => {
         nextBeforeSeq: 100,
         items: [
           {
-            memoryEntryId: "node-note",
+            memoryNodeId: "node-note",
             projectId: "p1",
             projectName: "Project 1",
             fromOtherProject: false,
@@ -1042,7 +1042,7 @@ describe("ContextAgentSettingsPanel", () => {
         ],
       },
     });
-    state.projectKnowledgeJobs = ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+    state.projectMemoryBatches = ContextAgentProjectMemoryBatchesResult.cases.Available.make({
       jobs: {
         projectId: "p1",
         coverage: {
@@ -1053,8 +1053,8 @@ describe("ContextAgentSettingsPanel", () => {
           failedStatements: 1,
           unembeddedEntries: 4,
         },
-        tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
-        wikiProposalJob: ContextAgentWikiProposalJobState.cases.Idle.make({}),
+        tracking: ContextAgentMemoryTrackingState.cases.Idle.make({}),
+        wikiDrafting: ContextAgentWikiDraftingState.cases.Idle.make({}),
         pendingWikiProposals: [],
       },
     });
@@ -1067,7 +1067,7 @@ describe("ContextAgentSettingsPanel", () => {
       expect.objectContaining({
         input: expect.objectContaining({
           projectId: "web",
-          command: ContextAgentProjectKnowledgeJobCommand.cases.StartTracking.make({
+          command: ContextAgentProjectMemoryBatchCommand.cases.StartTracking.make({
             retryFailed: true,
           }),
         }),

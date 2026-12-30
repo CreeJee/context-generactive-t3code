@@ -27,7 +27,7 @@ import * as Dialog from "../../../components/ui/Dialog";
 import { Notice } from "../../../components/ui/Notice";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useAtomCommand } from "../../../state/use-atom-command";
-import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget } from "./contextAgentMemoryBatches";
 
 /**
  * The project's vocabulary, which every agent in the project reads. The user's changes are saved

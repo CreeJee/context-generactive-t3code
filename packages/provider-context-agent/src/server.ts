@@ -52,9 +52,9 @@ export {
   answerProjectDomainQuestion,
   editProjectVocabulary,
   readMemoryEvidence,
-  readProjectKnowledgeJobs,
+  readProjectMemoryBatches,
   readProjectWiki,
-  runProjectKnowledgeJob,
+  runProjectMemoryBatch,
   searchProjectMemory,
 } from "./server/settings/engineKnowledge.ts";
 export {

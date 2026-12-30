@@ -327,7 +327,7 @@ function MemoryRepairRow({ repair }: { readonly repair: ContextAgentMemoryRepair
   return (
     <View className="gap-0.5 border-t border-border-subtle px-4 py-3">
       <Text textRole="body" className="text-foreground">
-        {gt`Memory link check`}
+        {gt`Memory edge check`}
       </Text>
       <Text textRole="footnote" className="text-foreground-muted">
         {m(label)}

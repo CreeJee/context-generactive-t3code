@@ -29,7 +29,7 @@ import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Textarea } from "../ui/textarea";
-import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget } from "./contextAgentMemoryBatches";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 
 /**

@@ -392,7 +392,7 @@ export type ContextAgentWikiProvenanceSource = typeof ContextAgentWikiProvenance
 export const ContextAgentWikiProvenance = Schema.Struct({
   source: ContextAgentWikiProvenanceSource,
   quote: Schema.String,
-  memoryEntryId: Schema.optionalKey(Schema.String),
+  memoryNodeId: Schema.optionalKey(Schema.String),
 });
 export type ContextAgentWikiProvenance = typeof ContextAgentWikiProvenance.Type;
 

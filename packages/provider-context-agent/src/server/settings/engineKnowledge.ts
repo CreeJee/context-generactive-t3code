@@ -1,5 +1,5 @@
 /**
- * One project's wiki, vocabulary, memory and knowledge jobs over the context-agent engine's HTTP API,
+ * One project's wiki, vocabulary, memory and memory batches over the context-agent engine's HTTP API,
  * read into T3's contract with long texts cut. An app older than a route reads as `Unsupported`.
  *
  * @module provider-context-agent/server/settings/engineKnowledge
@@ -11,17 +11,17 @@ import {
   ContextAgentChallengedProvenance,
   type ContextAgentEditProjectVocabularyInput,
   type ContextAgentEditProjectVocabularyResult,
-  type ContextAgentKnowledgeJobFailure,
-  ContextAgentKnowledgeTrackingState,
+  type ContextAgentMemoryBatchFailure,
+  ContextAgentMemoryTrackingState,
   ContextAgentMemoryEvidenceData,
   ContextAgentMemoryEvidenceResult,
   ContextAgentMemoryExcerpt,
   ContextAgentMemorySearchItem,
   ContextAgentMemoryTraceEntry,
   ContextAgentProjectAgentAssumption,
-  ContextAgentProjectKnowledgeJobCommand,
-  ContextAgentProjectKnowledgeJobsData,
-  ContextAgentProjectKnowledgeJobsResult,
+  ContextAgentProjectMemoryBatchCommand,
+  ContextAgentProjectMemoryBatchesData,
+  ContextAgentProjectMemoryBatchesResult,
   ContextAgentProjectMemoryData,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectOverlaySummary,
@@ -30,13 +30,13 @@ import {
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
   type ContextAgentReadMemoryEvidenceInput,
-  type ContextAgentReadProjectKnowledgeJobsInput,
+  type ContextAgentReadProjectMemoryBatchesInput,
   type ContextAgentReadProjectWikiInput,
-  type ContextAgentRunProjectKnowledgeJobInput,
+  type ContextAgentRunProjectMemoryBatchInput,
   type ContextAgentSearchProjectMemoryInput,
   ContextAgentTopicSummary,
   ContextAgentVocabularyEntry,
-  ContextAgentWikiProposalJobState,
+  ContextAgentWikiDraftingState,
 } from "@t3tools/contracts/contextAgentSettings";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -98,7 +98,7 @@ const EngineProjectWiki = Schema.Struct({
       Schema.Struct({
         ...ContextAgentChallengedProvenance.fields,
         latestReason: Schema.NullOr(NoteText),
-      }),
+      }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
       100,
     ),
   ),
@@ -210,7 +210,7 @@ const EngineProjectMemory = Schema.Struct({
       supersededBy: ReadableItems(Schema.String, 20),
       unconfirmedChallenges: ReadableItems(Schema.String, 20),
       topics: ReadableItems(TitleText, 10),
-    }),
+    }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
     80,
   ),
 });
@@ -279,14 +279,14 @@ const EngineMemoryEvidence = Schema.Struct({
       20,
     ),
   }),
-});
+}).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" }));
 
 export const readMemoryEvidence = Effect.fn("EngineKnowledge.readMemoryEvidence")(function* (
   httpClient: HttpClient.HttpClient,
   engineUrl: string,
   {
     projectId,
-    memoryEntryId,
+    memoryNodeId,
     offset,
     crossProject,
   }: Omit<ContextAgentReadMemoryEvidenceInput, "instanceId">,
@@ -294,7 +294,7 @@ export const readMemoryEvidence = Effect.fn("EngineKnowledge.readMemoryEvidence"
   const answer = yield* getEngineSettingAnswer(
     httpClient,
     engineUrl,
-    projectPath(projectId, `memory/${encodeURIComponent(memoryEntryId)}`, {
+    projectPath(projectId, `memory/${encodeURIComponent(memoryNodeId)}`, {
       offset,
       crossProject: crossProject ? "1" : undefined,
     }),
@@ -343,55 +343,53 @@ export const MEMORY_JOB_FAILURES = {
   model_unavailable: "modelUnavailable",
   model_unreachable: "modelUnreachable",
   internal: "internal",
-} satisfies Record<string, ContextAgentKnowledgeJobFailure>;
+} satisfies Record<string, ContextAgentMemoryBatchFailure>;
 
 const jobFailure = {
   fields: { failure: KnownCode(MEMORY_JOB_FAILURES) },
   keys: { failure: "reason" },
 };
-const EngineKnowledgeJobs = Schema.Struct({
-  ...ContextAgentProjectKnowledgeJobsData.fields,
-  tracking: engineUnionOf(ContextAgentKnowledgeTrackingState, jobFailure),
-  wikiProposalJob: engineUnionOf(ContextAgentWikiProposalJobState, jobFailure),
-});
+const EngineMemoryBatches = Schema.Struct({
+  ...ContextAgentProjectMemoryBatchesData.fields,
+  tracking: engineUnionOf(ContextAgentMemoryTrackingState, jobFailure),
+  wikiDrafting: engineUnionOf(ContextAgentWikiDraftingState, jobFailure),
+}).pipe(Schema.encodeKeys({ wikiDrafting: "wikiProposalJob" }));
 
-const encodeKnowledgeJobCommand = Schema.encodeEffect(
-  engineUnionOf(ContextAgentProjectKnowledgeJobCommand),
+const encodeMemoryBatchCommand = Schema.encodeEffect(
+  engineUnionOf(ContextAgentProjectMemoryBatchCommand),
 );
 
-export const readProjectKnowledgeJobs = Effect.fn("EngineKnowledge.readProjectKnowledgeJobs")(
+export const readProjectMemoryBatches = Effect.fn("EngineKnowledge.readProjectMemoryBatches")(
   function* (
     httpClient: HttpClient.HttpClient,
     engineUrl: string,
-    { projectId }: Omit<ContextAgentReadProjectKnowledgeJobsInput, "instanceId">,
-  ): Effect.fn.Return<ContextAgentProjectKnowledgeJobsResult, ContextAgentEngineSettingsError> {
+    { projectId }: Omit<ContextAgentReadProjectMemoryBatchesInput, "instanceId">,
+  ): Effect.fn.Return<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError> {
     const path = projectPath(projectId, "knowledge-jobs");
     const answer = yield* getEngineSettingAnswer(httpClient, engineUrl, path);
     if (isRouteMissing(answer)) {
-      return ContextAgentProjectKnowledgeJobsResult.cases.Unsupported.make({});
+      return ContextAgentProjectMemoryBatchesResult.cases.Unsupported.make({});
     }
-    const jobs = yield* readEngineSettingAnswer(EngineKnowledgeJobs)(answer);
-    return ContextAgentProjectKnowledgeJobsResult.cases.Available.make({ jobs });
+    const jobs = yield* readEngineSettingAnswer(EngineMemoryBatches)(answer);
+    return ContextAgentProjectMemoryBatchesResult.cases.Available.make({ jobs });
   },
 );
 
 /** Starts or stops a job, or decides a proposal; the answer is where the jobs stand after it. */
-export const runProjectKnowledgeJob = Effect.fn("EngineKnowledge.runProjectKnowledgeJob")(
-  function* (
-    httpClient: HttpClient.HttpClient,
-    engineUrl: string,
-    { projectId, command }: Omit<ContextAgentRunProjectKnowledgeJobInput, "instanceId">,
-  ): Effect.fn.Return<ContextAgentProjectKnowledgeJobsResult, ContextAgentEngineSettingsError> {
-    const answer = yield* postEngineSettingAnswer(
-      httpClient,
-      engineUrl,
-      projectPath(projectId, "knowledge-jobs"),
-      yield* Effect.orDie(encodeKnowledgeJobCommand(command)),
-    );
-    if (isRouteMissing(answer)) {
-      return ContextAgentProjectKnowledgeJobsResult.cases.Unsupported.make({});
-    }
-    const jobs = yield* readEngineSettingAnswer(EngineKnowledgeJobs)(answer);
-    return ContextAgentProjectKnowledgeJobsResult.cases.Available.make({ jobs });
-  },
-);
+export const runProjectMemoryBatch = Effect.fn("EngineKnowledge.runProjectMemoryBatch")(function* (
+  httpClient: HttpClient.HttpClient,
+  engineUrl: string,
+  { projectId, command }: Omit<ContextAgentRunProjectMemoryBatchInput, "instanceId">,
+): Effect.fn.Return<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError> {
+  const answer = yield* postEngineSettingAnswer(
+    httpClient,
+    engineUrl,
+    projectPath(projectId, "knowledge-jobs"),
+    yield* Effect.orDie(encodeMemoryBatchCommand(command)),
+  );
+  if (isRouteMissing(answer)) {
+    return ContextAgentProjectMemoryBatchesResult.cases.Unsupported.make({});
+  }
+  const jobs = yield* readEngineSettingAnswer(EngineMemoryBatches)(answer);
+  return ContextAgentProjectMemoryBatchesResult.cases.Available.make({ jobs });
+});

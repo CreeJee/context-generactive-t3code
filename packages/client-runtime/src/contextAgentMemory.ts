@@ -14,16 +14,16 @@ import {
   type ContextAgentImportSettings,
   type ContextAgentImportSource,
   ContextAgentConversationImportHealth,
-  type ContextAgentKnowledgeJobFailure,
-  ContextAgentKnowledgeTrackingState,
+  type ContextAgentMemoryBatchFailure,
+  ContextAgentMemoryTrackingState,
   type ContextAgentMemoryEvidenceData,
   type ContextAgentMemoryKindFilter,
-  type ContextAgentMemoryEntryKind,
+  type ContextAgentMemoryNodeKind,
   type ContextAgentMemoryRepair,
   type ContextAgentMemorySearchItem,
   ContextAgentModelDownload,
   type ContextAgentModelPurpose,
-  type ContextAgentProjectKnowledgeJobsData,
+  type ContextAgentProjectMemoryBatchesData,
   type ContextAgentProjectMemoryData,
   type ContextAgentUnplacedFolder,
   type ContextAgentUnplacedReason,
@@ -243,11 +243,11 @@ const importActivityLines = (
       msg`The import stopped partway at ${{ time: formatTime(finishedAt) }}. ${{ reason: resolve(IMPORT_CRASH_LABELS[reason]) }}`,
     ],
     Running: ({ checked, total, written, failed }) => [
-      msg`Reading conversations: ${{ checked: checked.toLocaleString() }} of ${{ total: total.toLocaleString() }} checked, ${{ written: written.toLocaleString() }} memory entries added.`,
+      msg`Reading conversations: ${{ checked: checked.toLocaleString() }} of ${{ total: total.toLocaleString() }} checked, ${{ written: written.toLocaleString() }} memory nodes added.`,
       unreadConversationsLabel(failed),
     ],
     Finished: ({ finishedAt, checked, written, failed }) => [
-      msg`At ${{ time: formatTime(finishedAt) }}, checked ${{ checked: checked.toLocaleString() }} conversations and added ${{ written: written.toLocaleString() }} memory entries.`,
+      msg`At ${{ time: formatTime(finishedAt) }}, checked ${{ checked: checked.toLocaleString() }} conversations and added ${{ written: written.toLocaleString() }} memory nodes.`,
       unreadConversationsLabel(failed),
     ],
   });
@@ -292,12 +292,12 @@ export const isStoppedConversationImportHealth = ContextAgentConversationImportH
 
 /** What was read of one agent. Conversations read before stay counted after their files go. */
 export const importedSourceText = (
-  { transcripts, migrated, memoryEntries, failed }: ContextAgentImportedSource,
+  { transcripts, migrated, memoryNodes, failed }: ContextAgentImportedSource,
   resolve: M = mSource,
 ): string | null =>
   sentences(
     [
-      msg`Found ${{ transcripts: transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: migrated.toLocaleString() }} into ${{ memoryEntries: memoryEntries.toLocaleString() }} memory entries.`,
+      msg`Found ${{ transcripts: transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: migrated.toLocaleString() }} into ${{ memoryNodes: memoryNodes.toLocaleString() }} memory nodes.`,
       unreadConversationsLabel(failed),
     ],
     resolve,
@@ -348,7 +348,7 @@ export const importFailureText = (
     resolve,
   );
 
-export const KNOWLEDGE_JOB_FAILURE_LABELS = {
+export const MEMORY_BATCH_FAILURE_LABELS = {
   storage: msg("Could not read or write project memory storage."),
   embedding: msg("Embedding or text indexing failed during the job."),
   modelUnavailable: msg("No signed-in model is available. Check provider sign-in and try again."),
@@ -357,9 +357,9 @@ export const KNOWLEDGE_JOB_FAILURE_LABELS = {
   ),
   internal: msg("The batch job stopped unexpectedly. Try again."),
   other: msg("The batch job could not finish. Try again."),
-} satisfies Record<ContextAgentKnowledgeJobFailure, string | Msg>;
+} satisfies Record<ContextAgentMemoryBatchFailure, string | Msg>;
 
-export interface KnowledgeTrackingStatus {
+export interface MemoryTrackingStatus {
   readonly text: string;
   /** What the running job has found so far. */
   readonly found: string | null;
@@ -369,11 +369,11 @@ export interface KnowledgeTrackingStatus {
 
 /** Where the search for the project's topics and corrections stands. */
 export const knowledgeTrackingStatus = (
-  { coverage, tracking }: ContextAgentProjectKnowledgeJobsData,
+  { coverage, tracking }: ContextAgentProjectMemoryBatchesData,
   resolve: M = mSource,
-): KnowledgeTrackingStatus => {
+): MemoryTrackingStatus => {
   const waiting = coverage.unqueuedStatements + coverage.pendingStatements;
-  return ContextAgentKnowledgeTrackingState.match(tracking, {
+  return ContextAgentMemoryTrackingState.match(tracking, {
     Idle: () => ({
       text: resolve(
         waiting > 0
@@ -405,7 +405,7 @@ export const knowledgeTrackingStatus = (
       percent: null,
     }),
     Failed: ({ failure, processed }) => ({
-      text: `${resolve(KNOWLEDGE_JOB_FAILURE_LABELS[failure])} (${processed.toLocaleString()})`,
+      text: `${resolve(MEMORY_BATCH_FAILURE_LABELS[failure])} (${processed.toLocaleString()})`,
       found: null,
       percent: null,
     }),
@@ -442,7 +442,7 @@ export const MEMORY_NODE_KIND_LABELS = {
   topic: msg("Topic"),
   note: msg("Note"),
   plan: msg("Plan"),
-} satisfies Record<ContextAgentMemoryEntryKind, string | Msg>;
+} satisfies Record<ContextAgentMemoryNodeKind, string | Msg>;
 
 export const MEMORY_ASSESSMENT_LABELS = {
   no_recorded_change: msg("No recorded change"),
@@ -521,7 +521,7 @@ export const memorySearchContent = (
   const items = [
     ...new Map(
       [...search.earlierPages, ...(memory?.items ?? [])].map((item) => [
-        `${item.projectId}-${item.memoryEntryId}`,
+        `${item.projectId}-${item.memoryNodeId}`,
         item,
       ]),
     ).values(),
@@ -536,12 +536,12 @@ export const memorySearchContent = (
     nextPage,
     nothingFoundLabel:
       memory?.mode === "search"
-        ? msg("No matching memory entries were found for this query.")
+        ? msg("No matching memory nodes were found for this query.")
         : showsOnlyCurated
           ? msg(
               "No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw messages.",
             )
-          : msg("No stored memory entries match the current filters yet."),
+          : msg("No stored memory nodes match the current filters yet."),
     /** Whether the kinds of memory left out may hold something. */
     canShowAllKinds: memory?.mode === "browse" && showsOnlyCurated,
   };

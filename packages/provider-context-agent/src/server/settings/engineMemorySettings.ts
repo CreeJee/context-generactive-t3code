@@ -108,7 +108,7 @@ const EngineImportSettings = Schema.Struct({
   ...ContextAgentImportSettings.fields,
   sources: Schema.Array(
     Schema.Struct({ ...ContextAgentImportedSource.fields, source: EngineImportSource }).pipe(
-      Schema.encodeKeys({ source: "name" }),
+      Schema.encodeKeys({ source: "name", memoryNodes: "memoryEntries" }),
     ),
   ),
   unplaced: Schema.Array(

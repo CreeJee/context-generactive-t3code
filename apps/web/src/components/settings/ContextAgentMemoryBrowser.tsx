@@ -12,10 +12,10 @@ import {
 } from "@t3tools/client-runtime/context-agent-memory";
 import {
   type ContextAgentEngineSettings,
-  ContextAgentKnowledgeTrackingState,
+  ContextAgentMemoryTrackingState,
   type ContextAgentMemorySearchItem,
-  type ContextAgentProjectKnowledgeJobsData,
-  ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommand,
+  type ContextAgentProjectMemoryBatchesData,
+  ContextAgentProjectMemoryBatchCommand as ProjectMemoryBatchCommand,
   ContextAgentProjectMemoryResult,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -34,13 +34,13 @@ import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { ContextAgentEvidenceSheet } from "./ContextAgentEvidenceSheet";
-import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
+import { type ContextAgentProjectTarget, useMemoryBatches } from "./contextAgentMemoryBatches";
 import { ContextAgentProjectRow, useContextAgentProject } from "./ContextAgentProjectRow";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const isAvailableMemory = ContextAgentProjectMemoryResult.guards.Available;
 const isUnsupportedMemory = ContextAgentProjectMemoryResult.guards.Unsupported;
-const isRunningTracking = ContextAgentKnowledgeTrackingState.guards.Running;
+const isRunningTracking = ContextAgentMemoryTrackingState.guards.Running;
 
 function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) {
   const { before, match, after } = matchedSnippet(item);
@@ -55,7 +55,7 @@ function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) 
   );
 }
 
-function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectKnowledgeJobsData }) {
+function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectMemoryBatchesData }) {
   const { text, found, percent } = knowledgeTrackingStatus(jobsData, useMessages());
   if (found === null) return text;
   return (
@@ -109,7 +109,7 @@ function ProjectMemory(props: {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [draftQuery, setDraftQuery] = useState("");
   const [search, setSearch] = useState(initialMemorySearch);
-  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   const memoryQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectMemory({
@@ -118,7 +118,7 @@ function ProjectMemory(props: {
     }),
   );
 
-  const knowledgeJobs = useKnowledgeJobs(props.target, memoryQuery.refresh);
+  const memoryBatches = useMemoryBatches(props.target, memoryQuery.refresh);
 
   const memoryData =
     memoryQuery.data !== null && isAvailableMemory(memoryQuery.data)
@@ -126,7 +126,7 @@ function ProjectMemory(props: {
       : null;
   const isUnsupported = memoryQuery.data !== null && isUnsupportedMemory(memoryQuery.data);
 
-  const { jobs, pending: jobPending } = knowledgeJobs;
+  const { jobs, pending: jobPending } = memoryBatches;
   const trackingRunning = jobs !== null && isRunningTracking(jobs.tracking);
 
   const { items, nextPage, nothingFoundLabel, canShowAllKinds } = memorySearchContent(
@@ -138,8 +138,8 @@ function ProjectMemory(props: {
     <>
       <SettingsSection title={gt`Project memory`}>
         {props.projectRow}
-        {knowledgeJobs.error !== null ? (
-          <p className="p-4 text-xs text-destructive">{knowledgeJobs.error}</p>
+        {memoryBatches.error !== null ? (
+          <p className="p-4 text-xs text-destructive">{memoryBatches.error}</p>
         ) : null}
         {jobs === null ? null : (
           <SettingsRow
@@ -153,8 +153,8 @@ function ProjectMemory(props: {
                   variant="outline"
                   disabled={jobPending}
                   onClick={() =>
-                    void knowledgeJobs.run(
-                      ProjectKnowledgeJobCommand.cases.StopTracking.make({}),
+                    void memoryBatches.run(
+                      ProjectMemoryBatchCommand.cases.StopTracking.make({}),
                       gt`Could not stop batch tracking`,
                     )
                   }
@@ -168,8 +168,8 @@ function ProjectMemory(props: {
                   variant="outline"
                   disabled={jobPending}
                   onClick={() =>
-                    void knowledgeJobs.run(
-                      ProjectKnowledgeJobCommand.cases.StartTracking.make({ retryFailed: true }),
+                    void memoryBatches.run(
+                      ProjectMemoryBatchCommand.cases.StartTracking.make({ retryFailed: true }),
                       gt`Could not start batch tracking`,
                     )
                   }
@@ -251,7 +251,7 @@ function ProjectMemory(props: {
               variant="ghost"
               onClick={() => {
                 memoryQuery.refresh();
-                knowledgeJobs.refresh();
+                memoryBatches.refresh();
               }}
             >
               <RefreshCwIcon aria-hidden />
@@ -354,10 +354,10 @@ function ProjectMemory(props: {
           ) : (
             <div className="flex flex-col gap-2">
               {items.map((item) => {
-                const selected = selectedEntryId === item.memoryEntryId;
+                const selected = selectedNodeId === item.memoryNodeId;
                 return (
                   <div
-                    key={`${item.projectId}-${item.memoryEntryId}`}
+                    key={`${item.projectId}-${item.memoryNodeId}`}
                     className={
                       selected
                         ? "flex flex-col gap-2 rounded-lg border border-ring bg-accent/30 p-3"
@@ -391,7 +391,7 @@ function ProjectMemory(props: {
                       <Button
                         size="xs"
                         variant={selected ? "default" : "outline"}
-                        onClick={() => setSelectedEntryId(item.memoryEntryId)}
+                        onClick={() => setSelectedNodeId(item.memoryNodeId)}
                       >
                         {gt`Inspect evidence & trace`}
                       </Button>
@@ -399,7 +399,7 @@ function ProjectMemory(props: {
                     <SnippetText item={item} />
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span>{formatDateTimeTimestamp(item.createdAt, timestampFormat)}</span>
-                      <span className="font-mono">{item.memoryEntryId}</span>
+                      <span className="font-mono">{item.memoryNodeId}</span>
                       {item.topics.map((topic) => (
                         <Button
                           key={topic}
@@ -437,9 +437,9 @@ function ProjectMemory(props: {
 
       <ContextAgentEvidenceSheet
         target={props.target}
-        memoryEntryId={selectedEntryId}
+        memoryNodeId={selectedNodeId}
         crossProject={search.crossProject}
-        onSelectEntry={setSelectedEntryId}
+        onSelectNode={setSelectedNodeId}
       />
     </>
   );

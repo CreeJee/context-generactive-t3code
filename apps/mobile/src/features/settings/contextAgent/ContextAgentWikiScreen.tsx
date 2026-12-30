@@ -47,7 +47,7 @@ import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSett
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "../components/SettingsSection";
-import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
+import { type ContextAgentProjectTarget, useMemoryBatches } from "./contextAgentMemoryBatches";
 import { ContextAgentMobileEvidenceSheet } from "./ContextAgentMobileEvidenceSheet";
 import { ContextAgentMobileVocabulary } from "./ContextAgentMobileVocabulary";
 import {
@@ -57,7 +57,7 @@ import {
 import { ContextAgentMobileSettingsShell } from "./ContextAgentMobileSettingsShell";
 import {
   PendingWikiChanges,
-  WikiProposalJobRow,
+  WikiDraftingRow,
   WikiHistorySection,
 } from "./ContextAgentMobileWikiChanges";
 
@@ -144,7 +144,7 @@ function ProjectWiki({
   const [view, setView] = useState(initialWikiView);
   const changeView = (update: Partial<WikiView>) =>
     setView((current) => ({ ...current, ...update }));
-  const [evidenceEntryId, setEvidenceEntryId] = useState<string | null>(null);
+  const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
   // Kept here, so vocabulary entries being edited outlive a look at another part of the wiki.
   const [openVocabularyEntries, setOpenVocabularyEntries] = useState<
     ReadonlyArray<OpenVocabularyEntry>
@@ -156,7 +156,7 @@ function ProjectWiki({
       input: { instanceId, projectId },
     }),
   );
-  const knowledgeJobs = useKnowledgeJobs(target, { onChanged: wikiQuery.refresh, onError });
+  const memoryBatches = useMemoryBatches(target, { onChanged: wikiQuery.refresh, onError });
 
   const wikiData =
     wikiQuery.data !== null && isAvailableWiki(wikiQuery.data) ? wikiQuery.data.wiki : null;
@@ -167,13 +167,13 @@ function ProjectWiki({
   const pendingChanges =
     wikiData === null
       ? []
-      : pendingWikiChanges(wikiData, knowledgeJobs.jobs?.pendingWikiProposals ?? []);
+      : pendingWikiChanges(wikiData, memoryBatches.jobs?.pendingWikiProposals ?? []);
 
   return (
     <>
       <SettingsSection title={gt`Wiki`}>
         {projectRow}
-        <WikiProposalJobRow knowledgeJobs={knowledgeJobs} />
+        <WikiDraftingRow memoryBatches={memoryBatches} />
       </SettingsSection>
 
       {wikiUnsupported ? (
@@ -205,7 +205,7 @@ function ProjectWiki({
           <PendingWikiChanges
             target={target}
             changes={pendingChanges}
-            knowledgeJobs={knowledgeJobs}
+            memoryBatches={memoryBatches}
           />
 
           <SettingsSection title={gt`Contents`}>
@@ -405,7 +405,7 @@ function ProjectWiki({
                           <ProvenanceBlock
                             provenance={rule.provenance}
                             challenged={rule.challenged}
-                            onInspectEvidence={setEvidenceEntryId}
+                            onInspectEvidence={setEvidenceNodeId}
                           />
                           {rule.openQuestions.length > 0 ? (
                             <View className="flex-row flex-wrap items-center gap-1.5">
@@ -491,7 +491,7 @@ function ProjectWiki({
                       <ProvenanceBlock
                         provenance={article.provenance}
                         challenged={article.challenged}
-                        onInspectEvidence={setEvidenceEntryId}
+                        onInspectEvidence={setEvidenceNodeId}
                       />
                     </View>
                   ))
@@ -614,22 +614,22 @@ function ProjectWiki({
 
       <ContextAgentMobileEvidenceSheet
         target={target}
-        memoryEntryId={evidenceEntryId}
+        memoryNodeId={evidenceNodeId}
         crossProject={false}
-        onSelectEntry={setEvidenceEntryId}
+        onSelectNode={setEvidenceNodeId}
       />
     </>
   );
 }
 
 function ProvenanceBlock({
-  provenance: { source, quote, memoryEntryId },
+  provenance: { source, quote, memoryNodeId },
   challenged,
   onInspectEvidence,
 }: {
   readonly provenance: ContextAgentWikiProvenance;
   readonly challenged: ContextAgentChallengedProvenance | null;
-  readonly onInspectEvidence: (memoryEntryId: string) => void;
+  readonly onInspectEvidence: (memoryNodeId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -643,12 +643,12 @@ function ProvenanceBlock({
           </Text>
         ) : null}
       </View>
-      {memoryEntryId ? (
+      {memoryNodeId ? (
         <Button
           size="compact"
           icon="magnifyingglass"
           label={gt`Inspect evidence & trace`}
-          onPress={() => onInspectEvidence(memoryEntryId)}
+          onPress={() => onInspectEvidence(memoryNodeId)}
         />
       ) : null}
       {challenged ? (

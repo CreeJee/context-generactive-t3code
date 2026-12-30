@@ -2,9 +2,9 @@ import {
   CONTEXT_AGENT_SETTINGS_WS_METHODS,
   ContextAgentImprovements,
   ContextAgentImprovementScanState,
-  ContextAgentKnowledgeTrackingState,
-  ContextAgentProjectKnowledgeJobsResult,
-  ContextAgentWikiProposalJobState,
+  ContextAgentMemoryTrackingState,
+  ContextAgentProjectMemoryBatchesResult,
+  ContextAgentWikiDraftingState,
 } from "@t3tools/contracts/contextAgentSettings";
 import type * as Atom from "effect/reactivity/Atom";
 
@@ -90,23 +90,23 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       label: "environment-data:context-agent:answer-project-question",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion,
     }),
-    // Per-project knowledge base batch jobs (provenance tracking + LLM Wiki compilation), polled
+    // Per-project memory batches (provenance tracking + LLM Wiki compilation), polled
     // every two seconds only while either job is running.
-    projectKnowledgeJobs: createEnvironmentRpcQueryAtomFamily(runtime, {
+    projectMemoryBatches: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:context-agent:project-knowledge-jobs",
-      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs,
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectMemoryBatches,
       staleTimeMs: 0,
       idleTtlMs: 10_000,
       refreshIntervalMs: 2_000,
       isFinal: (result) =>
-        !ContextAgentProjectKnowledgeJobsResult.guards.Available(result) ||
-        (!ContextAgentKnowledgeTrackingState.guards.Running(result.jobs.tracking) &&
-          !ContextAgentWikiProposalJobState.guards.Running(result.jobs.wikiProposalJob)),
+        !ContextAgentProjectMemoryBatchesResult.guards.Available(result) ||
+        (!ContextAgentMemoryTrackingState.guards.Running(result.jobs.tracking) &&
+          !ContextAgentWikiDraftingState.guards.Running(result.jobs.wikiDrafting)),
     }),
     // Starts or stops a project's provenance batch tracking or LLM Wiki compilation job.
-    runProjectKnowledgeJob: createEnvironmentRpcCommand(runtime, {
+    runProjectMemoryBatch: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:run-project-knowledge-job",
-      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob,
+      tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectMemoryBatch,
     }),
     // Adds, changes or removes one entry of a project's vocabulary.
     editProjectVocabulary: createEnvironmentRpcCommand(runtime, {

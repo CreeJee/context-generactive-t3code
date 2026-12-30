@@ -86,6 +86,12 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 | `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).  |
 | `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.          |
 
+### Memory and wiki drafting
+
+- **Memory Node (메모리 노드)** is one record in the memory graph, such as a Statement, tool call, tool result, note, topic or Plan version.
+- **Memory Edge (메모리 엣지)** is a directed relationship between two nodes. A correction points to the Statement it corrects.
+- **Memory Batch Wiki Drafting (메모리 배치 위키 초안 작성)** gathers memory nodes into a WikiProposal. Indexing and tracking topics and corrections run separately. Only approval applies the proposal to Wiki Base.
+
 ### Names on the wire
 
 The contracts send the words above. When a word changes, change it on the wire too, even if a release

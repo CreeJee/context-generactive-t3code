@@ -2,15 +2,15 @@ import {
   type PendingWikiChange,
   pendingWikiChangeLabel,
   wikiChangeTitle,
-  wikiCompileLabel,
+  wikiDraftingLabel,
   wikiConflictKey,
   wikiHistory,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
-  ContextAgentProjectKnowledgeJobCommand,
+  ContextAgentProjectMemoryBatchCommand,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
-  ContextAgentWikiProposalJobState,
+  ContextAgentWikiDraftingState,
 } from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -23,36 +23,36 @@ import { Notice } from "../../../components/ui/Notice";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../../state/query";
 import { SettingsSection } from "../components/SettingsSection";
-import type { ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget, useMemoryBatches } from "./contextAgentMemoryBatches";
 import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 
-type KnowledgeJobs = ReturnType<typeof useKnowledgeJobs>;
+type MemoryBatches = ReturnType<typeof useMemoryBatches>;
 
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
-const isRunningCompile = ContextAgentWikiProposalJobState.guards.Running;
+const isDraftingWiki = ContextAgentWikiDraftingState.guards.Running;
 
 /** Looks through the project's memory for entries to propose to the wiki. */
-export function WikiProposalJobRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
+export function WikiDraftingRow({ memoryBatches }: { readonly memoryBatches: MemoryBatches }) {
   const gt = useGT();
   const m = useMessages();
-  const { jobs, pending, run } = knowledgeJobs;
+  const { jobs, pending, run } = memoryBatches;
   if (jobs === null) return null;
   return (
     <View className="gap-2 border-t border-border-subtle px-4 py-3">
       <Text textRole="body" className="text-foreground">
-        {gt`Propose entries from memory`}
+        {gt`Memory Batch Wiki Drafting`}
       </Text>
       <Text textRole="footnote" className="text-foreground-muted">
-        {m(wikiCompileLabel(jobs.wikiProposalJob))}
+        {m(wikiDraftingLabel(jobs.wikiDrafting))}
       </Text>
-      {isRunningCompile(jobs.wikiProposalJob) ? (
+      {isDraftingWiki(jobs.wikiDrafting) ? (
         <Button
           size="compact"
           label={gt`Stop`}
           disabled={pending}
           onPress={() =>
             void run(
-              ContextAgentProjectKnowledgeJobCommand.cases.StopWiki.make({}),
+              ContextAgentProjectMemoryBatchCommand.cases.StopWiki.make({}),
               gt`Could not stop looking for wiki entries`,
             )
           }
@@ -64,7 +64,7 @@ export function WikiProposalJobRow({ knowledgeJobs }: { readonly knowledgeJobs: 
           disabled={pending}
           onPress={() =>
             void run(
-              ContextAgentProjectKnowledgeJobCommand.cases.StartWiki.make({}),
+              ContextAgentProjectMemoryBatchCommand.cases.StartWiki.make({}),
               gt`Could not start looking for wiki entries`,
             )
           }
@@ -78,13 +78,13 @@ export function WikiProposalJobRow({ knowledgeJobs }: { readonly knowledgeJobs: 
 export function PendingWikiChanges(props: {
   readonly target: ContextAgentProjectTarget;
   readonly changes: ReadonlyArray<PendingWikiChange>;
-  readonly knowledgeJobs: KnowledgeJobs;
+  readonly memoryBatches: MemoryBatches;
 }) {
   const gt = useGT();
   const m = useMessages();
   const [reviewedId, setReviewedId] = useState<string | null>(null);
-  const { jobs, pending, run } = props.knowledgeJobs;
-  const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiProposalJob));
+  const { jobs, pending, run } = props.memoryBatches;
+  const locked = pending || (jobs !== null && isDraftingWiki(jobs.wikiDrafting));
   return props.changes.map((change) => {
     const reviewing = reviewedId === change.id;
     const proposalId = change.id;
@@ -111,7 +111,7 @@ export function PendingWikiChanges(props: {
               disabled={locked}
               onPress={() =>
                 void run(
-                  ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+                  ContextAgentProjectMemoryBatchCommand.cases.ApproveWikiProposal.make({
                     proposalId,
                   }),
                   gt`Could not approve the proposed wiki entries`,
@@ -126,7 +126,7 @@ export function PendingWikiChanges(props: {
               disabled={locked}
               onPress={() =>
                 void run(
-                  ContextAgentProjectKnowledgeJobCommand.cases.DiscardWikiProposal.make({
+                  ContextAgentProjectMemoryBatchCommand.cases.DiscardWikiProposal.make({
                     proposalId,
                   }),
                   gt`Could not discard the proposed wiki entries`,
