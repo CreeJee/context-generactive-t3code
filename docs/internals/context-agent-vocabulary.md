@@ -43,6 +43,8 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 | 모델 역할               | `Model role`              | `ModelRole`            | —                                   | A role with its own model and account selection. Includes the three Goal model roles, improvement reporting and skill selection.                                                             |
 | Goal 모델 역할          | `Goal model role`         | `GoalModelRole`        | —                                   | The planner, Goal task agent and verifier roles in a Goal.                                                                                                                                   |
 | Goal 체크포인트         | `Goal checkpoint`         | `GoalCheckpoint`       | `Board checkpoint`, 보드 체크포인트 | The two points where a Goal waits for approval. The user approves the spec before Goal tasks start and reviews the changes before merge. A workspace checkpoint saves files for restoration. |
+| Git 워크트리            | `Git Worktree`            | `GitWorktree`          | `workspace`, `checkout`             | A working directory with its own files and index that shares a Git repository with other working trees.                                                                                      |
+| Goal 스케줄러           | `Goal Scheduler`          | `GoalScheduler`        | `Project Scheduler`                 | Selects ready Goal tasks by project order, then Goal order, then task order in the Plan. It checks concurrency limits, dependencies and file overlap. Goal orchestration starts the tasks.   |
 | Goal 오케스트레이션     | `Goal orchestration`      | `GoalOrchestration`    | 보드 루프, `Board loop`             | The engine starting, verifying and merging the Goal tasks of an approved `Plan` by fixed rules, without a model. The server's `Orchestrator` is upstream's and unrelated.                    |
 | 플래너                  | `Planner`                 | `planner`              | 오케스트레이터, `Orchestrator`      | The agent that writes and changes the `Plan`.                                                                                                                                                |
 | 기대 결과               | `Expected result`         | `expectedResult`       | 결과, `Outcome`                     | What must be true once the `Goal` is done.                                                                                                                                                   |
@@ -71,12 +73,12 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 
 ### Wiki lifecycle
 
-| Term           | Avoid                               | Meaning                                                                                                                            |
-| -------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `Goal`         | —                                   | A goal attached to one engine conversation, executed by an approved `Plan` (a Goal board of Goal tasks in isolated Git worktrees). |
-| `Wiki Base`    | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                                   |
-| `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).         |
-| `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.                 |
+| Term           | Avoid                               | Meaning                                                                                                                     |
+| -------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `Goal`         | —                                   | A Goal belongs to one engine conversation. Once the Plan is approved, Goal tasks use separate Git Worktrees when available. |
+| `Wiki Base`    | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                            |
+| `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).  |
+| `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.          |
 
 ### Names on the wire
 
