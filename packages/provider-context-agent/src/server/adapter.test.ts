@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -21,10 +20,9 @@ describe("context-agent compaction", () => {
   it.effect("offers T3's own compaction, which sends the bridge's /compact", () =>
     Effect.gen(function* () {
       const flavor = makeContextAgentAcpAdapterFlavor({
-        instanceId: ProviderInstanceId.make("contextAgent"),
         settings,
         environment: {},
-        selfInvocation: { command: "t3", entrypoint: undefined },
+        prepareEnvironment: Effect.succeed,
         engineCatalog: () => Effect.succeed(new Map()),
         httpClient: HttpClient.make(() => Effect.die("this test asks the app nothing")),
         engineInstalled: Effect.void,

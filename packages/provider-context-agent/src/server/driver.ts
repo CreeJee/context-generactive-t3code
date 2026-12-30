@@ -7,7 +7,6 @@
  */
 import { ContextAgentSettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { satisfiesSemverRange } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -39,10 +38,9 @@ import {
   type ContextAgentLaunch,
   contextAgentStorageRoot,
   makeContextAgentSecretEnvironment,
-  SECRET_MIGRATION_MIN_ENGINE_VERSION,
   SECRET_STORE_NAMESPACE,
 } from "./engineApp.ts";
-import { followEngineModelChanges } from "./engineEvents.ts";
+import { modelChanges } from "./engineEvents.ts";
 import {
   EngineSource,
   engineInstallNotice,
@@ -147,13 +145,6 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       }),
       environment: instanceEnvironment,
     });
-    const pinnedVersion = EngineSource.$is("Pinned")(engineSource)
-      ? Option.some(engineSource.engine.release.version)
-      : Option.none<string>();
-    const launchEnvironment: NodeJS.ProcessEnv = Option.match(pinnedVersion, {
-      onNone: () => instanceEnvironment,
-      onSome: (version) => ({ CONTEXT_AGENT_RELEASE: version, ...instanceEnvironment }),
-    });
     const engineInstall = EngineSource.$is("Pinned")(engineSource)
       ? Option.some(
           yield* makeEngineInstall({
@@ -162,28 +153,23 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           }),
         )
       : Option.none();
+    const pinnedVersion = Option.map(engineInstall, ({ engine }) => engine.release.version);
+    const launchEnvironment: NodeJS.ProcessEnv = Option.match(pinnedVersion, {
+      onNone: () => instanceEnvironment,
+      onSome: (version) => ({ CONTEXT_AGENT_RELEASE: version, ...instanceEnvironment }),
+    });
     const effectiveConfig = {
       ...config,
       enabled,
       command: engineSourceCommand(engineSource),
     } satisfies ContextAgentSettings;
     const storageRoot = contextAgentStorageRoot(path, { environment: launchEnvironment, home });
-    const useManagedSecrets = EngineSource.$match(engineSource, {
-      Pinned: ({ engine }) =>
-        satisfiesSemverRange(engine.release.version, SECRET_MIGRATION_MIN_ENGINE_VERSION),
-      Configured: () => true,
-      OnPath: () => true,
+    const prepareSecretEnvironment = yield* makeContextAgentSecretEnvironment({
+      credentials: yield* host.credentials(SECRET_STORE_NAMESPACE, storageRoot),
+      path,
+      platform,
+      storageRoot,
     });
-    const prepareSecretEnvironment = useManagedSecrets
-      ? Option.some(
-          yield* makeContextAgentSecretEnvironment({
-            credentials: yield* host.credentials(SECRET_STORE_NAMESPACE, storageRoot),
-            path,
-            platform,
-            storageRoot,
-          }),
-        )
-      : Option.none();
     // An update can still be downloading the pinned engine when a session or the app starts.
     const engineInstalled = Option.match(engineInstall, {
       onNone: () => Effect.void,
@@ -205,9 +191,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       home,
       storageRoot,
       canStart: enabled,
-      ...(Option.isSome(prepareSecretEnvironment)
-        ? { prepareEnvironment: prepareSecretEnvironment.value(launchEnvironment) }
-        : {}),
+      prepareEnvironment: prepareSecretEnvironment(launchEnvironment),
       beforeStart: engineInstalled,
     };
     // The server's own pages (the board, the app's settings) find the app by this instance.
@@ -286,12 +270,8 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       ? app.follow(launch).pipe(
           Stream.filter(Option.isSome),
           Stream.switchMap((found) =>
-            Stream.fromEffect(
-              followEngineModelChanges(
-                httpClient,
-                found.value,
-                syncMcpServer(found.value).pipe(Effect.andThen(snapshot.refresh), Effect.asVoid),
-              ),
+            Stream.mapEffect(modelChanges(httpClient, found.value), () =>
+              Effect.andThen(syncMcpServer(found.value), snapshot.refresh),
             ),
           ),
           Stream.runDrain,
@@ -347,16 +327,13 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       loadModule: () => import("./adapter.ts"),
       create: ({ makeContextAgentAdapterV2Driver }) =>
         makeContextAgentAdapterV2Driver({
-          settings: effectiveConfig,
           httpClient,
           engineCatalog: () => Ref.get(engineCatalog),
           // Only an enabled provider downloads its engine; waiting for one that is off never ends.
           engineInstalled: enabled ? engineInstalled : Effect.void,
           findExecutable,
           appUrl,
-          ...(Option.isSome(prepareSecretEnvironment)
-            ? { prepareEnvironment: prepareSecretEnvironment.value }
-            : {}),
+          prepareEnvironment: prepareSecretEnvironment,
         }).create({
           instanceId,
           displayName,

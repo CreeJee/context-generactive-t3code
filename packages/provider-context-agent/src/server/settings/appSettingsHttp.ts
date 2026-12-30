@@ -11,26 +11,22 @@ import type * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { engineRefusalCode } from "../engineRefusals.ts";
-import { normalizeAppUrl } from "../status.ts";
 import {
   acceptEngineAnswer,
   type EngineAnswer,
-  type EngineFailures,
+  engineFailures,
+  isEngineSuccess,
+  normalizeAppUrl,
+  postToEngine,
   readEngineAnswer,
   sendToEngine,
-} from "./engineHttp.ts";
+} from "../engineHttp.ts";
+import { engineRefusalCode } from "../engineRefusals.ts";
 
 export const settingsError = (reason: ContextAgentAppSettingsError["reason"], message: string) =>
   new ContextAgentAppSettingsError({ reason, message });
 
-const failures: EngineFailures<ContextAgentAppSettingsError> = {
-  unreachable: () => settingsError("unreachable", "The context-agent app did not answer."),
-  refused: (message) => settingsError("refused", message),
-};
-
-const getRequest = (appUrl: string, path: string) =>
-  HttpClientRequest.get(`${normalizeAppUrl(appUrl)}${path}`);
+const failures = engineFailures(settingsError);
 
 /** The app's answer to a GET of `path`, whatever its status; a silent app fails. */
 export const getAppSettingAnswer = (
@@ -38,9 +34,9 @@ export const getAppSettingAnswer = (
   appUrl: string,
   path: string,
 ): Effect.Effect<EngineAnswer, ContextAgentAppSettingsError> =>
-  sendToEngine(httpClient, getRequest(appUrl, path), failures);
+  sendToEngine(httpClient, HttpClientRequest.get(`${normalizeAppUrl(appUrl)}${path}`), failures);
 
-/** A 200 answer read with `schema`; any other status is the app's refusal. */
+/** A success read with `schema`; any other status is the app's refusal. */
 export const readAppSettingAnswer = <S extends Schema.Top & { readonly DecodingServices: never }>(
   schema: S,
 ) => readEngineAnswer(schema, failures);
@@ -67,26 +63,29 @@ export const getAppSettingUnless = <S extends Schema.Top & { readonly DecodingSe
 ): Effect.Effect<Option.Option<S["Type"]>, ContextAgentAppSettingsError> =>
   getAppSettingAnswer(httpClient, appUrl, path).pipe(
     Effect.flatMap((answer) =>
-      answer.status !== 200 && Option.contains(engineRefusalCode(answer.body), code)
+      !isEngineSuccess(answer) && Option.contains(engineRefusalCode(answer.body), code)
         ? Effect.succeedNone
         : Effect.asSome(readAppSettingAnswer(schema)(answer)),
     ),
   );
 
-/**
- * POSTs `body`, or nothing for a command that takes none, to `path`; the change reaches clients
- * when the settings are read again.
- */
+/** The app's answer to a POST of `body`, or of nothing, whatever its status; a silent app fails. */
+export const postAppSettingAnswer = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  path: string,
+  body?: unknown,
+): Effect.Effect<EngineAnswer, ContextAgentAppSettingsError> =>
+  postToEngine(httpClient, `${normalizeAppUrl(appUrl)}${path}`, body, failures);
+
+/** POSTs to `path`; the change reaches clients when the settings are read again. */
 export const postAppSetting = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   path: string,
-  body?: object,
-): Effect.Effect<void, ContextAgentAppSettingsError> => {
-  const request = HttpClientRequest.post(`${normalizeAppUrl(appUrl)}${path}`);
-  return sendToEngine(
-    httpClient,
-    body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body),
-    failures,
-  ).pipe(Effect.flatMap(acceptEngineAnswer(failures)));
-};
+  body?: unknown,
+): Effect.Effect<void, ContextAgentAppSettingsError> =>
+  postAppSettingAnswer(httpClient, appUrl, path, body).pipe(
+    Effect.flatMap(acceptEngineAnswer(failures)),
+    Effect.asVoid,
+  );

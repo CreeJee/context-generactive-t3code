@@ -12,10 +12,9 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
+import { ENGINE_FAILURE_MESSAGES, getFromEngine } from "./engineHttp.ts";
 import { engineMcpUrl } from "./engineMcpServer.ts";
-import { type EngineFailures, readEngineAnswer, sendToEngine } from "./settings/engineHttp.ts";
 
 const ProjectVocabularyAnswer = Schema.Struct({ prompt: Schema.String });
 
@@ -29,11 +28,6 @@ const engineAppUrlOf = (transport: McpServerTransport): Option.Option<string> =>
   if (transport.type !== "http" || !transport.url.endsWith("/mcp")) return Option.none();
   const appUrl = transport.url.slice(0, -"/mcp".length);
   return Option.as(engineMcpUrl(appUrl), appUrl);
-};
-
-const failures: EngineFailures<string> = {
-  unreachable: () => "The context-agent app did not answer.",
-  refused: (message) => message,
 };
 
 /**
@@ -54,14 +48,12 @@ export const makeProjectVocabularyReader = Effect.fnUntraced(function* (
     const slow = yield* Ref.get(slowApp);
     if (slow.appUrl === appUrl.value && (yield* Clock.currentTimeMillis) < slow.askAgainAt)
       return "";
-    return yield* sendToEngine(
+    return yield* getFromEngine(
       httpClient,
-      HttpClientRequest.get(`${appUrl.value}/api/projects/glossary`).pipe(
-        HttpClientRequest.setUrlParam("folder", folder),
-      ),
-      failures,
+      `${appUrl.value}/api/projects/glossary?folder=${encodeURIComponent(folder)}`,
+      ProjectVocabularyAnswer,
+      ENGINE_FAILURE_MESSAGES,
     ).pipe(
-      Effect.flatMap(readEngineAnswer(ProjectVocabularyAnswer, failures)),
       Effect.map(({ prompt }) => prompt),
       Effect.timeoutOrElse({
         duration: VOCABULARY_TIMEOUT,

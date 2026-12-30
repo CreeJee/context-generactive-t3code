@@ -15,10 +15,12 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as Sse from "effect/encoding/Sse";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import { sessionUrl } from "./engineBoard.ts";
+import { readEngineEvents } from "../engineEvents.ts";
+import { sessionUrl } from "../engineHttp.ts";
 
 /** The steps a run wrote so far, oldest first, each under the id its saved message takes. */
 export interface LiveAgentRun {
@@ -119,43 +121,6 @@ export const applyRunEvent = (messages: Messages, event: RunEventData): Messages
       ),
   });
 
-/** One SSE frame: what the app named the event, its id, and its data. */
-interface Frame {
-  readonly event: string;
-  readonly id: string;
-  readonly data: string;
-}
-
-/** Reads SSE lines a frame at a time; comments and frames without data are skipped. */
-function frameReader() {
-  let event = "";
-  let id = "";
-  let data: Array<string> = [];
-  return (line: string): ReadonlyArray<Frame> => {
-    if (line === "") {
-      const frame = { event: event === "" ? "message" : event, id, data: data.join("\n") };
-      event = "";
-      id = "";
-      data = [];
-      return frame.data === "" ? [] : [frame];
-    }
-    if (line.startsWith(":")) return [];
-    const colon = line.indexOf(":");
-    const field = colon < 0 ? line : line.slice(0, colon);
-    const value = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /u, "");
-    if (field === "event") event = value;
-    else if (field === "id") id = value;
-    else if (field === "data") data.push(value);
-    return [];
-  };
-}
-
-/** The connection dropped before the run's log ended: it is opened again after the last event. */
-class ConnectionLost extends Schema.TaggedError<
-  ConnectionLost,
-  { readonly brand: unique symbol }
->()("ConnectionLost", {}) {}
-
 /**
  * The run's state after each burst of its events, from its start. The stream ends with the run's
  * log, or when the app refuses the run or loses its log; the saved transcript shows the run then.
@@ -169,34 +134,20 @@ export const followAgentRun = (
     Effect.gen(function* () {
       const lastRead = yield* Ref.make("-1");
       const path = `subagents/${encodeURIComponent(target.subagentId)}/runs/${encodeURIComponent(target.runId)}/events`;
-      // Each connection reads on from the last event the one before it read.
-      const connection = Stream.unwrap(
-        Effect.gen(function* () {
-          const after = yield* Ref.get(lastRead);
-          const response = yield* httpClient
-            .execute(
-              HttpClientRequest.get(sessionUrl(target.appUrl, target.sessionId, path)).pipe(
-                HttpClientRequest.setUrlParam("after", after),
-                HttpClientRequest.setHeaders({ accept: "text/event-stream" }),
-              ),
-            )
-            .pipe(Effect.mapError(() => ConnectionLost.make({})));
-          // A refused run is not this agent's, or its log is gone: nothing more will come.
-          if (response.status !== 200) return Stream.empty;
-          return response.stream.pipe(
-            Stream.mapError(() => ConnectionLost.make({})),
-            Stream.decodeText,
-            Stream.splitLines,
-            Stream.map(frameReader()),
-            Stream.flattenIterable,
-          );
-        }),
+      const request = HttpClientRequest.get(sessionUrl(target.appUrl, target.sessionId, path));
+      // Each connection reads on from the last event the one before it read. A refused run is not
+      // this agent's, or its log is gone: nothing more will come.
+      const connection = Ref.get(lastRead).pipe(
+        Effect.map((after) =>
+          readEngineEvents(httpClient, HttpClientRequest.setUrlParam(request, "after", after)),
+        ),
+        Stream.unwrap,
       );
       const initial = (): LiveAgentRun => ({ runId: target.runId, messages: [] });
       return connection.pipe(
         // Any other event is the app's failure event: the run's log could not be read.
-        Stream.takeWhile((frame) => frame.event === "message"),
-        Stream.tap((frame) => Ref.set(lastRead, frame.id)),
+        Stream.takeWhile(({ event }) => event === "message"),
+        Stream.tap(({ id }) => (id === undefined ? Effect.void : Ref.set(lastRead, id))),
         Stream.retry(
           Schedule.max([
             Schedule.spaced(options.reconnectDelay ?? RECONNECT_DELAY),
@@ -204,7 +155,7 @@ export const followAgentRun = (
           ]),
         ),
         Stream.catchCause(() => Stream.empty),
-        Stream.filterMap(Filter.fromPredicateOption((frame: Frame) => decodeRunEvent(frame.data))),
+        Stream.filterMap(Filter.fromPredicateOption(({ data }: Sse.Event) => decodeRunEvent(data))),
         Stream.groupedWithin(256, options.flushEvery ?? FLUSH_EVERY),
         Stream.scan(initial, (run, events) => ({
           ...run,

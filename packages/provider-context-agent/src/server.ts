@@ -19,12 +19,10 @@ export {
   changeKanban,
   changeWikiOverlay,
   EngineKanbanCommand,
-  readCardDetails,
-  readGoal,
-  readSessionWorkflow,
   sendAgentMessage,
   startGoalBoard,
-} from "./server/board/engineBoard.ts";
+} from "./server/board/boardCommands.ts";
+export { readCardDetails } from "./server/board/engineBoard.ts";
 export { ENGINE_MCP_SERVER_NAME } from "./server/constants.ts";
 export { makeProjectVocabularyReader } from "./server/projectVocabulary.ts";
 export { postContextAgentSessionClosed } from "./server/status.ts";

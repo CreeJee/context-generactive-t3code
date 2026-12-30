@@ -99,7 +99,18 @@ import {
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-const CONTEXT_AGENT_SETTINGS = Schema.decodeSync(ContextAgentSettings)({});
+const CONTEXT_AGENT_FLAVOR_OPTIONS: Parameters<typeof makeContextAgentAcpAdapterFlavor>[0] = {
+  settings: Schema.decodeSync(ContextAgentSettings)({}),
+  environment: {},
+  prepareEnvironment: Effect.succeed,
+  engineCatalog: () => Effect.succeed(new Map()),
+  httpClient: HttpClient.make((request) =>
+    Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
+  ),
+  engineInstalled: Effect.void,
+  findExecutable: Effect.succeed("context-agent"),
+  appUrl: Effect.succeed("http://127.0.0.1:5173"),
+};
 
 const layerTest = AdapterHarness.testLayer();
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -5464,27 +5475,12 @@ describe("AcpAdapter", () => {
 
   it.effect("context-agent asks a relayed run's approval in the turn its idle ends", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("context-agent-test-approval");
-      const selfInvocation = yield* resolveSelfInvocation();
-      const flavor = makeContextAgentAcpAdapterFlavor({
-        instanceId,
-        settings: CONTEXT_AGENT_SETTINGS,
-        environment: {},
-        selfInvocation,
-        engineCatalog: () => Effect.succeed(new Map()),
-        httpClient: HttpClient.make((request) =>
-          Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
-        ),
-        engineInstalled: Effect.void,
-        findExecutable: Effect.succeed("context-agent"),
-        appUrl: Effect.succeed("http://127.0.0.1:5173"),
-      });
       const acp = yield* openAcpHarness({
-        instanceId,
+        instanceId: ProviderInstanceId.make("context-agent-test-approval"),
         threadId: ThreadId.make("thread-context-agent-relayed-approval"),
         runtimeMode: "auto-accept-edits",
         continuation: true,
-        flavor,
+        flavor: makeContextAgentAcpAdapterFlavor(CONTEXT_AGENT_FLAVOR_OPTIONS),
         runtime: {
           configOptions: [
             selectOpt("mode", "Mode", "mode", "ask", [
@@ -5558,26 +5554,12 @@ describe("AcpAdapter", () => {
 
   it.effect("context-agent shows why a run the engine started by itself failed", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("context-agent-test-relayed-failure");
-      const selfInvocation = yield* resolveSelfInvocation();
       const acp = yield* openAcpHarness({
-        instanceId,
+        instanceId: ProviderInstanceId.make("context-agent-test-relayed-failure"),
         threadId: ThreadId.make("thread-context-agent-relayed-failure"),
         runtimeMode: "auto-accept-edits",
         continuation: true,
-        flavor: makeContextAgentAcpAdapterFlavor({
-          instanceId,
-          settings: CONTEXT_AGENT_SETTINGS,
-          environment: {},
-          selfInvocation,
-          engineCatalog: () => Effect.succeed(new Map()),
-          httpClient: HttpClient.make((request) =>
-            Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
-          ),
-          engineInstalled: Effect.void,
-          findExecutable: Effect.succeed("context-agent"),
-          appUrl: Effect.succeed("http://127.0.0.1:5173"),
-        }),
+        flavor: makeContextAgentAcpAdapterFlavor(CONTEXT_AGENT_FLAVOR_OPTIONS),
         runtime: {
           configOptions: [
             selectOpt("mode", "Mode", "mode", "ask", [
@@ -5646,27 +5628,12 @@ describe("AcpAdapter", () => {
 
   it.effect("context-agent shows the agents at work and stops them without a restart", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("context-agent-test-agents");
-      const selfInvocation = yield* resolveSelfInvocation();
-      const flavor = makeContextAgentAcpAdapterFlavor({
-        instanceId,
-        settings: CONTEXT_AGENT_SETTINGS,
-        environment: {},
-        selfInvocation,
-        engineCatalog: () => Effect.succeed(new Map()),
-        httpClient: HttpClient.make((request) =>
-          Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({}))),
-        ),
-        engineInstalled: Effect.void,
-        findExecutable: Effect.succeed("context-agent"),
-        appUrl: Effect.succeed("http://127.0.0.1:5173"),
-      });
       const acp = yield* openAcpHarness({
-        instanceId,
+        instanceId: ProviderInstanceId.make("context-agent-test-agents"),
         threadId: ThreadId.make("thread-context-agent-agents-at-work"),
         runtimeMode: "auto-accept-edits",
         continuation: true,
-        flavor,
+        flavor: makeContextAgentAcpAdapterFlavor(CONTEXT_AGENT_FLAVOR_OPTIONS),
         runtime: {
           configOptions: [
             selectOpt("mode", "Mode", "mode", "ask", [

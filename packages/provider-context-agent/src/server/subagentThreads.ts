@@ -5,6 +5,7 @@
  *
  * @module provider-context-agent/server/subagentThreads
  */
+import { ForwardCompatibleNullable } from "@t3tools/contracts/baseSchemas";
 import type {
   AcpAdapterFlavor,
   AcpAdapterSubagentUpdate,
@@ -22,10 +23,16 @@ import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
-import { cutShort, EngineRead, readSession } from "./board/engineBoard.ts";
 import { withCommandAnswer } from "./commandAnswers.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
-import { JsonTaggedUnion } from "./engineUnion.ts";
+import { EngineRead } from "./engineSession.ts";
+import {
+  cutShort,
+  EngineAgentStatus,
+  MessagePart,
+  subagentReader,
+  textOf,
+} from "./engineTranscript.ts";
 
 type SubagentTranscript = Effect.Success<
   ReturnType<NonNullable<AcpAdapterFlavor["readSubagentTranscript"]>>
@@ -93,48 +100,29 @@ export const subagentUpdateOfCall = (
   };
 };
 
-const MessagePart = JsonTaggedUnion({
-  text: { content: Schema.String },
-  thinking: { content: Schema.String },
-  "tool-call": { id: Schema.String, name: Schema.String, arguments: Schema.String },
-  "tool-result": {
-    toolCallId: Schema.String,
-    content: Schema.String,
-    state: Schema.Literals(["streaming", "complete", "error"]),
-  },
-});
-type MessagePart = typeof MessagePart.Type;
 type ToolCallPart = (typeof MessagePart.cases)["tool-call"]["Type"];
 type ToolResultPart = (typeof MessagePart.cases)["tool-result"]["Type"];
-const decodePart = Schema.decodeUnknownOption(MessagePart);
+
+const Message = Schema.Struct({
+  id: Schema.String,
+  role: Schema.String,
+  /** The place of a part names its entry, so a part this client cannot read keeps its place. */
+  parts: Schema.Array(ForwardCompatibleNullable(MessagePart)),
+});
+type Message = typeof Message.Type;
 
 const SubagentPage = Schema.Struct({
   subagent: Schema.Struct({
-    status: Schema.Literals(["running", "completed", "failed", "cancelled", "interrupted"]),
+    status: EngineAgentStatus,
     lastAnswer: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
-  messages: Schema.Array(
-    Schema.Struct({ id: Schema.String, role: Schema.String, parts: Schema.Array(Schema.Unknown) }),
-  ),
+  messages: Schema.Array(Message),
   /** Names the page before this one; null when these are all the messages. */
   older: Schema.NullOr(Schema.String),
 });
 type SubagentPage = typeof SubagentPage.Type;
-const decodePage = Schema.decodeUnknownOption(Schema.fromJsonString(SubagentPage));
-
-interface Message {
-  readonly id: string;
-  readonly role: string;
-  /** The place of a part names its entry, so a part this client cannot read keeps its place. */
-  readonly parts: ReadonlyArray<Option.Option<MessagePart>>;
-}
-
-const textOf = (message: Message) =>
-  Arr.getSomes(message.parts)
-    .filter(MessagePart.guards.text)
-    .map(({ content }) => content)
-    .join("\n\n");
+const readSubagentPage = subagentReader(SubagentPage);
 
 interface CallMessages {
   readonly messages: ReadonlyArray<Message>;
@@ -143,21 +131,19 @@ interface CallMessages {
 }
 
 /** The messages that answer one call, out of an agent's conversation that may hold several. */
-const messagesOfCall = (page: SubagentPage, prompt: string): CallMessages => {
-  const messages = page.messages.map((message) => ({
-    id: message.id,
-    role: message.role,
-    parts: message.parts.map((part) => decodePart(part)),
-  }));
-  const asksThisCall = (message: Message) =>
-    message.role === "user" &&
+const messagesOfCall = (
+  { messages, older, subagent }: SubagentPage,
+  prompt: string,
+): CallMessages => {
+  const asksThisCall = ({ role, parts }: Message) =>
+    role === "user" &&
     // The engine words a retry's message itself; the newest one is the retry's.
-    (prompt === RETRY_PROMPT || textOf(message).trim() === prompt.trim());
+    (prompt === RETRY_PROMPT || textOf(parts).trim() === prompt.trim());
   return Option.match(Arr.findLastIndex(messages, asksThisCall), {
     onNone: () => ({
       // Without the call's own message, either newer ones pushed it off the page or a busy helper
       // has not read it yet, and then the page shows the work of an earlier call.
-      messages: page.older === null && page.subagent.status === "running" ? [] : messages,
+      messages: older === null && subagent.status === "running" ? [] : messages,
       followed: false,
     }),
     onSome: (asked) => {
@@ -329,60 +315,51 @@ const entriesOf = (
   const answers = messages.filter(({ role }) => role === "assistant");
   const results = new Map(
     answers
-      .flatMap(({ parts }) => Arr.getSomes(parts))
+      .flatMap(({ parts }) => parts)
       .filter(MessagePart.guards["tool-result"])
       .map((result) => [result.toolCallId, result] as const),
   );
-  return answers.flatMap((message) =>
-    message.parts.flatMap((part, place) => {
-      const itemId = `${message.id}:${place}`;
-      return Option.match(part, {
-        onNone: (): ReadonlyArray<AcpSubagentTranscriptEntry> => [],
-        onSome: MessagePart.match({
-          text: ({ content }): ReadonlyArray<AcpSubagentTranscriptEntry> =>
-            content.trim() === "" ? [] : [{ kind: "assistant_message", itemId, text: content }],
-          thinking: ({ content }): ReadonlyArray<AcpSubagentTranscriptEntry> =>
-            content.trim() === ""
-              ? []
-              : [{ kind: "reasoning", itemId, text: content, status: "completed" }],
-          "tool-call": (call): ReadonlyArray<AcpSubagentTranscriptEntry> => {
-            const result = results.get(call.id);
-            return toolCallState(sessionId, call, result, agentRuns).map((toolCall) => ({
-              kind: "tool",
-              itemId,
-              toolCall,
-              // A call the agent stopped in has no result, and did not fail by itself.
-              projectedStatus: result === undefined && !agentRuns ? "interrupted" : undefined,
-            }));
-          },
-          "tool-result": (): ReadonlyArray<AcpSubagentTranscriptEntry> => [],
-        }),
+  return answers.flatMap(({ id, parts }) =>
+    parts.flatMap((part, place) => {
+      if (part === null) return [];
+      const itemId = `${id}:${place}`;
+      return MessagePart.match(part, {
+        text: ({ content }): ReadonlyArray<AcpSubagentTranscriptEntry> =>
+          content.trim() === "" ? [] : [{ kind: "assistant_message", itemId, text: content }],
+        thinking: ({ content }): ReadonlyArray<AcpSubagentTranscriptEntry> =>
+          content.trim() === ""
+            ? []
+            : [{ kind: "reasoning", itemId, text: content, status: "completed" }],
+        "tool-call": (call): ReadonlyArray<AcpSubagentTranscriptEntry> => {
+          const result = results.get(call.id);
+          return toolCallState(sessionId, call, result, agentRuns).map((toolCall) => ({
+            kind: "tool",
+            itemId,
+            toolCall,
+            // A call the agent stopped in has no result, and did not fail by itself.
+            projectedStatus: result === undefined && !agentRuns ? "interrupted" : undefined,
+          }));
+        },
+        "tool-result": (): ReadonlyArray<AcpSubagentTranscriptEntry> => [],
       });
     }),
   );
 };
-
-const END_STATUSES = {
-  completed: "completed",
-  failed: "failed",
-  cancelled: "cancelled",
-  interrupted: "cancelled",
-} satisfies Record<
-  Exclude<SubagentPage["subagent"]["status"], "running">,
-  AcpSubagentTranscriptEnd["status"]
->;
 
 const endOf = (
   { subagent }: SubagentPage,
   { messages, followed }: CallMessages,
 ): AcpSubagentTranscriptEnd | undefined => {
   if (followed) {
-    const answer = Arr.findLast(messages.map(textOf), (text) => text.trim() !== "");
+    const answer = Arr.findLast(
+      messages.map(({ parts }) => textOf(parts)),
+      (text) => text.trim() !== "",
+    );
     return { status: "completed", result: Option.getOrNull(answer) };
   }
-  if (subagent.status === "running") return undefined;
-  const status = END_STATUSES[subagent.status];
-  return { status, result: status === "failed" ? subagent.error : subagent.lastAnswer };
+  const { status, error, lastAnswer } = subagent;
+  if (status === "running") return undefined;
+  return { status, result: status === "failed" ? error : lastAnswer };
 };
 
 /**
@@ -402,13 +379,12 @@ export const readSubagentThread = Effect.fn("contextAgent.readSubagentThread")(f
 ): Effect.fn.Return<SubagentTranscript> {
   const appUrl = yield* Effect.option(app.appUrl);
   if (call.childSessionId === null || Option.isNone(appUrl)) return { entries: [] };
-  const read = yield* readSession(
+  const read = yield* readSubagentPage(
     app.httpClient,
     appUrl.value,
     call.sessionId,
-    `subagents/${encodeURIComponent(subagentIdOf(call.childSessionId))}?limit=${MESSAGE_PAGE}`,
-    decodePage,
-    ["session_not_found", "subagent_not_found"],
+    subagentIdOf(call.childSessionId),
+    MESSAGE_PAGE,
   );
   return EngineRead.$match(read, {
     unread: (): SubagentTranscript => ({ entries: [] }),

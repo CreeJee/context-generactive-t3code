@@ -22,7 +22,7 @@ interface EventStream {
   readonly send: (frame: string) => void;
 }
 
-const READY = "event: ready\n\n";
+const READY = 'event: ready\ndata: {"revision":1}\n\n';
 const changed = (topic: string) =>
   `event: changed\ndata: ${JSON.stringify({ scope: "global", topic })}\n\n`;
 

@@ -92,8 +92,6 @@ export class ContextAgentAppUnavailableError extends Schema.TaggedError<ContextA
 
 const SECRET_KEY_BYTES = 32;
 export const SECRET_STORE_NAMESPACE = "context-agent-secrets";
-/** Pinned releases before 0.7.2 do not migrate existing keychain accounts into the file vault. */
-export const SECRET_MIGRATION_MIN_ENGINE_VERSION = ">=0.7.2";
 
 const hasConfiguredSecretBackend = (environment: NodeJS.ProcessEnv): boolean =>
   environment.CONTEXT_AGENT_SECRET_DIRECTORY !== undefined ||

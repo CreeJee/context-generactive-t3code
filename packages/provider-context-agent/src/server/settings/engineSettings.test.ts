@@ -11,6 +11,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Exit from "effect/Exit";
+import * as Struct from "effect/Struct";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
@@ -221,14 +222,9 @@ describe("context-agent app settings", () => {
   it.effect("reads the memory settings in T3's names, keeping unknown codes out", () =>
     Effect.gen(function* () {
       const { client } = app();
-      const memory = yield* Effect.all({
-        conversation: readers.conversation(client, APP_URL),
-        recall: readers.recall(client, APP_URL),
-        embedding: readers.embedding(client, APP_URL),
-        modelDownloads: readers.modelDownloads(client, APP_URL),
-        interpretation: readers.interpretation(client, APP_URL),
-        imports: readers.imports(client, APP_URL),
-      });
+      const memory = yield* Effect.all(
+        Struct.omit(readers(client, APP_URL), ["goals", "kagi", "image"]),
+      );
       assert.deepEqual(memory, {
         conversation: { summaryStartPercent: 25 },
         recall: {
@@ -419,10 +415,10 @@ describe("context-agent app settings", () => {
       Effect.gen(function* () {
         const kagi = (answer?: { readonly status: number; readonly body: object }) =>
           Effect.exit(
-            readers.kagi(
+            readers(
               app(answer === undefined ? {} : { routes: { "/api/settings/kagi": answer } }).client,
               APP_URL,
-            ),
+            ).kagi,
           );
         assert.deepEqual(
           yield* kagi(),
@@ -502,12 +498,12 @@ describe("context-agent app settings", () => {
   it.effect("reads image generation and a Claude conversation's consent, unchosen as off", () =>
     Effect.gen(function* () {
       const image = (body?: object) =>
-        readers.image(
+        readers(
           app(
             body === undefined ? {} : { routes: { "/api/settings/image": { status: 200, body } } },
           ).client,
           APP_URL,
-        );
+        ).image;
       assert.deepEqual(yield* image(), { enabled: true, claudeConsent: "ask" });
       assert.deepEqual(
         yield* image({

@@ -126,125 +126,35 @@ const make = Effect.gen(function* () {
     yield* feeds.refresh(appUrl, part);
   });
 
-  const readAppImprovements = Effect.fn("ContextAgentAppSettings.readImprovements")(function* ({
-    instanceId,
-  }: ContextAgentReadImprovementsInput) {
-    return yield* readImprovements(httpClient, yield* appUrlOf(instanceId));
-  });
-
-  const improvementScan = Effect.fn("ContextAgentAppSettings.improvementScan")(function* ({
-    instanceId,
-    command,
-  }: ContextAgentImprovementScanInput) {
-    yield* runImprovementScan(httpClient, yield* appUrlOf(instanceId), command);
-  });
-
-  const readWiki = Effect.fn("ContextAgentAppSettings.readProjectWiki")(function* ({
-    instanceId,
-    projectId,
-    goalInstanceId,
-  }: ContextAgentReadProjectWikiInput) {
-    return yield* readProjectWiki(httpClient, yield* appUrlOf(instanceId), {
-      projectId,
-      goalInstanceId,
+  /** An operation that asks the app of the instance its input names, with the rest of the input. */
+  const inApp = <Input extends { readonly instanceId: ProviderInstanceId }, A>(
+    operation: string,
+    ask: (
+      httpClient: HttpClient.HttpClient,
+      appUrl: string,
+      input: Omit<Input, "instanceId">,
+    ) => Effect.Effect<A, ContextAgentAppSettingsError>,
+  ) =>
+    Effect.fn(`ContextAgentAppSettings.${operation}`)(function* ({ instanceId, ...input }: Input) {
+      return yield* ask(httpClient, yield* appUrlOf(instanceId), input);
     });
-  });
-
-  const searchMemory = Effect.fn("ContextAgentAppSettings.searchProjectMemory")(function* ({
-    instanceId,
-    projectId,
-    query,
-    kind,
-    topic,
-    beforeSeq,
-    crossProject,
-    challengedOnly,
-    limit,
-  }: ContextAgentSearchProjectMemoryInput) {
-    return yield* searchProjectMemory(httpClient, yield* appUrlOf(instanceId), {
-      projectId,
-      query,
-      kind,
-      topic,
-      beforeSeq,
-      crossProject,
-      challengedOnly,
-      limit,
-    });
-  });
-
-  const readEvidence = Effect.fn("ContextAgentAppSettings.readMemoryEvidence")(function* ({
-    instanceId,
-    projectId,
-    nodeId,
-    offset,
-    crossProject,
-  }: ContextAgentReadMemoryEvidenceInput) {
-    return yield* readMemoryEvidence(httpClient, yield* appUrlOf(instanceId), {
-      projectId,
-      nodeId,
-      offset,
-      crossProject,
-    });
-  });
-
-  const answerQuestion = Effect.fn("ContextAgentAppSettings.answerProjectQuestion")(function* ({
-    instanceId,
-    sessionId,
-    questionId,
-    choiceId,
-    note,
-  }: ContextAgentAnswerProjectQuestionInput) {
-    return yield* answerProjectQuestion(httpClient, yield* appUrlOf(instanceId), {
-      sessionId,
-      questionId,
-      choiceId,
-      note,
-    });
-  });
-
-  const readKnowledgeJobs = Effect.fn("ContextAgentAppSettings.readProjectKnowledgeJobs")(
-    function* ({ instanceId, projectId }: ContextAgentReadProjectKnowledgeJobsInput) {
-      return yield* readProjectKnowledgeJobs(httpClient, yield* appUrlOf(instanceId), {
-        projectId,
-      });
-    },
-  );
-
-  const runKnowledgeJob = Effect.fn("ContextAgentAppSettings.runProjectKnowledgeJob")(function* ({
-    instanceId,
-    projectId,
-    command,
-  }: ContextAgentRunProjectKnowledgeJobInput) {
-    return yield* runProjectKnowledgeJob(httpClient, yield* appUrlOf(instanceId), {
-      projectId,
-      command,
-    });
-  });
-
-  const editVocabulary = Effect.fn("ContextAgentAppSettings.editProjectVocabulary")(function* ({
-    instanceId,
-    projectId,
-    command,
-  }: ContextAgentEditProjectVocabularyInput) {
-    return yield* editProjectVocabulary(httpClient, yield* appUrlOf(instanceId), {
-      projectId,
-      command,
-    });
-  });
 
   return ContextAgentAppSettings.of({
     subscribe,
     command,
-    readImprovements: readAppImprovements,
-    improvementScan,
-    readProjectWiki: readWiki,
-    searchProjectMemory: searchMemory,
-    readMemoryEvidence: readEvidence,
-    answerProjectQuestion: answerQuestion,
-    readProjectKnowledgeJobs: readKnowledgeJobs,
-    runProjectKnowledgeJob: runKnowledgeJob,
-    editProjectVocabulary: editVocabulary,
+    readImprovements: inApp("readImprovements", readImprovements),
+    improvementScan: inApp(
+      "improvementScan",
+      (client, appUrl, { command }: Omit<ContextAgentImprovementScanInput, "instanceId">) =>
+        runImprovementScan(client, appUrl, command),
+    ),
+    readProjectWiki: inApp("readProjectWiki", readProjectWiki),
+    searchProjectMemory: inApp("searchProjectMemory", searchProjectMemory),
+    readMemoryEvidence: inApp("readMemoryEvidence", readMemoryEvidence),
+    answerProjectQuestion: inApp("answerProjectQuestion", answerProjectQuestion),
+    readProjectKnowledgeJobs: inApp("readProjectKnowledgeJobs", readProjectKnowledgeJobs),
+    runProjectKnowledgeJob: inApp("runProjectKnowledgeJob", runProjectKnowledgeJob),
+    editProjectVocabulary: inApp("editProjectVocabulary", editProjectVocabulary),
   });
 });
 

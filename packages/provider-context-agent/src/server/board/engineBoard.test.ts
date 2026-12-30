@@ -9,20 +9,22 @@ import * as Predicate from "effect/Predicate";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { EngineRead } from "../engineSession.ts";
 import {
   answerDecision,
   answerToolApproval,
   changeKanban,
   EngineKanbanCommand,
-  EngineRead,
+  sendAgentMessage,
+  startGoalBoard,
+} from "./boardCommands.ts";
+import {
   readBoard,
   readCardDetails,
   readDecisions,
   readKanban,
   readSessionWorkflow,
   readToolApprovals,
-  sendAgentMessage,
-  startGoalBoard,
 } from "./engineBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 
@@ -348,9 +350,8 @@ describe("context-agent decisions and approvals", () => {
             cards: [
               {
                 cardId: "c1",
+                reason: null,
                 failures: 0,
-                lastError: null,
-                stopReason: null,
                 commitSha: "fedcba9876543210",
               },
             ],
@@ -371,13 +372,13 @@ describe("context-agent decisions and approvals", () => {
       const board = yield* readBoard(client, "http://engine.test", "session-1");
       assert.isTrue(EngineRead.$is("read")(board));
       if (EngineRead.$is("read")(board)) {
-        assert.strictEqual(board.value.planStatus, "ready");
+        assert.strictEqual(board.value.plan?.status, "ready");
       }
       const kanban = yield* readKanban(client, "http://engine.test", "session-1");
       assert.isTrue(EngineRead.$is("read")(kanban));
       if (EngineRead.$is("read")(kanban)) {
         assert.isTrue(kanban.value.allHeld);
-        assert.strictEqual(kanban.value.cards.get("c1")?.commitSha, "fedcba9876543210");
+        assert.strictEqual(kanban.value.cards[0]?.commitSha, "fedcba9876543210");
       }
       const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
       assert.deepEqual(
@@ -391,11 +392,17 @@ describe("context-agent decisions and approvals", () => {
         }),
       );
 
-      const started = app(200, { ok: true });
-      yield* startGoalBoard(started.client, "http://engine.test", "session 1");
-      assert.deepEqual(started.asked, [
-        { method: "POST", url: SESSION_URL, body: { type: "Move", move: "run" } },
-      ]);
+      /** The app approves the Plan alike whether its board then runs or could not start. */
+      const startWith = (kanban: readonly [number, unknown]) =>
+        startGoalBoard(
+          reads({ "": [200, { phase: "running", plan: { status: "executing" } }], kanban }),
+          "http://engine.test",
+          "session-1",
+        );
+      yield* startWith([200, { active: true, goalInstanceId: "g1", cards: [] }]);
+      yield* startWith([500, { error: "kanban_storage_failed" }]);
+      const notStarted = yield* Effect.flip(startWith([200, { active: false }]));
+      assert.strictEqual(notStarted.reason, "refused");
       const notReady = yield* Effect.flip(
         startGoalBoard(
           app(409, { error: "plan_not_ready" }).client,

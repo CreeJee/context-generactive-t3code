@@ -6,25 +6,24 @@
  */
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 
-import { fetchText, normalizeAppUrl } from "./status.ts";
+import { ENGINE_FAILURE_MESSAGES, getFromEngine, normalizeAppUrl } from "./engineHttp.ts";
 
 /** `GET /api/projects/skills?folder=`: the skills the engine's runs read in that folder. */
-const EngineSkillCatalog = Schema.fromJsonString(
-  Schema.Struct({
-    skills: Schema.Array(
-      Schema.Struct({
-        scope: Schema.String,
-        name: Schema.String,
-        description: Schema.String,
-        directory: Schema.String,
-      }),
-    ),
-  }),
-);
-const decodeEngineSkillCatalog = Schema.decodeUnknownEffect(EngineSkillCatalog);
+const EngineSkillCatalog = Schema.Struct({
+  skills: Schema.Array(
+    Schema.Struct({
+      scope: Schema.String,
+      name: Schema.Trim,
+      description: Schema.Trim,
+      directory: Schema.Trim,
+    }),
+  ),
+});
 
 /** T3's word for where a skill comes from (`resolveProviderSkillSourceKind`). */
 const SOURCES: Readonly<Record<string, string>> = {
@@ -33,40 +32,35 @@ const SOURCES: Readonly<Record<string, string>> = {
   project: "project",
   promoted: "project",
 };
-const sourceOf = (scope: string): string | undefined => {
-  return Object.hasOwn(SOURCES, scope) ? SOURCES[scope] : undefined;
-};
 
 /** Each skill of the catalog with a name, enabled: T3 applies the user's own switches. */
-export const providerSkillsOf = (
-  catalog: typeof EngineSkillCatalog.Type,
-): ReadonlyArray<ServerProviderSkill> =>
-  catalog.skills.flatMap((skill) => {
-    const name = skill.name.trim();
-    if (name.length === 0) return [];
-    const description = skill.description.trim();
-    const directory = skill.directory.trim();
-    const scope = sourceOf(skill.scope);
-    return [
-      {
-        name,
-        path:
-          directory.length > 0 ? directory : `context-agent://skill/${encodeURIComponent(name)}`,
-        enabled: true,
-        ...(description.length > 0 ? { description } : {}),
-        ...(scope === undefined ? {} : { scope }),
-      },
-    ];
-  });
+const providerSkillsOf = ({
+  skills,
+}: typeof EngineSkillCatalog.Type): ReadonlyArray<ServerProviderSkill> =>
+  skills
+    .filter(({ name }) => name !== "")
+    .map(({ name, description, directory, scope }) => ({
+      name,
+      path: directory === "" ? `context-agent://skill/${encodeURIComponent(name)}` : directory,
+      enabled: true,
+      ...(description === "" ? {} : { description }),
+      ...Option.match(Record.get(SOURCES, scope), {
+        onNone: () => ({}),
+        onSome: (source) => ({ scope: source }),
+      }),
+    }));
 
-export const fetchEngineSkills = Effect.fn("contextAgent.fetchEngineSkills")(function* (
+export const fetchEngineSkills = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   cwd: string,
-) {
-  const text = yield* fetchText(
-    httpClient,
-    `${normalizeAppUrl(appUrl)}/api/projects/skills?folder=${encodeURIComponent(cwd)}`,
+): Effect.Effect<ReadonlyArray<ServerProviderSkill>, string> =>
+  Effect.map(
+    getFromEngine(
+      httpClient,
+      `${normalizeAppUrl(appUrl)}/api/projects/skills?folder=${encodeURIComponent(cwd)}`,
+      EngineSkillCatalog,
+      ENGINE_FAILURE_MESSAGES,
+    ),
+    providerSkillsOf,
   );
-  return providerSkillsOf(yield* decodeEngineSkillCatalog(text));
-});

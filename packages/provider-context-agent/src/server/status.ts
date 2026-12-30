@@ -11,6 +11,7 @@ import type {
 import type { ContextAgentSettings } from "../settings.ts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveCommandPath } from "@t3tools/shared/shell";
+import * as Arr from "effect/Array";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -20,9 +21,7 @@ import type * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import type * as HttpClient from "effect/http/HttpClient";
 
 import {
   buildServerProvider,
@@ -44,7 +43,19 @@ import {
   CONTEXT_AGENT_SUPPORTED_RUNTIME_MODES,
 } from "./constants.ts";
 import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
-import { engineUnion, JsonTaggedUnion } from "./engineUnion.ts";
+import {
+  acceptEngineAnswer,
+  ENGINE_FAILURE_MESSAGES,
+  engineFailures,
+  isEngineSuccess,
+  normalizeAppUrl,
+  postToEngine,
+  readFromEngine,
+  readTextFromEngine,
+  sessionUrl,
+} from "./engineHttp.ts";
+import { engineRefusalCode } from "./engineRefusals.ts";
+import { JsonTaggedUnion } from "./engineUnion.ts";
 
 /** The app's own selection and custom slugs follow the app, so they offer no effort choice. */
 const CONTEXT_AGENT_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
@@ -67,39 +78,34 @@ const EngineModelSelectionSchema = Schema.Struct({
 });
 type EngineModelSelection = typeof EngineModelSelectionSchema.Type;
 
-const EngineModelsResponseSchema = Schema.fromJsonString(
-  Schema.Struct({
-    models: Schema.Array(EngineModelSchema),
-    selected: Schema.optional(Schema.NullOr(EngineModelSelectionSchema)),
-  }),
-);
-const decodeEngineModelsResponse = Schema.decodeUnknownOption(EngineModelsResponseSchema);
+const EngineModelsResponseSchema = Schema.Struct({
+  models: Schema.Array(EngineModelSchema),
+  selected: Schema.optional(Schema.NullOr(EngineModelSelectionSchema)),
+});
 
 /** `GET /api/accounts?provider=openai-compatible`: the endpoints the app has registered. */
-const EngineAccountsResponseSchema = Schema.fromJsonString(
-  Schema.Struct({
-    accounts: Schema.Array(
-      Schema.Struct({
-        id: Schema.String,
-        label: Schema.String,
-        baseUrl: Schema.optional(Schema.String),
-        models: Schema.optional(Schema.Array(Schema.Unknown)),
-      }),
-    ),
-  }),
-);
-const decodeEngineAccountsResponse = Schema.decodeUnknownOption(EngineAccountsResponseSchema);
+const EngineAccountsResponseSchema = Schema.Struct({
+  accounts: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      label: Schema.String,
+      baseUrl: Schema.optional(Schema.String),
+      models: Schema.optional(Schema.Array(Schema.Unknown)),
+    }),
+  ),
+});
 
 const LEGACY_BRIDGE_ENDPOINT_LABEL = "T3 Providers";
 const LEGACY_BRIDGE_URL_SUFFIX = "/api/context-agent/bridge/v1";
 
-/** Legacy endpoints created by the removed T3 model bridge are hidden and purged automatically. */
-export const isLegacyBridgeEndpoint = (endpoint: {
+interface RegisteredEndpoint {
+  readonly id: string;
   readonly label: string;
   readonly baseUrl?: string | undefined;
-}): boolean =>
-  endpoint.label === LEGACY_BRIDGE_ENDPOINT_LABEL ||
-  (endpoint.baseUrl?.endsWith(LEGACY_BRIDGE_URL_SUFFIX) ?? false);
+}
+
+const isLegacyBridgeEndpoint = ({ label, baseUrl }: RegisteredEndpoint): boolean =>
+  label === LEGACY_BRIDGE_ENDPOINT_LABEL || (baseUrl?.endsWith(LEGACY_BRIDGE_URL_SUFFIX) ?? false);
 
 /** A catalog model as T3 lists it: a slug unique across providers and endpoints, and its name. */
 interface CatalogModel extends EngineModel {
@@ -113,12 +119,13 @@ interface EngineCatalogResponse {
 }
 
 /** `GET /api/auth` answers the sign-in state of the provider the app currently runs on. */
-const EngineAuthSchema = engineUnion(["signed-out", "pending", "signed-in", "error"], {
-  provider: Schema.String,
+const EngineAuthSchema = JsonTaggedUnion({
+  "signed-out": {},
+  pending: {},
+  "signed-in": { provider: Schema.String },
+  error: {},
 });
 type EngineAuth = typeof EngineAuthSchema.Type;
-const EngineAuthResponseSchema = Schema.fromJsonString(EngineAuthSchema);
-const decodeEngineAuthResponse = Schema.decodeUnknownOption(EngineAuthResponseSchema);
 
 /** The engine selection a T3 model slug maps to, taken from the `/api/models` probe. */
 export interface ContextAgentEngineModel {
@@ -141,22 +148,6 @@ export type ContextAgentSessionModel = {
     readonly account?: string;
   };
 };
-
-export const REQUEST_TIMEOUT = "30 seconds";
-
-export const normalizeAppUrl = (appUrl: string): string => appUrl.trim().replace(/\/+$/, "");
-
-export const fetchText = Effect.fn("contextAgent.fetchText")(function* (
-  httpClient: HttpClient.HttpClient,
-  url: string,
-) {
-  return yield* Effect.scoped(
-    httpClient.execute(HttpClientRequest.get(url)).pipe(
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.text),
-    ),
-  ).pipe(Effect.timeout(REQUEST_TIMEOUT));
-});
 
 /** The engine's executable is neither the configured file nor on PATH, so no session can open. */
 export class ContextAgentExecutableMissingError extends Schema.TaggedError<ContextAgentExecutableMissingError>()(
@@ -188,14 +179,15 @@ const fetchCatalog = (
   provider: string,
   account?: { readonly id: string; readonly label: string },
 ): Effect.Effect<Option.Option<EngineCatalogResponse>> =>
-  fetchText(
+  readFromEngine(
     httpClient,
     `${normalizeAppUrl(appUrl)}/api/models?provider=${encodeURIComponent(provider)}${
       account === undefined ? "" : `&account=${encodeURIComponent(account.id)}`
     }`,
+    EngineModelsResponseSchema,
   ).pipe(
-    Effect.map((text) =>
-      Option.map(decodeEngineModelsResponse(text), (catalog) => ({
+    Effect.map(
+      Option.map((catalog) => ({
         selected: catalog.selected ?? null,
         models: catalog.models.map((model): CatalogModel =>
           account === undefined
@@ -210,60 +202,44 @@ const fetchCatalog = (
         ),
       })),
     ),
-    Effect.catchCause(() => Effect.succeedNone),
   );
 
-const removeLegacyBridgeEndpoint = (
+/** The endpoints the user registered: one the removed T3 model bridge left is purged, not shown. */
+export const purgeLegacyBridgeEndpoints = <Endpoint extends RegisteredEndpoint>(
   httpClient: HttpClient.HttpClient,
   appUrl: string,
-  accountId: string,
-) =>
-  Effect.scoped(
-    httpClient.execute(
-      HttpClientRequest.post(`${normalizeAppUrl(appUrl)}/api/accounts`).pipe(
-        HttpClientRequest.bodyJsonUnsafe({
-          provider: COMPATIBLE_PROVIDER,
-          intent: "remove",
-          accountId,
-        }),
+  endpoints: ReadonlyArray<Endpoint>,
+): Effect.Effect<ReadonlyArray<Endpoint>> =>
+  Effect.forEach(
+    endpoints.filter(isLegacyBridgeEndpoint),
+    ({ id }) =>
+      Effect.ignore(
+        postToEngine(
+          httpClient,
+          `${normalizeAppUrl(appUrl)}/api/accounts`,
+          { provider: COMPATIBLE_PROVIDER, intent: "remove", accountId: id },
+          ENGINE_FAILURE_MESSAGES,
+        ),
       ),
-    ),
-  ).pipe(Effect.timeout(REQUEST_TIMEOUT), Effect.ignore);
+    { concurrency: "unbounded", discard: true },
+  ).pipe(Effect.as(endpoints.filter((endpoint) => !isLegacyBridgeEndpoint(endpoint))));
 
 /** Each registered compatible endpoint's catalog; a selection there names its endpoint. */
 const fetchCompatibleCatalogs = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  fetchText(
+  readFromEngine(
     httpClient,
     `${normalizeAppUrl(appUrl)}/api/accounts?provider=${COMPATIBLE_PROVIDER}`,
+    EngineAccountsResponseSchema,
   ).pipe(
-    Effect.map((text) =>
-      Option.match(decodeEngineAccountsResponse(text), {
-        onNone: () => [],
-        onSome: (answer) => answer.accounts,
-      }),
+    Effect.map(Option.match({ onNone: () => [], onSome: ({ accounts }) => accounts })),
+    Effect.flatMap((endpoints) => purgeLegacyBridgeEndpoints(httpClient, appUrl, endpoints)),
+    Effect.flatMap((endpoints) =>
+      Effect.forEach(
+        endpoints.filter(({ models }) => models === undefined || models.length > 0),
+        (endpoint) => fetchCatalog(httpClient, appUrl, COMPATIBLE_PROVIDER, endpoint),
+        { concurrency: "unbounded" },
+      ),
     ),
-    Effect.catchCause(() => Effect.succeed([])),
-    Effect.flatMap((accounts) => {
-      const legacy = accounts.filter(isLegacyBridgeEndpoint);
-      const kept = accounts.filter(
-        (account) =>
-          !isLegacyBridgeEndpoint(account) &&
-          (account.models === undefined || account.models.length > 0),
-      );
-      return Effect.forEach(
-        legacy,
-        (account) => removeLegacyBridgeEndpoint(httpClient, appUrl, account.id),
-        { concurrency: "unbounded", discard: true },
-      ).pipe(
-        Effect.andThen(
-          Effect.forEach(
-            kept,
-            (account) => fetchCatalog(httpClient, appUrl, COMPATIBLE_PROVIDER, account),
-            { concurrency: "unbounded" },
-          ),
-        ),
-      );
-    }),
   );
 
 /** Every usable provider's models as one catalog, or none when no catalog answered. */
@@ -283,9 +259,7 @@ const fetchEngineModels = (
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map((answers) => {
-      const catalogs = answers
-        .flat()
-        .flatMap((answer) => (Option.isSome(answer) ? [answer.value] : []));
+      const catalogs = Arr.getSomes(answers.flat());
       return catalogs.length === 0
         ? Option.none()
         : Option.some({
@@ -299,9 +273,7 @@ const fetchEngineModels = (
 const DEV_PLACEHOLDER_VERSION = "0.0.0-dev";
 
 /** `GET /api/version`: the app's release, as its build named it. */
-const decodeEngineVersion = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ release: Schema.String })),
-);
+const EngineVersionSchema = Schema.Struct({ release: Schema.String });
 
 /** The app's release, or null when it does not answer one (an app older than the endpoint). */
 const fetchEngineVersion = (
@@ -309,17 +281,16 @@ const fetchEngineVersion = (
   appUrl: string,
   pinnedVersion: Option.Option<string>,
 ): Effect.Effect<string | null> =>
-  fetchText(httpClient, `${normalizeAppUrl(appUrl)}/api/version`).pipe(
-    Effect.map((text) =>
-      Option.getOrNull(
-        Option.map(decodeEngineVersion(text), (answer) =>
-          answer.release === DEV_PLACEHOLDER_VERSION && Option.isSome(pinnedVersion)
-            ? pinnedVersion.value
-            : answer.release,
-        ),
-      ),
+  readFromEngine(httpClient, `${normalizeAppUrl(appUrl)}/api/version`, EngineVersionSchema).pipe(
+    Effect.map(
+      Option.match({
+        onNone: () => null,
+        onSome: ({ release }) =>
+          release === DEV_PLACEHOLDER_VERSION
+            ? Option.getOrElse(pinnedVersion, () => release)
+            : release,
+      }),
     ),
-    Effect.catchCause(() => Effect.succeed(null)),
   );
 
 /** The app's sign-in state, or none when it is unreachable or answered unusable JSON. */
@@ -327,10 +298,7 @@ const fetchEngineAuth = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
 ): Effect.Effect<Option.Option<EngineAuth>> =>
-  fetchText(httpClient, `${normalizeAppUrl(appUrl)}/api/auth`).pipe(
-    Effect.map(decodeEngineAuthResponse),
-    Effect.catchCause(() => Effect.succeedNone),
-  );
+  readFromEngine(httpClient, `${normalizeAppUrl(appUrl)}/api/auth`, EngineAuthSchema);
 
 interface AuthView {
   readonly auth: ServerProviderAuth;
@@ -507,9 +475,7 @@ export function contextAgentUsageLimits(input: {
   readonly checkedAt: string;
   readonly subscriptions: ReadonlyArray<ContextAgentSubscriptionQuota>;
 }): ServerProviderUsageLimits | undefined {
-  const quotas = input.subscriptions.flatMap((subscription) =>
-    Option.toArray(selectedProfileQuota(subscription)),
-  );
+  const quotas = Arr.getSomes(input.subscriptions.map(selectedProfileQuota));
   if (quotas.length === 0) return undefined;
   const windows = quotas.flatMap(
     ProfileQuota.$match({ known: ({ windows }) => windows, unknown: () => [] }),
@@ -538,13 +504,11 @@ const fetchUsageLimits = (
   Effect.forEach(
     contextAgentSubscriptions(catalog),
     (subscription) =>
-      fetchText(
+      readTextFromEngine(
         httpClient,
         `${normalizeAppUrl(appUrl)}/api/accounts/quota?provider=${subscription.provider}`,
       ).pipe(
-        Effect.timeout(QUOTA_TIMEOUT),
-        Effect.asSome,
-        Effect.catchCause(() => Effect.succeedNone),
+        Effect.timeoutOrElse({ duration: QUOTA_TIMEOUT, orElse: () => Effect.succeedNone }),
         Effect.map((answer): ContextAgentSubscriptionQuota => ({ ...subscription, answer })),
       ),
     { concurrency: "unbounded" },
@@ -758,10 +722,6 @@ export const checkContextAgentProviderStatus = Effect.fn("checkContextAgentProvi
   },
 );
 
-const decodeRefusal = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ error: Schema.String })),
-);
-
 /**
  * The app's refusals of a Goal stop that leave no Goal running: the conversation has none, its Goal
  * already ended (stopped by an earlier close, too), or the app does not have the conversation.
@@ -770,15 +730,15 @@ const isNothingToStop = Schema.is(
   Schema.Literals(["goal_missing", "goal_terminal", "session_not_found"]),
 );
 
-/** The app answered a Goal stop with neither the stop nor a reason no Goal runs. */
-class ContextAgentGoalNotStopped extends Schema.TaggedError<ContextAgentGoalNotStopped>()(
-  "ContextAgentGoalNotStopped",
-  { status: Schema.Number, refusal: Schema.NullOr(Schema.String) },
-) {
-  override get message(): string {
-    return `The context-agent app did not stop the conversation's Goal (${this.status}${this.refusal === null ? "" : ` ${this.refusal}`}).`;
-  }
-}
+/** The app did not take a change to one of its conversations. */
+class ContextAgentSessionNotChanged extends Schema.TaggedError<ContextAgentSessionNotChanged>()(
+  "ContextAgentSessionNotChanged",
+  { message: Schema.String },
+) {}
+
+const failures = engineFailures(
+  (_reason, message) => new ContextAgentSessionNotChanged({ message }),
+);
 
 /** `POST /api/sessions/:session`: the changes this client makes to the engine's conversation. */
 const EngineSessionCommand = JsonTaggedUnion({
@@ -787,15 +747,15 @@ const EngineSessionCommand = JsonTaggedUnion({
   Rename: { title: Schema.String },
 });
 type EngineSessionCommand = typeof EngineSessionCommand.Type;
-const encodeSessionCommand = Schema.encodeEffect(EngineSessionCommand);
+const encodeSessionCommand = Schema.encodeSync(EngineSessionCommand);
 
-/** `command` for the engine's conversation; this client's commands always encode. */
-const sessionCommandRequest = (appUrl: string, sessionId: string, command: EngineSessionCommand) =>
-  Effect.map(Effect.orDie(encodeSessionCommand(command)), (body) =>
-    HttpClientRequest.post(
-      `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}`,
-    ).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-  );
+const postSessionCommand = (
+  httpClient: HttpClient.HttpClient,
+  appUrl: string,
+  sessionId: string,
+  command: EngineSessionCommand,
+) =>
+  postToEngine(httpClient, sessionUrl(appUrl, sessionId), encodeSessionCommand(command), failures);
 
 /**
  * Closes the engine's conversation when its thread is archived or deleted: its Goal stops, then the
@@ -807,23 +767,18 @@ export const postContextAgentSessionClosed = Effect.fn("contextAgent.postSession
   appUrl: string,
   sessionId: string,
 ) {
+  const { Control, Archive } = EngineSessionCommand.cases;
   const post = (command: EngineSessionCommand) =>
-    Effect.scoped(
-      sessionCommandRequest(appUrl, sessionId, command).pipe(
-        Effect.flatMap(httpClient.execute),
-        Effect.flatMap((response) =>
-          Effect.map(response.text, (text) => ({ status: response.status, text })),
-        ),
-      ),
-    ).pipe(Effect.timeout(REQUEST_TIMEOUT));
-  const stop = yield* post(EngineSessionCommand.cases.Control.make({ workflowAction: "stop" }));
-  if (stop.status < 200 || stop.status >= 300) {
-    const refusal = Option.getOrNull(Option.map(decodeRefusal(stop.text), ({ error }) => error));
-    if (refusal === null || !isNothingToStop(refusal)) {
-      return yield* new ContextAgentGoalNotStopped({ status: stop.status, refusal });
-    }
+    postSessionCommand(httpClient, appUrl, sessionId, command);
+  const stop = yield* post(Control.make({ workflowAction: "stop" }));
+  const refusal = engineRefusalCode(stop.body);
+  if (!isEngineSuccess(stop) && !Option.exists(refusal, isNothingToStop)) {
+    const reason = [stop.status, ...Option.toArray(refusal)].join(" ");
+    return yield* new ContextAgentSessionNotChanged({
+      message: `The context-agent app did not stop the conversation's Goal (${reason}).`,
+    });
   }
-  yield* post(EngineSessionCommand.cases.Archive.make({ archived: true }));
+  yield* post(Archive.make({ archived: true }));
 });
 
 /** Names the engine's conversation after the thread. */
@@ -833,17 +788,10 @@ export const postContextAgentSessionTitle = Effect.fn("contextAgent.postSessionT
   sessionId: string,
   title: string,
 ) {
-  yield* Effect.scoped(
-    sessionCommandRequest(
-      appUrl,
-      sessionId,
-      EngineSessionCommand.cases.Rename.make({ title }),
-    ).pipe(
-      Effect.flatMap(httpClient.execute),
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.text),
-    ),
-  ).pipe(Effect.timeout(REQUEST_TIMEOUT));
+  const rename = EngineSessionCommand.cases.Rename.make({ title });
+  yield* postSessionCommand(httpClient, appUrl, sessionId, rename).pipe(
+    Effect.flatMap(acceptEngineAnswer(failures)),
+  );
 });
 
 /** Applies a session's model selection on the engine side. */
@@ -853,16 +801,7 @@ export const postContextAgentSessionModel = Effect.fn("contextAgent.postSessionM
   sessionId: string,
   selection: ContextAgentSessionModel,
 ) {
-  yield* Effect.scoped(
-    httpClient
-      .execute(
-        HttpClientRequest.post(
-          `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}/model`,
-        ).pipe(HttpClientRequest.bodyJsonUnsafe(selection)),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap((response) => response.text),
-      ),
-  ).pipe(Effect.timeout(REQUEST_TIMEOUT));
+  yield* postToEngine(httpClient, sessionUrl(appUrl, sessionId, "model"), selection, failures).pipe(
+    Effect.flatMap(acceptEngineAnswer(failures)),
+  );
 });

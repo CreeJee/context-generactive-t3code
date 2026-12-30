@@ -20,14 +20,14 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as UrlParams from "effect/http/UrlParams";
 
-import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
 import {
   answerDecision,
   answerDomainQuestion,
   changeKanban,
   changeWikiOverlay,
   EngineKanbanCommand,
-} from "./engineBoard.ts";
+} from "./boardCommands.ts";
+import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 import recordedKanban from "./fixtures/kanban.json" with { type: "json" };
 import recordedSession from "./fixtures/session.json" with { type: "json" };
@@ -506,7 +506,7 @@ describe("context-agent board feed", () => {
           id: "a2",
           role: "assistant",
           parts: [
-            { type: "text", content: "Running the tests." },
+            { type: "text", content: "Ran the tests." },
             { type: "tool-call", id: "t3", name: "run_command", arguments: "{}", state: "error" },
             { type: "tool-result", toolCallId: "t3", content: "exit 1", state: "error" },
           ],
@@ -515,13 +515,18 @@ describe("context-agent board feed", () => {
       engine.state.activeRun = null;
       again.end();
       stream.send(changed("subagents"));
-      const saved = yield* takeUntil(opened, (update) => update?.messages.length === 2);
-      assert.deepEqual(saved?.messages[1], {
-        id: "a2",
-        role: "assistant",
-        text: "Running the tests.",
-        tools: [{ id: "t3", name: "run_command", state: "failed" }],
-      });
+      const saved = yield* takeUntil(
+        opened,
+        (update) => update?.messages[1]?.text === "Ran the tests.",
+      );
+      assert.deepEqual(saved?.messages.slice(1), [
+        {
+          id: "a2",
+          role: "assistant",
+          text: "Ran the tests.",
+          tools: [{ id: "t3", name: "run_command", state: "failed" }],
+        },
+      ]);
       yield* Scope.close(scope, Exit.void);
     }),
   );
@@ -763,6 +768,7 @@ describe("context-agent board feed", () => {
             }),
           },
           { card: planCard({ id: "b", title: "A newer column", status: "archived" }) },
+          { card: null },
           {
             card: planCard({
               id: "c",
@@ -833,7 +839,7 @@ describe("context-agent board feed", () => {
         },
         {
           id: "c",
-          number: 3,
+          number: 4,
           title: "Rewrite billing",
           status: "backlog",
           held: false,
@@ -917,8 +923,8 @@ describe("context-agent board feed", () => {
         active: true,
         goalInstanceId: "goal-1",
         allHeld: true,
-        unjudgedCards: [{ cardId: "c1" }],
-        unjudgedOutcomes: [{ outcomeId: "o1" }],
+        unjudgedCards: [{ cardId: "c1", failure: { type: "NoVerdict" }, needsUser: false }],
+        unjudgedOutcomes: [{ outcomeId: "o1", failure: { type: "NoVerdict" }, needsUser: false }],
         goalCheck: { failure: { type: "NoVerdict" }, needsUser: false },
         cards: [{ cardId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" }],
       };
@@ -1049,8 +1055,6 @@ describe("context-agent board feed", () => {
           goalInstanceId: "goal-1",
           overlayStatus: "draft",
           view: {
-            baseRevision: 4,
-            goalInstanceId: "goal-1",
             domainPages: [
               {
                 value: {
@@ -1076,6 +1080,7 @@ describe("context-agent board feed", () => {
                 fromOverlay: true,
               },
             ],
+            knowledgeArticles: [],
             adrs: [
               {
                 value: {
@@ -1234,6 +1239,34 @@ describe("context-agent board feed", () => {
         assert.strictEqual(opened?.briefing?.assumptions.length, 1);
         assert.strictEqual(opened?.briefing?.assumptions[0]?.summary, "UTF-8 input only");
 
+        // A spec can be background knowledge alone.
+        engine.state.wiki = {
+          goalInstanceId: "goal-1",
+          overlayStatus: "draft",
+          view: {
+            domainPages: [],
+            knowledgeArticles: [
+              {
+                value: {
+                  slug: "parser-history",
+                  title: "Parser history",
+                  summary: "How the parser came to be",
+                  body: "It began as a regular expression.",
+                  provenance: { source: "user", quote: "It was one regex" },
+                  relatedDomainSlugs: ["parser"],
+                },
+                fromOverlay: true,
+              },
+            ],
+            adrs: [],
+            glossaryTerms: [],
+          },
+          diff: { summaryMarkdown: "" },
+          conflicts: [],
+        };
+        stream.send(changed("run-state"));
+        assert.isTrue((yield* Queue.take(seen))?.wiki?.hasSpec);
+
         // 409 goal_missing drops previously read wiki, questions and briefing from the snapshot.
         engine.state.wiki = null;
         engine.state.questions = null;
@@ -1375,7 +1408,7 @@ describe("context-agent board feed", () => {
       engine.state.wiki = {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
-        view: { baseRevision: 1, domainPages: [], adrs: [], glossaryTerms: [] },
+        view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
         diff: { summaryMarkdown: "" },
         conflicts: [],
       };
