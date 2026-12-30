@@ -5,19 +5,27 @@
  */
 import {
   type ContextAgentAppSettings,
+  type ContextAgentChallengedProvenance,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentProjectVocabularyEntry,
   type ContextAgentProjectOverlaySummary,
   type ContextAgentProjectQuestion,
   type ContextAgentProjectWikiData,
+  ContextAgentWikiCompileState,
   type ContextAgentWikiProposal,
 } from "@t3tools/contracts/contextAgentSettings";
 import {
+  type ContextAgentDomainQuestion,
   ContextAgentWikiConflict,
   type ContextAgentWikiOverlayOrigin,
+  type ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
+import * as Arr from "effect/Array";
 import * as Equal from "effect/Equal";
-import { msg, type Msg } from "gt-i18n";
+import { type M, mSource, msg, type Msg } from "gt-i18n";
+
+import { QUESTION_RESOLUTION_LABELS } from "./contextAgentBoardPresentation.ts";
+import { KNOWLEDGE_JOB_FAILURE_LABELS } from "./contextAgentMemory.ts";
 
 export interface ContextAgentProjectChoice {
   readonly id: string;
@@ -36,6 +44,19 @@ export function contextAgentProjects(
   return [...byId.values()];
 }
 
+/** The project a page shows: the one chosen, or else the one in `preferredRoot`, or the first. */
+export const shownContextAgentProject = (
+  projects: ReadonlyArray<ContextAgentProjectChoice>,
+  {
+    chosenId,
+    preferredRoot,
+  }: { readonly chosenId: string | null; readonly preferredRoot: string | undefined },
+): ContextAgentProjectChoice | null =>
+  projects.find(({ id }) => id === chosenId) ??
+  projects.find(({ root }) => root === preferredRoot) ??
+  projects[0] ??
+  null;
+
 /** Every wiki document as one Markdown text. */
 export function wikiMarkdown(wiki: ContextAgentProjectWikiData): string {
   return Object.entries(wiki.markdownFiles)
@@ -44,7 +65,7 @@ export function wikiMarkdown(wiki: ContextAgentProjectWikiData): string {
     .join("\n\n---\n\n");
 }
 
-export function questionNeedsAttention({ question }: ContextAgentProjectQuestion): boolean {
+function questionNeedsAttention({ question }: ContextAgentProjectQuestion): boolean {
   const resolution = question.answer?.resolution;
   return (
     resolution === undefined ||
@@ -114,7 +135,7 @@ export const wikiConflictKey = (conflict: ContextAgentWikiConflict): string =>
   });
 
 /** The vocabulary to show: an app that cannot change it gives only the wiki's own terms. */
-export const vocabularyEntries = (
+const vocabularyEntries = (
   wiki: ContextAgentProjectWikiData,
 ): ReadonlyArray<ContextAgentProjectVocabularyEntry> =>
   wiki.vocabulary ??
@@ -124,6 +145,190 @@ export const vocabularyEntries = (
     meaning,
     forbiddenSynonyms,
   }));
+
+export type WikiTab = "documents" | "decisions" | "vocabulary" | "questions";
+
+/** What the wiki page shows: a part of the wiki, what narrows it, and the entry a link led to. */
+export interface WikiView {
+  readonly tab: WikiTab;
+  readonly filter: string;
+  readonly onlyOpenQuestions: boolean;
+  /** Null shows the questions for every role. */
+  readonly recipientRole: string | null;
+  readonly highlightedRule: string | null;
+  readonly highlightedQuestion: string | null;
+}
+
+export const initialWikiView: WikiView = {
+  tab: "documents",
+  filter: "",
+  onlyOpenQuestions: true,
+  recipientRole: null,
+  highlightedRule: null,
+  highlightedQuestion: null,
+};
+
+export const showDomainRule = (view: WikiView, ruleKey: string): WikiView => ({
+  ...view,
+  tab: "documents",
+  filter: "",
+  highlightedRule: ruleKey,
+});
+
+/** Leaves out every filter that could hide the question. */
+export const showDomainQuestion = (view: WikiView, questionId: string): WikiView => ({
+  ...view,
+  tab: "questions",
+  filter: "",
+  onlyOpenQuestions: false,
+  recipientRole: null,
+  highlightedQuestion: questionId,
+});
+
+export const showDomainPage = (view: WikiView, slug: string): WikiView => ({
+  ...view,
+  tab: "documents",
+  filter: slug,
+});
+
+/** The wiki's entries as `view` narrows them, each with what refers to it. */
+export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
+  const needle = view.filter.trim().toLowerCase();
+  const isShown = (fields: ReadonlyArray<string>) =>
+    fields.some((field) => field.toLowerCase().includes(needle));
+  const vocabulary = vocabularyEntries(wiki);
+  const openQuestions = wiki.questions.filter(questionNeedsAttention);
+  const challengedByNode = new Map(wiki.challengedProvenance.map((entry) => [entry.nodeId, entry]));
+  const challengedOf = ({ nodeId }: ContextAgentWikiProvenance) =>
+    nodeId === undefined ? null : (challengedByNode.get(nodeId) ?? null);
+  const supersededAdrs = Arr.groupBy(
+    wiki.adrs.filter(({ status }) => status === "superseded"),
+    ({ supersededBy }) => supersededBy ?? "",
+  );
+  const tabs: ReadonlyArray<{ readonly tab: WikiTab; readonly label: string | Msg }> = [
+    {
+      tab: "documents",
+      label: msg`Documents ${{ count: wiki.domainPages.length + wiki.knowledgeArticles.length }}`,
+    },
+    { tab: "decisions", label: msg`Decisions ${{ count: wiki.adrs.length }}` },
+    { tab: "vocabulary", label: msg`Vocabulary ${{ count: vocabulary.length }}` },
+    { tab: "questions", label: msg`Questions ${{ count: openQuestions.length }}` },
+  ];
+  return {
+    tabs,
+    domainPages: wiki.domainPages
+      .filter(({ slug, title, summary, rules }) =>
+        isShown([
+          slug,
+          title,
+          summary,
+          ...rules.flatMap((rule) => [rule.ruleId, rule.body, rule.provenance.quote]),
+        ]),
+      )
+      .map((page) => ({
+        ...page,
+        rules: page.rules.map((rule) => {
+          const key = `${rule.slug}/${rule.ruleId}`;
+          return {
+            ...rule,
+            key,
+            challenged: challengedOf(rule.provenance),
+            openQuestions: openQuestions.filter(({ question }) =>
+              question.affectedRuleIds.includes(key),
+            ),
+          };
+        }),
+      })),
+    knowledgeArticles: wiki.knowledgeArticles
+      .filter(({ slug, title, summary, body, relatedDomainSlugs }) =>
+        isShown([slug, title, summary, body, ...relatedDomainSlugs]),
+      )
+      .map((article) => ({
+        ...article,
+        challenged: challengedOf(article.provenance),
+        markdown: `# ${article.title}\n\n${article.summary}\n\n${article.body}`,
+      })),
+    adrs: wiki.adrs
+      .filter((adr) =>
+        isShown([
+          adr.adrId,
+          adr.title,
+          adr.problem,
+          adr.decision,
+          ...adr.invariants,
+          ...adr.relatedDomainSlugs,
+          ...adr.modulePaths,
+        ]),
+      )
+      .map((adr) => ({
+        ...adr,
+        supersedes: (supersededAdrs[adr.adrId] ?? []).map(({ adrId }) => adrId),
+      })),
+    vocabulary,
+    shownVocabulary: vocabulary.filter(({ term, codeTerm, meaning, forbiddenSynonyms }) =>
+      isShown([term, codeTerm ?? "", meaning, ...forbiddenSynonyms]),
+    ),
+    questions: wiki.questions.filter(
+      (entry) =>
+        (!view.onlyOpenQuestions || questionNeedsAttention(entry)) &&
+        (view.recipientRole === null || entry.question.recipientRole === view.recipientRole) &&
+        isShown([
+          entry.question.question,
+          entry.question.context,
+          entry.question.recipientRole,
+          entry.sessionTitle ?? "",
+          ...entry.question.affectedRuleIds,
+        ]),
+    ),
+    recipientRoles: [...new Set(wiki.questions.map(({ question }) => question.recipientRole))],
+  };
+}
+
+/** That later memory changed what an entry rests on, how often, and why the last time. */
+export function challengedProvenanceText(
+  { appliedCount, unconfirmedCount, latestReason }: ContextAgentChallengedProvenance,
+  resolve: M = mSource,
+): string {
+  const text = `${resolve(msg("Backing memory was corrected or retracted"))} (${appliedCount} ${resolve(msg("applied"))}, ${unconfirmedCount} ${resolve(msg("unconfirmed"))})`;
+  return latestReason ? `${text}: ${latestReason}` : text;
+}
+
+export const domainQuestionStatusLabel = ({ answer }: ContextAgentDomainQuestion): string | Msg =>
+  answer === null
+    ? msg("Unanswered · running on default")
+    : QUESTION_RESOLUTION_LABELS[answer.resolution];
+
+/** Where the search for wiki entries in the project's memory stands. */
+export const wikiCompileLabel = (state: ContextAgentWikiCompileState): string | Msg =>
+  ContextAgentWikiCompileState.match(state, {
+    Idle: () =>
+      msg(
+        "Reads notes, plans and corrections, and proposes rules, decisions and vocabulary. Nothing joins the wiki until you approve it.",
+      ),
+    Running: ({ clustersDone, clustersTotal, entriesPrepared }) =>
+      msg`Reading memory: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }} topics, ${{ count: entriesPrepared.toLocaleString() }} entries so far`,
+    Completed: ({ added, clustersProcessed }) => {
+      const proposed =
+        added.domainPages +
+        added.domainRules +
+        added.knowledgeArticles +
+        added.adrs +
+        added.vocabularyTerms;
+      return proposed === 0
+        ? msg`Read ${{ total: clustersProcessed.toLocaleString() }} topics and found nothing new.`
+        : msg`Read ${{ total: clustersProcessed.toLocaleString() }} topics and proposed ${{ count: proposed.toLocaleString() }} entries.`;
+    },
+    Failed: ({ failure }) => KNOWLEDGE_JOB_FAILURE_LABELS[failure],
+    Stopped: () => msg("Stopped before anything was proposed."),
+  });
+
+export const pendingWikiChangeLabel = ({
+  goalTitle,
+  entryCount,
+}: PendingWikiChange): string | Msg =>
+  goalTitle === null
+    ? msg`Entries proposed from memory, waiting for your approval: ${{ count: entryCount.toLocaleString() }}`
+    : msg`Changes by the Goal “${{ goal: goalTitle }}”, which join the wiki when it finishes: ${{ count: entryCount.toLocaleString() }}`;
 
 /** How long the app lets a vocabulary name and a meaning be, and how many expressions to avoid it keeps. */
 const VOCABULARY_NAME_LIMIT = 80;

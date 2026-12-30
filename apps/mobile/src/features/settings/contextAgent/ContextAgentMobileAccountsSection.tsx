@@ -9,16 +9,30 @@ import {
   type ContextAgentDiscoveredModel,
   type ContextAgentEndpoint,
   type ContextAgentEndpointModel,
-  type ContextAgentEndpointModelInput,
   type ContextAgentSubscription,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import { hasConnectedModels, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
+import {
+  effortsPlaceholder,
+  type EndpointModelDraft,
+  endpointModelDetails,
+  endpointModelDraft,
+  endpointModelInput,
+  hasConnectedModels,
+  IMAGE_INPUT_LABELS,
+  IMAGE_INPUTS,
+  modelChoiceKey,
+  modelLabel,
+  SUBSCRIPTION_NAMES,
+  withDiscoveredModel,
+} from "@t3tools/client-runtime/context-agent-models";
+import { commandFailureMessage } from "@t3tools/client-runtime/context-agent-settings-content";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import * as Data from "effect/Data";
+import * as Result from "effect/Result";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -44,14 +58,7 @@ import { useEnvironmentScope } from "../../../state/session";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "../components/SettingsSection";
 import type { SettingsTarget } from "../settings-environment-filter";
-import {
-  commandFailureMessage,
-  modelLabel,
-  positiveInteger,
-  modelListStateActions,
-  READ_MODELS_AGAIN,
-  SUBSCRIPTION_NAMES,
-} from "./contextAgentModelChoices";
+import { modelListStateActions, READ_MODELS_AGAIN } from "./contextAgentModelChoices";
 import { useContextAgentModelChoices } from "./ContextAgentMobileSettingsShell";
 
 const isUnreachableAccounts = ContextAgentAccountsUpdate.guards.Unreachable;
@@ -133,7 +140,7 @@ export function ContextAgentMobileAccountsSection({
       input: { instanceId: provider.instanceId, command },
     });
     setPending(false);
-    const failure = commandFailureMessage(result, failureTitle, m);
+    const failure = commandFailureMessage(result, m);
     if (failure !== null) {
       setError(`${failureTitle}: ${failure}`);
       return null;
@@ -263,7 +270,7 @@ function AccountsContent({
     setAuthPending(true);
     const result = await action();
     setAuthPending(false);
-    const failure = commandFailureMessage(result, failureTitle, m);
+    const failure = commandFailureMessage(result, m);
     if (failure !== null) {
       onError(`${failureTitle}: ${failure}`);
       return false;
@@ -1096,20 +1103,14 @@ function EndpointModelRow({
   readonly onNotify: (message: string) => void;
 }) {
   const gt = useGT();
-  const efforts = model.userReasoning ?? model.publishedReasoning;
-  const details = [
-    gt`${{ tokens: model.contextWindow.toLocaleString() }} token context`,
-    model.toolCalling ? gt`tools` : gt`no tools`,
-    ...(model.imageInput === true ? [gt`images`] : []),
-    ...(efforts === undefined ? [] : [efforts.options.join("/")]),
-  ].join(" · ");
+  const m = useMessages();
   return (
     <View className="gap-1.5 rounded-lg bg-grouped-card p-2.5">
       <Text textRole="footnote" className="font-t3-medium text-foreground">
         {model.id}
       </Text>
       <Text textRole="caption" className="text-foreground-muted">
-        {details}
+        {endpointModelDetails(model, m)}
       </Text>
       <View className="flex-row flex-wrap gap-2">
         <Button
@@ -1155,8 +1156,6 @@ function EndpointModelRow({
   );
 }
 
-type ImageInputChoice = "unset" | "yes" | "no";
-
 function EndpointModelForm({
   endpointId,
   model,
@@ -1171,76 +1170,26 @@ function EndpointModelForm({
   readonly onError: (message: string) => void;
 }) {
   const gt = useGT();
-  const [id, setId] = useState(model?.id ?? "");
-  const [contextWindow, setContextWindow] = useState(
-    model === null ? "" : String(model.contextWindow),
-  );
-  const [outputBudget, setOutputBudget] = useState(
-    model?.outputBudget == null ? "" : String(model.outputBudget),
-  );
-  const [toolCalling, setToolCalling] = useState(model?.toolCalling ?? true);
-  const [imageInput, setImageInput] = useState<ImageInputChoice>(
-    model?.imageInput === undefined ? "unset" : model.imageInput ? "yes" : "no",
-  );
-  const [efforts, setEfforts] = useState(model?.userReasoning?.options.join(", ") ?? "");
-  const [defaultEffort, setDefaultEffort] = useState(model?.userReasoning?.default ?? "");
+  const m = useMessages();
+  const [draft, setDraft] = useState(() => endpointModelDraft(model));
   const [found, setFound] = useState<ReadonlyArray<ContextAgentDiscoveredModel> | null>(null);
+  const change = (update: Partial<EndpointModelDraft>) =>
+    setDraft((current) => ({ ...current, ...update }));
 
-  const imageLabels: Record<ImageInputChoice, string> = {
-    unset: gt`Images: as the endpoint lists`,
-    yes: gt`Images: accepted`,
-    no: gt`Images: not accepted`,
-  };
-  const imageActions: MenuAction[] = (["unset", "yes", "no"] as const).map((value) => ({
+  const imageActions = IMAGE_INPUTS.map((value): MenuAction => ({
     id: value,
-    title: imageLabels[value],
-    state: imageInput === value ? "on" : "off",
+    title: m(IMAGE_INPUT_LABELS[value]),
+    state: draft.imageInput === value ? "on" : "off",
   }));
 
   const save = () => {
-    const trimmedId = id.trim();
-    if (trimmedId === "") {
-      onError(gt`Enter the model's id.`);
+    const input = endpointModelInput(draft, model);
+    if (Result.isFailure(input)) {
+      onError(m(input.failure));
       return;
     }
-    const parsedWindow = positiveInteger(contextWindow);
-    if (parsedWindow === null) {
-      onError(gt`Enter the context window as a whole number of tokens.`);
-      return;
-    }
-    const parsedBudget = outputBudget.trim() === "" ? null : positiveInteger(outputBudget);
-    if (outputBudget.trim() !== "" && parsedBudget === null) {
-      onError(gt`Enter the output budget as a whole number of tokens.`);
-      return;
-    }
-    const options = efforts
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== "");
-    const trimmedDefault = defaultEffort.trim();
-    if (trimmedDefault !== "" && !options.includes(trimmedDefault)) {
-      onError(gt`The default effort must be one of the efforts.`);
-      return;
-    }
-    const input: ContextAgentEndpointModelInput = {
-      id: trimmedId,
-      contextWindow: parsedWindow,
-      outputBudget: parsedBudget,
-      toolCalling,
-      ...(imageInput === "unset" ? {} : { imageInput: imageInput === "yes" }),
-      ...(options.length > 0
-        ? {
-            userReasoning: {
-              options,
-              ...(trimmedDefault === "" ? {} : { default: trimmedDefault }),
-            },
-          }
-        : model?.userReasoning !== undefined
-          ? { userReasoning: null }
-          : {}),
-    };
     void controls
-      .run(makeSaveModel({ endpointId, model: input }), gt`Could not save the model`)
+      .run(makeSaveModel({ endpointId, model: input.success }), gt`Could not save the model`)
       .then((res) => {
         if (res !== null) onClose();
       });
@@ -1275,16 +1224,8 @@ function EndpointModelForm({
                     key={entry.id}
                     size="small"
                     label={entry.id}
-                    selected={id === entry.id}
-                    onPress={() => {
-                      setId(entry.id);
-                      if (entry.contextWindow !== undefined) {
-                        setContextWindow(String(entry.contextWindow));
-                      }
-                      if (entry.imageInput !== undefined) {
-                        setImageInput(entry.imageInput ? "yes" : "no");
-                      }
-                    }}
+                    selected={draft.id === entry.id}
+                    onPress={() => setDraft(withDiscoveredModel(draft, entry))}
                   />
                 ))}
               </View>
@@ -1297,25 +1238,25 @@ function EndpointModelForm({
         placeholder={gt`Model id`}
         autoCapitalize="none"
         autoCorrect={false}
-        value={id}
+        value={draft.id}
         editable={!controls.disabled && model === null}
-        onChangeText={setId}
+        onChangeText={(id) => change({ id })}
       />
       <AppTextInput
         accessibilityLabel={gt`Context window in tokens`}
         placeholder={gt`Context window in tokens`}
         keyboardType="number-pad"
-        value={contextWindow}
+        value={draft.contextWindow}
         editable={!controls.disabled}
-        onChangeText={setContextWindow}
+        onChangeText={(contextWindow) => change({ contextWindow })}
       />
       <AppTextInput
         accessibilityLabel={gt`Output budget in tokens`}
         placeholder={gt`Output budget in tokens, empty for none`}
         keyboardType="number-pad"
-        value={outputBudget}
+        value={draft.outputBudget}
         editable={!controls.disabled}
-        onChangeText={setOutputBudget}
+        onChangeText={(outputBudget) => change({ outputBudget })}
       />
       <View className="flex-row items-center justify-between gap-2">
         <Text textRole="footnote" className="text-foreground-muted">
@@ -1323,42 +1264,42 @@ function EndpointModelForm({
         </Text>
         <ThemedSwitch
           accessibilityLabel={gt`Calls tools`}
-          value={toolCalling}
+          value={draft.toolCalling}
           disabled={controls.disabled}
-          onValueChange={setToolCalling}
+          onValueChange={(toolCalling) => change({ toolCalling })}
         />
       </View>
       <Menu
         title={gt`Image input`}
         actions={imageActions}
         onPressAction={({ nativeEvent }) => {
-          const next = nativeEvent.event;
-          if (next === "unset" || next === "yes" || next === "no") setImageInput(next);
+          const imageInput = IMAGE_INPUTS.find((value) => value === nativeEvent.event);
+          if (imageInput !== undefined) change({ imageInput });
         }}
       >
         <Chip
-          label={imageLabels[imageInput]}
+          label={m(IMAGE_INPUT_LABELS[draft.imageInput])}
           trailingIcon="chevron.down"
           disabled={controls.disabled}
         />
       </Menu>
       <AppTextInput
         accessibilityLabel={gt`Reasoning efforts`}
-        placeholder={gt`Reasoning efforts, such as low, medium, high`}
+        placeholder={m(effortsPlaceholder(model))}
         autoCapitalize="none"
         autoCorrect={false}
-        value={efforts}
+        value={draft.efforts}
         editable={!controls.disabled}
-        onChangeText={setEfforts}
+        onChangeText={(efforts) => change({ efforts })}
       />
       <AppTextInput
         accessibilityLabel={gt`Default reasoning effort`}
         placeholder={gt`Default effort`}
         autoCapitalize="none"
         autoCorrect={false}
-        value={defaultEffort}
-        editable={!controls.disabled && efforts.trim() !== ""}
-        onChangeText={setDefaultEffort}
+        value={draft.defaultEffort}
+        editable={!controls.disabled && draft.efforts.trim() !== ""}
+        onChangeText={(defaultEffort) => change({ defaultEffort })}
       />
       <View className="flex-row gap-2">
         <Button

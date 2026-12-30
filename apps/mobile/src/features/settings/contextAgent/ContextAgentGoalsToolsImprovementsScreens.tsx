@@ -1,22 +1,33 @@
 import {
+  CLAUDE_IMAGE_CONSENT_LABELS,
+  commandFailureMessage,
+  concurrencyLabel,
+  GOAL_ROLE_MODELS,
+  IMPROVEMENT_SOURCE_LABELS,
+  improvementGoalPrompt,
+  improvementItemCountLabel,
+  improvementReadingLabel,
+  improvementRepeatLabel,
+  improvementsStatusText,
+  kagiProblemLabel,
+  repositoryName,
+  wholeNumber,
+} from "@t3tools/client-runtime/context-agent-settings-content";
+import {
   ContextAgentAppSettingsCommand,
-  type ContextAgentClaudeImageConsent,
-  type ContextAgentGoalRole,
+  ContextAgentClaudeImageConsent,
   type ContextAgentGoalSettings,
   type ContextAgentImageSettings,
-  type ContextAgentImprovementFailure,
   type ContextAgentImprovementItem,
-  ContextAgentImprovementReading,
   type ContextAgentImprovementReport,
   ContextAgentImprovements,
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
-  type ContextAgentImprovementSource,
   ContextAgentKagiSettings,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { part, plural, T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -34,15 +45,12 @@ import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "../components/SettingsSection";
 import { SettingsSwitchRow } from "../components/SettingsSwitchRow";
-import { commandFailureMessage, wholeNumber } from "./contextAgentModelChoices";
 import {
   type ContextAgentMobileControls,
   ContextAgentMobileSettingsShell,
   ContextAgentModelPickerRow,
   formatMobileTimestamp,
 } from "./ContextAgentMobileSettingsShell";
-
-type Translate = ReturnType<typeof useGT>;
 
 const makeSetConcurrency = ContextAgentAppSettingsCommand.cases.SetConcurrency.make;
 const makeMoveProject = ContextAgentAppSettingsCommand.cases.MoveProject.make;
@@ -59,9 +67,7 @@ const makeStopScan = ContextAgentImprovementScanCommand.cases.Stop.make;
 
 const isKeyRegistered = ContextAgentKagiSettings.guards.KeyRegistered;
 const isReadImprovements = ContextAgentImprovements.guards.Read;
-const isUnreadableImprovements = ContextAgentImprovements.guards.Unreadable;
 const isRunningScan = ContextAgentImprovementScanState.guards.Running;
-const isInterpreted = ContextAgentImprovementReading.guards.Interpreted;
 
 export function SettingsContextAgentGoalsRouteScreen() {
   const gt = useGT();
@@ -93,6 +99,7 @@ function ConcurrencyRow({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { concurrency, effectiveConcurrency, concurrencyLimit } = goals;
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? String(concurrency ?? effectiveConcurrency);
@@ -118,9 +125,7 @@ function ConcurrencyRow({
           {gt`Cards from every Goal together run at most this many at once. Saving applies at once, and running cards keep going.`}
         </Text>
         <Text textRole="caption" className="text-foreground-muted">
-          {concurrency === null
-            ? gt`Now ${{ count: effectiveConcurrency }}, this device's default: half its CPU cores, 1 to 4.`
-            : gt`Now ${{ count: effectiveConcurrency }}.`}
+          {m(concurrencyLabel(goals))}
         </Text>
       </View>
       <View className="flex-row flex-wrap items-center gap-2">
@@ -164,36 +169,16 @@ function RoleModelRows({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
-  const roles: ReadonlyArray<{
-    readonly role: ContextAgentGoalRole;
-    readonly title: string;
-    readonly description: string;
-  }> = [
-    {
-      role: "planner",
-      title: gt`Planner model`,
-      description: gt`The model of the thread that holds a Goal and writes its next Plan.`,
-    },
-    {
-      role: "executor",
-      title: gt`Executor model`,
-      description: gt`The model of the card agent that works on one card in that card's worktree.`,
-    },
-    {
-      role: "verifier",
-      title: gt`Verifier model`,
-      description: gt`The model that judges finished cards and a Goal's branch before merging, changing nothing.`,
-    },
-  ];
+  const m = useMessages();
   return (
     <>
-      {roles.map(({ role, title, description }) => (
+      {GOAL_ROLE_MODELS.map(({ role, title, description }) => (
         <ContextAgentModelPickerRow
           target={target}
           key={role}
           divider
-          title={title}
-          description={description}
+          title={m(title)}
+          description={m(description)}
           unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}
           selection={goals.roleModels[role]}
           accounts={accounts}
@@ -322,14 +307,10 @@ function KagiSection({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [key, setKey] = useState("");
   const registered = isKeyRegistered(kagi);
-  const status = ContextAgentKagiSettings.match(kagi, {
-    NoKey: () => gt`Register an API key below to turn it on.`,
-    KeychainUnavailable: () =>
-      gt`The context-agent app could not read this computer's keychain, so it cannot tell whether a key is saved.`,
-    KeyRegistered: () => undefined,
-  });
+  const problem = kagiProblemLabel(kagi);
   const saveKey = () => {
     const trimmed = key.trim();
     if (trimmed === "") return;
@@ -344,8 +325,9 @@ function KagiSection({
       <SettingsSwitchRow
         label={gt`Kagi web search`}
         subtitle={
-          status ??
-          gt`Models search the web and read pages with Kagi when they need to, in every project. Kagi charges for every call.`
+          problem === null
+            ? gt`Models search the web and read pages with Kagi when they need to, in every project. Kagi charges for every call.`
+            : m(problem)
         }
         value={registered && kagi.enabled}
         disabled={controls.disabled || !registered}
@@ -420,14 +402,7 @@ function ImageSection({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
-  const options: ReadonlyArray<{
-    readonly value: ContextAgentClaudeImageConsent;
-    readonly label: string;
-  }> = [
-    { value: "disabled", label: gt({ context: "images in Claude conversations" })`Off` },
-    { value: "ask", label: gt`Ask each time` },
-    { value: "always", label: gt`Always allow` },
-  ];
+  const m = useMessages();
   return (
     <SettingsSection title={gt`Image generation`}>
       <SettingsSwitchRow
@@ -456,7 +431,10 @@ function ImageSection({
           </Text>
         </View>
         <SegmentedControl
-          options={options}
+          options={ContextAgentClaudeImageConsent.literals.map((consent) => ({
+            value: consent,
+            label: m(CLAUDE_IMAGE_CONSENT_LABELS[consent]),
+          }))}
           selected={image.claudeConsent}
           onSelect={(consent) => {
             if (!image.enabled || controls.disabled || consent === image.claudeConsent) return;
@@ -470,24 +448,6 @@ function ImageSection({
     </SettingsSection>
   );
 }
-
-const scanFailureText = (failure: ContextAgentImprovementFailure, gt: Translate) =>
-  ({
-    storage: gt`The context-agent app could not read the projects' history.`,
-    report: gt`The context-agent app could not write or read the improvement documents.`,
-    embedding: gt`The embedding model could not group similar corrections. Check the embedding settings under Memory search.`,
-    modelUnavailable: gt`No model can read the items. Choose an improvement scan model above, check that its provider is signed in, and try again.`,
-    modelUnreachable: gt`The model server did not answer, so the scan stopped. Check the connection to it and try again.`,
-    internal: gt`Something went wrong while scanning. Try again.`,
-    other: gt`The scan stopped short. Try again.`,
-  })[failure];
-
-const sourceText = (source: ContextAgentImprovementSource, gt: Translate) =>
-  ({
-    correction: gt`Repeated correction`,
-    toolFailure: gt`Repeated tool failure`,
-    cardFailure: gt`Board card failure`,
-  })[source];
 
 export function SettingsContextAgentImprovementsRouteScreen() {
   const gt = useGT();
@@ -536,7 +496,7 @@ function ImprovementScanSection({
     setError(null);
     void send({ ...target, input: { ...target.input, command } }).then((result) => {
       setPending(false);
-      const failure = commandFailureMessage(result, failureTitle, m);
+      const failure = commandFailureMessage(result, m);
       if (failure !== null) setError(`${failureTitle}: ${failure}`);
       query.refresh();
     });
@@ -545,41 +505,6 @@ function ImprovementScanSection({
   const improvements = query.data;
   const read = isReadImprovements(improvements) ? improvements : null;
   const running = read !== null && isRunningScan(read.state);
-  const stateLine =
-    read === null
-      ? null
-      : ContextAgentImprovementScanState.match(read.state, {
-          Idle: () => null,
-          Running: ({ repositories, items }) =>
-            repositories.total === 0
-              ? gt`Gathering corrections and failures from the history…`
-              : gt`Scanning: ${{ repositoriesDone: repositories.done.toLocaleString() }} of ${{ repositoriesTotal: repositories.total.toLocaleString() }} repositories, ${{ itemsDone: items.done.toLocaleString() }} of ${{ itemsTotal: items.total.toLocaleString() }} items read.`,
-          Failed: ({ failure }) => scanFailureText(failure, gt),
-          Stopped: () =>
-            read.scan !== null
-              ? gt`The scan was stopped. The previous result stays.`
-              : gt`The scan was stopped.`,
-        });
-  const status =
-    improvements === null
-      ? query.error === null
-        ? gt`Reading the improvements…`
-        : gt`Could not read the context-agent app's improvements.`
-      : isUnreadableImprovements(improvements)
-        ? improvements.failure === "other"
-          ? gt`The context-agent app could not read its improvements.`
-          : scanFailureText(improvements.failure, gt)
-        : [
-            stateLine,
-            improvements.scan === null
-              ? gt`No scan has run yet.`
-              : gt`These are the results of the scan at ${{ time: formatMobileTimestamp(improvements.scan.generatedAt) }}.`,
-            improvements.scan?.reports.length === 0
-              ? gt`None of the open projects is a git repository.`
-              : null,
-          ]
-            .filter((line) => line !== null)
-            .join(" ");
 
   return (
     <>
@@ -597,7 +522,7 @@ function ImprovementScanSection({
             className="text-foreground-muted"
             accessibilityLiveRegion="polite"
           >
-            {status}
+            {improvementsStatusText(query, formatMobileTimestamp, m)}
           </Text>
           {running ? (
             <Button
@@ -630,25 +555,15 @@ function ImprovementScanSection({
 
 function ReportCard({ report }: { readonly report: ContextAgentImprovementReport }) {
   const gt = useGT();
+  const m = useMessages();
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
-  const name =
-    report.repository.split(/[/\\]/u).findLast((segment) => segment !== "") ?? report.repository;
 
   return (
-    <SettingsSection title={name} footer={report.repository}>
+    <SettingsSection title={repositoryName(report)} footer={report.repository}>
       <View className="gap-3 px-4 py-3">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Chip
-            size="small"
-            label={gt`${plural(
-              { count: report.items.length },
-              {
-                one: part`${{ count: report.items.length }} item`,
-                other: part`${{ count: report.items.length }} items`,
-              },
-            )}`}
-          />
+          <Chip size="small" label={m(improvementItemCountLabel(report))} />
           <Button
             size="compact"
             icon={copied ? "checkmark" : "doc.on.doc"}
@@ -698,36 +613,28 @@ function ReportCard({ report }: { readonly report: ContextAgentImprovementReport
 
 function ImprovementItemRow({ item }: { readonly item: ContextAgentImprovementItem }) {
   const gt = useGT();
-  const reading = isInterpreted(item.reading) ? item.reading : null;
-  const change = reading?.change?.trim() ?? "";
+  const m = useMessages();
+  const goalPrompt = improvementGoalPrompt(item);
   return (
     <View className="gap-1 rounded-xl border border-border-subtle bg-subtle p-3">
       <View className="flex-row flex-wrap items-center gap-2">
-        <Chip size="small" label={sourceText(item.source, gt)} />
+        <Chip size="small" label={m(IMPROVEMENT_SOURCE_LABELS[item.source])} />
         <Text textRole="caption" className="text-foreground-muted">
-          {gt`${plural(
-            { count: item.count },
-            {
-              one: part`${{ count: item.count }} time`,
-              other: part`${{ count: item.count }} times`,
-            },
-          )}`}
+          {m(improvementRepeatLabel(item))}
         </Text>
       </View>
       <Text textRole="footnote" className="font-t3-medium text-foreground">
         {item.title}
       </Text>
       <Text textRole="caption" className="text-foreground-muted">
-        {reading !== null
-          ? gt`Guidance: ${{ rule: reading.rule }}`
-          : gt`The model could not read this item. Check its evidence in the document.`}
+        {m(improvementReadingLabel(item))}
       </Text>
-      {change.length > 0 ? (
+      {goalPrompt !== null ? (
         <Button
           size="compact"
           icon="doc.on.doc"
           label={gt`Copy /goal prompt`}
-          onPress={() => copyTextWithHaptic(`/goal ${change}`, { target: "goal prompt" })}
+          onPress={() => copyTextWithHaptic(goalPrompt, { target: "goal prompt" })}
         />
       ) : null}
     </View>

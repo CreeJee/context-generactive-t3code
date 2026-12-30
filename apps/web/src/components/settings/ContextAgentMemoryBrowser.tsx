@@ -1,7 +1,18 @@
 import {
+  initialMemorySearch,
+  isSearchedTopic,
+  knowledgeTrackingStatus,
+  matchedSnippet,
+  MEMORY_KIND_FILTERS,
+  MEMORY_NODE_KIND_LABELS,
+  memorySearchContent,
+  memorySearchInput,
+  narrowedMemorySearch,
+  withToggledTopic,
+} from "@t3tools/client-runtime/context-agent-memory";
+import {
   type ContextAgentAppSettings,
   ContextAgentKnowledgeTrackingState,
-  type ContextAgentMemoryKindFilter,
   type ContextAgentMemorySearchItem,
   type ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommand,
@@ -9,7 +20,7 @@ import {
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { PlayIcon, RefreshCwIcon, SearchIcon, SquareIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -22,107 +33,44 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
-import { ContextAgentEvidenceSheet, nodeKindLabel } from "./ContextAgentEvidenceSheet";
-import {
-  type ContextAgentProjectTarget,
-  useKnowledgeJobFailureText,
-  useKnowledgeJobs,
-} from "./contextAgentKnowledgeJobs";
+import { ContextAgentEvidenceSheet } from "./ContextAgentEvidenceSheet";
+import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
 import { ContextAgentProjectRow, useContextAgentProject } from "./ContextAgentProjectRow";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
-
-type Translate = ReturnType<typeof useGT>;
 
 const isAvailableMemory = ContextAgentProjectMemoryResult.guards.Available;
 const isUnsupportedMemory = ContextAgentProjectMemoryResult.guards.Unsupported;
 const isRunningTracking = ContextAgentKnowledgeTrackingState.guards.Running;
 
-const KIND_FILTERS: ReadonlyArray<ContextAgentMemoryKindFilter> = [
-  "curated",
-  "all",
-  "topic",
-  "note",
-  "plan",
-  "statement",
-  "observation",
-];
-
-function kindFilterLabel(filter: ContextAgentMemoryKindFilter, gt: Translate): string {
-  const labels: Record<ContextAgentMemoryKindFilter, string> = {
-    curated: gt`Curated`,
-    all: gt`All`,
-    topic: gt`Topics`,
-    note: gt`Notes`,
-    statement: gt`Statements`,
-    plan: gt`Plans`,
-    observation: gt`Observations`,
-  };
-  return labels[filter];
-}
-
-function progressPercent(done: number, total: number): number {
-  if (total <= 0) return 0;
-  return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
-}
-
 function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) {
-  if (
-    item.matchedSpan === null ||
-    item.matchedSpan.length <= 0 ||
-    item.matchedSpan.offset < 0 ||
-    item.matchedSpan.offset >= item.snippet.length
-  ) {
-    return <p className="text-sm text-foreground/90 whitespace-pre-wrap">{item.snippet}</p>;
-  }
-  const start = item.matchedSpan.offset;
-  const end = Math.min(item.snippet.length, start + item.matchedSpan.length);
+  const { before, match, after } = matchedSnippet(item);
   return (
     <p className="text-sm text-foreground/90 whitespace-pre-wrap">
-      {item.snippet.slice(0, start)}
-      <mark className="rounded-xs bg-warning/25 px-0.5 text-foreground">
-        {item.snippet.slice(start, end)}
-      </mark>
-      {item.snippet.slice(end)}
+      {before}
+      {match === null ? null : (
+        <mark className="rounded-xs bg-warning/25 px-0.5 text-foreground">{match}</mark>
+      )}
+      {after}
     </p>
   );
 }
 
 function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectKnowledgeJobsData }) {
-  const gt = useGT();
-  const failureText = useKnowledgeJobFailureText();
-  return ContextAgentKnowledgeTrackingState.match(jobsData.tracking, {
-    Idle: () =>
-      jobsData.coverage.unqueuedStatements + jobsData.coverage.pendingStatements > 0
-        ? gt`Backlog ready: ${{ count: (jobsData.coverage.unqueuedStatements + jobsData.coverage.pendingStatements).toLocaleString() }} statements waiting to be tracked.`
-        : gt`All eligible user statements are queued and tracked.`,
-    Running: ({ phase, done, total, topicsAdded, correctionsAdded, failedInRun }) => (
-      <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground">
-          <span>
-            {phase === "indexing"
-              ? gt`Indexing lexical & vector backlog…`
-              : gt`Tracking provenance: ${{ done: done.toLocaleString() }} / ${{ total: total.toLocaleString() }} statements`}
-          </span>
-          <span className="text-muted-foreground">
-            {gt`+${{ topics: topicsAdded.toLocaleString() }} topics · +${{ corrections: correctionsAdded.toLocaleString() }} corrections · ${{ failed: failedInRun.toLocaleString() }} failed`}
-          </span>
-        </div>
-        {phase === "interpreting" && total > 0 ? (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full bg-primary transition-[width]"
-              style={{ width: `${progressPercent(done, total)}%` }}
-            />
-          </div>
-        ) : null}
+  const { text, found, percent } = knowledgeTrackingStatus(jobsData, useMessages());
+  if (found === null) return text;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground">
+        <span>{text}</span>
+        <span className="text-muted-foreground">{found}</span>
       </div>
-    ),
-    Completed: ({ processed, topicsAdded, correctionsAdded, failedInRun }) =>
-      gt`Last run processed ${{ processed: processed.toLocaleString() }} statements (+${{ topics: topicsAdded.toLocaleString() }} topics, +${{ corrections: correctionsAdded.toLocaleString() }} corrections, ${{ failed: failedInRun.toLocaleString() }} failed).`,
-    Failed: ({ failure, processed }) => `${failureText(failure)} (${processed.toLocaleString()})`,
-    Stopped: ({ processed }) =>
-      gt`Stopped after processing ${{ processed: processed.toLocaleString() }} statements.`,
-  });
+      {percent === null ? null : (
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** The project's stored memories to search and browse, and the job that finds their topics. */
@@ -157,39 +105,16 @@ function ProjectMemory(props: {
 }) {
   const { environmentId, instanceId, projectId } = props.target;
   const gt = useGT();
+  const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [draftQuery, setDraftQuery] = useState("");
-  const [submittedQuery, setSubmittedQuery] = useState("");
-  const [kindFilter, setKindFilter] = useState<ContextAgentMemoryKindFilter>("curated");
-  const [activeTopic, setActiveTopic] = useState<string | null>(null);
-  const [crossProject, setCrossProject] = useState(false);
-  const [challengedOnly, setChallengedOnly] = useState(false);
+  const [search, setSearch] = useState(initialMemorySearch);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-
-  const currentKey = `${projectId}|${submittedQuery}|${kindFilter}|${activeTopic ?? ""}|${challengedOnly}|${crossProject}`;
-  const [pageState, setPageState] = useState<{
-    readonly key: string;
-    readonly cursor: number | null;
-    readonly accumulated: ReadonlyArray<ContextAgentMemorySearchItem>;
-  }>({ key: currentKey, cursor: null, accumulated: [] });
-
-  const priorItems = pageState.key === currentKey ? pageState.accumulated : [];
-  const requestBeforeSeq = pageState.key === currentKey ? pageState.cursor : null;
 
   const memoryQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectMemory({
       environmentId,
-      input: {
-        instanceId,
-        projectId,
-        ...(submittedQuery.length > 0 ? { query: submittedQuery } : {}),
-        kind: kindFilter,
-        ...(activeTopic !== null ? { topic: activeTopic } : {}),
-        ...(requestBeforeSeq !== null ? { beforeSeq: requestBeforeSeq } : {}),
-        crossProject,
-        challengedOnly,
-        limit: 40,
-      },
+      input: { instanceId, projectId, ...memorySearchInput(search) },
     }),
   );
 
@@ -204,20 +129,10 @@ function ProjectMemory(props: {
   const { jobs, pending: jobPending } = knowledgeJobs;
   const trackingRunning = jobs !== null && isRunningTracking(jobs.tracking);
 
-  const visibleItems: Array<ContextAgentMemorySearchItem> = [];
-  const seenNodeKeys = new Set<string>();
-  for (const item of [...priorItems, ...(memoryData?.items ?? [])]) {
-    const itemKey = `${item.projectId}-${item.nodeId}`;
-    if (seenNodeKeys.has(itemKey)) continue;
-    seenNodeKeys.add(itemKey);
-    visibleItems.push(item);
-  }
-
-  const toggleTopic = (label: string) => {
-    setActiveTopic((current) =>
-      current !== null && current.toLowerCase() === label.toLowerCase() ? null : label,
-    );
-  };
+  const { items, nextPage, nothingFoundLabel, canShowAllKinds } = memorySearchContent(
+    search,
+    memoryData,
+  );
 
   return (
     <>
@@ -303,7 +218,7 @@ function ProjectMemory(props: {
             className="flex flex-wrap items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              setSubmittedQuery(draftQuery.trim());
+              setSearch(narrowedMemorySearch(search, { query: draftQuery.trim() }));
             }}
           >
             <div className="min-w-56 flex-1">
@@ -319,13 +234,13 @@ function ProjectMemory(props: {
               <SearchIcon aria-hidden />
               {gt`Search`}
             </Button>
-            {submittedQuery.length > 0 ? (
+            {search.query.length > 0 ? (
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => {
                   setDraftQuery("");
-                  setSubmittedQuery("");
+                  setSearch(narrowedMemorySearch(search, { query: "" }));
                 }}
               >
                 {gt`Clear`}
@@ -346,28 +261,34 @@ function ProjectMemory(props: {
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              {KIND_FILTERS.map((filter) => (
+              {MEMORY_KIND_FILTERS.map(({ kind, label }) => (
                 <Button
-                  key={filter}
+                  key={kind}
                   size="xs"
-                  variant={kindFilter === filter ? "default" : "outline"}
-                  onClick={() => setKindFilter(filter)}
+                  variant={search.kind === kind ? "default" : "outline"}
+                  onClick={() => setSearch(narrowedMemorySearch(search, { kind }))}
                 >
-                  {kindFilterLabel(filter, gt)}
+                  {m(label)}
                 </Button>
               ))}
               <Button
                 size="xs"
-                variant={challengedOnly ? "destructive" : "outline"}
-                onClick={() => setChallengedOnly((current) => !current)}
+                variant={search.challengedOnly ? "destructive" : "outline"}
+                onClick={() =>
+                  setSearch(
+                    narrowedMemorySearch(search, { challengedOnly: !search.challengedOnly }),
+                  )
+                }
               >
                 {gt`Corrected / Challenged only`}
               </Button>
             </div>
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <Switch
-                checked={crossProject}
-                onCheckedChange={(checked) => setCrossProject(checked)}
+                checked={search.crossProject}
+                onCheckedChange={(crossProject) =>
+                  setSearch(narrowedMemorySearch(search, { crossProject }))
+                }
               />
               {gt`Include allowed projects`}
             </label>
@@ -377,30 +298,30 @@ function ProjectMemory(props: {
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">{gt`Top topics`}</span>
               <div className="flex flex-wrap gap-1.5">
-                {memoryData.topTopics.map((topic) => {
-                  const selected =
-                    activeTopic !== null && activeTopic.toLowerCase() === topic.label.toLowerCase();
-                  return (
-                    <Button
-                      key={topic.topicId}
-                      size="xs"
-                      variant={selected ? "default" : "outline"}
-                      onClick={() => toggleTopic(topic.label)}
-                    >
-                      {topic.label} ({topic.linkedCount.toLocaleString()})
-                    </Button>
-                  );
-                })}
+                {memoryData.topTopics.map((topic) => (
+                  <Button
+                    key={topic.topicId}
+                    size="xs"
+                    variant={isSearchedTopic(search, topic.label) ? "default" : "outline"}
+                    onClick={() => setSearch(withToggledTopic(search, topic.label))}
+                  >
+                    {topic.label} ({topic.linkedCount.toLocaleString()})
+                  </Button>
+                ))}
               </div>
             </div>
           ) : null}
 
-          {activeTopic !== null ? (
+          {search.topic !== null ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-ring/40 bg-accent/20 px-3 py-2 text-xs">
               <span>
-                {gt`Topic filter`}: <strong className="text-foreground">{activeTopic}</strong>
+                {gt`Topic filter`}: <strong className="text-foreground">{search.topic}</strong>
               </span>
-              <Button size="xs" variant="ghost" onClick={() => setActiveTopic(null)}>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => setSearch(narrowedMemorySearch(search, { topic: null }))}
+              >
                 {gt`Clear topic`}
               </Button>
             </div>
@@ -408,25 +329,23 @@ function ProjectMemory(props: {
 
           {memoryQuery.error !== null ? (
             <p className="text-sm text-destructive">{memoryQuery.error}</p>
-          ) : memoryData === null && visibleItems.length === 0 ? (
+          ) : memoryData === null && items.length === 0 ? (
             memoryQuery.isPending ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Spinner size="sm" />
                 {gt`Loading knowledge base…`}
               </div>
             ) : null
-          ) : visibleItems.length === 0 ? (
+          ) : items.length === 0 ? (
             <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border/70 p-4 text-sm text-muted-foreground">
-              <p>
-                {memoryData?.mode === "search"
-                  ? gt`No matching memory nodes were found for this query.`
-                  : kindFilter === "curated" && activeTopic === null
-                    ? gt`No curated notes, plans, or corrections yet. Start batch tracking above or switch to All to inspect raw messages.`
-                    : gt`No stored memory nodes match the current filters yet.`}
-              </p>
-              {memoryData?.mode === "browse" && kindFilter === "curated" && activeTopic === null ? (
+              <p>{m(nothingFoundLabel)}</p>
+              {canShowAllKinds ? (
                 <div>
-                  <Button size="xs" variant="outline" onClick={() => setKindFilter("all")}>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setSearch(narrowedMemorySearch(search, { kind: "all" }))}
+                  >
                     {gt`Show all nodes`}
                   </Button>
                 </div>
@@ -434,7 +353,7 @@ function ProjectMemory(props: {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {visibleItems.map((item) => {
+              {items.map((item) => {
                 const selected = selectedNodeId === item.nodeId;
                 return (
                   <div
@@ -448,7 +367,7 @@ function ProjectMemory(props: {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="outline" size="sm">
-                          {nodeKindLabel(item.kind, gt)}
+                          {m(MEMORY_NODE_KIND_LABELS[item.kind])}
                         </Badge>
                         {item.fromOtherProject ? (
                           <Badge variant="info" size="sm">
@@ -485,13 +404,8 @@ function ProjectMemory(props: {
                         <Button
                           key={topic}
                           size="xs"
-                          variant={
-                            activeTopic !== null &&
-                            activeTopic.toLowerCase() === topic.toLowerCase()
-                              ? "default"
-                              : "secondary"
-                          }
-                          onClick={() => toggleTopic(topic)}
+                          variant={isSearchedTopic(search, topic) ? "default" : "secondary"}
+                          onClick={() => setSearch(withToggledTopic(search, topic))}
                         >
                           {topic}
                         </Button>
@@ -501,20 +415,14 @@ function ProjectMemory(props: {
                 );
               })}
 
-              {(memoryData !== null && memoryData.hasMore && memoryData.nextBeforeSeq !== null) ||
-              (memoryData === null && memoryQuery.isPending && visibleItems.length > 0) ? (
+              {nextPage !== null || (memoryData === null && memoryQuery.isPending) ? (
                 <div className="flex justify-center pt-1">
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={memoryQuery.isPending || memoryData === null}
+                    disabled={memoryQuery.isPending || nextPage === null}
                     onClick={() => {
-                      if (memoryData === null || memoryData.nextBeforeSeq === null) return;
-                      setPageState({
-                        key: currentKey,
-                        cursor: memoryData.nextBeforeSeq,
-                        accumulated: visibleItems,
-                      });
+                      if (nextPage !== null) setSearch(nextPage);
                     }}
                   >
                     {memoryQuery.isPending ? <Spinner size="sm" /> : null}
@@ -530,7 +438,7 @@ function ProjectMemory(props: {
       <ContextAgentEvidenceSheet
         target={props.target}
         nodeId={selectedNodeId}
-        crossProject={crossProject}
+        crossProject={search.crossProject}
         onSelectNode={setSelectedNodeId}
       />
     </>

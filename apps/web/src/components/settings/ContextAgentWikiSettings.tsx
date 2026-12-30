@@ -1,15 +1,26 @@
+import { adrStatusText } from "@t3tools/client-runtime/context-agent-board-content";
 import {
+  ASSUMPTION_RECORDER_LABELS,
   QUESTION_ORIGIN_LABELS,
-  QUESTION_RESOLUTION_LABELS,
   WIKI_PROVENANCE_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import {
+  challengedProvenanceText,
+  domainQuestionStatusLabel,
+  initialWikiView,
   type OpenVocabularyTerm,
   pendingWikiChanges,
-  questionNeedsAttention,
-  vocabularyEntries,
+  showDomainPage,
+  showDomainQuestion,
+  showDomainRule,
+  wikiContent,
   wikiMarkdown,
+  type WikiView,
 } from "@t3tools/client-runtime/context-agent-wiki";
+import type {
+  ContextAgentQuestionSuggestedGoal,
+  ContextAgentWikiProvenance,
+} from "@t3tools/contracts/contextAgentBoard";
 import {
   type ContextAgentAppSettings,
   type ContextAgentChallengedProvenance,
@@ -42,8 +53,6 @@ import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { PendingWikiChanges, WikiCompileRow, WikiHistorySection } from "./ContextAgentWikiChanges";
 import { SettingsSection } from "./settingsLayout";
 
-type WikiTab = "documents" | "decisions" | "vocabulary" | "questions";
-
 const isAvailableWiki = ContextAgentProjectWikiResult.guards.Available;
 const isUnsupportedWiki = ContextAgentProjectWikiResult.guards.Unsupported;
 
@@ -59,29 +68,22 @@ function CopyButton({ text, label }: { readonly text: string; readonly label: st
 }
 
 function ProvenanceLine(props: {
-  readonly source: "user" | "memory" | "code_confirmed";
-  readonly quote: string;
-  readonly nodeId?: string | undefined;
-  readonly challenged: ContextAgentChallengedProvenance | undefined;
+  readonly provenance: ContextAgentWikiProvenance;
+  readonly challenged: ContextAgentChallengedProvenance | null;
   readonly onInspectEvidence: (nodeId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { source, quote, nodeId } = props.provenance;
   return (
     <div className="flex flex-col gap-1 text-xs">
       <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
         <Badge variant="outline" size="sm">
-          {m(WIKI_PROVENANCE_LABELS[props.source])}
+          {m(WIKI_PROVENANCE_LABELS[source])}
         </Badge>
-        {props.quote ? <span className="italic">“{props.quote}”</span> : null}
-        {props.nodeId ? (
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => {
-              if (props.nodeId) props.onInspectEvidence(props.nodeId);
-            }}
-          >
+        {quote ? <span className="italic">“{quote}”</span> : null}
+        {nodeId ? (
+          <Button size="xs" variant="outline" onClick={() => props.onInspectEvidence(nodeId)}>
             <SearchIcon aria-hidden />
             {gt`Inspect evidence & trace`}
           </Button>
@@ -90,11 +92,7 @@ function ProvenanceLine(props: {
       {props.challenged ? (
         <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-warning/40 bg-warning/5 px-2 py-1 text-warning-foreground">
           <TriangleAlertIcon className="size-3.5 shrink-0" aria-hidden />
-          <span>
-            {gt`Backing memory was corrected or retracted`} ({props.challenged.appliedCount}{" "}
-            {gt`applied`}, {props.challenged.unconfirmedCount} {gt`unconfirmed`})
-            {props.challenged.latestReason ? `: ${props.challenged.latestReason}` : ""}
-          </span>
+          <span>{challengedProvenanceText(props.challenged, m)}</span>
         </div>
       ) : null}
     </div>
@@ -122,10 +120,8 @@ function ProjectQuestionCard(props: {
   );
   const [note, setNote] = useState(question.answer?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
-  const [suggestedFollowUp, setSuggestedFollowUp] = useState<{
-    readonly statement: string;
-    readonly rationale: string;
-  } | null>(question.answer?.suggestedGoal ?? null);
+  const [suggestedFollowUp, setSuggestedFollowUp] =
+    useState<ContextAgentQuestionSuggestedGoal | null>(question.answer?.suggestedGoal ?? null);
 
   const resolution = question.answer?.resolution ?? null;
   const badgeVariant: "warning" | "error" | "success" | "secondary" =
@@ -136,11 +132,6 @@ function ProjectQuestionCard(props: {
         : resolution === "unapplied_post_merge"
           ? "error"
           : "success";
-
-  const statusText =
-    resolution === null
-      ? gt`Unanswered · running on default`
-      : m(QUESTION_RESOLUTION_LABELS[resolution]);
 
   const submit = async () => {
     if (props.entry.sessionId === null || submitting) return;
@@ -186,7 +177,7 @@ function ProjectQuestionCard(props: {
             {m(QUESTION_ORIGIN_LABELS[question.origin])}
           </Badge>
           <Badge variant={badgeVariant} size="sm">
-            {statusText}
+            {m(domainQuestionStatusLabel(question))}
           </Badge>
           <span className="text-xs text-muted-foreground">
             {props.entry.sessionTitle ?? props.entry.goalInstanceId}
@@ -356,13 +347,11 @@ function ProjectWiki(props: {
   readonly projectRow: ReactNode;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, instanceId, projectId } = props.target;
-  const [tab, setTab] = useState<WikiTab>("documents");
-  const [wikiFilter, setWikiFilter] = useState("");
-  const [onlyOpenQuestions, setOnlyOpenQuestions] = useState(true);
-  const [roleFilter, setRoleFilter] = useState<string>("all");
-  const [highlightedRule, setHighlightedRule] = useState<string | null>(null);
-  const [highlightedQuestion, setHighlightedQuestion] = useState<string | null>(null);
+  const [view, setView] = useState(initialWikiView);
+  const changeView = (update: Partial<WikiView>) =>
+    setView((current) => ({ ...current, ...update }));
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
   // Kept here, so terms being edited outlive a look at another part of the wiki.
   const [openVocabularyTerms, setOpenVocabularyTerms] = useState<ReadonlyArray<OpenVocabularyTerm>>(
@@ -377,121 +366,16 @@ function ProjectWiki(props: {
   );
   const knowledgeJobs = useKnowledgeJobs(props.target, wikiQuery.refresh);
 
-  const jumpToDomainRule = (ruleKey: string) => {
-    setTab("documents");
-    setWikiFilter("");
-    setHighlightedRule(ruleKey);
-  };
-
-  const jumpToQuestion = (questionId: string) => {
-    setTab("questions");
-    setWikiFilter("");
-    setOnlyOpenQuestions(false);
-    setRoleFilter("all");
-    setHighlightedQuestion(questionId);
-  };
-
-  const jumpToDomainSlug = (slug: string) => {
-    setTab("documents");
-    setWikiFilter(slug);
-  };
-
   const wikiData =
     wikiQuery.data !== null && isAvailableWiki(wikiQuery.data) ? wikiQuery.data.wiki : null;
   const wikiUnsupported = wikiQuery.data !== null && isUnsupportedWiki(wikiQuery.data);
 
-  const challengedByNode = new Map<string, ContextAgentChallengedProvenance>();
-  for (const entry of wikiData?.challengedProvenance ?? []) {
-    challengedByNode.set(entry.nodeId, entry);
-  }
-
-  const supersedesMap = new Map<string, Array<string>>();
-  for (const adr of wikiData?.adrs ?? []) {
-    if (adr.status === "superseded" && adr.supersededBy) {
-      const existing = supersedesMap.get(adr.supersededBy) ?? [];
-      existing.push(adr.adrId);
-      supersedesMap.set(adr.supersededBy, existing);
-    }
-  }
-
-  const needle = wikiFilter.trim().toLowerCase();
-  const matchesFilter = (...fields: ReadonlyArray<string>) =>
-    needle.length === 0 || fields.some((field) => field.toLowerCase().includes(needle));
-
-  const roles = Array.from(
-    new Set((wikiData?.questions ?? []).map((entry) => entry.question.recipientRole)),
-  );
-  const openQuestionsCount = (wikiData?.questions ?? []).filter(questionNeedsAttention).length;
-  const filteredQuestions = (wikiData?.questions ?? []).filter((entry) => {
-    if (onlyOpenQuestions && !questionNeedsAttention(entry)) return false;
-    if (roleFilter !== "all" && entry.question.recipientRole !== roleFilter) return false;
-    return matchesFilter(
-      entry.question.question,
-      entry.question.context,
-      entry.question.recipientRole,
-      entry.sessionTitle ?? "",
-      ...entry.question.affectedRuleIds,
-    );
-  });
-
-  const filteredDomainPages = (wikiData?.domainPages ?? []).filter((page) =>
-    matchesFilter(
-      page.slug,
-      page.title,
-      page.summary,
-      ...page.rules.flatMap((rule) => [rule.ruleId, rule.body, rule.provenance.quote]),
-    ),
-  );
-
-  const filteredKnowledge = (wikiData?.knowledgeArticles ?? []).filter((article) =>
-    matchesFilter(
-      article.slug,
-      article.title,
-      article.summary,
-      article.body,
-      ...article.relatedDomainSlugs,
-    ),
-  );
-
-  const filteredAdrs = (wikiData?.adrs ?? []).filter((adr) =>
-    matchesFilter(
-      adr.adrId,
-      adr.title,
-      adr.problem,
-      adr.decision,
-      ...adr.invariants,
-      ...adr.relatedDomainSlugs,
-      ...adr.modulePaths,
-    ),
-  );
-
-  const vocabulary = wikiData === null ? [] : vocabularyEntries(wikiData);
-  const filteredVocabulary = vocabulary.filter((entry) =>
-    matchesFilter(entry.term, entry.codeTerm ?? "", entry.meaning, ...entry.forbiddenSynonyms),
-  );
-
-  const openQuestionsAffecting = (ruleKey: string) =>
-    (wikiData?.questions ?? []).filter(
-      (entry) => questionNeedsAttention(entry) && entry.question.affectedRuleIds.includes(ruleKey),
-    );
-
+  const content = wikiData === null ? null : wikiContent(wikiData, view);
   const fullMarkdown = wikiData === null ? "" : wikiMarkdown(wikiData);
   const pendingChanges =
     wikiData === null
       ? []
       : pendingWikiChanges(wikiData, knowledgeJobs.jobs?.pendingWikiProposals ?? []);
-  const tabs: ReadonlyArray<{ readonly tab: WikiTab; readonly label: string }> =
-    wikiData === null
-      ? []
-      : [
-          {
-            tab: "documents",
-            label: gt`Documents ${{ count: wikiData.domainPages.length + wikiData.knowledgeArticles.length }}`,
-          },
-          { tab: "decisions", label: gt`Decisions ${{ count: wikiData.adrs.length }}` },
-          { tab: "vocabulary", label: gt`Vocabulary ${{ count: vocabulary.length }}` },
-          { tab: "questions", label: gt`Questions ${{ count: openQuestionsCount }}` },
-        ];
 
   return (
     <>
@@ -506,7 +390,7 @@ function ProjectWiki(props: {
             <p className="text-sm text-muted-foreground">
               {gt`Update and restart the context-agent app to see the project's wiki.`}
             </p>
-          ) : wikiData === null ? (
+          ) : wikiData === null || content === null ? (
             wikiQuery.error !== null ? (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm text-destructive">{wikiQuery.error}</p>
@@ -537,15 +421,15 @@ function ProjectWiki(props: {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <ToggleGroup
                   aria-label={gt`Part of the wiki`}
-                  value={[tab]}
+                  value={[view.tab]}
                   onValueChange={(values) => {
-                    const chosen = tabs.find((entry) => entry.tab === values[0]);
-                    if (chosen) setTab(chosen.tab);
+                    const chosen = content.tabs.find(({ tab }) => tab === values[0]);
+                    if (chosen) changeView({ tab: chosen.tab });
                   }}
                 >
-                  {tabs.map((entry) => (
-                    <Toggle key={entry.tab} value={entry.tab}>
-                      {entry.label}
+                  {content.tabs.map(({ tab, label }) => (
+                    <Toggle key={tab} value={tab}>
+                      {m(label)}
                     </Toggle>
                   ))}
                 </ToggleGroup>
@@ -562,25 +446,25 @@ function ProjectWiki(props: {
 
               <Input
                 size="sm"
-                value={wikiFilter}
+                value={view.filter}
                 placeholder={gt`Filter this list…`}
                 aria-label={gt`Filter the wiki`}
-                onChange={(event) => setWikiFilter(event.target.value)}
+                onChange={(event) => changeView({ filter: event.target.value })}
               />
 
-              {tab === "questions" ? (
+              {view.tab === "questions" ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-medium text-foreground">
-                      {gt`Domain questions`} ({filteredQuestions.length})
+                      {gt`Domain questions`} ({content.questions.length})
                     </h3>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         size="xs"
-                        variant={onlyOpenQuestions ? "default" : "outline"}
-                        onClick={() => setOnlyOpenQuestions((current) => !current)}
+                        variant={view.onlyOpenQuestions ? "default" : "outline"}
+                        onClick={() => changeView({ onlyOpenQuestions: !view.onlyOpenQuestions })}
                       >
-                        {onlyOpenQuestions ? gt`Needs attention only` : gt`All questions`}
+                        {view.onlyOpenQuestions ? gt`Needs attention only` : gt`All questions`}
                       </Button>
                       {wikiData.openAllCopyText ? (
                         <CopyButton text={wikiData.openAllCopyText} label={gt`Copy all open`} />
@@ -588,21 +472,21 @@ function ProjectWiki(props: {
                     </div>
                   </div>
 
-                  {roles.length > 0 ? (
+                  {content.recipientRoles.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         size="xs"
-                        variant={roleFilter === "all" ? "secondary" : "outline"}
-                        onClick={() => setRoleFilter("all")}
+                        variant={view.recipientRole === null ? "secondary" : "outline"}
+                        onClick={() => changeView({ recipientRole: null })}
                       >
                         {gt`All roles`}
                       </Button>
-                      {roles.map((role) => (
+                      {content.recipientRoles.map((role) => (
                         <Button
                           key={role}
                           size="xs"
-                          variant={roleFilter === role ? "secondary" : "outline"}
-                          onClick={() => setRoleFilter(role)}
+                          variant={view.recipientRole === role ? "secondary" : "outline"}
+                          onClick={() => changeView({ recipientRole: role })}
                         >
                           {role}
                         </Button>
@@ -617,19 +501,19 @@ function ProjectWiki(props: {
                     </div>
                   ) : null}
 
-                  {filteredQuestions.length === 0 ? (
+                  {content.questions.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border/70 p-3 text-xs text-muted-foreground">
                       {gt`No domain questions match the current filter.`}
                     </p>
                   ) : (
-                    filteredQuestions.map((entry) => (
+                    content.questions.map((entry) => (
                       <ProjectQuestionCard
                         key={`${entry.goalInstanceId}-${entry.question.questionId}`}
                         entry={entry}
-                        highlighted={highlightedQuestion === entry.question.questionId}
+                        highlighted={view.highlightedQuestion === entry.question.questionId}
                         environmentId={environmentId}
                         instanceId={instanceId}
-                        onJumpRule={jumpToDomainRule}
+                        onJumpRule={(ruleKey) => setView(showDomainRule(view, ruleKey))}
                         onAnswered={wikiQuery.refresh}
                       />
                     ))
@@ -650,7 +534,7 @@ function ProjectWiki(props: {
                               {entry.assumption.summary}
                             </span>
                             <Badge variant="outline" size="sm">
-                              {entry.assumption.recordedBy}
+                              {m(ASSUMPTION_RECORDER_LABELS[entry.assumption.recordedBy])}
                             </Badge>
                             {entry.sessionTitle ? (
                               <span className="text-muted-foreground">{entry.sessionTitle}</span>
@@ -664,17 +548,17 @@ function ProjectWiki(props: {
                 </div>
               ) : null}
 
-              {tab === "documents" ? (
+              {view.tab === "documents" ? (
                 <div className="flex flex-col gap-3">
                   <h3 className="text-sm font-medium text-foreground">
-                    {gt`Rules`} ({filteredDomainPages.length})
+                    {gt`Rules`} ({content.domainPages.length})
                   </h3>
-                  {filteredDomainPages.length === 0 ? (
+                  {content.domainPages.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border/70 p-3 text-xs text-muted-foreground">
                       {gt`No rules yet. What the product must do is recorded here.`}
                     </p>
                   ) : (
-                    filteredDomainPages.map((page) => (
+                    content.domainPages.map((page) => (
                       <div
                         key={page.slug}
                         className="flex flex-col gap-2.5 rounded-lg border border-border/70 bg-background/60 p-3"
@@ -691,60 +575,52 @@ function ProjectWiki(props: {
                           <p className="text-xs text-muted-foreground">{page.summary}</p>
                         ) : null}
                         <div className="flex flex-col gap-2">
-                          {page.rules.map((rule) => {
-                            const ruleKey = `${rule.slug}/${rule.ruleId}`;
-                            const affecting = openQuestionsAffecting(ruleKey);
-                            return (
-                              <div
-                                key={ruleKey}
-                                className={
-                                  highlightedRule === ruleKey
-                                    ? "flex flex-col gap-1.5 rounded-md border border-ring bg-accent/25 p-2.5"
-                                    : "flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/15 p-2.5"
-                                }
-                              >
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <Badge variant="secondary" size="sm">
-                                    {rule.ruleId}
+                          {page.rules.map((rule) => (
+                            <div
+                              key={rule.key}
+                              className={
+                                view.highlightedRule === rule.key
+                                  ? "flex flex-col gap-1.5 rounded-md border border-ring bg-accent/25 p-2.5"
+                                  : "flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/15 p-2.5"
+                              }
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="secondary" size="sm">
+                                  {rule.ruleId}
+                                </Badge>
+                                {rule.specAnchor ? (
+                                  <Badge variant="outline" size="sm">
+                                    {rule.specAnchor.specKind}: {rule.specAnchor.specRef}
                                   </Badge>
-                                  {rule.specAnchor ? (
-                                    <Badge variant="outline" size="sm">
-                                      {rule.specAnchor.specKind}: {rule.specAnchor.specRef}
-                                    </Badge>
-                                  ) : null}
-                                </div>
-                                <p className="text-sm text-foreground">{rule.body}</p>
-                                <ProvenanceLine
-                                  source={rule.provenance.source}
-                                  quote={rule.provenance.quote}
-                                  nodeId={rule.provenance.nodeId}
-                                  challenged={
-                                    rule.provenance.nodeId
-                                      ? challengedByNode.get(rule.provenance.nodeId)
-                                      : undefined
-                                  }
-                                  onInspectEvidence={setEvidenceNodeId}
-                                />
-                                {affecting.length > 0 ? (
-                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                    <span className="text-warning-foreground">
-                                      {gt`Open questions affecting this rule`}:
-                                    </span>
-                                    {affecting.map((entry) => (
-                                      <Button
-                                        key={entry.question.questionId}
-                                        size="xs"
-                                        variant="outline"
-                                        onClick={() => jumpToQuestion(entry.question.questionId)}
-                                      >
-                                        #{entry.question.number} {entry.question.recipientRole}
-                                      </Button>
-                                    ))}
-                                  </div>
                                 ) : null}
                               </div>
-                            );
-                          })}
+                              <p className="text-sm text-foreground">{rule.body}</p>
+                              <ProvenanceLine
+                                provenance={rule.provenance}
+                                challenged={rule.challenged}
+                                onInspectEvidence={setEvidenceNodeId}
+                              />
+                              {rule.openQuestions.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                  <span className="text-warning-foreground">
+                                    {gt`Open questions affecting this rule`}:
+                                  </span>
+                                  {rule.openQuestions.map(({ question }) => (
+                                    <Button
+                                      key={question.questionId}
+                                      size="xs"
+                                      variant="outline"
+                                      onClick={() =>
+                                        setView(showDomainQuestion(view, question.questionId))
+                                      }
+                                    >
+                                      #{question.number} {question.recipientRole}
+                                    </Button>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          ))}
                         </div>
                       </div>
                     ))
@@ -752,17 +628,17 @@ function ProjectWiki(props: {
                 </div>
               ) : null}
 
-              {tab === "documents" ? (
+              {view.tab === "documents" ? (
                 <div className="flex flex-col gap-3">
                   <h3 className="text-sm font-medium text-foreground">
-                    {gt`Background knowledge`} ({filteredKnowledge.length})
+                    {gt`Background knowledge`} ({content.knowledgeArticles.length})
                   </h3>
-                  {filteredKnowledge.length === 0 ? (
+                  {content.knowledgeArticles.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border/70 p-3 text-xs text-muted-foreground">
                       {gt`No background knowledge yet. Facts that explain the product but are not rules are recorded here.`}
                     </p>
                   ) : (
-                    filteredKnowledge.map((article) => (
+                    content.knowledgeArticles.map((article) => (
                       <div
                         key={article.slug}
                         className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/60 p-3"
@@ -776,10 +652,7 @@ function ProjectWiki(props: {
                               {article.slug}
                             </span>
                           </div>
-                          <CopyButton
-                            text={`# ${article.title}\n\n${article.summary}\n\n${article.body}`}
-                            label={gt`Copy markdown`}
-                          />
+                          <CopyButton text={article.markdown} label={gt`Copy markdown`} />
                         </div>
                         <p className="text-xs text-muted-foreground">{article.summary}</p>
                         {article.body ? (
@@ -795,7 +668,7 @@ function ProjectWiki(props: {
                                 key={slug}
                                 size="xs"
                                 variant="outline"
-                                onClick={() => jumpToDomainSlug(slug)}
+                                onClick={() => setView(showDomainPage(view, slug))}
                               >
                                 {slug}
                               </Button>
@@ -803,14 +676,8 @@ function ProjectWiki(props: {
                           </div>
                         ) : null}
                         <ProvenanceLine
-                          source={article.provenance.source}
-                          quote={article.provenance.quote}
-                          nodeId={article.provenance.nodeId}
-                          challenged={
-                            article.provenance.nodeId
-                              ? challengedByNode.get(article.provenance.nodeId)
-                              : undefined
-                          }
+                          provenance={article.provenance}
+                          challenged={article.challenged}
                           onInspectEvidence={setEvidenceNodeId}
                         />
                       </div>
@@ -819,116 +686,106 @@ function ProjectWiki(props: {
                 </div>
               ) : null}
 
-              {tab === "decisions" ? (
+              {view.tab === "decisions" ? (
                 <div className="flex flex-col gap-3">
                   <h3 className="text-sm font-medium text-foreground">
-                    {gt`Decisions (ADRs)`} ({filteredAdrs.length})
+                    {gt`Decisions (ADRs)`} ({content.adrs.length})
                   </h3>
-                  {filteredAdrs.length === 0 ? (
+                  {content.adrs.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border/70 p-3 text-xs text-muted-foreground">
                       {gt`No ADRs recorded for this project yet.`}
                     </p>
                   ) : (
-                    filteredAdrs.map((adr) => {
-                      const supersedes = supersedesMap.get(adr.adrId) ?? [];
-                      return (
-                        <div
-                          key={adr.adrId}
-                          className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/60 p-3"
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-medium text-muted-foreground">
-                              {adr.adrId}
-                            </span>
-                            <span className="text-sm font-semibold text-foreground">
-                              {adr.title}
-                            </span>
-                            <Badge
-                              variant={adr.status === "accepted" ? "success" : "warning"}
-                              size="sm"
-                            >
-                              {adr.status === "accepted"
-                                ? gt`Accepted`
-                                : adr.supersededBy
-                                  ? `${gt`Superseded by`} ${adr.supersededBy}`
-                                  : gt`Superseded`}
+                    content.adrs.map((adr) => (
+                      <div
+                        key={adr.adrId}
+                        className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/60 p-3"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-medium text-muted-foreground">
+                            {adr.adrId}
+                          </span>
+                          <span className="text-sm font-semibold text-foreground">{adr.title}</span>
+                          <Badge
+                            variant={adr.status === "accepted" ? "success" : "warning"}
+                            size="sm"
+                          >
+                            {adrStatusText(adr, m)}
+                          </Badge>
+                          {adr.supersedes.map((oldId) => (
+                            <Badge key={oldId} variant="outline" size="sm">
+                              {gt`Supersedes`} {oldId}
                             </Badge>
-                            {supersedes.map((oldId) => (
-                              <Badge key={oldId} variant="outline" size="sm">
-                                {gt`Supersedes`} {oldId}
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          <strong className="text-foreground">{gt`Problem`}:</strong> {adr.problem}
+                        </p>
+                        <p className="text-xs text-foreground">
+                          <strong>{gt`Decision`}:</strong> {adr.decision}
+                        </p>
+                        {adr.rejectedAlternatives && adr.rejectedAlternatives.length > 0 ? (
+                          <div className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-muted-foreground">
+                              {gt`Rejected alternatives`}
+                            </span>
+                            <ul className="list-inside list-disc text-muted-foreground">
+                              {adr.rejectedAlternatives.map((alt) => (
+                                <li key={alt.alternative}>
+                                  <span className="text-foreground">{alt.alternative}</span>:{" "}
+                                  {alt.reason}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {adr.invariants.length > 0 ? (
+                          <div className="flex flex-col gap-1 text-xs">
+                            <span className="font-medium text-muted-foreground">
+                              {gt`Invariants`}
+                            </span>
+                            <ul className="list-inside list-disc text-foreground/90">
+                              {adr.invariants.map((invariant) => (
+                                <li key={invariant}>{invariant}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {adr.relatedDomainSlugs.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="text-muted-foreground">{gt`Related domains`}:</span>
+                            {adr.relatedDomainSlugs.map((slug) => (
+                              <Button
+                                key={slug}
+                                size="xs"
+                                variant="outline"
+                                onClick={() => setView(showDomainPage(view, slug))}
+                              >
+                                {slug}
+                              </Button>
+                            ))}
+                          </div>
+                        ) : null}
+                        {adr.modulePaths.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {adr.modulePaths.map((modulePath) => (
+                              <Badge key={modulePath} variant="secondary" size="sm">
+                                {modulePath}
                               </Badge>
                             ))}
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            <strong className="text-foreground">{gt`Problem`}:</strong>{" "}
-                            {adr.problem}
-                          </p>
-                          <p className="text-xs text-foreground">
-                            <strong>{gt`Decision`}:</strong> {adr.decision}
-                          </p>
-                          {adr.rejectedAlternatives && adr.rejectedAlternatives.length > 0 ? (
-                            <div className="flex flex-col gap-1 text-xs">
-                              <span className="font-medium text-muted-foreground">
-                                {gt`Rejected alternatives`}
-                              </span>
-                              <ul className="list-inside list-disc text-muted-foreground">
-                                {adr.rejectedAlternatives.map((alt) => (
-                                  <li key={alt.alternative}>
-                                    <span className="text-foreground">{alt.alternative}</span>:{" "}
-                                    {alt.reason}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          ) : null}
-                          {adr.invariants.length > 0 ? (
-                            <div className="flex flex-col gap-1 text-xs">
-                              <span className="font-medium text-muted-foreground">
-                                {gt`Invariants`}
-                              </span>
-                              <ul className="list-inside list-disc text-foreground/90">
-                                {adr.invariants.map((invariant) => (
-                                  <li key={invariant}>{invariant}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          ) : null}
-                          {adr.relatedDomainSlugs.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="text-muted-foreground">{gt`Related domains`}:</span>
-                              {adr.relatedDomainSlugs.map((slug) => (
-                                <Button
-                                  key={slug}
-                                  size="xs"
-                                  variant="outline"
-                                  onClick={() => jumpToDomainSlug(slug)}
-                                >
-                                  {slug}
-                                </Button>
-                              ))}
-                            </div>
-                          ) : null}
-                          {adr.modulePaths.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {adr.modulePaths.map((modulePath) => (
-                                <Badge key={modulePath} variant="secondary" size="sm">
-                                  {modulePath}
-                                </Badge>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })
+                        ) : null}
+                      </div>
+                    ))
                   )}
                 </div>
               ) : null}
 
-              {tab === "vocabulary" ? (
+              {view.tab === "vocabulary" ? (
                 <ContextAgentVocabulary
                   target={props.target}
-                  vocabulary={vocabulary}
-                  entries={filteredVocabulary}
+                  vocabulary={content.vocabulary}
+                  entries={content.shownVocabulary}
                   editable={wikiData.vocabulary !== null}
                   openTerms={openVocabularyTerms}
                   setOpenTerms={setOpenVocabularyTerms}

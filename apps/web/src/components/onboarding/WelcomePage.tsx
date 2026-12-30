@@ -26,6 +26,11 @@ import {
 } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+import {
+  EMBEDDING_MODE_LABELS,
+  embeddingModeChangesOnRestart,
+  embeddingRunnerLabel,
+} from "@t3tools/client-runtime/context-agent-memory";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -133,15 +138,13 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
-  type ContextAgentEmbeddingMode,
+  ContextAgentEmbeddingMode,
   ContextAgentAppSettingsCommand,
   ContextAgentAppSettingsUpdate,
-  ContextAgentEmbeddingRunner,
   ContextAgentModelDownload,
 } from "@t3tools/contracts/contextAgentSettings";
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../state/query";
-import { runnerText } from "../settings/ContextAgentMemorySettings";
 import { toastCommandFailure } from "../settings/contextAgentSettingsControls";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
@@ -1232,7 +1235,6 @@ function MemorySection({ environmentId }: { readonly environmentId: EnvironmentI
 }
 
 const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
-const isLocalRunner = ContextAgentEmbeddingRunner.guards.Local;
 const isFailedDownload = ContextAgentModelDownload.guards.Failed;
 
 function MemoryEmbeddingSection({
@@ -1254,14 +1256,10 @@ function MemoryEmbeddingSection({
   if (update === null || !isAvailableSettings(update)) return null;
   const { embedding, modelDownloads } = update.settings;
   const download = modelDownloads.find((candidate) => candidate.purpose === "embedding");
-  const modes: { readonly [Mode in ContextAgentEmbeddingMode]: string } = {
-    auto: gt({ context: "where embedding runs" })`Automatic`,
-    cpu: "CPU",
-    gpu: gt`GPU (faster)`,
-  };
+  const runnerLabel = embeddingRunnerLabel(embedding);
   const status = [
-    runnerText(embedding, gt),
-    isLocalRunner(embedding.runner) && embedding.runner.mode !== embedding.nextMode
+    runnerLabel === null ? null : m(runnerLabel),
+    embeddingModeChangesOnRestart(embedding)
       ? gt`It runs in ${{ mode: embedding.nextMode.toUpperCase() }} mode once the app restarts.`
       : null,
     download === undefined
@@ -1316,12 +1314,14 @@ function MemoryEmbeddingSection({
           }}
         >
           <SelectTrigger aria-label={gt`Where embedding runs`} size="sm" className="w-36">
-            <SelectValue>{modes[embedding.mode]}</SelectValue>
+            <SelectValue>{m(EMBEDDING_MODE_LABELS[embedding.mode])}</SelectValue>
           </SelectTrigger>
           <SelectPopup>
-            <SelectItem value="auto">{modes.auto}</SelectItem>
-            <SelectItem value="cpu">{modes.cpu}</SelectItem>
-            <SelectItem value="gpu">{modes.gpu}</SelectItem>
+            {ContextAgentEmbeddingMode.literals.map((mode) => (
+              <SelectItem key={mode} value={mode}>
+                {m(EMBEDDING_MODE_LABELS[mode])}
+              </SelectItem>
+            ))}
           </SelectPopup>
         </Select>
       </div>

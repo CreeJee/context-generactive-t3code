@@ -1,6 +1,8 @@
 import {
   type PendingWikiChange,
+  pendingWikiChangeLabel,
   wikiChangeTitle,
+  wikiCompileLabel,
   wikiConflictKey,
   wikiHistory,
 } from "@t3tools/client-runtime/context-agent-wiki";
@@ -21,11 +23,7 @@ import { Notice } from "../../../components/ui/Notice";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../../state/query";
 import { SettingsSection } from "../components/SettingsSection";
-import {
-  type ContextAgentProjectTarget,
-  type useKnowledgeJobs,
-  useKnowledgeJobFailureText,
-} from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
 import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 
 type KnowledgeJobs = ReturnType<typeof useKnowledgeJobs>;
@@ -36,6 +34,7 @@ const isRunningCompile = ContextAgentWikiCompileState.guards.Running;
 /** Looks through the project's memory for entries to propose to the wiki. */
 export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: KnowledgeJobs }) {
   const gt = useGT();
+  const m = useMessages();
   const { jobs, pending, run } = knowledgeJobs;
   if (jobs === null) return null;
   return (
@@ -43,7 +42,9 @@ export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: Know
       <Text textRole="body" className="text-foreground">
         {gt`Propose entries from memory`}
       </Text>
-      <WikiCompileStatus state={jobs.wikiCompilation} />
+      <Text textRole="footnote" className="text-foreground-muted">
+        {m(wikiCompileLabel(jobs.wikiCompilation))}
+      </Text>
       {isRunningCompile(jobs.wikiCompilation) ? (
         <Button
           size="compact"
@@ -73,34 +74,6 @@ export function WikiCompileRow({ knowledgeJobs }: { readonly knowledgeJobs: Know
   );
 }
 
-function WikiCompileStatus({ state }: { readonly state: ContextAgentWikiCompileState }) {
-  const gt = useGT();
-  const failureText = useKnowledgeJobFailureText();
-  return (
-    <Text textRole="footnote" className="text-foreground-muted">
-      {ContextAgentWikiCompileState.match(state, {
-        Idle: () =>
-          gt`Reads notes, plans and corrections, and proposes rules, decisions and vocabulary. Nothing joins the wiki until you approve it.`,
-        Running: ({ clustersDone, clustersTotal, entriesPrepared }) =>
-          gt`Reading memory: ${{ done: clustersDone.toLocaleString() }} / ${{ total: clustersTotal.toLocaleString() }} topics, ${{ count: entriesPrepared.toLocaleString() }} entries so far`,
-        Completed: ({ added, clustersProcessed }) => {
-          const proposed =
-            added.domainPages +
-            added.domainRules +
-            added.knowledgeArticles +
-            added.adrs +
-            added.vocabularyTerms;
-          return proposed === 0
-            ? gt`Read ${{ total: clustersProcessed.toLocaleString() }} topics and found nothing new.`
-            : gt`Read ${{ total: clustersProcessed.toLocaleString() }} topics and proposed ${{ count: proposed.toLocaleString() }} entries.`;
-        },
-        Failed: ({ failure }) => failureText(failure),
-        Stopped: () => gt`Stopped before anything was proposed.`,
-      })}
-    </Text>
-  );
-}
-
 /** Changes that are not in the wiki yet, each with what it would change. */
 export function PendingWikiChanges(props: {
   readonly target: ContextAgentProjectTarget;
@@ -108,6 +81,7 @@ export function PendingWikiChanges(props: {
   readonly knowledgeJobs: KnowledgeJobs;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [reviewedId, setReviewedId] = useState<string | null>(null);
   const { jobs, pending, run } = props.knowledgeJobs;
   const locked = pending || (jobs !== null && isRunningCompile(jobs.wikiCompilation));
@@ -120,9 +94,7 @@ export function PendingWikiChanges(props: {
         className="gap-2.5 rounded-xl border border-border-subtle bg-card-alt p-3"
       >
         <Text textRole="footnote" className="text-foreground">
-          {change.goalTitle === null
-            ? gt`Entries proposed from memory, waiting for your approval: ${{ count: change.entryCount.toLocaleString() }}`
-            : gt`Changes by the Goal “${{ goal: change.goalTitle }}”, which join the wiki when it finishes: ${{ count: change.entryCount.toLocaleString() }}`}
+          {m(pendingWikiChangeLabel(change))}
         </Text>
         {reviewing ? <WikiChangeSummary target={props.target} changeId={change.id} /> : null}
         <View className="flex-row flex-wrap gap-2">

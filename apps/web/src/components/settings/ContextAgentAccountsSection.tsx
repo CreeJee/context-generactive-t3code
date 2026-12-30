@@ -9,17 +9,30 @@ import {
   type ContextAgentDiscoveredModel,
   type ContextAgentEndpoint,
   type ContextAgentEndpointModel,
-  type ContextAgentEndpointModelInput,
   type ContextAgentSubscription,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import { hasConnectedModels, modelChoiceKey } from "@t3tools/client-runtime/context-agent-models";
+import {
+  effortsPlaceholder,
+  type EndpointModelDraft,
+  endpointModelDetails,
+  endpointModelDraft,
+  endpointModelInput,
+  hasConnectedModels,
+  IMAGE_INPUT_LABELS,
+  IMAGE_INPUTS,
+  modelChoiceKey,
+  modelLabel,
+  SUBSCRIPTION_NAMES,
+  withDiscoveredModel,
+} from "@t3tools/client-runtime/context-agent-models";
 import { Link } from "@tanstack/react-router";
 import * as Data from "effect/Data";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type M, mSource, msg, T, useGT, useMessages } from "gt-react";
+import * as Result from "effect/Result";
+import { T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 
 import { ensureLocalApi } from "../../localApi";
@@ -40,7 +53,6 @@ import {
   type Subscription,
   useAccountSignIn,
 } from "./ContextAgentAccountSignIn";
-import { modelLabel, SUBSCRIPTION_NAMES } from "./contextAgentModelChoices";
 import { ContextAgentModelListFailures } from "./ContextAgentModelListFailures";
 import { toastCommandFailure } from "./contextAgentSettingsControls";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
@@ -852,9 +864,6 @@ function ConnectionForm(props: {
   );
 }
 
-const effortsOf = (model: ContextAgentEndpointModel) =>
-  model.userReasoning ?? model.publishedReasoning;
-
 function ModelItem(props: {
   readonly endpointId: string;
   readonly model: ContextAgentEndpointModel;
@@ -862,14 +871,8 @@ function ModelItem(props: {
   readonly onEdit: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { model } = props;
-  const efforts = effortsOf(model);
-  const details = [
-    gt`${{ tokens: model.contextWindow.toLocaleString() }} token context`,
-    model.toolCalling ? gt`tools` : gt`no tools`,
-    ...(model.imageInput === true ? [gt`images`] : []),
-    ...(efforts === undefined ? [] : [efforts.options.join("/")]),
-  ];
   const remove = async () => {
     const confirmed = await ensureLocalApi().dialogs.confirm(
       gt`Remove the model "${{ model: model.id }}" from this endpoint?`,
@@ -902,7 +905,7 @@ function ModelItem(props: {
     >
       <div className="min-w-0">
         <p className="truncate text-xs text-foreground">{model.id}</p>
-        <p className="truncate text-3xs text-muted-foreground">{details.join(" · ")}</p>
+        <p className="truncate text-3xs text-muted-foreground">{endpointModelDetails(model, m)}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button
@@ -937,80 +940,6 @@ function ModelItem(props: {
   );
 }
 
-type ImageInput = "unset" | "yes" | "no";
-
-interface ModelDraft {
-  readonly id: string;
-  readonly contextWindow: string;
-  readonly outputBudget: string;
-  readonly toolCalling: boolean;
-  readonly imageInput: ImageInput;
-  readonly efforts: string;
-  readonly defaultEffort: string;
-}
-
-const draftOf = (model: ContextAgentEndpointModel | null): ModelDraft => ({
-  id: model?.id ?? "",
-  contextWindow: model === null ? "" : String(model.contextWindow),
-  outputBudget: model?.outputBudget == null ? "" : String(model.outputBudget),
-  toolCalling: model?.toolCalling ?? true,
-  imageInput: model?.imageInput === undefined ? "unset" : model.imageInput ? "yes" : "no",
-  efforts: model?.userReasoning?.options.join(", ") ?? "",
-  defaultEffort: model?.userReasoning?.default ?? "",
-});
-
-const positiveInteger = (text: string) => {
-  const value = Number(text.trim());
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-};
-
-/** The model the draft describes, or what to fix first. */
-function modelInput(
-  draft: ModelDraft,
-  existing: ContextAgentEndpointModel | null,
-  m: M = mSource,
-):
-  | { readonly ok: true; readonly model: ContextAgentEndpointModelInput }
-  | { readonly ok: false; readonly error: string } {
-  const id = draft.id.trim();
-  if (id === "") return { ok: false, error: m(msg("Enter the model's id.")) };
-  const contextWindow = positiveInteger(draft.contextWindow);
-  if (contextWindow === null)
-    return { ok: false, error: m(msg("Enter the context window as a whole number of tokens.")) };
-  const outputBudget =
-    draft.outputBudget.trim() === "" ? null : positiveInteger(draft.outputBudget);
-  if (draft.outputBudget.trim() !== "" && outputBudget === null)
-    return { ok: false, error: m(msg("Enter the output budget as a whole number of tokens.")) };
-  const options = draft.efforts
-    .split(",")
-    .map((effort) => effort.trim())
-    .filter((effort) => effort !== "");
-  const defaultEffort = draft.defaultEffort.trim();
-  if (defaultEffort !== "" && !options.includes(defaultEffort))
-    return { ok: false, error: m(msg("The default effort must be one of the efforts.")) };
-  return {
-    ok: true,
-    model: {
-      id,
-      contextWindow,
-      outputBudget,
-      toolCalling: draft.toolCalling,
-      ...(draft.imageInput === "unset" ? {} : { imageInput: draft.imageInput === "yes" }),
-      // No efforts written: the endpoint's published ones apply.
-      ...(options.length > 0
-        ? {
-            userReasoning: {
-              options,
-              ...(defaultEffort === "" ? {} : { default: defaultEffort }),
-            },
-          }
-        : existing?.userReasoning !== undefined
-          ? { userReasoning: null }
-          : {}),
-    },
-  };
-}
-
 function ModelForm(props: {
   readonly endpointId: string;
   readonly model: ContextAgentEndpointModel | null;
@@ -1019,9 +948,9 @@ function ModelForm(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const [draft, setDraft] = useState<ModelDraft>(() => draftOf(props.model));
+  const [draft, setDraft] = useState(() => endpointModelDraft(props.model));
   const [found, setFound] = useState<ReadonlyArray<ContextAgentDiscoveredModel> | null>(null);
-  const change = (update: Partial<ModelDraft>) =>
+  const change = (update: Partial<EndpointModelDraft>) =>
     setDraft((current) => ({ ...current, ...update }));
   const discover = async () => {
     const result = await props.controls.run(
@@ -1032,31 +961,24 @@ function ModelForm(props: {
     );
     if (ContextAgentAccountCommandResult.guards.Discovered(result)) setFound(result.models);
   };
-  const suggest = (model: ContextAgentDiscoveredModel) =>
-    change({
-      id: model.id,
-      ...(model.contextWindow === undefined ? {} : { contextWindow: String(model.contextWindow) }),
-      ...(model.imageInput === undefined ? {} : { imageInput: model.imageInput ? "yes" : "no" }),
-    });
   const save = async () => {
-    const input = modelInput(draft, props.model, m);
-    if (!input.ok) {
-      toastManager.add({ type: "error", title: gt`Check the model`, description: input.error });
+    const input = endpointModelInput(draft, props.model);
+    if (Result.isFailure(input)) {
+      toastManager.add({
+        type: "error",
+        title: gt`Check the model`,
+        description: m(input.failure),
+      });
       return;
     }
     const result = await props.controls.run(
       ContextAgentAccountCommand.cases.SaveEndpointModel.make({
         endpointId: props.endpointId,
-        model: input.model,
+        model: input.success,
       }),
       gt`Could not save the model`,
     );
     if (result !== null) props.onClose();
-  };
-  const imageLabels: Record<ImageInput, string> = {
-    unset: gt`Images: as the endpoint lists`,
-    yes: gt`Images: accepted`,
-    no: gt`Images: not accepted`,
   };
   return (
     <form
@@ -1091,7 +1013,7 @@ function ModelForm(props: {
                     type="button"
                     size="xs"
                     variant={draft.id === model.id ? "secondary" : "ghost-muted"}
-                    onClick={() => suggest(model)}
+                    onClick={() => setDraft(withDiscoveredModel(draft, model))}
                   >
                     {model.id}
                   </Button>
@@ -1142,17 +1064,17 @@ function ModelForm(props: {
         <Select
           value={draft.imageInput}
           disabled={props.controls.disabled}
-          onValueChange={(value) => {
-            if (value !== null) change({ imageInput: value as ImageInput });
+          onValueChange={(imageInput) => {
+            if (imageInput !== null) change({ imageInput });
           }}
         >
           <SelectTrigger aria-label={gt`Image input`} size="sm">
-            <SelectValue>{imageLabels[draft.imageInput]}</SelectValue>
+            <SelectValue>{m(IMAGE_INPUT_LABELS[draft.imageInput])}</SelectValue>
           </SelectTrigger>
           <SelectPopup>
-            {(["unset", "yes", "no"] as const).map((value) => (
+            {IMAGE_INPUTS.map((value) => (
               <SelectItem key={value} value={value}>
-                {imageLabels[value]}
+                {m(IMAGE_INPUT_LABELS[value])}
               </SelectItem>
             ))}
           </SelectPopup>
@@ -1162,11 +1084,7 @@ function ModelForm(props: {
         <Input
           size="sm"
           aria-label={gt`Reasoning efforts`}
-          placeholder={
-            props.model?.publishedReasoning === undefined
-              ? gt`Reasoning efforts, such as low, medium, high`
-              : gt`Empty uses the endpoint's: ${{ efforts: props.model.publishedReasoning.options.join(", ") }}`
-          }
+          placeholder={m(effortsPlaceholder(props.model))}
           value={draft.efforts}
           disabled={props.controls.disabled}
           onValueChange={(efforts) => change({ efforts })}

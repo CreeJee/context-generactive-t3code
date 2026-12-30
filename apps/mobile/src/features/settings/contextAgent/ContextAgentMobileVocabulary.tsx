@@ -1,3 +1,4 @@
+import { commandFailureMessage } from "@t3tools/client-runtime/context-agent-settings-content";
 import {
   openVocabularyTerm,
   type OpenVocabularyTerm,
@@ -27,7 +28,6 @@ import { Notice } from "../../../components/ui/Notice";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
-import { commandFailureMessage } from "./contextAgentModelChoices";
 
 /**
  * The project's vocabulary, which every agent in the project reads. The user's changes are saved
@@ -68,7 +68,7 @@ export function ContextAgentMobileVocabulary(props: {
     setSaving(true);
     const result = await edit({ environmentId, input: { instanceId, projectId, command } });
     setSaving(false);
-    const failure = commandFailureMessage(result, failureTitle, m);
+    const failure = commandFailureMessage(result, m);
     if (failure !== null) props.onError(`${failureTitle}: ${failure}`);
     if (AsyncResult.isSuccess(result)) close(entry);
     // A refused change is read again too: the term may be another by now.

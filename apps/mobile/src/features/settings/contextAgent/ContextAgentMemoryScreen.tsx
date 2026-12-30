@@ -1,22 +1,32 @@
 import {
+  EMBEDDING_MODE_LABELS,
+  embeddingStatusText,
+  failedInterpretationsLabel,
+  IMPORT_SOURCE_NAMES,
+  importedSourceText,
+  importFailureText,
+  importStatusText,
+  importWatchLabel,
+  isStoppedImportWatch,
+  memoryRepairLabel,
+  modelDownloadContent,
+  SUMMARY_START_LIMIT,
+  unplacedFolderText,
+  webGpuCheckText,
+} from "@t3tools/client-runtime/context-agent-memory";
+import { wholeNumber } from "@t3tools/client-runtime/context-agent-settings-content";
+import {
   ContextAgentAppSettingsCommand,
-  type ContextAgentEmbeddingMode,
-  ContextAgentEmbeddingRunner,
+  ContextAgentEmbeddingMode,
   type ContextAgentEmbeddingSettings,
   ContextAgentImportActivity,
-  type ContextAgentImportFailureReason,
   type ContextAgentImportSettings,
-  type ContextAgentImportSource,
-  ContextAgentImportWatch,
   type ContextAgentMemoryRepair,
   ContextAgentModelDownload,
-  type ContextAgentModelPurpose,
-  type ContextAgentUnplacedReason,
   ContextAgentWebGpuCheck,
-  type ContextAgentWebGpuFailure,
 } from "@t3tools/contracts/contextAgentSettings";
 import { formatBytes } from "@t3tools/shared/formatBytes";
-import { part, plural, T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -26,17 +36,12 @@ import { Progress } from "../../../components/ui/Progress";
 import { SegmentedControl } from "../../../components/ui/SegmentedControl";
 import { SettingsSection } from "../components/SettingsSection";
 import { SettingsSwitchRow } from "../components/SettingsSwitchRow";
-import { wholeNumber } from "./contextAgentModelChoices";
 import { ContextAgentMobileMemoryBrowser } from "./ContextAgentMobileMemoryBrowser";
 import {
   type ContextAgentMobileControls,
   ContextAgentMobileSettingsShell,
   formatMobileTimestamp,
 } from "./ContextAgentMobileSettingsShell";
-
-type Translate = ReturnType<typeof useGT>;
-
-const SUMMARY_START_LIMIT = 50;
 
 const makeSetSummaryStart = ContextAgentAppSettingsCommand.cases.SetSummaryStart.make;
 const makeSetCrossProjectRecall = ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make;
@@ -51,13 +56,9 @@ const makeSetImportWatch = ContextAgentAppSettingsCommand.cases.SetImportWatch.m
 const makeRestartImportWatch = ContextAgentAppSettingsCommand.cases.RestartImportWatch.make;
 const makeSetImportInterpret = ContextAgentAppSettingsCommand.cases.SetImportInterpret.make;
 
-const isLocalRunner = ContextAgentEmbeddingRunner.guards.Local;
-const isOtherRunner = ContextAgentEmbeddingRunner.guards.Other;
 const isCheckingWebGpu = ContextAgentWebGpuCheck.guards.Checking;
 const isFailedDownload = ContextAgentModelDownload.guards.Failed;
 const isRunningImport = ContextAgentImportActivity.guards.Running;
-const isCrashedImport = ContextAgentImportActivity.guards.Crashed;
-const isStalledWatch = ContextAgentImportWatch.isAnyOf(["Exhausted", "Defected"]);
 
 export function SettingsContextAgentMemoryRouteScreen() {
   const gt = useGT();
@@ -201,18 +202,6 @@ function SummaryStartRow({
   );
 }
 
-const runnerText = (embedding: ContextAgentEmbeddingSettings, gt: Translate) => {
-  const { runner } = embedding;
-  if (isOtherRunner(runner)) return null;
-  if (runner.device === null) {
-    return gt`${{ mode: runner.mode.toUpperCase() }} mode, not loaded yet. The model loads with the first statement it embeds.`;
-  }
-  if (runner.mode === "cpu") return gt`Running on the CPU.`;
-  return runner.device === "webgpu"
-    ? gt`Running on the GPU through WebGPU.`
-    : gt`GPU mode, running on the CPU: WebGPU is missing, so the GPU model makes the same vectors more slowly.`;
-};
-
 function EmbeddingModeRow({
   embedding,
   controls,
@@ -221,30 +210,8 @@ function EmbeddingModeRow({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
-  const options: ReadonlyArray<{
-    readonly value: ContextAgentEmbeddingMode;
-    readonly label: string;
-  }> = [
-    { value: "auto", label: gt({ context: "where embedding runs" })`Automatic` },
-    { value: "cpu", label: "CPU" },
-    { value: "gpu", label: gt`GPU (faster)` },
-  ];
-  const restarts = isLocalRunner(embedding.runner) && embedding.runner.mode !== embedding.nextMode;
-  const status = [
-    runnerText(embedding, gt),
-    restarts
-      ? gt`After the app restarts it runs in ${{ mode: embedding.nextMode.toUpperCase() }} mode.`
-      : null,
-    embedding.unindexed > 0
-      ? gt`${plural(
-          { count: embedding.unindexed },
-          {
-            one: part`${{ count: embedding.unindexed }} statement has no vector yet.`,
-            other: part`${{ count: embedding.unindexed }} statements have no vector yet.`,
-          },
-        )}`
-      : null,
-  ].filter((line) => line !== null);
+  const m = useMessages();
+  const status = embeddingStatusText(embedding, m);
 
   return (
     <View className="gap-2 px-4 py-3">
@@ -255,14 +222,17 @@ function EmbeddingModeRow({
         <Text textRole="footnote" className="text-foreground-muted">
           {gt`Memory search finds statements by meaning with vectors. A change applies when the app next starts.`}
         </Text>
-        {status.length > 0 ? (
+        {status !== null ? (
           <Text textRole="caption" className="text-foreground-muted">
-            {status.join(" ")}
+            {status}
           </Text>
         ) : null}
       </View>
       <SegmentedControl
-        options={options}
+        options={ContextAgentEmbeddingMode.literals.map((mode) => ({
+          value: mode,
+          label: m(EMBEDDING_MODE_LABELS[mode]),
+        }))}
         selected={embedding.mode}
         onSelect={(mode) => {
           if (controls.disabled || mode === embedding.mode) return;
@@ -276,16 +246,6 @@ function EmbeddingModeRow({
   );
 }
 
-const webGpuFailureText = (failure: ContextAgentWebGpuFailure, gt: Translate) =>
-  ({
-    noDevice: gt`No WebGPU device was found.`,
-    workerLoadFailed: gt`The embedding worker could not load the model.`,
-    workerRunFailed: gt`The embedding worker could not embed a test statement.`,
-    workerLost: gt`The embedding worker ended without answering.`,
-    testFailed: gt`The test embedding failed.`,
-    other: gt`Something went wrong while checking.`,
-  })[failure];
-
 function WebGpuRow({
   embedding,
   controls,
@@ -294,16 +254,8 @@ function WebGpuRow({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
-  const check = embedding.webGpu;
-  const checking = isCheckingWebGpu(check);
-  const description = ContextAgentWebGpuCheck.match(check, {
-    Unchecked: () => gt`Not checked yet.`,
-    Checking: () => gt`Checking. The first check downloads the GPU model, about 570 MB.`,
-    Available: ({ checkedAt }) =>
-      gt`Available, checked ${{ time: formatMobileTimestamp(checkedAt) }}.`,
-    Unavailable: ({ checkedAt, failure }) =>
-      gt`Unavailable, checked ${{ time: formatMobileTimestamp(checkedAt) }}. ${{ reason: webGpuFailureText(failure, gt) }}`,
-  });
+  const m = useMessages();
+  const checking = isCheckingWebGpu(embedding.webGpu);
   return (
     <View className="gap-2 border-t border-border-subtle px-4 py-3">
       <View className="gap-0.5">
@@ -311,7 +263,7 @@ function WebGpuRow({
           {gt`WebGPU check`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
-          {description}
+          {webGpuCheckText(embedding.webGpu, formatMobileTimestamp, m)}
         </Text>
       </View>
       <Button
@@ -325,13 +277,6 @@ function WebGpuRow({
   );
 }
 
-const purposeName = (purpose: ContextAgentModelPurpose, gt: Translate) =>
-  ({
-    embedding: gt`Embedding model`,
-    rerank: gt`Search result ranking model`,
-    gpuCheck: gt`Embedding model for the WebGPU check`,
-  })[purpose];
-
 function ModelDownloadRow({
   download,
   controls,
@@ -340,16 +285,17 @@ function ModelDownloadRow({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
-  const title = purposeName(download.purpose, gt);
-  if (isFailedDownload(download)) {
-    return (
-      <View className="gap-2 border-t border-border-subtle px-4 py-3">
-        <Text textRole="body" className="text-foreground">
-          {title}
-        </Text>
-        <Text textRole="footnote" className="text-foreground-muted">
-          {gt`Could not download ${{ model: download.model }}. Check the network and try again.`}
-        </Text>
+  const m = useMessages();
+  const { title, description, status, fraction } = modelDownloadContent(download, formatBytes, m);
+  return (
+    <View className="gap-2 border-t border-border-subtle px-4 py-3">
+      <Text textRole="body" className="text-foreground">
+        {title}
+      </Text>
+      <Text textRole="footnote" className="text-foreground-muted">
+        {status === null ? description : `${description} · ${status}`}
+      </Text>
+      {isFailedDownload(download) ? (
         <Button
           size="compact"
           label={gt`Try again`}
@@ -361,53 +307,25 @@ function ModelDownloadRow({
             )
           }
         />
-      </View>
-    );
-  }
-  const { loadedBytes, totalBytes } = download;
-  const amount =
-    totalBytes === 0
-      ? gt`Finding the download size`
-      : loadedBytes >= totalBytes
-        ? gt`Downloaded; loading the model`
-        : gt`${{ loaded: formatBytes(loadedBytes) }} of ${{ total: formatBytes(totalBytes) }} (${{ percent: Math.round((loadedBytes / totalBytes) * 100) }}%)`;
-  return (
-    <View className="gap-2 border-t border-border-subtle px-4 py-3">
-      <Text textRole="body" className="text-foreground">
-        {title}
-      </Text>
-      <Text textRole="footnote" className="text-foreground-muted">
-        {gt`Downloading ${{ model: download.model }}`} · {amount}
-      </Text>
-      <Progress
-        label={title}
-        value={totalBytes === 0 ? undefined : Math.min(1, loadedBytes / totalBytes)}
-      />
+      ) : (
+        <Progress label={title} value={fraction ?? undefined} />
+      )}
     </View>
   );
 }
 
 function MemoryRepairRow({ repair }: { readonly repair: ContextAgentMemoryRepair }) {
   const gt = useGT();
-  const fixed = repair.repairedEdges + repair.suppressedEdges + repair.retiredTopics;
-  const status =
-    repair.status === "pending"
-      ? gt`The app checks the stored memory soon.`
-      : repair.status === "running"
-        ? gt`Checking the stored memory.`
-        : repair.status === "failed"
-          ? gt`The check failed: ${{ error: repair.error ?? "" }}`
-          : fixed > 0
-            ? gt`Fixed ${{ repaired: repair.repairedEdges }} evidence links and ${{ suppressed: repair.suppressedEdges }} meaning links, and retired ${{ retired: repair.retiredTopics }} stray topics.`
-            : null;
-  if (status === null) return null;
+  const m = useMessages();
+  const label = memoryRepairLabel(repair);
+  if (label === null) return null;
   return (
     <View className="gap-0.5 border-t border-border-subtle px-4 py-3">
       <Text textRole="body" className="text-foreground">
         {gt`Memory link check`}
       </Text>
       <Text textRole="footnote" className="text-foreground-muted">
-        {status}
+        {m(label)}
       </Text>
     </View>
   );
@@ -421,16 +339,11 @@ function FailedInterpretationsRow({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   return (
     <View className="gap-2 border-t border-border-subtle px-4 py-3">
       <Text textRole="body" className="text-foreground">
-        {gt`${plural(
-          { count: failed },
-          {
-            one: part`${{ count: failed }} statement not interpreted`,
-            other: part`${{ count: failed }} statements not interpreted`,
-          },
-        )}`}
+        {m(failedInterpretationsLabel(failed))}
       </Text>
       <Text textRole="footnote" className="text-foreground-muted">
         {gt`The model could not give these statements topics and corrections. Trying again interprets a few after each answer.`}
@@ -450,32 +363,6 @@ function FailedInterpretationsRow({
   );
 }
 
-const sourceName = (source: ContextAgentImportSource) =>
-  ({ claudeCode: "Claude Code", codex: "Codex CLI" })[source];
-
-const unplacedText = (reason: ContextAgentUnplacedReason, gt: Translate) =>
-  ({
-    missing: gt`The folder is gone.`,
-    notFolder: gt`It is not a folder.`,
-    overlapsAppStorage: gt`This app's storage folder is inside it, or it is inside that folder.`,
-    unknownConversation: gt`Which conversation it holds is unknown.`,
-    noProject: gt`No project was found for it.`,
-    other: gt`It cannot be a project.`,
-  })[reason];
-
-const importFailureText = (reason: ContextAgentImportFailureReason, gt: Translate) =>
-  ({
-    unreadable: gt`The file could not be read.`,
-    notFound: gt`The file was not found.`,
-    permissionDenied: gt`There is no permission to read the file.`,
-    badFormat: gt`The conversation's format could not be read.`,
-    decompressFailed: gt`The compressed conversation could not be unpacked.`,
-    storeFailed: gt`Memory storage could not be written.`,
-    unexpected: gt`An unexpected error happened.`,
-    interrupted: gt`The import was interrupted.`,
-    other: gt`It could not be imported.`,
-  })[reason];
-
 function ImportsSection({
   imports,
   controls,
@@ -484,27 +371,10 @@ function ImportsSection({
   readonly controls: ContextAgentMobileControls;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const reading = isRunningImport(imports.activity);
-  const stalled = imports.watch !== null && isStalledWatch(imports.watch);
-  const activity = imports.activity;
-  const activityLine =
-    activity === null
-      ? null
-      : isCrashedImport(activity)
-        ? gt`The import stopped partway at ${{ time: formatMobileTimestamp(activity.finishedAt) }}.`
-        : isRunningImport(activity)
-          ? gt`Reading conversations: ${{ checked: activity.checked.toLocaleString() }} of ${{ total: activity.total.toLocaleString() }} checked, ${{ written: activity.written.toLocaleString() }} memory nodes added.`
-          : gt`At ${{ time: formatMobileTimestamp(activity.finishedAt) }}, checked ${{ checked: activity.checked.toLocaleString() }} conversations and added ${{ written: activity.written.toLocaleString() }} memory nodes.`;
-  const watchStatus =
-    imports.watching && imports.watch !== null
-      ? ContextAgentImportWatch.match(imports.watch, {
-          Healthy: () => gt`Watching.`,
-          Retrying: ({ attempt, of }) => gt`Retrying, ${{ attempt }} of ${{ of }}.`,
-          Exhausted: () =>
-            gt`Stopped retrying after repeated failures. Restart it after fixing the cause.`,
-          Defected: () => gt`Stopped by a fault.`,
-        })
-      : undefined;
+  const status = importStatusText(imports, formatMobileTimestamp, m);
+  const watch = imports.watching ? imports.watch : null;
 
   return (
     <SettingsSection title={gt`Conversation imports`}>
@@ -515,9 +385,9 @@ function ImportsSection({
             tool calls and results included.
           </T>
         </Text>
-        {activityLine ? (
+        {status !== null ? (
           <Text textRole="caption" className="text-foreground-muted">
-            {activityLine}
+            {status}
           </Text>
         ) : null}
         <Button
@@ -533,7 +403,11 @@ function ImportsSection({
       <View className="border-t border-border-subtle">
         <SettingsSwitchRow
           label={gt`Watch for new conversations`}
-          subtitle={watchStatus ?? gt`Reads new conversations every five minutes.`}
+          subtitle={
+            watch === null
+              ? gt`Reads new conversations every five minutes.`
+              : m(importWatchLabel(watch))
+          }
           value={imports.watching}
           disabled={controls.disabled}
           onValueChange={(enabled) =>
@@ -542,7 +416,7 @@ function ImportsSection({
         />
       </View>
 
-      {imports.watching && stalled ? (
+      {watch !== null && isStoppedImportWatch(watch) ? (
         <View className="px-4 pb-3">
           <Button
             size="compact"
@@ -573,10 +447,10 @@ function ImportsSection({
       {imports.sources.map((source) => (
         <View key={source.source} className="gap-0.5 border-t border-border-subtle px-4 py-3">
           <Text textRole="body" className="text-foreground">
-            {sourceName(source.source)}
+            {IMPORT_SOURCE_NAMES[source.source]}
           </Text>
           <Text textRole="footnote" className="text-foreground-muted">
-            {gt`Found ${{ transcripts: source.transcripts.toLocaleString() }} conversations. Read ${{ migrated: source.migrated.toLocaleString() }} into ${{ nodes: source.nodes.toLocaleString() }} memory nodes.`}
+            {importedSourceText(source, m)}
           </Text>
           <Text textRole="caption" className="text-foreground-muted">
             {source.root}
@@ -595,7 +469,7 @@ function ImportsSection({
               textRole="caption"
               className="text-foreground-muted"
             >
-              {folder.folder} · {unplacedText(folder.reason, gt)}
+              {folder.folder} · {unplacedFolderText(folder, m)}
             </Text>
           ))}
         </View>
@@ -608,8 +482,7 @@ function ImportsSection({
           </Text>
           {imports.failures.map((failure) => (
             <Text key={failure.path} textRole="caption" className="text-foreground-muted">
-              {failure.path} ·{" "}
-              {failure.reasons.map((reason) => importFailureText(reason, gt)).join(" ")}
+              {failure.path} · {importFailureText(failure, m)}
             </Text>
           ))}
         </View>

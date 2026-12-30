@@ -2,6 +2,7 @@ import type { MenuAction } from "@react-native-menu/menu";
 import {
   type ContextAgentProjectChoice,
   contextAgentProjects,
+  shownContextAgentProject,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import type { ContextAgentAppSettings } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -26,11 +27,7 @@ export function useContextAgentProject(
     .find((group) => group.key === selectedProjectKey)
     ?.members.find((member) => member.project.environmentId === environmentId)
     ?.project.workspaceRoot;
-  const project =
-    projects.find(({ id }) => id === chosenId) ??
-    projects.find(({ root }) => root === filterRoot) ??
-    projects[0] ??
-    null;
+  const project = shownContextAgentProject(projects, { chosenId, preferredRoot: filterRoot });
   return { projects, project, chooseProject: setChosenId };
 }
 

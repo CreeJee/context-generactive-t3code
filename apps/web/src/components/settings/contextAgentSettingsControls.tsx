@@ -1,12 +1,7 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  type AtomCommandResult,
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { commandFailureMessage } from "@t3tools/client-runtime/context-agent-settings-content";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { ContextAgentAppSettingsCommand } from "@t3tools/contracts/contextAgentSettings";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type M, mSource, msg } from "gt-react";
+import { type M, mSource } from "gt-react";
 
 import { toastManager } from "../ui/toast";
 
@@ -29,18 +24,6 @@ export function toastCommandFailure(
   failureTitle: string,
   m: M = mSource,
 ) {
-  if (AsyncResult.isSuccess(result) || isAtomCommandInterrupted(result)) return;
-  const error = squashAtomCommandFailure(result);
-  toastManager.add({
-    type: "error",
-    title: failureTitle,
-    description:
-      error instanceof Error
-        ? (thrownErrorMessage(error, m) ?? error.message)
-        : m(msg("The context-agent app did not carry out the change.")),
-  });
+  const description = commandFailureMessage(result, m);
+  if (description !== null) toastManager.add({ type: "error", title: failureTitle, description });
 }
-
-/** The number typed, when it is a whole number. */
-export const wholeNumber = (text: string) =>
-  /^\d+$/.test(text.trim()) ? Number(text.trim()) : null;
