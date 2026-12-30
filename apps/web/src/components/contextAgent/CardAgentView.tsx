@@ -1,25 +1,19 @@
 import {
-  CardAgentSendOutcome,
+  BoardCommandOutcome,
+  cardAgentMessageOutcomeText,
   cardAgentRoleLabel,
-  cardAgentSendOutcomeText,
   cardAgentTakesMessages,
   transcriptToolStateLabel,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
+  CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT,
   type ContextAgentBoardAgent,
   type ContextAgentCardAgentUpdate,
   ContextAgentCommand,
-  ContextAgentCommandError,
-  ContextAgentCommandResult,
   type ContextAgentTranscriptMessage,
 } from "@t3tools/contracts/contextAgentBoard";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import * as Cause from "effect/Cause";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CircleDashedIcon, SendIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -28,7 +22,6 @@ import { cn } from "~/lib/utils";
 import { contextAgentBoardEnvironment } from "../../state/contextAgentBoard";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   ThreadRelationshipIcon,
@@ -38,12 +31,9 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import { CARD_AGENT_ROLE_ICONS } from "./cardAgentPresentation";
+import { useBoardCommand } from "./GoalBoardAnswers";
 
 const MESSAGES_PER_PAGE = 50;
-/** The most messages one view may ask for, as the subscription's contract caps it. */
-const MOST_MESSAGES = 500;
-
-const isCommandError = Schema.is(ContextAgentCommandError);
 
 const TOOL_STATE_ICONS = {
   running: CircleDashedIcon,
@@ -129,43 +119,19 @@ function CardAgentComposer(props: {
   const { agent } = props;
   const gt = useGT();
   const m = useMessages();
-  const sendCommand = useOrchestrationCommand(contextAgentBoardEnvironment.command, {
-    reportFailure: false,
-  });
+  const { run, busy: sending, outcome } = useBoardCommand(props);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [outcome, setOutcome] = useState<CardAgentSendOutcome | null>(null);
   // A card's agent wakes on a message after it ends; a check or a merge does not.
   const closed = !cardAgentTakesMessages(agent);
   const text = draft.trim();
 
   const send = async () => {
     if (sending || closed || text === "") return;
-    setSending(true);
-    setOutcome(null);
-    const result = await sendCommand({
-      environmentId: props.environmentId,
-      input: {
-        threadId: props.threadId,
-        command: ContextAgentCommand.cases.SendCardAgentMessage.make({
-          subagentId: agent.id,
-          text,
-        }),
-      },
+    const message = ContextAgentCommand.cases.SendCardAgentMessage.make({
+      subagentId: agent.id,
+      text,
     });
-    setSending(false);
-    if (AsyncResult.isSuccess(result)) {
-      // A message is answered with where it went.
-      if (!ContextAgentCommandResult.guards.CardAgentMessageSent(result.value)) return;
-      setDraft("");
-      setOutcome(CardAgentSendOutcome.Sent({ delivery: result.value.delivery }));
-      return;
-    }
-    if (isAtomCommandInterrupted(result)) return;
-    const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-    setOutcome(
-      CardAgentSendOutcome.Failed({ reason: isCommandError(error) ? error.reason : null }),
-    );
+    if (await run(message)) setDraft("");
   };
 
   return (
@@ -198,7 +164,7 @@ function CardAgentComposer(props: {
           role="status"
           className={cn(
             "min-w-0 flex-1 text-xs",
-            CardAgentSendOutcome.$is("Failed")(outcome) && !closed
+            BoardCommandOutcome.$is("Failed")(outcome) && !closed
               ? "text-destructive"
               : "text-muted-foreground",
           )}
@@ -207,7 +173,7 @@ function CardAgentComposer(props: {
             ? gt`Checks and merges take no messages after they end.`
             : outcome === null
               ? null
-              : cardAgentSendOutcomeText(outcome, m)}
+              : cardAgentMessageOutcomeText(outcome, m)}
         </p>
         <Button type="submit" size="xs" disabled={sending || closed || text === ""}>
           {sending ? <Spinner size="xs" /> : <SendIcon aria-hidden />}
@@ -270,13 +236,15 @@ export function CardAgentView(props: {
           div keeps the messages in order. */}
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain">
         <div className="flex shrink-0 grow flex-col gap-3 p-3">
-          {update.hasOlder && limit < MOST_MESSAGES ? (
+          {update.hasOlder && limit < CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT ? (
             <div className="flex justify-center">
               <Button
                 variant="ghost"
                 size="xs"
                 disabled={loadingOlder}
-                onClick={() => setLimit(Math.min(limit + MESSAGES_PER_PAGE, MOST_MESSAGES))}
+                onClick={() =>
+                  setLimit(Math.min(limit + MESSAGES_PER_PAGE, CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT))
+                }
               >
                 {loadingOlder ? <Spinner size="xs" /> : null}
                 <T>Show older messages</T>

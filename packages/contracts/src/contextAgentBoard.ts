@@ -601,7 +601,7 @@ export const ContextAgentBoardUpdate = Schema.NullOr(ContextAgentBoardSnapshot);
 export type ContextAgentBoardUpdate = typeof ContextAgentBoardUpdate.Type;
 
 /** The most messages one view of an agent's conversation asks for: the engine's page limit. */
-const CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT = 500;
+export const CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT = 500;
 
 export const ContextAgentSubscribeCardAgentInput = Schema.Struct({
   threadId: ThreadId,
@@ -708,7 +708,7 @@ export const ContextAgentCommand = Schema.TaggedUnion({
   /** Runs the board's loop again after it stopped on repeated errors. */
   RestartLoop: {},
   /** Runs again the card, outcome, and Goal checks that ended without a verdict. */
-  RecheckChecks: {},
+  RerunUnjudgedChecks: {},
   /** Puts a backlog or ready card on hold so nothing starts it until released. */
   HoldCard: { cardId: Schema.String },
   /** Releases a held card so the board can run it again. */
@@ -754,7 +754,7 @@ export const ContextAgentCommandResult = Schema.TaggedUnion({
   CardCancelled: { requested: Schema.Boolean },
   ApprovalAnswered: {},
   LoopRestarted: {},
-  ChecksRechecked: {},
+  UnjudgedChecksRerun: {},
   CardHoldChanged: { held: Schema.Boolean },
   BoardStarted: {},
   WikiOverlayChanged: { overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus) },

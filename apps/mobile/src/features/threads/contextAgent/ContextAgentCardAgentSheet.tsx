@@ -1,26 +1,20 @@
 import {
-  CardAgentSendOutcome,
+  BoardCommandOutcome,
+  cardAgentMessageOutcomeText,
   cardAgentRoleLabel,
-  cardAgentSendOutcomeText,
   cardAgentTakesMessages,
   transcriptToolStateLabel,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
+  CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT,
   type ContextAgentBoardAgent,
   type ContextAgentCardAgentUpdate,
   ContextAgentCommand,
-  ContextAgentCommandError,
-  ContextAgentCommandResult,
   type ContextAgentTranscriptMessage,
   type ContextAgentTranscriptTool,
 } from "@t3tools/contracts/contextAgentBoard";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import * as Cause from "effect/Cause";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import type * as React from "react";
@@ -38,15 +32,11 @@ import { SelectableMarkdownText } from "../../../native/SelectableMarkdownText";
 import { contextAgentBoardEnvironment } from "../../../state/contextAgentBoard";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useEnvironmentScope } from "../../../state/session";
-import { useAtomCommand } from "../../../state/use-atom-command";
 import { useMarkdownPreviewStyles } from "../../files/FileMarkdownPreview";
+import { useBoardCommand } from "./GoalBoardAnswers";
 import { BOARD_AGENT_STATUS, type CardAgentTarget } from "./goalBoardTarget";
 
 const MESSAGES_PER_PAGE = 50;
-/** The most messages one view may ask for, as the subscription's contract caps it. */
-const MOST_MESSAGES = 500;
-
-const isCommandError = Schema.is(ContextAgentCommandError);
 
 const TOOL_STATE_SYMBOLS = {
   running: "circle.dashed",
@@ -108,57 +98,33 @@ function TranscriptMessage({ message }: { readonly message: ContextAgentTranscri
 function useCardAgentComposer(target: CardAgentTarget, agent: ContextAgentBoardAgent | null) {
   const gt = useGT();
   const m = useMessages();
-  const sendCommand = useAtomCommand(contextAgentBoardEnvironment.command, {
-    reportFailure: false,
-  });
+  const { run, busy: sending, outcome } = useBoardCommand(target);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [outcome, setOutcome] = useState<CardAgentSendOutcome | null>(null);
   const closed = agent !== null && !cardAgentTakesMessages(agent);
   const text = draft.trim();
   const canSend = agent !== null && !sending && !closed && text !== "";
 
   const send = async () => {
     if (!canSend) return;
-    setSending(true);
-    setOutcome(null);
-    const result = await sendCommand({
-      environmentId: target.environmentId,
-      input: {
-        threadId: target.threadId,
-        command: ContextAgentCommand.cases.SendCardAgentMessage.make({
-          subagentId: target.subagentId,
-          text,
-        }),
-      },
+    const message = ContextAgentCommand.cases.SendCardAgentMessage.make({
+      subagentId: target.subagentId,
+      text,
     });
-    setSending(false);
-    if (AsyncResult.isSuccess(result)) {
-      // A message is answered with where it went.
-      if (!ContextAgentCommandResult.guards.CardAgentMessageSent(result.value)) return;
-      setDraft("");
-      setOutcome(CardAgentSendOutcome.Sent({ delivery: result.value.delivery }));
-      return;
-    }
-    if (isAtomCommandInterrupted(result)) return;
-    const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-    setOutcome(
-      CardAgentSendOutcome.Failed({ reason: isCommandError(error) ? error.reason : null }),
-    );
+    if (await run(message)) setDraft("");
   };
 
   const statusText = closed
     ? gt`Checks and merges take no messages after they end.`
     : outcome === null
       ? null
-      : cardAgentSendOutcomeText(outcome, m);
+      : cardAgentMessageOutcomeText(outcome, m);
   const status =
     statusText === null ? null : (
       <Text
         accessibilityLiveRegion="polite"
         className={cn(
           "pt-2 text-xs",
-          CardAgentSendOutcome.$is("Failed")(outcome) && !closed
+          BoardCommandOutcome.$is("Failed")(outcome) && !closed
             ? "text-danger-foreground"
             : "text-foreground-muted",
         )}
@@ -247,14 +213,16 @@ export function ContextAgentCardAgentSheet({ route }: StaticScreenProps<CardAgen
       </Text>
     ) : (
       <>
-        {update.hasOlder && limit < MOST_MESSAGES ? (
+        {update.hasOlder && limit < CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT ? (
           <View className="items-center">
             <Button
               size="compact"
               tone="text"
               label={gt`Show older messages`}
               loading={loadingOlder}
-              onPress={() => setLimit(Math.min(limit + MESSAGES_PER_PAGE, MOST_MESSAGES))}
+              onPress={() =>
+                setLimit(Math.min(limit + MESSAGES_PER_PAGE, CONTEXT_AGENT_TRANSCRIPT_MAX_LIMIT))
+              }
             />
           </View>
         ) : null}

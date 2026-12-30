@@ -1361,7 +1361,7 @@ const BOARD_CHANGES = {
 const decodeLoopRestarted = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ restarted: Schema.Literal(true) })),
 );
-const decodeChecksRechecked = Schema.decodeUnknownOption(
+const decodeUnjudgedChecksRerun = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ rechecked: Schema.Literal(true) })),
 );
 
@@ -1372,6 +1372,7 @@ export const EngineKanbanCommand = JsonTaggedUnion({
   Hold: { cardId: Schema.String },
   Release: { cardId: Schema.String },
   RestartLoop: {},
+  /** Runs the unjudged checks again, under the name engine 0.11.4 takes. */
   RecheckOutcomes: {},
 });
 export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
@@ -1401,14 +1402,14 @@ export const changeKanban = (
         what: isRestartLoop(command)
           ? "the restart"
           : isRecheckOutcomes(command)
-            ? "the recheck"
+            ? "the rerun of the unjudged checks"
             : "the card change",
         refusals: NOT_WAITING,
         accept: (_status, answer) =>
           isRestartLoop(command)
             ? Option.as(decodeLoopRestarted(answer), "applied" as const)
             : isRecheckOutcomes(command)
-              ? Option.as(decodeChecksRechecked(answer), "applied" as const)
+              ? Option.as(decodeUnjudgedChecksRerun(answer), "applied" as const)
               : Option.map(decodeBoardChange(answer), EngineBoardChange.match(BOARD_CHANGES)),
       }),
     ),

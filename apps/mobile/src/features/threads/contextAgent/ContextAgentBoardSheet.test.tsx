@@ -505,7 +505,7 @@ it("renders staged start control, allHeld notice, short commitSha, and card hold
     expect(board.sent).toEqual([
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.RecheckChecks.make({}) },
+        input: { threadId, command: ContextAgentCommand.cases.RerunUnjudgedChecks.make({}) },
       },
     ]);
   } finally {

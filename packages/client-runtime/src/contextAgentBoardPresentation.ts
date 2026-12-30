@@ -15,7 +15,7 @@ import {
   type ContextAgentCardFailure,
   type ContextAgentCardStatus,
   type ContextAgentCardStopReason,
-  type ContextAgentCommandError,
+  ContextAgentCommandError,
   ContextAgentCommandResult,
   type ContextAgentDecisionChoice,
   type ContextAgentDecisionKind,
@@ -34,12 +34,17 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource, msg, type M, type Msg } from "gt-i18n";
 
 import { threadKey } from "./state/entities.ts";
 import type { EnvironmentThreadShell } from "./state/models.ts";
+import { type AtomCommandResult, isAtomCommandInterrupted } from "./state/runtime.ts";
 
 /**
  * The groups the board's cards are listed in. A card waiting for approval stands apart from its
@@ -230,7 +235,7 @@ export function isAllHeldWaiting(board: ContextAgentGoalBoard | null | undefined
   return board?.running === true && board.allHeld === true;
 }
 
-/** How many checks ended without a verdict on a running board and wait for a recheck. */
+/** How many checks ended without a verdict on a running board and wait to run again. */
 export function unjudgedCheckCount(board: ContextAgentGoalBoard | null | undefined): number {
   return board?.running === true ? Math.max(0, board.unjudgedChecks ?? 0) : 0;
 }
@@ -427,6 +432,18 @@ export type BoardCommandOutcome = Data.TaggedEnum<{
 }>;
 export const BoardCommandOutcome = Data.taggedEnum<BoardCommandOutcome>();
 
+const isCommandError = Schema.is(ContextAgentCommandError);
+
+/** What became of a command sent to the board; null when it was interrupted. */
+export function boardCommandOutcome(
+  result: AtomCommandResult<ContextAgentCommandResult, unknown>,
+): BoardCommandOutcome | null {
+  if (AsyncResult.isSuccess(result)) return BoardCommandOutcome.Done({ result: result.value });
+  if (isAtomCommandInterrupted(result)) return null;
+  const error = Option.getOrNull(Cause.findErrorOption(result.cause));
+  return BoardCommandOutcome.Failed({ reason: isCommandError(error) ? error.reason : null });
+}
+
 /** What became of an answer, in a line; null when it needs no words. */
 export function boardCommandOutcomeText(
   outcome: BoardCommandOutcome,
@@ -537,31 +554,22 @@ export function cardAgentTakesMessages(agent: ContextAgentBoardAgent): boolean {
   return agent.role === "card" || agent.status === "running";
 }
 
-/** What became of a message to a board agent, or why it was not sent. */
-export type CardAgentSendOutcome = Data.TaggedEnum<{
-  Sent: { readonly delivery: ContextAgentCardAgentMessageDelivery };
-  Failed: { readonly reason: ContextAgentCommandError["reason"] | null };
-}>;
-export const CardAgentSendOutcome = Data.taggedEnum<CardAgentSendOutcome>();
+const MESSAGE_DELIVERY_LABELS = {
+  queued: msg("Queued. The agent reads it when its current tool call returns."),
+  card_reopened: msg("The card was reopened. The agent continues from your message."),
+  sent_to_planner: msg("The card cannot reopen, so your message went to the Goal's planner."),
+} satisfies Record<ContextAgentCardAgentMessageDelivery, string | Msg>;
 
-export function cardAgentSendOutcomeText(
-  outcome: CardAgentSendOutcome,
+/** Where a message to a board agent went, or why it was not sent; null for any other command. */
+export function cardAgentMessageOutcomeText(
+  outcome: BoardCommandOutcome,
   resolve: M = mSource,
-): string {
-  return CardAgentSendOutcome.$match(outcome, {
-    Sent: ({ delivery }) =>
-      Match.value(delivery).pipe(
-        Match.when("queued", () =>
-          resolve(msg("Queued. The agent reads it when its current tool call returns.")),
-        ),
-        Match.when("card_reopened", () =>
-          resolve(msg("The card was reopened. The agent continues from your message.")),
-        ),
-        Match.when("sent_to_planner", () =>
-          resolve(msg("The card cannot reopen, so your message went to the Goal's planner.")),
-        ),
-        Match.exhaustive,
-      ),
+): string | null {
+  return BoardCommandOutcome.$match(outcome, {
+    Done: ({ result }) =>
+      ContextAgentCommandResult.guards.CardAgentMessageSent(result)
+        ? resolve(MESSAGE_DELIVERY_LABELS[result.delivery])
+        : null,
     Failed: ({ reason }) =>
       Match.value(reason).pipe(
         Match.when("unknown_thread", () =>
