@@ -10,8 +10,8 @@ import * as HttpClient from "effect/http/HttpClient";
 
 /**
  * The project's vocabulary the context-agent engine keeps, for Claude and Codex threads. It follows
- * the engine's MCP server: a thread without that server could not save a term it is told to save,
- * so it gets no vocabulary either.
+ * the engine's MCP server: a thread without that server could not save an entry it is told to
+ * save, so it gets no vocabulary either.
  */
 export class ContextAgentProjectVocabulary extends Context.Service<
   ContextAgentProjectVocabulary,

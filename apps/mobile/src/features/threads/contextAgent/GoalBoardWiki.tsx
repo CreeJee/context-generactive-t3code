@@ -68,7 +68,7 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
   const m = useMessages();
   const command = useBoardCommand(props);
   if (wiki.overlayStatus === null) return null;
-  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } = wiki;
+  const { domainPages, knowledgeArticles, adrs, vocabularyEntries, removedEntries } = wiki;
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
@@ -204,21 +204,21 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
         </View>
       )}
 
-      {vocabularyTerms.length === 0 ? null : (
+      {vocabularyEntries.length === 0 ? null : (
         <View className="gap-1">
-          <GoalBoardFold label={gt`Vocabulary`} count={vocabularyTerms.length} startsOpen={false}>
+          <GoalBoardFold label={gt`Vocabulary`} count={vocabularyEntries.length} startsOpen={false}>
             <View className="gap-1.5 pl-4">
-              {vocabularyTerms.map((entry) => (
-                <View key={entry.domainTerm} className="gap-0.5">
+              {vocabularyEntries.map((entry) => (
+                <View key={entry.koreanName} className="gap-0.5">
                   <Text className="font-t3-medium text-xs text-foreground">
-                    {entry.domainTerm}
+                    {entry.koreanName}
                     {" ↔ "}
-                    <Text className="font-mono">{entry.codeTerm}</Text>
+                    <Text className="font-mono">{entry.englishName}</Text>
                   </Text>
                   <Text className="text-xs text-foreground-muted">{entry.meaning}</Text>
                   {entry.forbiddenSynonyms.length === 0 ? null : (
                     <Text className="text-2xs text-foreground-muted">
-                      {gt`Avoid: ${{ terms: entry.forbiddenSynonyms.join(", ") }}`}
+                      {gt`Avoid: ${{ expressions: entry.forbiddenSynonyms.join(", ") }}`}
                     </Text>
                   )}
                 </View>

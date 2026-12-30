@@ -1,61 +1,61 @@
 import { assert, describe, it } from "vite-plus/test";
 
 import {
-  openVocabularyTerm,
+  openVocabularyEntry,
   vocabularyDraftProblem,
+  vocabularyEntryConflict,
   vocabularyPutOf,
-  vocabularyTermConflict,
-  withOpenVocabularyTerm,
+  withOpenVocabularyEntry,
 } from "./contextAgentWiki.ts";
 
 const order = {
-  term: "주문",
-  codeTerm: "Order",
+  koreanName: "주문",
+  englishName: "Order",
   meaning: "A confirmed purchase",
   forbiddenSynonyms: ["purchase, or buy"],
 };
 
-describe("a vocabulary term open in a form", () => {
+describe("a vocabulary entry open in a form", () => {
   it("saves back what was read, with a comma inside an expression to avoid", () => {
-    const { _tag, ...saved } = vocabularyPutOf(openVocabularyTerm(order)) ?? {};
+    const { _tag, ...saved } = vocabularyPutOf(openVocabularyEntry(order)) ?? {};
     assert.equal(_tag, "Put");
     assert.deepEqual(saved, { ...order, replaces: "주문", asRead: order });
   });
 
-  it("does not save a term without a name or a meaning", () => {
-    assert.isNull(vocabularyPutOf(openVocabularyTerm(null)));
+  it("does not save an entry without a Korean name or a meaning", () => {
+    assert.isNull(vocabularyPutOf(openVocabularyEntry(null)));
   });
 
   it("names the limit it goes over", () => {
-    const { draft } = openVocabularyTerm(order);
+    const { draft } = openVocabularyEntry(order);
     assert.isNull(vocabularyDraftProblem(draft));
     for (const over of [
-      { term: "가".repeat(81) },
-      { codeTerm: "a".repeat(81) },
+      { koreanName: "가".repeat(81) },
+      { englishName: "a".repeat(81) },
       { meaning: "a".repeat(401) },
       { forbiddenSynonyms: "a".repeat(81) },
       { forbiddenSynonyms: Array.from({ length: 11 }, (_, index) => index).join("\n") },
     ]) {
-      const term = { asRead: order, draft: { ...draft, ...over } };
-      assert.isNotNull(vocabularyDraftProblem(term.draft));
-      assert.isNull(vocabularyPutOf(term));
+      const entry = { asRead: order, draft: { ...draft, ...over } };
+      assert.isNotNull(vocabularyDraftProblem(entry.draft));
+      assert.isNull(vocabularyPutOf(entry));
     }
   });
 
-  it("sees that the term changed or went away after it was opened", () => {
-    const term = openVocabularyTerm(order);
+  it("sees that the entry changed or went away after it was opened", () => {
+    const entry = openVocabularyEntry(order);
     const changed = { ...order, meaning: "Any purchase" };
-    assert.isNull(vocabularyTermConflict(term, [{ ...order }]));
-    assert.deepEqual(vocabularyTermConflict(term, [changed]), { current: changed });
-    assert.deepEqual(vocabularyTermConflict(term, []), { current: null });
+    assert.isNull(vocabularyEntryConflict(entry, [{ ...order }]));
+    assert.deepEqual(vocabularyEntryConflict(entry, [changed]), { current: changed });
+    assert.deepEqual(vocabularyEntryConflict(entry, []), { current: null });
   });
 
-  it("keeps the other open terms when one opens or changes", () => {
-    const added = openVocabularyTerm(null);
-    const typed = { ...added, draft: { ...added.draft, term: "환불" } };
-    const openTerms = withOpenVocabularyTerm([typed], openVocabularyTerm(order));
-    assert.lengthOf(openTerms, 2);
-    assert.equal(openTerms[0], typed);
-    assert.lengthOf(withOpenVocabularyTerm(openTerms, openVocabularyTerm(order)), 2);
+  it("keeps the other open entries when one opens or changes", () => {
+    const added = openVocabularyEntry(null);
+    const typed = { ...added, draft: { ...added.draft, koreanName: "환불" } };
+    const openEntries = withOpenVocabularyEntry([typed], openVocabularyEntry(order));
+    assert.lengthOf(openEntries, 2);
+    assert.equal(openEntries[0], typed);
+    assert.lengthOf(withOpenVocabularyEntry(openEntries, openVocabularyEntry(order)), 2);
   });
 });

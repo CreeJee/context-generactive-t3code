@@ -1938,7 +1938,9 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Vocabulary"),
     to: "/settings/context-agent/knowledge",
     searchTerms: [
-      msg("context-agent vocabulary terms phrases English names code synonyms add edit"),
+      msg(
+        "context-agent vocabulary entries terms phrases Korean English names code synonyms add edit",
+      ),
     ],
     contextAgentOnly: true,
   },

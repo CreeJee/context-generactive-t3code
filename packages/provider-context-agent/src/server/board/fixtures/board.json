@@ -17,13 +17,13 @@
           "pnpm typecheck이 통과한다"
         ],
         "ruleRefs": ["workflow.plan.testing@1"],
-        "outcomes": ["o3"],
+        "expectedResults": ["o3"],
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T13:32:18.650Z"
@@ -41,7 +41,7 @@
           "apps/agent/app/components/ui의 컴포넌트 파일은 수정되지 않는다"
         ],
         "ruleRefs": ["workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2"],
+        "expectedResults": ["o1", "o2"],
         "status": "done",
         "evidence": []
       },
@@ -61,7 +61,7 @@
           "pnpm typecheck이 통과한다"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "status": "done",
         "evidence": []
       },
@@ -80,7 +80,7 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "status": "done",
         "evidence": []
       },
@@ -98,7 +98,7 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "status": "done",
         "evidence": []
       },
@@ -118,13 +118,13 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o3", "o4"],
-        "status": "human_decision",
+        "expectedResults": ["o1", "o2", "o3", "o4"],
+        "status": "developer_decision",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-06T06:39:44.551Z"
@@ -155,13 +155,13 @@
           "pnpm typecheck, cd apps/agent && vp test, cd apps/agent && vp check가 통과한다(server 테스트 4개 launch-project·serve·dev-hmr-api-recovery·dev-process는 127.0.0.1 listen() 샌드박스 차단으로 제외)"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "status": "backlog",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "01a24756-75cd-72ec-b79d-cd7481d1b2a1",
           "toolCallId": "call_83a571da5ca84a3aa2c5631c"
         },
@@ -181,14 +181,14 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": [],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "risk": "low",
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T09:29:38.283Z"
@@ -207,14 +207,14 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": [],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "risk": "low",
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T08:05:07.607Z"
@@ -234,14 +234,14 @@
           "pnpm typecheck이 통과한다"
         ],
         "ruleRefs": [],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "risk": "medium",
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T13:26:24.200Z"
@@ -260,14 +260,14 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": [],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "risk": "medium",
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T13:08:28.499Z"
@@ -287,14 +287,14 @@
           "타입으로 확인되지 않는 동작의 behavior 테스트가 cd apps/agent && vp test에서 통과하고 pnpm typecheck이 통과한다"
         ],
         "ruleRefs": [],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "risk": "medium",
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T09:57:05.110Z"
@@ -313,13 +313,13 @@
           "공개 API 변경(사용처 0건 export 제거·SheetPortal props 등)은 docs/decisions.md에 날짜와 함께 기록돼 있다(변경이 없으면 기록을 추가하지 않는다)"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o3", "o4"],
+        "expectedResults": ["o1", "o2", "o3", "o4"],
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T18:26:56.955Z"
@@ -339,20 +339,20 @@
           "pnpm typecheck과 cd apps/agent && vp test의 leaf-primitives 테스트가 통과한다"
         ],
         "ruleRefs": ["workflow.plan.testing@1", "workflow.plan.documentation@1"],
-        "outcomes": ["o1", "o2", "o4"],
+        "expectedResults": ["o1", "o2", "o4"],
         "status": "done",
         "evidence": []
       },
       "lastChange": {
         "author": {
-          "type": "Orchestrator",
+          "type": "Run",
           "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
         },
         "at": "2026-12-05T10:17:21.039Z"
       }
     }
   ],
-  "outcomes": [
+  "expectedResults": [
     {
       "id": "o1",
       "text": "22개 컴포넌트(button·input·textarea·switch·select·combobox·command·dialog·alert-dialog·dropdown-menu·tabs·tooltip·hover-card·popover·collapsible·toggle·field·label·separator·scroll-area·progress·sheet) 파일 각각이 @ui-sdk/react 배포 컴포넌트를 사용하고 @shadcn/react·@base-ui/react import가 0건이다",
@@ -391,7 +391,7 @@
       "revisionId": 3439,
       "at": "2026-12-06T06:39:44.551Z",
       "author": {
-        "type": "Orchestrator",
+        "type": "Run",
         "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
       },
       "detail": "card s6 waits for a decision: RetryExhausted",
@@ -401,7 +401,7 @@
       "revisionId": 3438,
       "at": "2026-12-06T06:39:43.270Z",
       "author": {
-        "type": "Orchestrator",
+        "type": "Run",
         "runId": "kanban:ae92f007-a594-4573-a41e-df4e9342685b"
       },
       "detail": "card s6 assigned",

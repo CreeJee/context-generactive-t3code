@@ -134,6 +134,7 @@ export const ContextAgentPlanStatus = Schema.Literals([
   "ready",
   "executing",
   "completed",
+  "blocked",
   "closed",
 ]);
 export type ContextAgentPlanStatus = typeof ContextAgentPlanStatus.Type;
@@ -448,21 +449,21 @@ export const ContextAgentWikiAdr = Schema.Struct({
 });
 export type ContextAgentWikiAdr = typeof ContextAgentWikiAdr.Type;
 
-export const ContextAgentWikiVocabularyTerm = Schema.Struct({
-  domainTerm: Schema.String,
-  codeTerm: Schema.String,
+export const ContextAgentWikiVocabularyEntry = Schema.Struct({
+  koreanName: Schema.String,
+  englishName: Schema.String,
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
   provenance: Schema.optionalKey(ContextAgentWikiProvenance),
 });
-export type ContextAgentWikiVocabularyTerm = typeof ContextAgentWikiVocabularyTerm.Type;
+export type ContextAgentWikiVocabularyEntry = typeof ContextAgentWikiVocabularyEntry.Type;
 
 export const ContextAgentWikiEntryKind = Schema.Literals([
   "domain_page",
   "domain_rule",
   "knowledge_article",
   "adr",
-  "vocabulary_term",
+  "vocabulary_entry",
 ]);
 export type ContextAgentWikiEntryKind = typeof ContextAgentWikiEntryKind.Type;
 
@@ -499,7 +500,7 @@ export const ContextAgentGoalWiki = Schema.Struct({
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
+  vocabularyEntries: Schema.Array(ContextAgentWikiVocabularyEntry),
   removedEntries: Schema.Array(ContextAgentWikiRemovedEntry),
   conflicts: Schema.Array(ContextAgentWikiConflict),
 });

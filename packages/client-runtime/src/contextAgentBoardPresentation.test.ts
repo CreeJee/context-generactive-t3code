@@ -193,7 +193,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
     domainPages: [],
     knowledgeArticles: [],
     adrs: [],
-    vocabularyTerms: [],
+    vocabularyEntries: [],
     removedEntries: [],
     conflicts: [],
   };

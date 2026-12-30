@@ -74,7 +74,7 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
   const m = useMessages();
   const command = useBoardCommand(props);
   if (wiki.overlayStatus === null) return null;
-  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } = wiki;
+  const { domainPages, knowledgeArticles, adrs, vocabularyEntries, removedEntries } = wiki;
   return (
     <section aria-labelledby="context-agent-board-wiki" data-board-wiki className="px-3 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
@@ -239,26 +239,26 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
           </div>
         )}
 
-        {vocabularyTerms.length === 0 ? null : (
+        {vocabularyEntries.length === 0 ? null : (
           <div className="flex flex-col">
             <GoalBoardFold
               label={gt`Vocabulary`}
-              count={vocabularyTerms.length}
+              count={vocabularyEntries.length}
               startsOpen={false}
               rowClassName="px-1"
             >
               <ul className="flex flex-col gap-1.5 ps-5 pt-1 text-xs">
-                {vocabularyTerms.map((entry) => (
-                  <li key={entry.domainTerm} className="flex flex-col gap-0.5">
+                {vocabularyEntries.map((entry) => (
+                  <li key={entry.koreanName} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium text-foreground/90">{entry.domainTerm}</span>
+                      <span className="font-medium text-foreground/90">{entry.koreanName}</span>
                       <span className="text-muted-foreground">{" ↔ "}</span>
-                      <span className="font-mono text-foreground/85">{entry.codeTerm}</span>
+                      <span className="font-mono text-foreground/85">{entry.englishName}</span>
                     </div>
                     <p className="wrap-anywhere text-muted-foreground">{entry.meaning}</p>
                     {entry.forbiddenSynonyms.length === 0 ? null : (
                       <p className="text-2xs text-muted-foreground">
-                        {gt`Avoid: ${{ terms: entry.forbiddenSynonyms.join(", ") }}`}
+                        {gt`Avoid: ${{ expressions: entry.forbiddenSynonyms.join(", ") }}`}
                       </p>
                     )}
                   </li>

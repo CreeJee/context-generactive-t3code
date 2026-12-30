@@ -323,7 +323,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
       ],
       knowledgeArticles: [],
       adrs: [],
-      vocabularyTerms: [],
+      vocabularyEntries: [],
       removedEntries: [
         {
           kind: "domain_rule",

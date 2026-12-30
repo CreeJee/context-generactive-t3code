@@ -194,7 +194,7 @@ export const WIKI_ENTRY_KIND_LABELS = {
   domain_rule: msg({ context: "kind of wiki entry in conflict" })`Domain rule`,
   knowledge_article: msg({ context: "kind of wiki entry in conflict" })`Background knowledge`,
   adr: msg({ context: "kind of wiki entry in conflict" })`ADR`,
-  vocabulary_term: msg({ context: "kind of wiki entry in conflict" })`Vocabulary term`,
+  vocabulary_entry: msg({ context: "kind of wiki entry in conflict" })`Vocabulary entry`,
 } satisfies Record<ContextAgentWikiEntryKind, string | Msg>;
 
 export const QUESTION_ORIGIN_LABELS = {

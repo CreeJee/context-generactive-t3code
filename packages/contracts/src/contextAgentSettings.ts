@@ -16,7 +16,6 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
   ContextAgentWikiKnowledgeArticle,
-  ContextAgentWikiVocabularyTerm,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
 } from "./contextAgentBoard.ts";
@@ -809,23 +808,22 @@ export const ContextAgentProjectAssumption = Schema.Struct({
 });
 export type ContextAgentProjectAssumption = typeof ContextAgentProjectAssumption.Type;
 
-/** One term or phrase of a project's vocabulary; a term with an English name lives in the wiki. */
-export const ContextAgentProjectVocabularyEntry = Schema.Struct({
-  term: Schema.String,
-  codeTerm: Schema.NullOr(Schema.String),
+/** One word or phrase of a project's vocabulary; an entry with an English name lives in the wiki. */
+export const ContextAgentVocabularyEntry = Schema.Struct({
+  koreanName: Schema.String,
+  englishName: Schema.NullOr(Schema.String),
   meaning: Schema.String,
   forbiddenSynonyms: Schema.Array(Schema.String),
 });
-export type ContextAgentProjectVocabularyEntry = typeof ContextAgentProjectVocabularyEntry.Type;
+export type ContextAgentVocabularyEntry = typeof ContextAgentVocabularyEntry.Type;
 
 export const ContextAgentProjectWikiData = Schema.Struct({
   projectId: Schema.String,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),
   adrs: Schema.Array(ContextAgentWikiAdr),
-  vocabularyTerms: Schema.Array(ContextAgentWikiVocabularyTerm),
-  /** The wiki's terms and the saved ones as one list; null from an app that cannot change them. */
-  vocabulary: Schema.NullOr(Schema.Array(ContextAgentProjectVocabularyEntry)),
+  /** The wiki's entries and those without an English name, as one list. */
+  vocabulary: Schema.Array(ContextAgentVocabularyEntry),
   diffSummaryMarkdown: Schema.String,
   conflicts: Schema.Array(ContextAgentWikiConflict),
   overlays: Schema.Array(ContextAgentProjectOverlaySummary),
@@ -995,7 +993,7 @@ export const ContextAgentWikiCompileAdded = Schema.Struct({
   domainRules: Schema.Int,
   knowledgeArticles: Schema.Int,
   adrs: Schema.Int,
-  vocabularyTerms: Schema.Int,
+  vocabularyEntries: Schema.Int,
 });
 export type ContextAgentWikiCompileAdded = typeof ContextAgentWikiCompileAdded.Type;
 
@@ -1077,19 +1075,19 @@ export type ContextAgentRunProjectKnowledgeJobInput =
   typeof ContextAgentRunProjectKnowledgeJobInput.Type;
 
 /**
- * What the user changes in a project's vocabulary. `replaces` is the term's name before the change,
- * and `asRead` the whole term as the user saw it: the app refuses a change to a term that is
- * another by now.
+ * What the user changes in a project's vocabulary. `replaces` is the entry's koreanName before the
+ * change, and `asRead` the whole entry as the user saw it: the app refuses a change to an entry that
+ * is another by now.
  */
 export const ContextAgentProjectVocabularyCommand = Schema.TaggedUnion({
   Put: {
-    ...ContextAgentProjectVocabularyEntry.fields,
+    ...ContextAgentVocabularyEntry.fields,
     replaces: Schema.optionalKey(Schema.String),
-    asRead: Schema.optionalKey(ContextAgentProjectVocabularyEntry),
+    asRead: Schema.optionalKey(ContextAgentVocabularyEntry),
   },
   Remove: {
-    term: Schema.String,
-    asRead: Schema.optionalKey(ContextAgentProjectVocabularyEntry),
+    koreanName: Schema.String,
+    asRead: Schema.optionalKey(ContextAgentVocabularyEntry),
   },
 });
 export type ContextAgentProjectVocabularyCommand = typeof ContextAgentProjectVocabularyCommand.Type;
@@ -1104,7 +1102,7 @@ export type ContextAgentEditProjectVocabularyInput =
 
 /** The vocabulary as it is after the change. */
 export const ContextAgentEditProjectVocabularyResult = Schema.Struct({
-  vocabulary: Schema.Array(ContextAgentProjectVocabularyEntry),
+  vocabulary: Schema.Array(ContextAgentVocabularyEntry),
 });
 export type ContextAgentEditProjectVocabularyResult =
   typeof ContextAgentEditProjectVocabularyResult.Type;

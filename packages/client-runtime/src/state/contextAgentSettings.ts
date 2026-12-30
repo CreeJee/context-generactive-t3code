@@ -108,7 +108,7 @@ export function createContextAgentSettingsEnvironmentAtoms<R, E>(
       label: "environment-data:context-agent:run-project-knowledge-job",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob,
     }),
-    // Adds, changes or removes one term of a project's vocabulary.
+    // Adds, changes or removes one entry of a project's vocabulary.
     editProjectVocabulary: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:context-agent:edit-project-vocabulary",
       tag: CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary,

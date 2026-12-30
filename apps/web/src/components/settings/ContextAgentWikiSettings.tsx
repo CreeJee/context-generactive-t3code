@@ -8,7 +8,7 @@ import {
   challengedProvenanceText,
   domainQuestionStatusLabel,
   initialWikiView,
-  type OpenVocabularyTerm,
+  type OpenVocabularyEntry,
   pendingWikiChanges,
   showDomainPage,
   showDomainQuestion,
@@ -353,10 +353,10 @@ function ProjectWiki(props: {
   const changeView = (update: Partial<WikiView>) =>
     setView((current) => ({ ...current, ...update }));
   const [evidenceNodeId, setEvidenceNodeId] = useState<string | null>(null);
-  // Kept here, so terms being edited outlive a look at another part of the wiki.
-  const [openVocabularyTerms, setOpenVocabularyTerms] = useState<ReadonlyArray<OpenVocabularyTerm>>(
-    [],
-  );
+  // Kept here, so vocabulary entries being edited outlive a look at another part of the wiki.
+  const [openVocabularyEntries, setOpenVocabularyEntries] = useState<
+    ReadonlyArray<OpenVocabularyEntry>
+  >([]);
 
   const wikiQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -786,9 +786,8 @@ function ProjectWiki(props: {
                   target={props.target}
                   vocabulary={content.vocabulary}
                   entries={content.shownVocabulary}
-                  editable={wikiData.vocabulary !== null}
-                  openTerms={openVocabularyTerms}
-                  setOpenTerms={setOpenVocabularyTerms}
+                  openEntries={openVocabularyEntries}
+                  setOpenEntries={setOpenVocabularyEntries}
                   onChanged={wikiQuery.refresh}
                 />
               ) : null}

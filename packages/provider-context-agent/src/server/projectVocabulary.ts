@@ -50,7 +50,7 @@ export const makeProjectVocabularyReader = Effect.fnUntraced(function* (
       return "";
     return yield* getFromEngine(
       httpClient,
-      `${appUrl.value}/api/projects/glossary?folder=${encodeURIComponent(folder)}`,
+      `${appUrl.value}/api/projects/vocabulary?folder=${encodeURIComponent(folder)}`,
       ProjectVocabularyAnswer,
       ENGINE_FAILURE_MESSAGES,
     ).pipe(

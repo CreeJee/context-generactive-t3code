@@ -93,8 +93,8 @@ describe("context-agent project wiki & knowledge base", () => {
               },
             ],
             adrs: [],
-            glossaryTerms: [],
           },
+          vocabulary: [],
           diff: null,
           conflicts: [],
           overlays: [
@@ -150,7 +150,6 @@ describe("context-agent project wiki & knowledge base", () => {
             "wiki_proposal",
             "a change still open comes before a long history",
           );
-          assert.isNull(result.wiki.vocabulary, "an engine that cannot edit terms gives no list");
           assert.equal(result.wiki.challengedProvenance[0]?.latestChallengingNodeId, "n-2");
         }
       }),
@@ -180,26 +179,32 @@ describe("context-agent project wiki & knowledge base", () => {
     }),
   );
 
-  it.effect("posts a vocabulary change and gives back every term", () =>
+  it.effect("posts a vocabulary change and gives back every entry", () =>
     Effect.gen(function* () {
-      const term = { term: "주문", codeTerm: null, meaning: "확정된 구매", forbiddenSynonyms: [] };
-      const { client, sent } = mockApp(200, [term]);
+      const order = {
+        koreanName: "주문",
+        englishName: null,
+        meaning: "확정된 구매",
+        forbiddenSynonyms: [],
+      };
+      const asRead = { ...order, koreanName: "구매" };
+      const { client, sent } = mockApp(200, [order]);
       const { Put, Remove } = ContextAgentProjectVocabularyCommand.cases;
       const result = yield* editProjectVocabulary(client, APP_URL, {
         projectId: "proj-1",
-        command: Put.make({ ...term, replaces: "구매", asRead: { ...term, term: "구매" } }),
+        command: Put.make({ ...order, replaces: "구매", asRead }),
       });
       yield* editProjectVocabulary(client, APP_URL, {
         projectId: "proj-1",
-        command: Remove.make({ term: "주문", asRead: term }),
+        command: Remove.make({ koreanName: "주문", asRead: order }),
       });
-      assert.deepEqual(result.vocabulary, [term]);
-      assert.equal(sent[0]?.path, "/api/projects/proj-1/glossary");
+      assert.deepEqual(result.vocabulary, [order]);
+      assert.equal(sent[0]?.path, "/api/projects/proj-1/vocabulary");
       assert.deepEqual(
         sent.map(({ body }) => JSON.parse(body)),
         [
-          { type: "put", ...term, replaces: "구매", asRead: { ...term, term: "구매" } },
-          { type: "remove", term: "주문", asRead: term },
+          { type: "put", ...order, replaces: "구매", asRead },
+          { type: "remove", koreanName: "주문", asRead: order },
         ],
       );
     }),
@@ -329,7 +334,7 @@ describe("context-agent project wiki & knowledge base", () => {
             domainRules: 2,
             knowledgeArticles: 1,
             adrs: 0,
-            glossaryTerms: 3,
+            vocabularyEntries: 3,
           },
           skippedImpure: 1,
           skippedWithoutUserStatement: 2,

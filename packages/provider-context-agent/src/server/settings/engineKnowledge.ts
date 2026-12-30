@@ -27,7 +27,6 @@ import {
   ContextAgentProjectOverlaySummary,
   ContextAgentProjectQuestion,
   ContextAgentProjectVocabularyCommand,
-  ContextAgentProjectVocabularyEntry,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
   type ContextAgentReadMemoryEvidenceInput,
@@ -36,7 +35,7 @@ import {
   type ContextAgentRunProjectKnowledgeJobInput,
   type ContextAgentSearchProjectMemoryInput,
   ContextAgentTopicSummary,
-  ContextAgentWikiCompileAdded,
+  ContextAgentVocabularyEntry,
   ContextAgentWikiCompileState,
 } from "@t3tools/contracts/contextAgentSettings";
 import * as Arr from "effect/Array";
@@ -60,7 +59,6 @@ import {
   EngineKnowledgeArticle,
   EngineQuestionBundle,
   EngineSuggestedGoal,
-  EngineVocabularyTerm,
   EngineWikiConflict,
   MarkdownText,
   NoteText,
@@ -84,10 +82,9 @@ const EngineProjectWiki = Schema.Struct({
     domainPages: ReadableItems(EngineDomainPage),
     knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
     adrs: ReadableItems(EngineAdr),
-    glossaryTerms: ReadableItems(EngineVocabularyTerm),
   }),
-  // Whole terms: a change names the term as it was read, and saving writes all of it back.
-  glossary: AbsentAsNull(Schema.Array(ContextAgentProjectVocabularyEntry)),
+  // Whole entries: a change gives the entry as it was read, and saving writes all of it back.
+  vocabulary: Schema.Array(ContextAgentVocabularyEntry),
   diff: Schema.NullOr(Schema.Struct({ summaryMarkdown: MarkdownText })),
   conflicts: ReadableItems(EngineWikiConflict),
   overlays: ReadableItems(
@@ -135,8 +132,7 @@ const shownOverlays = (overlays: ReadonlyArray<ContextAgentProjectOverlaySummary
   Arr.sort(overlays, openOverlaysFirst).slice(0, 50);
 
 const projectWiki = ({
-  view: { domainPages, knowledgeArticles, adrs, glossaryTerms },
-  glossary,
+  view: { domainPages, knowledgeArticles, adrs },
   diff,
   overlays,
   ...wiki
@@ -145,8 +141,6 @@ const projectWiki = ({
   domainPages: domainPages.map(({ value }) => value),
   knowledgeArticles: knowledgeArticles.map(({ value }) => value),
   adrs: adrs.map(({ value }) => value),
-  vocabularyTerms: glossaryTerms.map(({ value }) => value),
-  vocabulary: glossary,
   diffSummaryMarkdown: diff?.summaryMarkdown ?? "",
   overlays: shownOverlays(overlays),
 });
@@ -178,7 +172,7 @@ export const editProjectVocabulary = Effect.fn("EngineKnowledge.editProjectVocab
   const answer = yield* postAppSettingAnswer(
     httpClient,
     appUrl,
-    projectPath(projectId, "glossary"),
+    projectPath(projectId, "vocabulary"),
     yield* Effect.orDie(encodeVocabularyCommand(command)),
   );
   if (isRouteMissing(answer)) {
@@ -187,9 +181,7 @@ export const editProjectVocabulary = Effect.fn("EngineKnowledge.editProjectVocab
       "Update and restart the context-agent app to change the vocabulary.",
     );
   }
-  const vocabulary = yield* readAppSettingAnswer(Schema.Array(ContextAgentProjectVocabularyEntry))(
-    answer,
-  );
+  const vocabulary = yield* readAppSettingAnswer(Schema.Array(ContextAgentVocabularyEntry))(answer);
   return { vocabulary };
 });
 
@@ -354,15 +346,7 @@ const jobFailure = {
 const EngineKnowledgeJobs = Schema.Struct({
   ...ContextAgentProjectKnowledgeJobsData.fields,
   tracking: engineUnionOf(ContextAgentKnowledgeTrackingState, jobFailure),
-  wikiCompilation: engineUnionOf(ContextAgentWikiCompileState, {
-    ...jobFailure,
-    fields: {
-      ...jobFailure.fields,
-      added: ContextAgentWikiCompileAdded.pipe(
-        Schema.encodeKeys({ vocabularyTerms: "glossaryTerms" }),
-      ),
-    },
-  }),
+  wikiCompilation: engineUnionOf(ContextAgentWikiCompileState, jobFailure),
 });
 
 const encodeKnowledgeJobCommand = Schema.encodeEffect(

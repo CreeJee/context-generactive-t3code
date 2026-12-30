@@ -20,13 +20,13 @@ import {
   ContextAgentWikiRejectedAlternative,
   ContextAgentWikiRemovedEntry,
   ContextAgentWikiSpecAnchor,
-  ContextAgentWikiVocabularyTerm,
+  ContextAgentWikiVocabularyEntry,
 } from "@t3tools/contracts/contextAgentBoard";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { AbsentAsNull, CutText, cutTo, ReadableItems, readAs } from "./engineSchema.ts";
-import { CaseName, engineUnionOf } from "./engineUnion.ts";
+import { engineUnionOf } from "./engineUnion.ts";
 
 export const TitleText = CutText(240);
 export const NoteText = CutText(1_200);
@@ -96,11 +96,10 @@ export const EngineAdr = listedEntry(
   ),
 );
 
-export const EngineVocabularyTerm = listedEntry(
+/** Its names stay whole: a Goal's changes tell which entry they are about by its koreanName. */
+export const EngineVocabularyEntry = listedEntry(
   Schema.Struct({
-    ...ContextAgentWikiVocabularyTerm.fields,
-    domainTerm: TitleText,
-    codeTerm: TitleText,
+    ...ContextAgentWikiVocabularyEntry.fields,
     meaning: NoteText,
     provenance: Schema.optionalKey(EngineWikiProvenance),
   }),
@@ -167,18 +166,19 @@ export const EngineWikiChanges = Schema.Struct({
     ),
   ),
   adrs: Schema.Struct({ ...Changes(ChangedAdrs).fields, superseded: ChangedAdrs }),
-  glossaryTerms: Changes(
+  vocabularyEntries: Changes(
     ChangedEntries(
-      "vocabulary_term",
-      { domainTerm: Schema.String, codeTerm: Schema.String },
-      ({ domainTerm, codeTerm }) => ({ key: domainTerm, name: `${domainTerm} ↔ ${codeTerm}` }),
+      "vocabulary_entry",
+      { koreanName: Schema.String, englishName: Schema.String },
+      ({ koreanName, englishName }) => ({
+        key: koreanName,
+        name: `${koreanName} ↔ ${englishName}`,
+      }),
     ),
   ),
 });
 
-export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict, {
-  fields: { kind: CaseName(ContextAgentWikiEntryKind, { glossary_term: "vocabulary_term" }) },
-});
+export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 
 export const EngineSuggestedGoal = Schema.Struct({
   ...ContextAgentQuestionSuggestedGoal.fields,
