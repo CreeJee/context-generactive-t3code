@@ -51,6 +51,11 @@ const OWN_SCREEN_WORDS = [
     korean: /Goal 브랜치/u,
   },
   {
+    pair: "Goal Task Target Branch = Goal 태스크 대상 브랜치",
+    english: /\bGoal task(?:['’]s)? target branch(?:es)?\b/iu,
+    korean: /Goal 태스크 대상 브랜치/u,
+  },
+  {
     pair: "Goal Target Branch = Goal 대상 브랜치",
     english: /\bGoal(?:['’]s)? target branch(?:es)?\b/iu,
     korean: /Goal 대상 브랜치/u,
