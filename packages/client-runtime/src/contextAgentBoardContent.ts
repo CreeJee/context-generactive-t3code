@@ -124,7 +124,9 @@ export const START_BOARD_ANSWER: BoardAnswer = {
 };
 
 export const APPROVE_SPEC_ANSWER: BoardAnswer = {
-  label: msg({ context: "locks a context-agent Goal's wiki spec (Checkpoint 1)" })`Approve spec`,
+  label: msg({
+    context: "locks a context-agent Goal's wiki spec (Goal checkpoint 1)",
+  })`Approve spec`,
   command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
   primary: true,
 };

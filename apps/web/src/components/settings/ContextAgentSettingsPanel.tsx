@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-models";
 import {
   concurrencyLabel,
-  GOAL_ROLE_MODELS,
+  GOAL_MODEL_ROLES,
   wholeNumber,
 } from "@t3tools/client-runtime/context-agent-settings-content";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -331,7 +331,7 @@ function GoalsSection(props: {
     <SettingsSection title={gt`Goals`}>
       <ConcurrencyRow goals={props.goals} controls={props.controls} />
       <ProjectOrderRow goals={props.goals} controls={props.controls} />
-      {GOAL_ROLE_MODELS.map(({ role, title, description }, index) => (
+      {GOAL_MODEL_ROLES.map(({ role, title, description }, index) => (
         <ModelRow
           target={props.target}
           key={role}

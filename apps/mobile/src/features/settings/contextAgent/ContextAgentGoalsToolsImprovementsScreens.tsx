@@ -2,7 +2,7 @@ import {
   CLAUDE_IMAGE_CONSENT_LABELS,
   commandFailureMessage,
   concurrencyLabel,
-  GOAL_ROLE_MODELS,
+  GOAL_MODEL_ROLES,
   IMPROVEMENT_SOURCE_LABELS,
   improvementGoalPrompt,
   improvementItemCountLabel,
@@ -174,7 +174,7 @@ function RoleModelRows({
   const m = useMessages();
   return (
     <>
-      {GOAL_ROLE_MODELS.map(({ role, title, description }) => (
+      {GOAL_MODEL_ROLES.map(({ role, title, description }) => (
         <ContextAgentModelPickerRow
           target={target}
           key={role}

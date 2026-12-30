@@ -11,7 +11,7 @@ import {
   type ContextAgentEngineSettingsError,
   ContextAgentClaudeImageConsent,
   ContextAgentEmbeddingMode,
-  ContextAgentGoalRole,
+  ContextAgentGoalModelRole,
   type ContextAgentGoalSettings,
   ContextAgentModelSelection,
   ContextAgentOrderedProject,
@@ -157,7 +157,7 @@ export const contextAgentEngineSettingsReaders = (
 const BoardSettingsChange = JsonTaggedUnion({
   SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
   MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
-  SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(SentModelSelection) },
+  SetRoleModel: { role: ContextAgentGoalModelRole, selection: Schema.NullOr(SentModelSelection) },
 });
 const EmbeddingChange = JsonTaggedUnion({
   choose: { choice: ContextAgentEmbeddingMode },

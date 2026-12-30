@@ -1829,9 +1829,14 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-role-models",
-    title: msg("Goal role models"),
+    title: msg("Goal model roles"),
     to: "/settings/context-agent/goals",
-    searchTerms: [msg("context-agent goal board planner executor verifier model")],
+    searchTerms: [
+      msg("context-agent goal board"),
+      msg("Planner model"),
+      msg("Goal task agent model"),
+      msg("Verifier model"),
+    ],
     contextAgentOnly: true,
   },
   {

@@ -299,7 +299,7 @@ export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
     extractedSignature: Schema.String,
     rejectionReason: Schema.String,
   }),
-  /** Checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
+  /** Goal checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
   Schema.TaggedStruct("PreReleaseReview", {
     targetBranch: Schema.String,
     protectedBranch: Schema.Boolean,
@@ -751,7 +751,7 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("ResumeGoalTask", { goalTaskId: Schema.String }),
   /** Approves a staged `ready` Plan (`/goal --stage`) and starts the Goal board. */
   Schema.TaggedStruct("StartBoard", {}),
-  /** Checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
+  /** Goal checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
   Schema.TaggedStruct("ApproveWikiOverlay", {}),
   /** Reopens an approved wiki Overlay back to `draft`. */
   Schema.TaggedStruct("ReopenWikiOverlay", {}),

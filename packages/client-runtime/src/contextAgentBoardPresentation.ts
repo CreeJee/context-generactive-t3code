@@ -226,7 +226,7 @@ export const ASSUMPTION_RECORDER_LABELS = {
   goal_task_agent: msg({ context: "who recorded a Goal assumption" })`Goal task agent`,
 } satisfies Record<ContextAgentAgentAssumptionRecorder, string | Msg>;
 
-/** Whether Checkpoint ① spec review is ready for the user to approve before Goal tasks run. */
+/** Whether Goal checkpoint ① spec review is ready for the user to approve before Goal tasks run. */
 export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
   return wiki?.overlayStatus === "draft" && wiki.hasSpec;
 }
@@ -259,7 +259,7 @@ export function canToggleGoalTaskSuspension(
 
 /**
  * How many things wait for a person on the board: open decisions, Goal tasks waiting for approval,
- * the agents' tool calls, Checkpoint ① draft spec approval, staged Plan start, and all-suspended
+ * the agents' tool calls, Goal checkpoint ① draft spec approval, staged Plan start, and all-suspended
  * pauses. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {

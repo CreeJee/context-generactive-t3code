@@ -288,8 +288,8 @@ export const ContextAgentModelSelection = Schema.Struct({
 export type ContextAgentModelSelection = typeof ContextAgentModelSelection.Type;
 
 /** The roles a Goal's board runs: writing the Plan, carrying out a Goal task, and judging the result. */
-export const ContextAgentGoalRole = Schema.Literals(["planner", "goalTaskAgent", "verifier"]);
-export type ContextAgentGoalRole = typeof ContextAgentGoalRole.Type;
+export const ContextAgentGoalModelRole = Schema.Literals(["planner", "goalTaskAgent", "verifier"]);
+export type ContextAgentGoalModelRole = typeof ContextAgentGoalModelRole.Type;
 
 /** A project the app has, in the order its Goal tasks get free slots. */
 export const ContextAgentOrderedProject = Schema.Struct({
@@ -609,7 +609,7 @@ export const ContextAgentEngineSettingsCommand = Schema.TaggedUnion({
   MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
   /** Null runs the role on the app's default model. */
   SetRoleModel: {
-    role: ContextAgentGoalRole,
+    role: ContextAgentGoalModelRole,
     selection: Schema.NullOr(ContextAgentModelSelection),
   },
   /** Null turns skill picking off. */

@@ -395,7 +395,7 @@ describe("ContextAgentSettingsPanel", () => {
       }),
     );
 
-    await screen.getByRole("combobox", { name: "Executor model", exact: true }).click();
+    await screen.getByRole("combobox", { name: "Goal task agent model", exact: true }).click();
     await browserPage.getByRole("option", { name: "GPT-5.5 · ChatGPT" }).click();
     expect(sent(1)).toEqual(
       ContextAgentEngineSettingsCommand.cases.SetRoleModel.make({

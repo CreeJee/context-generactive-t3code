@@ -35,7 +35,7 @@ import { PreReleaseBriefingBlock } from "./GoalBoardBriefing";
 import { GoalBoardHeading } from "./GoalBoardFold";
 import { WikiSpecPrompt } from "./GoalBoardWiki";
 
-/** What the decision asks, plus the details of Checkpoint ② or of the spec verification. */
+/** What the decision asks, plus the details of Goal checkpoint ② or of the spec verification. */
 function DecisionDetail({
   decision,
   questions,
@@ -178,7 +178,7 @@ function StagedPlanPrompt(props: GoalBoardAccess) {
 }
 
 /**
- * What waits for a person outside the Goal task list: Checkpoint ① spec review, the agents' tool calls,
+ * What waits for a person outside the Goal task list: Goal checkpoint ① spec review, the agents' tool calls,
  * and decisions about the Goal itself or a Goal task no longer on the Plan.
  */
 export function WaitingSection(

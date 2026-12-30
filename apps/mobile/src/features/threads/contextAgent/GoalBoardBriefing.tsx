@@ -13,7 +13,7 @@ import { View } from "react-native";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { GoalBoardFold } from "./GoalBoardFold";
 
-/** Checkpoint ② briefing without code diffs: wiki diff, questions/defaults, and minor assumptions. */
+/** Goal checkpoint ② briefing without code diffs: wiki diff, questions/defaults, and minor assumptions. */
 export function PreReleaseBriefingBlock(props: PreReleaseBriefingSources) {
   const gt = useGT();
   const m = useMessages();

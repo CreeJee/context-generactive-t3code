@@ -5,7 +5,7 @@
  */
 import {
   type ContextAgentClaudeImageConsent,
-  type ContextAgentGoalRole,
+  type ContextAgentGoalModelRole,
   type ContextAgentGoalSettings,
   type ContextAgentImprovementFailure,
   type ContextAgentImprovementItem,
@@ -40,8 +40,8 @@ export const commandFailureMessage = (
 export const wholeNumber = (text: string): number | null =>
   /^\d+$/.test(text.trim()) ? Number(text.trim()) : null;
 
-export const GOAL_ROLE_MODELS: ReadonlyArray<{
-  readonly role: ContextAgentGoalRole;
+export const GOAL_MODEL_ROLES: ReadonlyArray<{
+  readonly role: ContextAgentGoalModelRole;
   readonly title: string | Msg;
   readonly description: string | Msg;
 }> = [
@@ -52,7 +52,7 @@ export const GOAL_ROLE_MODELS: ReadonlyArray<{
   },
   {
     role: "goalTaskAgent",
-    title: msg("Executor model"),
+    title: msg("Goal task agent model"),
     description: msg(
       "The model of the Goal task agent that works on one Goal task in that Goal task's worktree.",
     ),
