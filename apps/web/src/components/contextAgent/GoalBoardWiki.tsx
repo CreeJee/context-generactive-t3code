@@ -2,12 +2,16 @@ import {
   adrStatusText,
   APPROVE_SPEC_ANSWER,
   domainRuleSourceText,
-  hasWikiToShow,
+  goalWikiChanges,
   REOPEN_SPEC_ANSWER,
   wikiConflictText,
+  wikiProvenanceText,
   wikiSpecDraftText,
 } from "@t3tools/client-runtime/context-agent-board-content";
-import { WIKI_OVERLAY_STATUS_LABELS } from "@t3tools/client-runtime/context-agent-board-presentation";
+import {
+  WIKI_ENTRY_KIND_LABELS,
+  WIKI_OVERLAY_STATUS_LABELS,
+} from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentGoalWiki,
   ContextAgentWikiConflict,
@@ -64,19 +68,15 @@ const OVERLAY_STATUS_VARIANTS = {
   discarded: "secondary",
 } as const;
 
-/** Marks an entry the Goal's spec adds or changes. */
-function ChangedBadge() {
-  const gt = useGT();
-  return <Badge size="sm" variant="info">{gt`Changed`}</Badge>;
-}
-
-/** Goal's domain rules, ADRs, vocabulary, conflicts, and Checkpoint ① approve/reopen controls. */
+/** What the Goal changes in the wiki, its conflicts, and Checkpoint ① approve/reopen controls. */
 export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
   const { wiki } = props;
   const gt = useGT();
   const m = useMessages();
   const command = useBoardCommand(props);
-  if (!hasWikiToShow(wiki)) return null;
+  if (wiki.overlayStatus === null) return null;
+  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } =
+    goalWikiChanges(wiki);
   return (
     <section aria-labelledby="context-agent-board-wiki" data-board-wiki className="px-3 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
@@ -88,11 +88,9 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
           >
             <T context="heading of a context-agent Goal's wiki and spec">Spec & wiki</T>
           </h3>
-          {wiki.overlayStatus === null ? null : (
-            <Badge size="sm" variant={OVERLAY_STATUS_VARIANTS[wiki.overlayStatus]}>
-              {m(WIKI_OVERLAY_STATUS_LABELS[wiki.overlayStatus])}
-            </Badge>
-          )}
+          <Badge size="sm" variant={OVERLAY_STATUS_VARIANTS[wiki.overlayStatus]}>
+            {m(WIKI_OVERLAY_STATUS_LABELS[wiki.overlayStatus])}
+          </Badge>
         </div>
         {props.canOperate && wiki.overlayStatus === "draft" ? (
           <Button
@@ -118,21 +116,40 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
       <div className="flex flex-col gap-1.5">
         <WikiConflictList conflicts={wiki.conflicts} />
 
-        {wiki.domainPages.length === 0 ? null : (
+        {removedEntries.length === 0 ? null : (
+          <div className="flex flex-col">
+            <GoalBoardFold
+              label={gt({ context: "entries a Goal deletes from the wiki" })`Removed`}
+              count={removedEntries.length}
+              startsOpen={wiki.overlayStatus === "draft"}
+              rowClassName="px-1"
+            >
+              <ul className="flex flex-col gap-1 ps-5 pt-1 text-xs">
+                {removedEntries.map(({ kind, key, name }) => (
+                  <li key={`${kind}-${key}`} className="wrap-anywhere text-foreground/85">
+                    <span className="me-1 text-muted-foreground">
+                      {m(WIKI_ENTRY_KIND_LABELS[kind])}
+                    </span>{" "}
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            </GoalBoardFold>
+          </div>
+        )}
+
+        {domainPages.length === 0 ? null : (
           <div className="flex flex-col">
             <GoalBoardFold
               label={gt`Domain rules`}
-              count={wiki.domainPages.length}
+              count={domainPages.length}
               startsOpen={wiki.overlayStatus === "draft"}
               rowClassName="px-1"
             >
               <ul className="flex flex-col gap-2 ps-5 pt-1 text-xs">
-                {wiki.domainPages.map((page) => (
+                {domainPages.map((page) => (
                   <li key={page.slug} className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium text-foreground/90">{page.title}</span>
-                      {page.fromOverlay ? <ChangedBadge /> : null}
-                    </div>
+                    <span className="font-medium text-foreground/90">{page.title}</span>
                     {page.summary === "" ? null : (
                       <p className="wrap-anywhere text-muted-foreground">{page.summary}</p>
                     )}
@@ -158,16 +175,42 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
           </div>
         )}
 
-        {wiki.adrs.length === 0 ? null : (
+        {knowledgeArticles.length === 0 ? null : (
           <div className="flex flex-col">
             <GoalBoardFold
-              label={gt`ADRs`}
-              count={wiki.adrs.length}
+              label={gt`Background knowledge`}
+              count={knowledgeArticles.length}
               startsOpen={false}
               rowClassName="px-1"
             >
               <ul className="flex flex-col gap-2 ps-5 pt-1 text-xs">
-                {wiki.adrs.map((adr) => (
+                {knowledgeArticles.map((article) => (
+                  <li key={article.slug} className="flex flex-col gap-0.5">
+                    <span className="font-medium text-foreground/90">{article.title}</span>
+                    <p className="wrap-anywhere text-muted-foreground">{article.summary}</p>
+                    <p className="wrap-anywhere whitespace-pre-wrap text-foreground/85">
+                      {article.body}
+                    </p>
+                    <p className="wrap-anywhere text-2xs text-muted-foreground">
+                      {wikiProvenanceText(article.provenance, m)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </GoalBoardFold>
+          </div>
+        )}
+
+        {adrs.length === 0 ? null : (
+          <div className="flex flex-col">
+            <GoalBoardFold
+              label={gt`ADRs`}
+              count={adrs.length}
+              startsOpen={false}
+              rowClassName="px-1"
+            >
+              <ul className="flex flex-col gap-2 ps-5 pt-1 text-xs">
+                {adrs.map((adr) => (
                   <li key={adr.adrId} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-2xs text-muted-foreground">{adr.adrId}</span>
@@ -178,7 +221,6 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
                       >
                         {adrStatusText(adr, m)}
                       </Badge>
-                      {adr.fromOverlay ? <ChangedBadge /> : null}
                     </div>
                     <p className="wrap-anywhere text-muted-foreground">{adr.problem}</p>
                     <p className="wrap-anywhere text-foreground/85">{adr.decision}</p>
@@ -199,22 +241,21 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
           </div>
         )}
 
-        {wiki.vocabularyTerms.length === 0 ? null : (
+        {vocabularyTerms.length === 0 ? null : (
           <div className="flex flex-col">
             <GoalBoardFold
               label={gt`Vocabulary`}
-              count={wiki.vocabularyTerms.length}
+              count={vocabularyTerms.length}
               startsOpen={false}
               rowClassName="px-1"
             >
               <ul className="flex flex-col gap-1.5 ps-5 pt-1 text-xs">
-                {wiki.vocabularyTerms.map((entry) => (
+                {vocabularyTerms.map((entry) => (
                   <li key={entry.domainTerm} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-medium text-foreground/90">{entry.domainTerm}</span>
                       <span className="text-muted-foreground">{" ↔ "}</span>
                       <span className="font-mono text-foreground/85">{entry.codeTerm}</span>
-                      {entry.fromOverlay ? <ChangedBadge /> : null}
                     </div>
                     <p className="wrap-anywhere text-muted-foreground">{entry.meaning}</p>
                     {entry.forbiddenSynonyms.length === 0 ? null : (

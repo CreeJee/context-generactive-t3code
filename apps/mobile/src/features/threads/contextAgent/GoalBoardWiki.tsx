@@ -2,12 +2,16 @@ import {
   adrStatusText,
   APPROVE_SPEC_ANSWER,
   domainRuleSourceText,
-  hasWikiToShow,
+  goalWikiChanges,
   REOPEN_SPEC_ANSWER,
   wikiConflictText,
+  wikiProvenanceText,
   wikiSpecDraftText,
 } from "@t3tools/client-runtime/context-agent-board-content";
-import { WIKI_OVERLAY_STATUS_LABELS } from "@t3tools/client-runtime/context-agent-board-presentation";
+import {
+  WIKI_ENTRY_KIND_LABELS,
+  WIKI_OVERLAY_STATUS_LABELS,
+} from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentGoalWiki,
   ContextAgentWikiConflict,
@@ -58,13 +62,15 @@ export function WikiSpecPrompt(props: GoalBoardAccess & { readonly wiki: Context
   );
 }
 
-/** Goal's domain rules, ADRs, vocabulary, conflicts, and Checkpoint ① approve/reopen controls. */
+/** What the Goal changes in the wiki, its conflicts, and Checkpoint ① approve/reopen controls. */
 export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
   const { wiki } = props;
   const gt = useGT();
   const m = useMessages();
   const command = useBoardCommand(props);
-  if (!hasWikiToShow(wiki)) return null;
+  if (wiki.overlayStatus === null) return null;
+  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } =
+    goalWikiChanges(wiki);
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
@@ -72,11 +78,9 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
           <GoalBoardHeading>
             <T context="heading of a context-agent Goal's wiki and spec">Spec & wiki</T>
           </GoalBoardHeading>
-          {wiki.overlayStatus === null ? null : (
-            <Text className="text-xs text-foreground-muted">
-              {m(WIKI_OVERLAY_STATUS_LABELS[wiki.overlayStatus])}
-            </Text>
-          )}
+          <Text className="text-xs text-foreground-muted">
+            {m(WIKI_OVERLAY_STATUS_LABELS[wiki.overlayStatus])}
+          </Text>
         </View>
         {props.canOperate && wiki.overlayStatus === "draft" ? (
           <Button
@@ -99,20 +103,36 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
       {command.status}
       <WikiConflictList conflicts={wiki.conflicts} />
 
-      {wiki.domainPages.length === 0 ? null : (
+      {removedEntries.length === 0 ? null : (
+        <View className="gap-1">
+          <GoalBoardFold
+            label={gt({ context: "entries a Goal deletes from the wiki" })`Removed`}
+            count={removedEntries.length}
+            startsOpen={wiki.overlayStatus === "draft"}
+          >
+            <View className="gap-1 pl-4">
+              {removedEntries.map(({ kind, key, name }) => (
+                <Text key={`${kind}-${key}`} className="text-xs text-foreground">
+                  <Text className="text-foreground-muted">{m(WIKI_ENTRY_KIND_LABELS[kind])} </Text>
+                  {name}
+                </Text>
+              ))}
+            </View>
+          </GoalBoardFold>
+        </View>
+      )}
+
+      {domainPages.length === 0 ? null : (
         <View className="gap-1">
           <GoalBoardFold
             label={gt`Domain rules`}
-            count={wiki.domainPages.length}
+            count={domainPages.length}
             startsOpen={wiki.overlayStatus === "draft"}
           >
             <View className="gap-2 pl-4">
-              {wiki.domainPages.map((page) => (
+              {domainPages.map((page) => (
                 <View key={page.slug} className="gap-1">
-                  <Text className="font-t3-medium text-xs text-foreground">
-                    {page.title}
-                    {page.fromOverlay ? ` · ${gt`Changed`}` : null}
-                  </Text>
+                  <Text className="font-t3-medium text-xs text-foreground">{page.title}</Text>
                   {page.summary === "" ? null : (
                     <Text className="text-xs text-foreground-muted">{page.summary}</Text>
                   )}
@@ -136,16 +156,40 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
         </View>
       )}
 
-      {wiki.adrs.length === 0 ? null : (
+      {knowledgeArticles.length === 0 ? null : (
         <View className="gap-1">
-          <GoalBoardFold label={gt`ADRs`} count={wiki.adrs.length} startsOpen={false}>
+          <GoalBoardFold
+            label={gt`Background knowledge`}
+            count={knowledgeArticles.length}
+            startsOpen={false}
+          >
             <View className="gap-2 pl-4">
-              {wiki.adrs.map((adr) => (
+              {knowledgeArticles.map((article) => (
+                <View key={article.slug} className="gap-0.5">
+                  <Text className="font-t3-medium text-xs text-foreground">{article.title}</Text>
+                  <Text className="text-xs text-foreground-muted">{article.summary}</Text>
+                  <Text selectable className="text-xs text-foreground">
+                    {article.body}
+                  </Text>
+                  <Text className="text-2xs text-foreground-muted">
+                    {wikiProvenanceText(article.provenance, m)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </GoalBoardFold>
+        </View>
+      )}
+
+      {adrs.length === 0 ? null : (
+        <View className="gap-1">
+          <GoalBoardFold label={gt`ADRs`} count={adrs.length} startsOpen={false}>
+            <View className="gap-2 pl-4">
+              {adrs.map((adr) => (
                 <View key={adr.adrId} className="gap-0.5">
                   <Text className="font-t3-medium text-xs text-foreground">
                     <Text className="font-mono text-2xs text-foreground-muted">{adr.adrId} </Text>
                     {`${adr.title} · ${adrStatusText(adr, m)}`}
-                    {adr.fromOverlay ? ` · ${gt`Changed`}` : null}
                   </Text>
                   <Text className="text-xs text-foreground-muted">{adr.problem}</Text>
                   <Text className="text-xs text-foreground">{adr.decision}</Text>
@@ -162,21 +206,16 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
         </View>
       )}
 
-      {wiki.vocabularyTerms.length === 0 ? null : (
+      {vocabularyTerms.length === 0 ? null : (
         <View className="gap-1">
-          <GoalBoardFold
-            label={gt`Vocabulary`}
-            count={wiki.vocabularyTerms.length}
-            startsOpen={false}
-          >
+          <GoalBoardFold label={gt`Vocabulary`} count={vocabularyTerms.length} startsOpen={false}>
             <View className="gap-1.5 pl-4">
-              {wiki.vocabularyTerms.map((entry) => (
+              {vocabularyTerms.map((entry) => (
                 <View key={entry.domainTerm} className="gap-0.5">
                   <Text className="font-t3-medium text-xs text-foreground">
                     {entry.domainTerm}
                     {" ↔ "}
                     <Text className="font-mono">{entry.codeTerm}</Text>
-                    {entry.fromOverlay ? ` · ${gt`Changed`}` : null}
                   </Text>
                   <Text className="text-xs text-foreground-muted">{entry.meaning}</Text>
                   {entry.forbiddenSynonyms.length === 0 ? null : (

@@ -66,6 +66,16 @@ const planCard = (card: {
   ...card,
 });
 
+const NO_CHANGES = { added: [], modified: [], removed: [] };
+/** The app's account of an Overlay that changes nothing. */
+const NO_WIKI_CHANGES = {
+  domainPages: NO_CHANGES,
+  domainRules: NO_CHANGES,
+  knowledgeArticles: NO_CHANGES,
+  adrs: { ...NO_CHANGES, superseded: [] },
+  glossaryTerms: NO_CHANGES,
+};
+
 const goalArtifact = (statement: string, status = "active") => ({
   version: 1,
   statement,
@@ -1071,12 +1081,26 @@ describe("context-agent board feed", () => {
                     },
                     {
                       slug: "parser",
+                      ruleId: "parser.unchanged",
+                      body: "Accept comments",
+                      provenance: { source: "user", quote: "Comments are fine" },
+                    },
+                    {
+                      slug: "parser",
                       ruleId: "parser.future",
                       body: "Skip unknown provenance",
                       provenance: { source: "future_source", quote: "skip" },
                     },
                   ],
                 },
+                fromOverlay: true,
+              },
+              {
+                value: { slug: "billing", title: "Billing", summary: "", rules: [] },
+                fromOverlay: false,
+              },
+              {
+                value: { slug: "saved-again", title: "Saved again", summary: "", rules: [] },
                 fromOverlay: true,
               },
             ],
@@ -1124,7 +1148,25 @@ describe("context-agent board feed", () => {
               { value: { domainTerm: "broken" }, fromOverlay: true },
             ],
           },
-          diff: { summaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict" },
+          diff: {
+            ...NO_WIKI_CHANGES,
+            domainRules: {
+              added: [{ slug: "parser", ruleId: "parser.strict", body: "Reject trailing tokens" }],
+              modified: [
+                { slug: "parser", ruleId: "parser.future", body: "Skip unknown provenance" },
+              ],
+              removed: [{ slug: "parser", ruleId: "parser.loose", body: "Skip trailing tokens" }],
+            },
+            adrs: {
+              ...NO_WIKI_CHANGES.adrs,
+              superseded: [{ adrId: "ADR-002", title: "Recursive descent" }],
+            },
+            glossaryTerms: {
+              ...NO_CHANGES,
+              added: [{ domainTerm: "토큰", codeTerm: "Token" }],
+              removed: [{ domainTerm: "낱말", codeTerm: "Word" }],
+            },
+          },
           conflicts: [
             {
               type: "overlay_overlap",
@@ -1222,7 +1264,18 @@ describe("context-agent board feed", () => {
         assert.deepEqual(opened?.decisions?.[0]?.choices, ["redesign", "update_wiki"]);
         assert.deepEqual(opened?.decisions?.[1]?.choices, ["merge", "rework"]);
         assert.isTrue(opened?.wiki?.hasSpec);
-        assert.strictEqual(opened?.wiki?.domainPages[0]?.rules.length, 1);
+        assert.deepEqual(
+          opened?.wiki?.domainPages.map(({ slug, rules }) => [slug, rules.map((r) => r.ruleId)]),
+          [["parser", ["parser.strict"]]],
+        );
+        assert.deepEqual(opened?.wiki?.removedEntries, [
+          {
+            kind: "domain_rule",
+            key: "parser/parser.loose",
+            name: "parser/parser.loose Skip trailing tokens",
+          },
+          { kind: "vocabulary_term", key: "낱말", name: "낱말 ↔ Word" },
+        ]);
         assert.strictEqual(opened?.wiki?.adrs.length, 1);
         assert.strictEqual(opened?.wiki?.adrs[0]?.supersededBy, "ADR-003");
         assert.strictEqual(opened?.wiki?.vocabularyTerms.length, 1);
@@ -1261,7 +1314,36 @@ describe("context-agent board feed", () => {
             adrs: [],
             glossaryTerms: [],
           },
-          diff: { summaryMarkdown: "" },
+          diff: {
+            ...NO_WIKI_CHANGES,
+            knowledgeArticles: {
+              ...NO_CHANGES,
+              added: [{ slug: "parser-history", title: "Parser history" }],
+            },
+          },
+          conflicts: [],
+        };
+        stream.send(changed("run-state"));
+        const withArticle = yield* Queue.take(seen);
+        assert.isTrue(withArticle?.wiki?.hasSpec);
+        assert.strictEqual(withArticle?.wiki?.knowledgeArticles[0]?.title, "Parser history");
+
+        // Set again just as Base has it, the article changes nothing, but the board still waits.
+        engine.state.wiki = { ...engine.state.wiki, diff: NO_WIKI_CHANGES };
+        stream.send(changed("run-state"));
+        const unchanged = yield* Queue.take(seen);
+        assert.isTrue(unchanged?.wiki?.hasSpec);
+        assert.deepEqual(unchanged?.wiki?.knowledgeArticles, []);
+
+        // A spec can only delete, which leaves nothing of it in the wiki the Goal sees.
+        engine.state.wiki = {
+          goalInstanceId: "goal-1",
+          overlayStatus: "draft",
+          view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
+          diff: {
+            ...NO_WIKI_CHANGES,
+            domainPages: { ...NO_CHANGES, removed: [{ slug: "billing", title: "Billing" }] },
+          },
           conflicts: [],
         };
         stream.send(changed("run-state"));
@@ -1409,7 +1491,7 @@ describe("context-agent board feed", () => {
         goalInstanceId: "goal-2",
         overlayStatus: "draft",
         view: { domainPages: [], knowledgeArticles: [], adrs: [], glossaryTerms: [] },
-        diff: { summaryMarkdown: "" },
+        diff: NO_WIKI_CHANGES,
         conflicts: [],
       };
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);

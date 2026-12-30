@@ -60,6 +60,7 @@ import {
 } from "../engineTranscript.ts";
 import { CaseName, engineUnionOf } from "../engineUnion.ts";
 import {
+  domainRuleKey,
   EngineAdr,
   EngineAssumption,
   EngineDomainPage,
@@ -67,6 +68,7 @@ import {
   EngineKnowledgeArticle,
   EngineQuestionBundle,
   EngineVocabularyTerm,
+  EngineWikiChanges,
   EngineWikiConflict,
   MarkdownText,
 } from "../engineWiki.ts";
@@ -511,6 +513,10 @@ const EngineToolApproval = readAs(
 /** The agents' tool calls that wait for a person. */
 export const readToolApprovals = sessionReader(() => "approvals", OldestFirst(EngineToolApproval));
 
+const isFromOverlay = ({ fromOverlay }: { readonly fromOverlay: boolean }) => fromOverlay;
+const keysOf = (...changes: ReadonlyArray<ReadonlyArray<{ readonly key: string }>>) =>
+  new Set(changes.flat().map(({ key }) => key));
+
 const EngineGoalWiki = readAs(
   Schema.Struct({
     goalInstanceId: AbsentAsNull(Schema.String),
@@ -521,34 +527,58 @@ const EngineGoalWiki = readAs(
       adrs: ReadableItems(EngineAdr),
       glossaryTerms: ReadableItems(EngineVocabularyTerm),
     }),
-    diff: Schema.Struct({ summaryMarkdown: MarkdownText }),
+    diff: EngineWikiChanges,
     conflicts: ReadableItems(EngineWikiConflict),
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),
     wiki: Schema.toType(ContextAgentGoalWiki),
   }),
-  ({ goalInstanceId, overlayStatus, view, diff, conflicts }) => ({
-    goalInstanceId,
-    wiki: {
-      overlayStatus,
-      // The app does not say it and no client shows it, but v0.11.0 reads no wiki without it.
-      baseRevision: 0,
-      // What the app lets a person approve: every kind of entry but Vocabulary.
-      hasSpec: [...view.domainPages, ...view.knowledgeArticles, ...view.adrs].some(
-        ({ fromOverlay }) => fromOverlay,
-      ),
-      domainPages: view.domainPages,
-      adrs: view.adrs,
-      vocabularyTerms: view.glossaryTerms,
-      diffSummaryMarkdown: diff.summaryMarkdown,
-      conflicts,
-    },
-  }),
+  ({ goalInstanceId, overlayStatus, view, diff, conflicts }) => {
+    const { domainPages, domainRules, knowledgeArticles, adrs, glossaryTerms } = diff;
+    const setPages = keysOf(domainPages.added, domainPages.modified);
+    const setRules = keysOf(domainRules.added, domainRules.modified);
+    const setArticles = keysOf(knowledgeArticles.added, knowledgeArticles.modified);
+    const setAdrs = keysOf(adrs.added, adrs.modified, adrs.superseded);
+    const setTerms = keysOf(glossaryTerms.added, glossaryTerms.modified);
+    const removedFromSpec = [
+      ...domainPages.removed,
+      ...domainRules.removed,
+      ...knowledgeArticles.removed,
+      ...adrs.removed,
+    ];
+    return {
+      goalInstanceId,
+      wiki: {
+        overlayStatus,
+        // The app has a person approve every kind of entry but Vocabulary, and entries set just as
+        // Base has them too: its board waits for that approval all the same.
+        hasSpec:
+          removedFromSpec.length > 0 ||
+          [view.domainPages, view.knowledgeArticles, view.adrs].some((entries) =>
+            entries.some(isFromOverlay),
+          ),
+        domainPages: view.domainPages
+          .map((page) => ({
+            ...page,
+            rules: page.rules.filter((rule) => setRules.has(domainRuleKey(rule))),
+          }))
+          .filter(({ slug, rules }) => setPages.has(slug) || rules.length > 0),
+        knowledgeArticles: view.knowledgeArticles.filter(({ slug }) => setArticles.has(slug)),
+        adrs: view.adrs.filter(({ adrId }) => setAdrs.has(adrId)),
+        vocabularyTerms: view.glossaryTerms.filter(({ domainTerm }) => setTerms.has(domainTerm)),
+        removedEntries: [...removedFromSpec, ...glossaryTerms.removed],
+        conflicts,
+        // No client shows these two, but v0.11.0 reads no wiki without them.
+        baseRevision: 0,
+        diffSummaryMarkdown: "",
+      },
+    };
+  },
 );
 export type EngineGoalWiki = typeof EngineGoalWiki.Type;
 
-/** The wiki as the Goal sees it, its Overlay's changes and conflicts. */
+/** What the Goal's Overlay changes in the wiki, and its conflicts. */
 export const readWiki = goalReader("wiki", EngineGoalWiki);
 
 const EngineGoalQuestions = readAs(

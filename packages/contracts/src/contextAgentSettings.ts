@@ -15,10 +15,10 @@ import {
   ContextAgentWikiAdr,
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
+  ContextAgentWikiKnowledgeArticle,
   ContextAgentWikiVocabularyTerm,
   ContextAgentWikiOverlayOrigin,
   ContextAgentWikiOverlayStatus,
-  ContextAgentWikiProvenance,
 } from "./contextAgentBoard.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
@@ -770,18 +770,6 @@ export const ContextAgentImprovementScanInput = Schema.Struct({
   command: ContextAgentImprovementScanCommand,
 });
 export type ContextAgentImprovementScanInput = typeof ContextAgentImprovementScanInput.Type;
-
-/** Non-normative reusable domain background knowledge (`split-wiki` Knowledge/ layer). */
-export const ContextAgentWikiKnowledgeArticle = Schema.Struct({
-  slug: Schema.String,
-  title: Schema.String,
-  summary: Schema.String,
-  body: Schema.String,
-  provenance: ContextAgentWikiProvenance,
-  relatedDomainSlugs: Schema.Array(Schema.String),
-  fromOverlay: Schema.Boolean,
-});
-export type ContextAgentWikiKnowledgeArticle = typeof ContextAgentWikiKnowledgeArticle.Type;
 
 export const ContextAgentChallengedProvenance = Schema.Struct({
   nodeId: Schema.String,

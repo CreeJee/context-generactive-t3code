@@ -18,6 +18,7 @@ import {
   type ContextAgentWikiAdr,
   ContextAgentWikiConflict,
   type ContextAgentWikiDomainRule,
+  type ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import { mSource, msg, part, plural, type M, type Msg } from "gt-i18n";
 
@@ -307,18 +308,35 @@ export const toolApprovalReasonText = (
     ? resolve(msg("This tool asks on every call."))
     : resolve(msg`The review was unsure: ${{ reason: approval.reason }}`);
 
-/** Whether the Goal's wiki has anything to show: a spec of its own, or entries of the project. */
-export const hasWikiToShow = (wiki: ContextAgentGoalWiki): boolean =>
-  wiki.overlayStatus !== null ||
-  wiki.domainPages.length > 0 ||
-  wiki.adrs.length > 0 ||
-  wiki.vocabularyTerms.length > 0;
+const isFromOverlay = ({ fromOverlay }: { readonly fromOverlay: boolean }) => fromOverlay;
+
+/** What the Goal changes in the wiki, without the project's other entries an older server sends. */
+export const goalWikiChanges = (wiki: ContextAgentGoalWiki) => ({
+  domainPages: wiki.domainPages.filter(isFromOverlay),
+  knowledgeArticles: wiki.knowledgeArticles.filter(isFromOverlay),
+  adrs: wiki.adrs.filter(isFromOverlay),
+  vocabularyTerms: wiki.vocabularyTerms.filter(isFromOverlay),
+  removedEntries: wiki.removedEntries,
+});
 
 /** How much the Goal's draft spec changes, for the person approving it. */
 export function wikiSpecDraftText(wiki: ContextAgentGoalWiki, resolve: M = mSource): string {
-  const pages = wiki.domainPages.filter((page) => page.fromOverlay).length;
-  const adrs = wiki.adrs.filter((adr) => adr.fromOverlay).length;
-  return resolve(msg`Spec draft includes ${{ pages }} domain pages and ${{ adrs }} ADRs.`);
+  const { domainPages, knowledgeArticles, adrs, vocabularyTerms, removedEntries } =
+    goalWikiChanges(wiki);
+  const counts = [
+    { count: domainPages.length, text: msg`Domain pages: ${{ count: domainPages.length }}` },
+    {
+      count: knowledgeArticles.length,
+      text: msg`Background knowledge: ${{ count: knowledgeArticles.length }}`,
+    },
+    { count: adrs.length, text: msg`ADRs: ${{ count: adrs.length }}` },
+    { count: vocabularyTerms.length, text: msg`Vocabulary: ${{ count: vocabularyTerms.length }}` },
+    { count: removedEntries.length, text: msg`Removed: ${{ count: removedEntries.length }}` },
+  ];
+  return counts
+    .filter(({ count }) => count > 0)
+    .map(({ text }) => resolve(text))
+    .join(" · ");
 }
 
 export const wikiConflictText = (
@@ -336,12 +354,18 @@ export const wikiConflictText = (
       ),
   });
 
+/** Where a wiki entry came from. */
+export const wikiProvenanceText = (
+  { source, quote }: ContextAgentWikiProvenance,
+  resolve: M = mSource,
+): string => `${resolve(WIKI_PROVENANCE_LABELS[source])}: ${quote}`;
+
 /** Where a domain rule came from, and the test that holds it. */
 export function domainRuleSourceText(
   rule: ContextAgentWikiDomainRule,
   resolve: M = mSource,
 ): string {
-  const source = `${resolve(WIKI_PROVENANCE_LABELS[rule.provenance.source])}: ${rule.provenance.quote}`;
+  const source = wikiProvenanceText(rule.provenance, resolve);
   return rule.specAnchor === null
     ? source
     : `${source} · ${rule.specAnchor.specKind}:${rule.specAnchor.specRef}`;

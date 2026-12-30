@@ -323,9 +323,17 @@ it("renders Checkpoint 1, domain questions, SpecCheckRejected and Checkpoint 2 b
           ],
         },
       ],
+      knowledgeArticles: [],
       adrs: [],
       vocabularyTerms: [],
-      diffSummaryMarkdown: "## 위키 변경 요약\n- 추가: parser.strict",
+      removedEntries: [
+        {
+          kind: "domain_rule",
+          key: "parser/parser.loose",
+          name: "parser/parser.loose Skip trailing tokens",
+        },
+      ],
+      diffSummaryMarkdown: "",
       conflicts: [],
     },
     questions: {
@@ -374,6 +382,10 @@ it("renders Checkpoint 1, domain questions, SpecCheckRejected and Checkpoint 2 b
   try {
     expect(sheet.container.textContent).toContain("export function parse(input: string): void");
     expect(sheet.container.textContent).toContain("UTF-8 input only");
+    expect(sheet.container.textContent).toContain("Domain pages: 1 · Removed: 1");
+    expect(sheet.container.textContent).toContain(
+      "Domain rule parser/parser.loose Skip trailing tokens",
+    );
     expect(sheet.buttons()).toEqual(
       expect.arrayContaining([
         "Approve spec",

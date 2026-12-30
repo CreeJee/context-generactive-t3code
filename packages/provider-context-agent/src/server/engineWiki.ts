@@ -14,16 +14,17 @@ import {
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
   ContextAgentWikiDomainRule,
+  ContextAgentWikiKnowledgeArticle,
   ContextAgentWikiProvenance,
   ContextAgentWikiRejectedAlternative,
+  ContextAgentWikiRemovedEntry,
   ContextAgentWikiSpecAnchor,
   ContextAgentWikiVocabularyTerm,
 } from "@t3tools/contracts/contextAgentBoard";
-import { ContextAgentWikiKnowledgeArticle } from "@t3tools/contracts/contextAgentSettings";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
-import { AbsentAsNull, CutText, ReadableItems, readAs } from "./engineSchema.ts";
+import { AbsentAsNull, CutText, cutTo, ReadableItems, readAs } from "./engineSchema.ts";
 import { engineUnionOf } from "./engineUnion.ts";
 
 export const TitleText = CutText(240);
@@ -110,6 +111,76 @@ export const EngineVocabularyTerm = listedEntry(
     provenance: Schema.optionalKey(EngineWikiProvenance),
   }),
 );
+
+/** A domain rule's key in the wiki; its id alone names it only within its page. */
+export const domainRuleKey = ({
+  slug,
+  ruleId,
+}: {
+  readonly slug: string;
+  readonly ruleId: string;
+}) => `${slug}/${ruleId}`;
+
+/** Changed entries of one kind, each by its key and the name `identify` makes of its fields. */
+const ChangedEntries = <const Fields extends { readonly [Field in string]: typeof Schema.String }>(
+  kind: typeof ContextAgentWikiRemovedEntry.Encoded.kind,
+  fields: Fields,
+  identify: (entry: Schema.Struct<Fields>["Type"]) => {
+    readonly key: string;
+    readonly name: string;
+  },
+) =>
+  ReadableItems(
+    readAs(Schema.Struct(fields), ContextAgentWikiRemovedEntry, (entry) => {
+      const { key, name } = identify(entry);
+      return { kind, key, name: cutTo(1_200)(name) };
+    }),
+  );
+
+const Changes = <Entries extends Schema.Top>(entries: Entries) =>
+  Schema.Struct({ added: entries, modified: entries, removed: entries });
+
+const ChangedAdrs = ChangedEntries(
+  "adr",
+  { adrId: Schema.String, title: Schema.String },
+  ({ adrId, title }) => ({ key: adrId, name: `${adrId} ${title}` }),
+);
+
+/** What an Overlay changes against Base: an entry it sets just as Base has it is in none of these. */
+export const EngineWikiChanges = Schema.Struct({
+  domainPages: Changes(
+    ChangedEntries(
+      "domain_page",
+      { slug: Schema.String, title: Schema.String },
+      ({ slug, title }) => ({ key: slug, name: title }),
+    ),
+  ),
+  domainRules: Changes(
+    ChangedEntries(
+      "domain_rule",
+      { slug: Schema.String, ruleId: Schema.String, body: Schema.String },
+      ({ body, ...rule }) => ({
+        key: domainRuleKey(rule),
+        name: `${domainRuleKey(rule)} ${body}`,
+      }),
+    ),
+  ),
+  knowledgeArticles: Changes(
+    ChangedEntries(
+      "knowledge_article",
+      { slug: Schema.String, title: Schema.String },
+      ({ slug, title }) => ({ key: slug, name: title }),
+    ),
+  ),
+  adrs: Schema.Struct({ ...Changes(ChangedAdrs).fields, superseded: ChangedAdrs }),
+  glossaryTerms: Changes(
+    ChangedEntries(
+      "glossary_term",
+      { domainTerm: Schema.String, codeTerm: Schema.String },
+      ({ domainTerm, codeTerm }) => ({ key: domainTerm, name: `${domainTerm} ↔ ${codeTerm}` }),
+    ),
+  ),
+});
 
 export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 

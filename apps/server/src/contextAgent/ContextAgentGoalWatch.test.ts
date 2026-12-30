@@ -160,8 +160,10 @@ describe("context-agent Goal waits", () => {
       baseRevision: 1,
       hasSpec: false,
       domainPages: [],
+      knowledgeArticles: [],
       adrs: [],
       vocabularyTerms: [],
+      removedEntries: [],
       diffSummaryMarkdown: "",
       conflicts: [],
     };
