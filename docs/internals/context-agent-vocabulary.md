@@ -17,10 +17,10 @@ Linked Git worktree dev servers stay isolated in `<worktree>/.t3/userdata` (outr
 
 ## Execution
 
-| Term        | Avoid  | Meaning                                                                                                                                            |
-| ----------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Run`       | `Turn` | One execution of the agent loop until it finishes, stops, or waits for user input. Steering, tool calls, and subagents happen inside a single run. |
-| `Statement` | `Turn` | One user or assistant message recorded in a conversation and its memory graph.                                                                     |
+| Term        | Avoid  | Meaning                                                                                                                                  |
+| ----------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `Run`       | `Turn` | The engine tracks each execution within a conversation by `runId`. In user-facing text, describe what the agent is doing or waiting for. |
+| `Statement` | `Turn` | One user or assistant message recorded in a conversation and its memory graph.                                                           |
 
 `Turn` stays only at upstream T3 Code and `ProviderAdapter` protocol boundaries.
 
