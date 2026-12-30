@@ -893,7 +893,7 @@ it("handles Goal spec lock/reopen, domain questions, spec verification, and Goal
   );
 });
 
-it("handles staged Start board, suspend and resume buttons, short commitSha, and allGoalTasksSuspended warning", async () => {
+it("handles Plan approval, suspend and resume buttons, short commitSha, and allGoalTasksSuspended warning", async () => {
   setup("contextAgent");
   const initialUpdate = state.board;
   const initialGoalBoard = initialUpdate?.board;
@@ -941,7 +941,7 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
   await stagedScreen.getByRole("button", { name: /^Board/ }).click();
   const stagedBoard = stagedScreen.getByRole("region", { name: "Board" });
   const waiting = stagedBoard.getByRole("region", { name: "Waiting for you" });
-  await waiting.getByRole("button", { name: "Start board" }).click();
+  await waiting.getByRole("button", { name: "Approve Plan and start board" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
     ContextAgentCommand.cases.StartBoard.make({
       approval: {

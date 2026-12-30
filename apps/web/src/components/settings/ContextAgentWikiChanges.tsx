@@ -1,5 +1,6 @@
 import {
   type PendingWikiChange,
+  isWikiProposal,
   pendingWikiChangeLabel,
   wikiChangeTitle,
   wikiDraftingLabel,
@@ -15,7 +16,7 @@ import {
 } from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react";
 import { LibraryIcon, SquareIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
@@ -92,7 +93,7 @@ export function PendingWikiChanges(props: {
   const locked = pending || (jobs !== null && isDraftingWiki(jobs.wikiDrafting));
   return props.changes.map((change) => {
     const reviewing = reviewedId === change.id;
-    const proposalId = change.id;
+    const proposal = isWikiProposal(change);
     return (
       <div
         key={change.id}
@@ -101,7 +102,7 @@ export function PendingWikiChanges(props: {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0 text-foreground">{m(pendingWikiChangeLabel(change))}</span>
           <div className="flex gap-1.5">
-            {change.goalTitle === null ? (
+            {proposal ? (
               <Button
                 size="xs"
                 variant="outline"
@@ -109,7 +110,7 @@ export function PendingWikiChanges(props: {
                 onClick={() =>
                   void run(
                     ContextAgentProjectMemoryBatchCommand.cases.DiscardWikiProposal.make({
-                      proposalId,
+                      proposalId: change.id,
                     }),
                     gt`Could not discard the proposed wiki entries`,
                   )
@@ -120,7 +121,7 @@ export function PendingWikiChanges(props: {
             ) : null}
             <Button
               size="xs"
-              variant={reviewing || change.goalTitle !== null ? "outline" : "default"}
+              variant={reviewing || !proposal ? "outline" : "default"}
               aria-expanded={reviewing}
               onClick={() => setReviewedId(reviewing ? null : change.id)}
             >
@@ -129,9 +130,8 @@ export function PendingWikiChanges(props: {
           </div>
         </div>
         {reviewing ? (
-          <>
-            <WikiChangeSummary target={props.target} changeId={change.id} />
-            {change.goalTitle === null ? (
+          <WikiChangeSummary target={props.target} changeId={change.id}>
+            {proposal ? (
               <Button
                 size="xs"
                 className="self-end"
@@ -139,7 +139,7 @@ export function PendingWikiChanges(props: {
                 onClick={() =>
                   void run(
                     ContextAgentProjectMemoryBatchCommand.cases.ApproveWikiProposal.make({
-                      proposalId,
+                      proposalId: change.id,
                     }),
                     gt`Could not approve the proposed wiki entries`,
                   )
@@ -148,7 +148,7 @@ export function PendingWikiChanges(props: {
                 {gt({ context: "verb, adds proposed wiki entries to the wiki" })`Approve`}
               </Button>
             ) : null}
-          </>
+          </WikiChangeSummary>
         ) : null}
       </div>
     );
@@ -159,6 +159,7 @@ function WikiChangeSummary(props: {
   readonly target: ContextAgentProjectTarget;
   readonly changeId: string;
   readonly history?: boolean;
+  readonly children?: ReactNode;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -171,7 +172,12 @@ function WikiChangeSummary(props: {
     }),
   );
   if (query.error !== null) return <p className="text-destructive">{query.error}</p>;
-  if (query.data === null || !isAvailableWiki(query.data)) return <Spinner size="sm" />;
+  if (query.data === null) return <Spinner size="sm" />;
+  if (!isAvailableWiki(query.data)) {
+    return (
+      <p className="text-muted-foreground">{gt`Update and restart the context-agent engine to see the project's wiki.`}</p>
+    );
+  }
   const { diffSummaryMarkdown, conflicts } = query.data.wiki;
   return (
     <>
@@ -190,6 +196,7 @@ function WikiChangeSummary(props: {
           ))}
         </div>
       ) : null}
+      {query.isPending ? null : props.children}
     </>
   );
 }

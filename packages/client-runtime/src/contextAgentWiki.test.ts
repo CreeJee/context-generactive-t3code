@@ -1,13 +1,43 @@
 import { assert, describe, it } from "vite-plus/test";
 
 import {
+  isWikiProposal,
   openVocabularyEntry,
+  pendingWikiChanges,
   vocabularyDraftProblem,
   vocabularyEntryConflict,
   vocabularyPutOf,
   withOpenVocabularyEntry,
   wikiHistoryText,
 } from "./contextAgentWiki.ts";
+
+it("only offers proposal actions for memory drafts, even when the Goal has no conversation title", () => {
+  const openedAt = "2026-12-30";
+  const changes = pendingWikiChanges(
+    {
+      overlays: [
+        {
+          goalInstanceId: "goal-1",
+          origin: "goal",
+          sessionId: "s1",
+          sessionTitle: null,
+          status: "approved",
+          promotedRevision: null,
+          openedAt,
+          entryCount: 2,
+        },
+      ],
+    },
+    [{ proposalId: "proposal-1", openedAt, entryCount: 3 }],
+  );
+  assert.deepEqual(
+    changes.map((change) => [change.id, isWikiProposal(change)]),
+    [
+      ["proposal-1", true],
+      ["goal-1", false],
+    ],
+  );
+});
 
 it("distinguishes approval evidence from the rule in force now and a missing record", () => {
   const text = wikiHistoryText({

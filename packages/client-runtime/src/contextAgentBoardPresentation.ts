@@ -227,17 +227,30 @@ export const ASSUMPTION_RECORDER_LABELS = {
 } satisfies Record<ContextAgentAgentAssumptionRecorder, string | Msg>;
 
 /** Whether Goal spec review is ready for the user to approve before Goal tasks run. */
-export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
+function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
   return wiki?.overlayStatus === "draft" && wiki.hasSpec;
 }
 
-/** Whether a staged Plan is ready for the user to review and start the board. */
-export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefined): boolean {
+/** An approved Plan can still need a board start, but never a second approval. */
+export function isAwaitingPlanApproval(board: ContextAgentGoalBoard | null | undefined): boolean {
   return (
-    board != null &&
+    board?.stageOnly === true &&
+    board.planStatus === "ready" &&
     !board.running &&
-    ((board.stageOnly === true && board.planStatus === "ready") || board.startPending === true)
+    !board.runningUnknown &&
+    !board.startPending
   );
+}
+
+/** A draft spec must be approved before the board can start with the reviewed spec version. */
+export function boardStartPrompt(
+  board: ContextAgentGoalBoard | null | undefined,
+  wiki: ContextAgentGoalWiki | null | undefined,
+) {
+  if (isWikiSpecWaiting(wiki)) return "spec";
+  if (isAwaitingPlanApproval(board)) return "plan";
+  if (board?.startPending && !board.running && !board.runningUnknown) return "retryStart";
+  return null;
 }
 
 /** The board needs a Goal task resumed. Other Goal tasks may be waiting on that one. */
@@ -265,7 +278,7 @@ export function canToggleGoalTaskSuspension(
 
 /**
  * How many things wait for a person on the board: open decisions, Goal tasks waiting for approval,
- * the agents' tool calls, spec approval, Plan approval, and a board waiting for a Goal task
+ * the agents' tool calls, spec or Plan approval, a start retry, and a board waiting for a Goal task
  * to resume. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {
@@ -277,8 +290,7 @@ export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | u
     goalTasksAwaitingApproval +
     (snapshot.board?.goalTasks.some((t) => t.pendingReason?.awaitingUser) ? 1 : 0) +
     (snapshot.approvals?.length ?? 0) +
-    (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0) +
-    (isStagedPlanWaiting(snapshot.board) ? 1 : 0) +
+    (boardStartPrompt(snapshot.board, snapshot.wiki) === null ? 0 : 1) +
     (isWaitingForGoalTaskResume(snapshot.board) ? 1 : 0)
   );
 }

@@ -122,9 +122,9 @@ export const startBoardAnswer = (
   approval: ContextAgentGoalApproval,
   retry: boolean,
 ): BoardAnswer => ({
-  label: msg({
-    context: "approves a staged Plan and starts the context-agent board",
-  })`Start board`,
+  label: retry
+    ? msg({ context: "starts the Goal board for an already approved Plan" })`Start board`
+    : msg("Approve Plan and start board"),
   command: ContextAgentCommand.cases.StartBoard.make({ approval, retry }),
   primary: true,
 });

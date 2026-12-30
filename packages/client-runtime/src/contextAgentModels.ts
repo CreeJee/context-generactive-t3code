@@ -56,11 +56,10 @@ export const hasConnectedModels = (accounts: ContextAgentAccounts) =>
   accounts.endpoints.some((endpoint) => endpoint.models.length > 0);
 
 /**
- * Whether the app can run a model already chosen. The accounts alone answer it, except for a model
- * its subscription no longer lists, which shows once that list has been read: one that failed says
- * nothing about its models.
+ * Keep a selection while its source is connected and its model list is missing or failed.
+ * A successful read of that source can rule out a model it no longer lists.
  */
-export const isModelAvailable = (
+export const canKeepModelSelection = (
   accounts: ContextAgentAccounts,
   modelChoices: ContextAgentModelChoices | null,
   source: ContextAgentModelSource,

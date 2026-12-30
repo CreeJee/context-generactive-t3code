@@ -1,7 +1,7 @@
 import {
   initialMemorySearch,
   isSearchedTopic,
-  knowledgeTrackingStatus,
+  statementTrackingStatus,
   matchedSnippet,
   MEMORY_KIND_FILTERS,
   MEMORY_NODE_KIND_LABELS,
@@ -48,7 +48,7 @@ const isRunningTracking = ContextAgentMemoryTrackingState.guards.Running;
 const isFailedTracking = ContextAgentMemoryTrackingState.guards.Failed;
 
 function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectMemoryBatchesData }) {
-  const { text, found, percent } = knowledgeTrackingStatus(jobsData, useMessages());
+  const { text, found, percent } = statementTrackingStatus(jobsData, useMessages());
   if (found === null)
     return (
       <Text

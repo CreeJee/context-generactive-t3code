@@ -1,7 +1,7 @@
 import {
   initialMemorySearch,
   isSearchedTopic,
-  knowledgeTrackingStatus,
+  statementTrackingStatus,
   matchedSnippet,
   MEMORY_KIND_FILTERS,
   MEMORY_NODE_KIND_LABELS,
@@ -56,7 +56,7 @@ function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) 
 }
 
 function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectMemoryBatchesData }) {
-  const { text, found, percent } = knowledgeTrackingStatus(jobsData, useMessages());
+  const { text, found, percent } = statementTrackingStatus(jobsData, useMessages());
   if (found === null) return text;
   return (
     <div className="flex flex-col gap-1.5">

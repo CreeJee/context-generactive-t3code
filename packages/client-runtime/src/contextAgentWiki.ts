@@ -21,6 +21,7 @@ import {
   type ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import * as Arr from "effect/Array";
+import * as Data from "effect/Data";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
@@ -76,38 +77,41 @@ function questionNeedsAttention({ question }: ContextAgentProjectDomainQuestion)
   );
 }
 
-/** A change that is not in the wiki yet: a proposal from memory, or the work of a running Goal. */
-export interface PendingWikiChange {
-  readonly id: string;
-  /** Null for a proposal from memory, which waits for the user's approval. */
-  readonly goalTitle: string | null;
-  readonly entryCount: number;
-}
+export type PendingWikiChange = Data.TaggedEnum<{
+  WikiProposal: { readonly id: string; readonly entryCount: number };
+  GoalOverlay: {
+    readonly id: string;
+    readonly conversationTitle: string | null;
+    readonly entryCount: number;
+  };
+}>;
+const PendingWikiChange = Data.taggedEnum<PendingWikiChange>();
+export const isWikiProposal = PendingWikiChange.$is("WikiProposal");
 
 /**
  * The changes waiting to join the wiki. `proposals` come from the app's jobs, which are read again
  * while one runs, so they hold a proposal before the wiki is read again.
  */
 export function pendingWikiChanges(
-  wiki: ContextAgentProjectWikiData,
+  wiki: Pick<ContextAgentProjectWikiData, "overlays">,
   proposals: ReadonlyArray<ContextAgentWikiProposal>,
 ): ReadonlyArray<PendingWikiChange> {
   return [
-    ...proposals.map(({ proposalId, entryCount }) => ({
-      id: proposalId,
-      goalTitle: null,
-      entryCount,
-    })),
+    ...proposals.map(({ proposalId, entryCount }) =>
+      PendingWikiChange.WikiProposal({ id: proposalId, entryCount }),
+    ),
     ...wiki.overlays
       .filter(
         ({ origin, status, entryCount }) =>
           origin === "goal" && (status === "draft" || status === "approved") && entryCount > 0,
       )
-      .map(({ goalInstanceId, sessionTitle, entryCount }) => ({
-        id: goalInstanceId,
-        goalTitle: sessionTitle ?? goalInstanceId,
-        entryCount,
-      })),
+      .map(({ goalInstanceId, sessionTitle, entryCount }) =>
+        PendingWikiChange.GoalOverlay({
+          id: goalInstanceId,
+          conversationTitle: sessionTitle,
+          entryCount,
+        }),
+      ),
   ];
 }
 
@@ -439,13 +443,13 @@ export const wikiDraftingLabel = (state: ContextAgentWikiDraftingState): string 
     Stopped: () => msg("Stopped before anything was proposed."),
   });
 
-export const pendingWikiChangeLabel = ({
-  goalTitle,
-  entryCount,
-}: PendingWikiChange): string | Msg =>
-  goalTitle === null
-    ? msg`Entries proposed from memory, waiting for your approval: ${{ count: entryCount.toLocaleString() }}`
-    : msg`Changes by the Goal “${{ goal: goalTitle }}”, which join the wiki when it finishes: ${{ count: entryCount.toLocaleString() }}`;
+export const pendingWikiChangeLabel = (change: PendingWikiChange): string | Msg =>
+  PendingWikiChange.$match(change, {
+    WikiProposal: ({ entryCount }) =>
+      msg`Entries proposed from memory, waiting for your approval: ${{ count: entryCount.toLocaleString() }}`,
+    GoalOverlay: ({ id, conversationTitle, entryCount }) =>
+      msg`${{ name: conversationTitle?.trim() || id }} · Wiki changes apply after Goal Merge · ${{ count: entryCount.toLocaleString() }}`,
+  });
 
 /** How long the app lets a vocabulary name and a meaning be, and how many expressions to avoid it keeps. */
 const VOCABULARY_NAME_LIMIT = 80;

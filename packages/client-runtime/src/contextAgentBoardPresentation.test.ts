@@ -11,6 +11,7 @@ import { expect, it } from "vite-plus/test";
 import {
   BoardCommandResult,
   boardCommandResultText,
+  boardStartPrompt,
   boardWaitingCount,
   canToggleGoalTaskSuspension,
   goalTaskCurrentAgent,
@@ -19,8 +20,8 @@ import {
   decisionTitle,
   goalBoardState,
   groupGoalTasks,
+  isAwaitingPlanApproval,
   isWaitingForGoalTaskResume,
-  isStagedPlanWaiting,
   unverifiedItemCount,
 } from "./contextAgentBoardPresentation.ts";
 
@@ -204,11 +205,15 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
     removedEntries: [],
     conflicts: [],
   };
+  const ready = board({ running: false, stageOnly: true, planStatus: "ready" });
+  expect(boardStartPrompt(ready, baseWiki)).toBe("spec");
+  expect(boardStartPrompt(ready, { ...baseWiki, overlayStatus: "approved" })).toBe("plan");
   expect(
     boardWaitingCount({
       sessionId: "s",
       goalInstanceId: "g1",
       agents: [],
+      board: ready,
       wiki: baseWiki,
     }),
   ).toBe(1);
@@ -282,9 +287,9 @@ it("tells the same waits of a thread once, though the subscription reads them ag
   expect(isNew(there, attention("decision:r1"))).toBe(true);
 });
 
-it("identifies staged plans, boards waiting on suspended Goal tasks, and which Goal tasks can be suspended", () => {
-  const stagedBoard: ContextAgentGoalBoard = {
-    goal: { statement: "Ship staged work", status: "active" },
+it("identifies Plans awaiting approval, boards waiting on suspended Goal tasks, and which Goal tasks can be suspended", () => {
+  const reviewBoard: ContextAgentGoalBoard = {
+    goal: { statement: "Review the Plan", status: "active" },
     running: false,
     paused: false,
     orchestration: "healthy",
@@ -301,24 +306,31 @@ it("identifies staged plans, boards waiting on suspended Goal tasks, and which G
       goalTask("c4", "ready", { review: null }),
     ],
   };
-  expect(isStagedPlanWaiting(stagedBoard)).toBe(true);
-  expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
+  expect(isAwaitingPlanApproval(reviewBoard)).toBe(true);
+  expect(isAwaitingPlanApproval({ ...reviewBoard, running: true })).toBe(false);
+  expect(boardStartPrompt({ ...reviewBoard, runningUnknown: true }, undefined)).toBeNull();
+  const approved = board({ running: false, startPending: true, planStatus: "executing" });
+  expect(isAwaitingPlanApproval(approved)).toBe(false);
+  expect(boardStartPrompt(approved, undefined)).toBe("retryStart");
   expect(
-    isWaitingForGoalTaskResume({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
+    boardWaitingCount({ sessionId: "s", goalInstanceId: "g1", agents: [], board: approved }),
+  ).toBe(1);
+  expect(
+    isWaitingForGoalTaskResume({ ...reviewBoard, running: true, allGoalTasksSuspended: true }),
   ).toBe(true);
-  expect(isWaitingForGoalTaskResume(stagedBoard)).toBe(false);
-  expect(unverifiedItemCount({ ...stagedBoard, running: true, unverifiedCount: 2 })).toBe(2);
-  expect(unverifiedItemCount({ ...stagedBoard, running: false, unverifiedCount: 2 })).toBe(0);
+  expect(isWaitingForGoalTaskResume(reviewBoard)).toBe(false);
+  expect(unverifiedItemCount({ ...reviewBoard, running: true, unverifiedCount: 2 })).toBe(2);
+  expect(unverifiedItemCount({ ...reviewBoard, running: false, unverifiedCount: 2 })).toBe(0);
   expect(unverifiedItemCount(null)).toBe(0);
 
-  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[0]!)).toBe(true);
-  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[1]!)).toBe(true);
-  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[2]!)).toBe(false);
-  expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[3]!)).toBe(false);
+  expect(canToggleGoalTaskSuspension(reviewBoard, reviewBoard.goalTasks[0]!)).toBe(true);
+  expect(canToggleGoalTaskSuspension(reviewBoard, reviewBoard.goalTasks[1]!)).toBe(true);
+  expect(canToggleGoalTaskSuspension(reviewBoard, reviewBoard.goalTasks[2]!)).toBe(false);
+  expect(canToggleGoalTaskSuspension(reviewBoard, reviewBoard.goalTasks[3]!)).toBe(false);
   expect(
     canToggleGoalTaskSuspension(
-      { ...stagedBoard, goal: { statement: "Done", status: "completed" } },
-      stagedBoard.goalTasks[0]!,
+      { ...reviewBoard, goal: { statement: "Done", status: "completed" } },
+      reviewBoard.goalTasks[0]!,
     ),
   ).toBe(false);
 
@@ -328,7 +340,7 @@ it("identifies staged plans, boards waiting on suspended Goal tasks, and which G
       goalInstanceId: "g1",
       agents: [],
       board: {
-        ...stagedBoard,
+        ...reviewBoard,
         running: false,
         stageOnly: true,
         planStatus: "ready",
@@ -341,7 +353,7 @@ it("identifies staged plans, boards waiting on suspended Goal tasks, and which G
       goalInstanceId: "g1",
       agents: [],
       board: {
-        ...stagedBoard,
+        ...reviewBoard,
         running: true,
         stageOnly: false,
         allGoalTasksSuspended: true,

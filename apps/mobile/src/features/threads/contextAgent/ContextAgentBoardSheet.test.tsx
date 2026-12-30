@@ -433,7 +433,7 @@ it("renders Goal spec approval, domain questions, a spec verification decision a
   }
 });
 
-it("renders staged start control, allGoalTasksSuspended notice, short commitSha, and suspend and resume buttons", async () => {
+it("renders Plan approval, allGoalTasksSuspended notice, short commitSha, and suspend and resume buttons", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",
@@ -472,7 +472,7 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
     expect(sheet.container.textContent).toContain(
       "The Plan is ready for your review before Goal tasks start.",
     );
-    await sheet.press("Start board");
+    await sheet.press("Approve Plan and start board");
 
     const openGoalTask = async (title: string) => {
       const label = [...sheet.container.querySelectorAll("div")].find(

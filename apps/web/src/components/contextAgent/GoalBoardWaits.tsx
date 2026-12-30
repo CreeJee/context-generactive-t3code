@@ -10,8 +10,7 @@ import {
   goalTaskAgentTitle,
   decisionDetailText,
   decisionTitle,
-  isStagedPlanWaiting,
-  isWikiSpecWaiting,
+  boardStartPrompt,
   goalMergeReviewQuestion,
   specVerificationQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
@@ -157,25 +156,27 @@ function ToolApprovalRow(
   );
 }
 
-function StagedPlanPrompt(props: GoalBoardAccess & { readonly board: ContextAgentGoalBoard }) {
-  const { approval, startPending } = props.board;
+function PlanApprovalPrompt(
+  props: GoalBoardAccess & { readonly board: ContextAgentGoalBoard; readonly retry: boolean },
+) {
+  const { approval } = props.board;
   const gt = useGT();
   return (
-    <div data-staged-plan-wait className="flex flex-col gap-1.5 text-xs">
+    <div data-plan-approval className="flex flex-col gap-1.5 text-xs">
       <p className="font-medium text-foreground/85">
-        {startPending
+        {props.retry
           ? gt`The Plan is approved. The Goal board has not started.`
           : gt`The Plan is ready for your review before Goal tasks start.`}
       </p>
       <p className="text-muted-foreground">
         {!approval
           ? gt`Reload the Goal to review the latest Plan. If this persists, update the engine.`
-          : startPending
+          : props.retry
             ? gt`Start the board again without approving the Plan twice.`
             : gt`Suspend or inspect Goal tasks below, then start the board when ready.`}
       </p>
       {approval ? (
-        <BoardAnswers {...props} answers={[startBoardAnswer(approval, startPending === true)]} />
+        <BoardAnswers {...props} answers={[startBoardAnswer(approval, props.retry)]} />
       ) : null}
     </div>
   );
@@ -197,12 +198,10 @@ export function WaitingSection(
   },
 ) {
   const gt = useGT();
-  const specWaiting = isWikiSpecWaiting(props.wiki);
-  const stagedWaiting = isStagedPlanWaiting(props.board);
+  const request = boardStartPrompt(props.board, props.wiki);
   const userPending = props.board.goalTasks.some((t) => t.pendingReason?.awaitingUser);
   if (
-    !specWaiting &&
-    !stagedWaiting &&
+    request === null &&
     !userPending &&
     !props.board.runningUnknown &&
     props.approvals.length === 0 &&
@@ -222,7 +221,7 @@ export function WaitingSection(
       >
         {gt({ context: "heading of what a context-agent Goal asks a person" })`Waiting for you`}
       </h3>
-      {specWaiting && props.wiki !== undefined ? (
+      {request === "spec" && props.wiki !== undefined ? (
         <WikiSpecPrompt {...props} wiki={props.wiki} />
       ) : null}
       {userPending ? (
@@ -230,8 +229,8 @@ export function WaitingSection(
       ) : null}
       {props.board.runningUnknown ? (
         <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">{gt`Could not read the Goal board. Reopen it to check whether it started.`}</p>
-      ) : stagedWaiting ? (
-        <StagedPlanPrompt {...props} />
+      ) : request === "plan" || request === "retryStart" ? (
+        <PlanApprovalPrompt {...props} retry={request === "retryStart"} />
       ) : null}
       {props.decisions.map((decision) => (
         <div key={decision.requestId} className="text-xs">

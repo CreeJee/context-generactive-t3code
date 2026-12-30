@@ -2,7 +2,11 @@ import type { ContextAgentAccounts } from "@t3tools/contracts/contextAgentSettin
 import * as Result from "effect/Result";
 import { assert, it } from "vite-plus/test";
 
-import { endpointModelDraft, endpointModelInput, isModelAvailable } from "./contextAgentModels.ts";
+import {
+  endpointModelDraft,
+  endpointModelInput,
+  canKeepModelSelection,
+} from "./contextAgentModels.ts";
 
 const accounts: ContextAgentAccounts = {
   subscriptions: [
@@ -35,10 +39,10 @@ it("calls a model unavailable only when its own list was read without it", () =>
     endpointId: null,
     message: "It did not answer.",
   } as const;
-  assert.isFalse(isModelAvailable(accounts, read, model));
-  assert.isTrue(isModelAvailable(accounts, { ...read, failures: [failed] }, model));
+  assert.isFalse(canKeepModelSelection(accounts, read, model));
+  assert.isTrue(canKeepModelSelection(accounts, { ...read, failures: [failed] }, model));
   assert.isFalse(
-    isModelAvailable(
+    canKeepModelSelection(
       accounts,
       { ...read, failures: [{ ...failed, provider: "openai-compatible", endpointId: "e1" }] },
       model,
