@@ -4,7 +4,7 @@ import {
   preReleaseBriefingText,
 } from "@t3tools/client-runtime/context-agent-board-content";
 import type {
-  ContextAgentGoalQuestions,
+  ContextAgentDomainQuestions,
   ContextAgentPreReleaseBriefing,
 } from "@t3tools/contracts/contextAgentBoard";
 import { useGT, useMessages } from "gt-react-native";
@@ -69,7 +69,7 @@ export function PreReleaseBriefingSection({
   questions,
 }: {
   readonly briefing: ContextAgentPreReleaseBriefing;
-  readonly questions?: ContextAgentGoalQuestions | undefined;
+  readonly questions?: ContextAgentDomainQuestions | undefined;
 }) {
   const gt = useGT();
   if (!hasBriefingToShow(briefing)) return null;

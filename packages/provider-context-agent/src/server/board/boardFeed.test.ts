@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   ContextAgentCommand,
-  ContextAgentDecisionQuestion,
+  ContextAgentDeveloperDecisionQuestion,
   ContextAgentWikiConflict,
   type ContextAgentGoalBoard,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -21,15 +21,15 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as UrlParams from "effect/http/UrlParams";
 
 import {
-  answerDecision,
+  answerDeveloperDecision,
   answerDomainQuestion,
-  changeKanban,
+  changeRunningBoard,
   changeWikiOverlay,
-  EngineKanbanCommand,
+  EngineRunningBoardCommand,
 } from "./boardCommands.ts";
 import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
-import recordedKanban from "./fixtures/kanban.json" with { type: "json" };
+import recordedRunningBoard from "./fixtures/running-board.json" with { type: "json" };
 import recordedSession from "./fixtures/session.json" with { type: "json" };
 
 const SESSION = "session-1";
@@ -157,7 +157,7 @@ const makeEngine = Effect.gen(function* () {
     messages: [taskMessage] as ReadonlyArray<object>,
     /** The card agent's run still going; left out, the app answers as one older than runs. */
     activeRun: undefined as { readonly runId: string } | null | undefined,
-    /** What the board, kanban and conversation reads answer. */
+    /** What the board, running board and conversation reads answer. */
     board: {
       plan: { version: 1, status: "executing", summary: "Parse it" },
       cards: [{ card: planCard({ id: "c1", title: "Write the parser", status: "in_progress" }) }],
@@ -165,7 +165,7 @@ const makeEngine = Effect.gen(function* () {
       history: [],
       pendingChanges: [],
     } as object,
-    kanban: { active: true, goalInstanceId: "goal-1", cards: [] } as object,
+    runningBoard: { active: true, goalInstanceId: "goal-1", cards: [] } as object,
     session: { workflow: { phase: "running", goal: goalArtifact("Ship the parser") } } as object,
     /** Left out, the app answers as one older than decisions and approvals on the board. */
     decisions: undefined as ReadonlyArray<object> | undefined,
@@ -225,7 +225,7 @@ const makeEngine = Effect.gen(function* () {
       return Match.value(path).pipe(
         Match.when("subagents/status", () => answer(state.agents)),
         Match.when("session", () => answer(state.session)),
-        Match.when("kanban", () => answer(state.kanban)),
+        Match.when("running-board", () => answer(state.runningBoard)),
         Match.when("board", () => answer(state.board)),
         Match.when("decisions", () =>
           state.decisions === undefined
@@ -332,7 +332,7 @@ describe("context-agent board feed", () => {
       assert.deepEqual(yield* Ref.get(engine.reads), {
         events: 1,
         "subagents/status": 3,
-        kanban: 2,
+        "running-board": 2,
         board: 2,
         session: 2,
         decisions: 2,
@@ -367,7 +367,7 @@ describe("context-agent board feed", () => {
       assert.deepEqual(yield* Ref.get(engine.reads), {
         events: 2,
         "subagents/status": 2,
-        kanban: 2,
+        "running-board": 2,
         board: 2,
         session: 2,
         decisions: 2,
@@ -436,7 +436,7 @@ describe("context-agent board feed", () => {
       assert.deepEqual(yield* Ref.get(engine.reads), {
         events: 1,
         "subagents/status": 1,
-        kanban: 1,
+        "running-board": 1,
         board: 2,
         session: 1,
         decisions: 1,
@@ -584,7 +584,7 @@ describe("context-agent board feed", () => {
           cardId: "c1",
           factsSeq: 1,
           factsChanged: false,
-          question: ContextAgentDecisionQuestion.cases.IntegrationConflict.make({
+          question: ContextAgentDeveloperDecisionQuestion.cases.IntegrationConflict.make({
             files: ["src/parser.ts"],
           }),
           choices: ["resolved", "rework", "stop"],
@@ -614,7 +614,7 @@ describe("context-agent board feed", () => {
       assert.deepEqual(yield* Ref.get(engine.reads), {
         events: 1,
         "subagents/status": 1,
-        kanban: 1,
+        "running-board": 1,
         board: 1,
         session: 1,
         decisions: 2,
@@ -676,11 +676,11 @@ describe("context-agent board feed", () => {
     }),
   );
 
-  it.effect("builds the Goal board from the app's recorded board, kanban and Goal", () =>
+  it.effect("builds the Goal board from the app's recorded board, running board and Goal", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
       engine.state.board = recordedBoard;
-      engine.state.kanban = recordedKanban;
+      engine.state.runningBoard = recordedRunningBoard;
       engine.state.session = recordedSession;
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
       const scope = yield* Scope.make();
@@ -799,7 +799,7 @@ describe("context-agent board feed", () => {
         history: [],
         pendingChanges: [],
       };
-      engine.state.kanban = {
+      engine.state.runningBoard = {
         active: true,
         goalInstanceId: "goal-1",
         mode: "worktree",
@@ -822,7 +822,7 @@ describe("context-agent board feed", () => {
           upstreamPending: false,
           otherGoals: [],
         },
-        loop: { type: "Exhausted", error: "KanbanStorageFailed" },
+        loop: { type: "Exhausted", error: "BoardStorageFailed" },
         plannerStalled: true,
         goalPaused: true,
         unjudgedExpectedResults: [],
@@ -886,7 +886,7 @@ describe("context-agent board feed", () => {
         history: [],
         pendingChanges: [],
       };
-      engine.state.kanban = { active: false };
+      engine.state.runningBoard = { active: false };
       engine.state.session = { workflow: { phase: "chat", goal: goalArtifact("Old Goal") } };
       const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
       const scope = yield* Scope.make();
@@ -935,7 +935,7 @@ describe("context-agent board feed", () => {
         history: [],
         pendingChanges: [],
       };
-      engine.state.kanban = {
+      engine.state.runningBoard = {
         active: true,
         goalInstanceId: "goal-1",
         allHeld: true,
@@ -996,7 +996,7 @@ describe("context-agent board feed", () => {
           history: [],
           pendingChanges: [],
         };
-        engine.state.kanban = {
+        engine.state.runningBoard = {
           active: true,
           goalInstanceId: "goal-1",
           mode: "worktree",
@@ -1438,11 +1438,11 @@ describe("context-agent board feed", () => {
         }),
         "reconciling",
       );
-      yield* answerDecision(
+      yield* answerDeveloperDecision(
         client,
         "http://engine.test",
         SESSION,
-        ContextAgentCommand.cases.AnswerDecision.make({
+        ContextAgentCommand.cases.AnswerDeveloperDecision.make({
           requestId: "r-spec",
           goalInstanceId: "goal-1",
           cardId: "@goal",
@@ -1482,40 +1482,46 @@ describe("context-agent board feed", () => {
     }),
   );
 
-  it.effect("uses pre-kanban wiki goalInstanceId so stale prior Goal agents are excluded", () =>
-    Effect.gen(function* () {
-      const engine = yield* makeEngine;
-      engine.state.agents = [
-        agent("card-c1-g1", "completed", { goalInstanceId: "goal-1", cardId: "c1", role: "card" }),
-      ];
-      engine.state.kanban = { active: false };
-      engine.state.board = {
-        plan: { version: 1, status: "ready", summary: "Second goal" },
-        cards: [{ card: planCard({ id: "c1", title: "Draft work", status: "ready" }) }],
-        expectedResults: [],
-        history: [],
-        pendingChanges: [],
-      };
-      engine.state.session = {
-        workflow: { phase: "planning", stageOnly: true, goal: goalArtifact("Second goal") },
-      };
-      engine.state.wiki = {
-        goalInstanceId: "goal-2",
-        overlayStatus: "draft",
-        view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyEntries: [] },
-        diff: NO_WIKI_CHANGES,
-        conflicts: [],
-      };
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
-      const scope = yield* Scope.make();
-      const seen = yield* watch(feeds.subscribe(target), scope);
-      const stream = yield* Queue.take(engine.streams);
-      stream.send(ready);
-      const opened = yield* Queue.take(seen);
-      assert.strictEqual(opened?.goalInstanceId, "goal-2");
-      assert.deepEqual(opened?.agents, []);
-      yield* Scope.close(scope, Exit.void);
-    }),
+  it.effect(
+    "uses the wiki's goalInstanceId before the board runs so stale prior Goal agents are excluded",
+    () =>
+      Effect.gen(function* () {
+        const engine = yield* makeEngine;
+        engine.state.agents = [
+          agent("card-c1-g1", "completed", {
+            goalInstanceId: "goal-1",
+            cardId: "c1",
+            role: "card",
+          }),
+        ];
+        engine.state.runningBoard = { active: false };
+        engine.state.board = {
+          plan: { version: 1, status: "ready", summary: "Second goal" },
+          cards: [{ card: planCard({ id: "c1", title: "Draft work", status: "ready" }) }],
+          expectedResults: [],
+          history: [],
+          pendingChanges: [],
+        };
+        engine.state.session = {
+          workflow: { phase: "planning", stageOnly: true, goal: goalArtifact("Second goal") },
+        };
+        engine.state.wiki = {
+          goalInstanceId: "goal-2",
+          overlayStatus: "draft",
+          view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyEntries: [] },
+          diff: NO_WIKI_CHANGES,
+          conflicts: [],
+        };
+        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const scope = yield* Scope.make();
+        const seen = yield* watch(feeds.subscribe(target), scope);
+        const stream = yield* Queue.take(engine.streams);
+        stream.send(ready);
+        const opened = yield* Queue.take(seen);
+        assert.strictEqual(opened?.goalInstanceId, "goal-2");
+        assert.deepEqual(opened?.agents, []);
+        yield* Scope.close(scope, Exit.void);
+      }),
   );
 
   it.effect("sends RerunUnjudgedVerifications and accepts { rerun: true }", () =>
@@ -1534,15 +1540,17 @@ describe("context-agent board feed", () => {
         }),
       );
       assert.strictEqual(
-        yield* changeKanban(
+        yield* changeRunningBoard(
           client,
           "http://engine.test",
           SESSION,
-          EngineKanbanCommand.cases.RerunUnjudgedVerifications.make({}),
+          EngineRunningBoardCommand.cases.RerunUnjudgedVerifications.make({}),
         ),
         "applied",
       );
-      assert.deepEqual(sent, [{ path: "kanban", body: { type: "RerunUnjudgedVerifications" } }]);
+      assert.deepEqual(sent, [
+        { path: "running-board", body: { type: "RerunUnjudgedVerifications" } },
+      ]);
     }),
   );
 });

@@ -178,22 +178,22 @@ describe("context-agent app settings", () => {
         [
           {
             method: "POST",
-            path: "/api/settings/kanban",
+            path: "/api/settings/goal-board",
             body: { type: "SetConcurrency", concurrency: 4 },
           },
           {
             method: "POST",
-            path: "/api/settings/kanban",
+            path: "/api/settings/goal-board",
             body: { type: "SetConcurrency", concurrency: null },
           },
           {
             method: "POST",
-            path: "/api/settings/kanban",
+            path: "/api/settings/goal-board",
             body: { type: "MoveProject", projectId: "project-docs", before: "project-web" },
           },
           {
             method: "POST",
-            path: "/api/settings/kanban",
+            path: "/api/settings/goal-board",
             // The selected account is the app's own choice: no account is named.
             body: {
               type: "SetRoleModel",

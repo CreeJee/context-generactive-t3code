@@ -30,13 +30,15 @@ Each meaning has one Korean and one English word. Screens in either language sho
 code names follow the English one. `vp run i18n:check` fails on a Korean and English pair that does
 not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.ts).
 
-| Korean    | English               | Code                 | Avoid                            | Meaning                                                       |
-| --------- | --------------------- | -------------------- | -------------------------------- | ------------------------------------------------------------- |
-| Goal      | `Goal`                | `goal`               | 목표                             | The whole job one engine conversation has taken on.           |
-| 플래너    | `Planner`             | `planner`            | 오케스트레이터, `Orchestrator`   | The agent that writes and changes the `Plan`.                 |
-| 기대 결과 | `Expected result`     | `expectedResult`     | 결과, `Outcome`                  | What must be true once the `Goal` is done.                    |
-| 완료 조건 | `Acceptance criteria` | `acceptanceCriteria` | `Done when`                      | What must hold for one card to pass its verification.         |
-| 검증      | `Verification`        | `verification`       | 확인, `Check` (for this meaning) | Seeing whether a card, an expected result or the Goal is met. |
+| Korean    | English               | Code                  | Avoid                            | Meaning                                                                           |
+| --------- | --------------------- | --------------------- | -------------------------------- | --------------------------------------------------------------------------------- |
+| Goal      | `Goal`                | `goal`                | 목표                             | The whole job one engine conversation has taken on.                               |
+| Goal 보드 | `Goal board`          | `goalBoard`, `Board…` | 칸반, `Kanban`                   | Where one `Goal`'s cards are shown by status, run and changed. `Board` for short. |
+| 카드      | `Card`                | `card`                | 단계, `Step` (for this meaning)  | One piece of work of the `Plan`.                                                  |
+| 플래너    | `Planner`             | `planner`             | 오케스트레이터, `Orchestrator`   | The agent that writes and changes the `Plan`.                                     |
+| 기대 결과 | `Expected result`     | `expectedResult`      | 결과, `Outcome`                  | What must be true once the `Goal` is done.                                        |
+| 완료 조건 | `Acceptance criteria` | `acceptanceCriteria`  | `Done when`                      | What must hold for one card to pass its verification.                             |
+| 검증      | `Verification`        | `verification`        | 확인, `Check` (for this meaning) | Seeing whether a card, an expected result or the Goal is met.                     |
 
 `Outcome` is avoided for every meaning, so it never has to be told apart from an expected result: how
 a command, an attempt or a message ended is its `Result`.
@@ -62,7 +64,7 @@ from developer architecture decisions, and bridges the two with a shared vocabul
 
 | Term           | Avoid                               | Meaning                                                                                                                       |
 | -------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `Goal`         | —                                   | A goal attached to one engine conversation, executed by an approved `Plan` (kanban board of cards in isolated Git worktrees). |
+| `Goal`         | —                                   | A goal attached to one engine conversation, executed by an approved `Plan` (a Goal board of cards in isolated Git worktrees). |
 | `Wiki Base`    | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                              |
 | `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).    |
 | `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.            |
@@ -74,9 +76,10 @@ already sent the old one: no old name stays behind an encoding, where the next r
 for one meaning. A client and a server of different releases then lose the Goal board or the
 knowledge settings until both are updated; the connection and every other screen keep working.
 
-Old names are read in one place only, the engine adapter (`packages/provider-context-agent`), because
-the pinned engine release still sends them. Remove each when the pin moves to a release that renamed
-it.
+The engine adapter (`packages/provider-context-agent`) reads the engine's names as they are, paths and
+refusal codes included. A name the engine changes therefore changes here together with the pin in
+[`engineRelease.ts`](../../packages/provider-context-agent/src/server/engineRelease.ts), never before
+a release sends it.
 
 ## Naming discipline (`settle` in fork code)
 

@@ -45,7 +45,7 @@ import {
 /** The parts of the app's settings, each read on its own when the app announces its change. */
 export type ContextAgentAppSettingsPart = keyof ContextAgentAppSettings;
 
-/** The app's `kanbanConcurrencyLimit`: the most cards it runs at once. */
+/** The app's `cardConcurrencyLimit`: the most cards it runs at once. */
 const CONCURRENCY_LIMIT = 32;
 
 /** A model choice the app stores, null when the user made none. */
@@ -56,7 +56,7 @@ export const EngineModelSelection = Schema.NullOr(
   }),
 );
 
-const EngineKanbanSettings = Schema.Struct({
+const EngineBoardSettings = Schema.Struct({
   configured: Schema.NullOr(Schema.Int),
   effective: Schema.Int,
   projectOrder: Schema.Array(Schema.String),
@@ -92,9 +92,14 @@ export const readContextAgentGoalSettings = Effect.fn("contextAgent.readGoalSett
   httpClient: HttpClient.HttpClient,
   appUrl: string,
 ) {
-  const { kanban, skillRouter, improvement, shownProjects } = yield* Effect.all(
+  const { boardSettings, skillRouter, improvement, shownProjects } = yield* Effect.all(
     {
-      kanban: getAppSetting(httpClient, appUrl, EngineKanbanSettings, "/api/settings/kanban"),
+      boardSettings: getAppSetting(
+        httpClient,
+        appUrl,
+        EngineBoardSettings,
+        "/api/settings/goal-board",
+      ),
       skillRouter: getAppSetting(
         httpClient,
         appUrl,
@@ -117,14 +122,16 @@ export const readContextAgentGoalSettings = Effect.fn("contextAgent.readGoalSett
     { concurrency: "unbounded" },
   );
   return {
-    concurrency: kanban.configured,
-    effectiveConcurrency: kanban.effective,
+    concurrency: boardSettings.configured,
+    effectiveConcurrency: boardSettings.effective,
     concurrencyLimit: CONCURRENCY_LIMIT,
     // The order also keeps archived and removed projects, which are not shown.
     projectOrder: Arr.getSomes(
-      kanban.projectOrder.map((id) => Arr.findFirst(shownProjects, (project) => project.id === id)),
+      boardSettings.projectOrder.map((id) =>
+        Arr.findFirst(shownProjects, (project) => project.id === id),
+      ),
     ),
-    roleModels: kanban.roleModels,
+    roleModels: boardSettings.roleModels,
     skillRouterModel: skillRouter.model,
     improvementModel: improvement.model,
   } satisfies ContextAgentGoalSettings;
@@ -147,7 +154,7 @@ export const contextAgentAppSettingsReaders = (
 });
 
 /** The bodies of the app's settings routes, as each route takes its changes. */
-const KanbanChange = JsonTaggedUnion({
+const BoardSettingsChange = JsonTaggedUnion({
   SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
   MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
   SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(SentModelSelection) },
@@ -197,7 +204,7 @@ export const runContextAgentAppSettingsCommand = (
       Effect.flatMap(Effect.orDie(Schema.encodeEffect(changes)(change)), (body) =>
         post(part, path, body),
       );
-  const kanban = route(KanbanChange, "goals", "/api/settings/kanban");
+  const boardSettings = route(BoardSettingsChange, "goals", "/api/settings/goal-board");
   const model = (path: string, selection: ContextAgentModelSelection | null) =>
     Effect.flatMap(selectionToSend(selection), (sent) => post("goals", path, { model: sent }));
   const embedding = route(EmbeddingChange, "embedding", "/api/settings/embedding");
@@ -211,12 +218,12 @@ export const runContextAgentAppSettingsCommand = (
   const image = route(ImageChange, "image", IMAGE_SETTINGS_PATH);
   return ContextAgentAppSettingsCommand.match(command, {
     SetConcurrency: ({ concurrency }) =>
-      kanban(KanbanChange.cases.SetConcurrency.make({ concurrency })),
+      boardSettings(BoardSettingsChange.cases.SetConcurrency.make({ concurrency })),
     MoveProject: ({ projectId, before }) =>
-      kanban(KanbanChange.cases.MoveProject.make({ projectId, before })),
+      boardSettings(BoardSettingsChange.cases.MoveProject.make({ projectId, before })),
     SetRoleModel: ({ role, selection }) =>
       Effect.flatMap(selectionToSend(selection), (sent) =>
-        kanban(KanbanChange.cases.SetRoleModel.make({ role, selection: sent })),
+        boardSettings(BoardSettingsChange.cases.SetRoleModel.make({ role, selection: sent })),
       ),
     SetSkillRouterModel: ({ selection }) => model("/api/settings/skill-router", selection),
     SetImprovementModel: ({ selection }) => model("/api/settings/improvement-model", selection),

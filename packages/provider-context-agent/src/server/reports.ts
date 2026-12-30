@@ -101,7 +101,7 @@ export const ContextAgentReportBundle = Schema.Struct({
     runtime: Schema.String,
     provider: Schema.NullOr(Schema.String),
     model: Schema.NullOr(Schema.String),
-    kanbanConcurrency: Schema.NullOr(Schema.Int),
+    cardConcurrency: Schema.NullOr(Schema.Int),
   }),
   session: Schema.Struct({
     ref: Schema.String,

@@ -32,7 +32,7 @@ import { followAgentRun, type LiveAgentRun } from "./agentRun.ts";
 import {
   type EngineBoard,
   type EngineBoardAgent,
-  type EngineKanban,
+  type EngineRunningBoard,
   type EngineSessionWorkflow,
   NOT_RUNNING,
   readAgentTranscript,
@@ -40,7 +40,7 @@ import {
   readBoardAgents,
   readBriefing,
   readDecisions,
-  readKanban,
+  readRunningBoard,
   readQuestions,
   readSessionWorkflow,
   readToolApprovals,
@@ -86,7 +86,7 @@ const boardReaders = (
   { appUrl, sessionId }: ContextAgentBoardTarget,
 ) => ({
   agents: readBoardAgents(httpClient, appUrl, sessionId),
-  kanban: readKanban(httpClient, appUrl, sessionId),
+  runningBoard: readRunningBoard(httpClient, appUrl, sessionId),
   board: readBoard(httpClient, appUrl, sessionId),
   workflow: readSessionWorkflow(httpClient, appUrl, sessionId),
   decisions: readDecisions(httpClient, appUrl, sessionId),
@@ -101,7 +101,7 @@ type BoardReads = Answers<ReturnType<typeof boardReaders>>;
 const RUN_STATE = ["run-state"];
 const BOARD_TOPICS = {
   agents: ["subagents"],
-  kanban: RUN_STATE,
+  runningBoard: RUN_STATE,
   board: RUN_STATE,
   workflow: RUN_STATE,
   decisions: RUN_STATE,
@@ -147,18 +147,18 @@ const toBoardAgent = (
 });
 
 /**
- * The Goal and its Plan as a board, with what the kanban loop knows of each card; null while the
+ * The Goal and its Plan as a board, with what the board loop knows of each card; null while the
  * conversation has neither a Goal nor a Plan. A loop not read yet reads as not running.
  */
 const goalBoard = (
   { plan, expectedResults, cards }: EngineBoard,
-  kanban: EngineKanban = NOT_RUNNING,
+  runningBoard: EngineRunningBoard = NOT_RUNNING,
   workflow?: EngineSessionWorkflow,
 ): ContextAgentGoalBoard | null => {
   const goal = workflow?.goal ?? null;
   if (plan === null && goal === null) return null;
-  const { active, loop, plannerStalled, goalPaused, allHeld, schedule } = kanban;
-  const inLoop = new Map(kanban.cards.map((card) => [card.cardId, card]));
+  const { active, loop, plannerStalled, goalPaused, allHeld, schedule } = runningBoard;
+  const inLoop = new Map(runningBoard.cards.map((card) => [card.cardId, card]));
   return {
     goal,
     running: active,
@@ -167,9 +167,9 @@ const goalBoard = (
     plannerStalled,
     allHeld,
     unjudgedVerifications:
-      kanban.unjudgedCards.length +
-      kanban.unjudgedExpectedResults.length +
-      (kanban.unjudgedGoal === null ? 0 : 1),
+      runningBoard.unjudgedCards.length +
+      runningBoard.unjudgedExpectedResults.length +
+      (runningBoard.unjudgedGoal === null ? 0 : 1),
     stageOnly: workflow?.stageOnly ?? false,
     planStatus: plan?.status ?? workflow?.planStatus ?? null,
     targetBranch: schedule?.targetBranch ?? null,
@@ -198,14 +198,14 @@ const boardSnapshot =
     const agents = valueOf(reads.agents);
     if (agents === undefined) return Option.none();
     const board = valueOf(reads.board);
-    const kanban = valueOf(reads.kanban);
+    const runningBoard = valueOf(reads.runningBoard);
     const decisions = valueOf(reads.decisions);
     const approvals = valueOf(reads.approvals);
     const ofWiki = valueOf(reads.wiki);
     const ofQuestions = valueOf(reads.questions);
     const ofBriefing = valueOf(reads.briefing);
     const goalInstanceId =
-      kanban?.goalInstanceId ??
+      runningBoard?.goalInstanceId ??
       ofWiki?.goalInstanceId ??
       ofQuestions?.goalInstanceId ??
       ofBriefing?.goalInstanceId ??
@@ -218,7 +218,7 @@ const boardSnapshot =
       sessionId,
       goalInstanceId,
       agents: goalAgents.map((agent) => toBoardAgent(agent, board?.cards)),
-      ...(board && { board: goalBoard(board, kanban, valueOf(reads.workflow)) }),
+      ...(board && { board: goalBoard(board, runningBoard, valueOf(reads.workflow)) }),
       ...(decisions && { decisions }),
       ...(approvals && {
         approvals: approvals.filter(({ subagentId }) => agentIds.has(subagentId)),

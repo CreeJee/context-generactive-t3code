@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
   ContextAgentDomainQuestion,
-  ContextAgentGoalQuestions,
+  ContextAgentDomainQuestions,
 } from "@t3tools/contracts/contextAgentBoard";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -149,7 +149,7 @@ function QuestionRow(props: GoalBoardAccess & { readonly question: ContextAgentD
 
 /** Numbered self-contained domain questions with role copy bundles and 4-A answer inputs. */
 export function QuestionsSection(
-  props: GoalBoardAccess & { readonly questions: ContextAgentGoalQuestions },
+  props: GoalBoardAccess & { readonly questions: ContextAgentDomainQuestions },
 ) {
   const { questions } = props;
   const gt = useGT();

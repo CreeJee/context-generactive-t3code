@@ -41,7 +41,7 @@ const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
   provider_unavailable: "The context-agent app cannot use this provider right now.",
   model_unavailable: "The context-agent app does not list this model with that effort.",
   model_list_failed: "The context-agent app could not read the provider's models.",
-  invalid_kanban_settings:
+  invalid_board_settings:
     "The context-agent app did not take this value. It runs 1 to 32 cards at once, and a branch name uses only letters, digits and . _ / -.",
   role_model_unavailable:
     "The context-agent app cannot run this model. Check that its provider is signed in and that the model and effort are right.",
@@ -57,7 +57,7 @@ const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
   storage_failed: "The context-agent app could not save the setting. Try again in a moment.",
   schedule_storage_failed:
     "The context-agent app could not save the setting. Try again in a moment.",
-  kanban_storage_failed: "The context-agent app could not save the setting. Try again in a moment.",
+  board_storage_failed: "The context-agent app could not save the setting. Try again in a moment.",
   kagi_key_required: "Register a Kagi API key first.",
 };
 

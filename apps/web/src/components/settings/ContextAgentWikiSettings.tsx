@@ -18,13 +18,13 @@ import {
   type WikiView,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import type {
-  ContextAgentQuestionSuggestedGoal,
+  ContextAgentDomainQuestionSuggestedGoal,
   ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import {
   type ContextAgentAppSettings,
   type ContextAgentChallengedProvenance,
-  type ContextAgentProjectQuestion,
+  type ContextAgentProjectDomainQuestion,
   ContextAgentProjectWikiResult,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -99,8 +99,8 @@ function ProvenanceLine(props: {
   );
 }
 
-function ProjectQuestionCard(props: {
-  readonly entry: ContextAgentProjectQuestion;
+function ProjectDomainQuestionCard(props: {
+  readonly entry: ContextAgentProjectDomainQuestion;
   readonly highlighted: boolean;
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
@@ -110,7 +110,7 @@ function ProjectQuestionCard(props: {
   const gt = useGT();
   const m = useMessages();
   const { environmentId, instanceId } = props;
-  const sendAnswer = useAtomCommand(contextAgentSettingsEnvironment.answerProjectQuestion, {
+  const sendAnswer = useAtomCommand(contextAgentSettingsEnvironment.answerProjectDomainQuestion, {
     reportFailure: false,
   });
   const { question } = props.entry;
@@ -121,7 +121,9 @@ function ProjectQuestionCard(props: {
   const [note, setNote] = useState(question.answer?.note ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [suggestedFollowUp, setSuggestedFollowUp] =
-    useState<ContextAgentQuestionSuggestedGoal | null>(question.answer?.suggestedGoal ?? null);
+    useState<ContextAgentDomainQuestionSuggestedGoal | null>(
+      question.answer?.suggestedGoal ?? null,
+    );
 
   const resolution = question.answer?.resolution ?? null;
   const badgeVariant: "warning" | "error" | "success" | "secondary" =
@@ -507,7 +509,7 @@ function ProjectWiki(props: {
                     </p>
                   ) : (
                     content.questions.map((entry) => (
-                      <ProjectQuestionCard
+                      <ProjectDomainQuestionCard
                         key={`${entry.goalInstanceId}-${entry.question.questionId}`}
                         entry={entry}
                         highlighted={view.highlightedQuestion === entry.question.questionId}

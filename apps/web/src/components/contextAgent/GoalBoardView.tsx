@@ -27,7 +27,7 @@ import type {
   ContextAgentBoardCard,
   ContextAgentBoardExpectedResult,
   ContextAgentCardStatus,
-  ContextAgentDecision,
+  ContextAgentDeveloperDecision,
   ContextAgentGoalBoard,
   ContextAgentExpectedResultState,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -98,7 +98,7 @@ const NOTICE_ICONS = {
 interface BoardContext extends GoalBoardAccess {
   readonly board: ContextAgentGoalBoard;
   readonly agents: ReadonlyArray<ContextAgentBoardAgent>;
-  readonly decisions: ReadonlyArray<ContextAgentDecision>;
+  readonly decisions: ReadonlyArray<ContextAgentDeveloperDecision>;
 }
 
 function PanelMessage({ children }: { readonly children: ReactNode }) {

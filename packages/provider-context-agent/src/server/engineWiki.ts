@@ -4,12 +4,12 @@
  * @module provider-context-agent/server/engineWiki
  */
 import {
-  ContextAgentAssumption,
+  ContextAgentAgentAssumption,
   ContextAgentDomainQuestion,
-  ContextAgentQuestionAnswer,
-  ContextAgentQuestionBundle,
-  ContextAgentQuestionChoice,
-  ContextAgentQuestionSuggestedGoal,
+  ContextAgentDomainQuestionAnswer,
+  ContextAgentDomainQuestionBundle,
+  ContextAgentDomainQuestionChoice,
+  ContextAgentDomainQuestionSuggestedGoal,
   ContextAgentWikiAdr,
   ContextAgentWikiConflict,
   ContextAgentWikiDomainPage,
@@ -181,7 +181,7 @@ export const EngineWikiChanges = Schema.Struct({
 export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 
 export const EngineSuggestedGoal = Schema.Struct({
-  ...ContextAgentQuestionSuggestedGoal.fields,
+  ...ContextAgentDomainQuestionSuggestedGoal.fields,
   statement: CutText(1_500),
   rationale: NoteText,
 });
@@ -193,7 +193,7 @@ export const EngineDomainQuestion = Schema.Struct({
   context: NoteText,
   choices: Schema.Array(
     Schema.Struct({
-      ...ContextAgentQuestionChoice.fields,
+      ...ContextAgentDomainQuestionChoice.fields,
       label: TitleText,
       experience: NoteText,
       buildCost: NoteText,
@@ -202,21 +202,21 @@ export const EngineDomainQuestion = Schema.Struct({
   defaultRationale: NoteText,
   answer: Schema.NullOr(
     Schema.Struct({
-      ...ContextAgentQuestionAnswer.fields,
+      ...ContextAgentDomainQuestionAnswer.fields,
       note: AbsentAsNull(NoteText),
       suggestedGoal: AbsentAsNull(EngineSuggestedGoal),
     }),
   ),
 });
 
-export const EngineQuestionBundle = Schema.Struct({
-  ...ContextAgentQuestionBundle.fields,
+export const EngineDomainQuestionBundle = Schema.Struct({
+  ...ContextAgentDomainQuestionBundle.fields,
   recipientRole: TitleText,
   copyText: MarkdownText,
 });
 
-export const EngineAssumption = Schema.Struct({
-  ...ContextAgentAssumption.fields,
+export const EngineAgentAssumption = Schema.Struct({
+  ...ContextAgentAgentAssumption.fields,
   summary: NoteText,
   rationale: NoteText,
 });

@@ -1,7 +1,7 @@
 import {
   type ContextAgentBoardAgent,
   type ContextAgentBoardCard,
-  ContextAgentDecisionQuestion,
+  ContextAgentDeveloperDecisionQuestion,
   type ContextAgentGoalBoard,
 } from "@t3tools/contracts/contextAgentBoard";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -151,7 +151,9 @@ it("counts decisions, cards waiting for approval and agents' tool calls as waiti
           cardId: "c2",
           factsSeq: 1,
           factsChanged: false,
-          question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 2 }),
+          question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({
+            attempts: 2,
+          }),
           choices: ["requeue", "stop"],
           askedAt: "2026-12-06T10:00:00.000Z",
         },
@@ -223,7 +225,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
   ).toBe(0);
   expect(
     decisionTitle(
-      ContextAgentDecisionQuestion.cases.SpecVerificationRejected.make({
+      ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
         verification: "interface",
         rejections: 2,
         specSummary: "Parser API",
@@ -235,7 +237,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
   ).toBe("The blind interface verification rejected the Goal branch twice.");
   expect(
     decisionTitle(
-      ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+      ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
         targetBranch: "main",
         protectedBranch: false,
         pullRequestAvailable: false,

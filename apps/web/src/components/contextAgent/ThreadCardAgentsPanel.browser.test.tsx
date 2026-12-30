@@ -9,7 +9,7 @@ import {
   ContextAgentCommand,
   ContextAgentCommandError,
   ContextAgentCommandResult,
-  ContextAgentDecisionQuestion,
+  ContextAgentDeveloperDecisionQuestion,
 } from "@t3tools/contracts/contextAgentBoard";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -103,7 +103,7 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
       const results = ContextAgentCommandResult.cases;
       const result: ContextAgentCommandResult = ContextAgentCommand.match(value.input.command, {
         SendCardAgentMessage: () => results.CardAgentMessageSent.make({ delivery: "queued" }),
-        AnswerDecision: () => results.DecisionAnswered.make({}),
+        AnswerDeveloperDecision: () => results.DeveloperDecisionAnswered.make({}),
         ApproveCard: () => results.CardApproved.make({}),
         CancelCard: () => results.CardCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
@@ -503,7 +503,7 @@ function withWaits() {
         cardId: "c2",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
+        question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({ attempts: 3 }),
         choices: ["requeue", "stop"],
         askedAt: "2026-12-06T10:10:00.000Z",
       },
@@ -513,7 +513,7 @@ function withWaits() {
         cardId: "goal-merge",
         factsSeq: 2,
         factsChanged: true,
-        question: ContextAgentDecisionQuestion.cases.ProtectedBranchMerge.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.ProtectedBranchMerge.make({
           targetBranch: "main",
           pullRequestAvailable: true,
         }),
@@ -562,7 +562,7 @@ it("answers a card's decision on its row and asks again when the facts changed",
   expect(state.commands).toEqual(
     (["requeue", "stop"] as const).map((choice) => ({
       threadId,
-      command: ContextAgentCommand.cases.AnswerDecision.make({
+      command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
         requestId: "r-c2",
         goalInstanceId: "goal-1",
         cardId: "c2",
@@ -581,7 +581,7 @@ it("answers a card's decision on its row and asks again when the facts changed",
   await expect.element(merge.getByText("The facts changed since it first asked.")).toBeVisible();
   await merge.getByRole("button", { name: "Open a pull request" }).click();
   const answered = (state.commands.at(-1) as { readonly command: unknown } | undefined)?.command;
-  expect(ContextAgentCommand.guards.AnswerDecision(answered)).toBe(true);
+  expect(ContextAgentCommand.guards.AnswerDeveloperDecision(answered)).toBe(true);
   expect(answered).toMatchObject({ requestId: "r-merge", factsSeq: 2, choice: "create_pr" });
 });
 
@@ -656,7 +656,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
         cardId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.SpecVerificationRejected.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
           verification: "interface",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
@@ -672,7 +672,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
         cardId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDecisionQuestion.cases.PreReleaseReview.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
           targetBranch: "main",
           protectedBranch: false,
           pullRequestAvailable: false,
@@ -852,7 +852,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
   await expect.element(releaseDecision.getByText("UTF-8 input only")).toBeVisible();
   await releaseDecision.getByRole("button", { name: "Send back for rework" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.AnswerDecision.make({
+    ContextAgentCommand.cases.AnswerDeveloperDecision.make({
       requestId: "r-release",
       goalInstanceId: "goal-1",
       cardId: "@goal",

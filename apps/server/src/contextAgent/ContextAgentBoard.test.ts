@@ -198,7 +198,7 @@ it.live("reads a decision again when its answer was refused for older facts", ()
       const refused = yield* Effect.flip(
         board.command({
           threadId,
-          command: ContextAgentCommand.cases.AnswerDecision.make({
+          command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
             requestId: "r1",
             goalInstanceId: "goal-1",
             cardId: "c1",
@@ -248,16 +248,16 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
             answeredAt: "2026-12-06T12:00:00.000Z",
           });
         }
-        if (path === "/kanban" && (raw?.type === "Hold" || raw?.type === "Release")) {
+        if (path === "/running-board" && (raw?.type === "Hold" || raw?.type === "Release")) {
           return answer({ type: "Applied", state: {} });
         }
-        if (path === "/kanban" && raw?.type === "RerunUnjudgedVerifications") {
+        if (path === "/running-board" && raw?.type === "RerunUnjudgedVerifications") {
           return answer({ rerun: true });
         }
         if (path === "" && raw?.type === "Move") {
           return answer({ phase: "running", plan: { status: "executing" } });
         }
-        if (path === "/kanban" && raw === null) {
+        if (path === "/running-board" && raw === null) {
           return answer({ active: true, goalInstanceId: "goal-1", cards: [] });
         }
         return answer({ error: "not_found" }, 404);
@@ -345,11 +345,11 @@ it.effect("carries out wiki lock/reopen and domain question answer commands", ()
         { path: "/wiki", body: { type: "ApproveOverlay" } },
         { path: "/wiki", body: { type: "ReopenOverlay" } },
         { path: "/questions/q1", body: { choiceId: "c1", note: "Ship before beta" } },
-        { path: "/kanban", body: { type: "Hold", cardId: "c1" } },
-        { path: "/kanban", body: { type: "Release", cardId: "c1" } },
+        { path: "/running-board", body: { type: "Hold", cardId: "c1" } },
+        { path: "/running-board", body: { type: "Release", cardId: "c1" } },
         { path: "", body: { type: "Move", move: "run" } },
-        { path: "/kanban", body: null },
-        { path: "/kanban", body: { type: "RerunUnjudgedVerifications" } },
+        { path: "/running-board", body: null },
+        { path: "/running-board", body: { type: "RerunUnjudgedVerifications" } },
       ]);
     }).pipe(Effect.provide(boardLayer));
   }),

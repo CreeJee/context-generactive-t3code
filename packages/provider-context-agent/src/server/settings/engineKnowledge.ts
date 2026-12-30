@@ -5,8 +5,8 @@
  * @module provider-context-agent/server/settings/engineKnowledge
  */
 import {
-  type ContextAgentAnswerProjectQuestionInput,
-  ContextAgentAnswerProjectQuestionResult,
+  type ContextAgentAnswerProjectDomainQuestionInput,
+  ContextAgentAnswerProjectDomainQuestionResult,
   type ContextAgentAppSettingsError,
   ContextAgentChallengedProvenance,
   type ContextAgentEditProjectVocabularyInput,
@@ -18,14 +18,14 @@ import {
   ContextAgentMemoryExcerpt,
   ContextAgentMemorySearchItem,
   ContextAgentMemoryTraceNode,
-  ContextAgentProjectAssumption,
+  ContextAgentProjectAgentAssumption,
   ContextAgentProjectKnowledgeJobCommand,
   ContextAgentProjectKnowledgeJobsData,
   ContextAgentProjectKnowledgeJobsResult,
   ContextAgentProjectMemoryData,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectOverlaySummary,
-  ContextAgentProjectQuestion,
+  ContextAgentProjectDomainQuestion,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
@@ -53,11 +53,11 @@ import { engineUnionOf } from "../engineUnion.ts";
 import {
   BodyText,
   EngineAdr,
-  EngineAssumption,
+  EngineAgentAssumption,
   EngineDomainPage,
   EngineDomainQuestion,
   EngineKnowledgeArticle,
-  EngineQuestionBundle,
+  EngineDomainQuestionBundle,
   EngineSuggestedGoal,
   EngineWikiConflict,
   MarkdownText,
@@ -104,7 +104,7 @@ const EngineProjectWiki = Schema.Struct({
   ),
   questions: ReadableItems(
     Schema.Struct({
-      ...ContextAgentProjectQuestion.fields,
+      ...ContextAgentProjectDomainQuestion.fields,
       sessionTitle: Schema.NullOr(TitleText),
       question: EngineDomainQuestion,
     }),
@@ -112,13 +112,13 @@ const EngineProjectWiki = Schema.Struct({
   ),
   assumptions: ReadableItems(
     Schema.Struct({
-      ...ContextAgentProjectAssumption.fields,
+      ...ContextAgentProjectAgentAssumption.fields,
       sessionTitle: Schema.NullOr(TitleText),
-      assumption: EngineAssumption,
+      assumption: EngineAgentAssumption,
     }),
     120,
   ),
-  openBundles: ReadableItems(EngineQuestionBundle, 20),
+  openBundles: ReadableItems(EngineDomainQuestionBundle, 20),
   openAllCopyText: MarkdownText,
   markdownFiles: Schema.Record(Schema.String, MarkdownText),
 });
@@ -309,17 +309,21 @@ export const readMemoryEvidence = Effect.fn("EngineKnowledge.readMemoryEvidence"
 });
 
 /** An app without cards to reconcile, or a next Goal to suggest, leaves them out. */
-const EngineQuestionAnswerResult = Schema.Struct({
-  ...ContextAgentAnswerProjectQuestionResult.fields,
+const EngineDomainQuestionAnswerResult = Schema.Struct({
+  ...ContextAgentAnswerProjectDomainQuestionResult.fields,
   reconcilingCardIds: AbsentAsEmpty(Schema.Array(Schema.String)),
   suggestedGoal: AbsentAsNull(EngineSuggestedGoal),
 }).pipe(Schema.encodeKeys({ reconcilingCardIds: "reconciledCardIds" }));
 
-export const answerProjectQuestion = (
+export const answerProjectDomainQuestion = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
-  { sessionId, questionId, ...answer }: Omit<ContextAgentAnswerProjectQuestionInput, "instanceId">,
-): Effect.Effect<ContextAgentAnswerProjectQuestionResult, ContextAgentAppSettingsError> =>
+  {
+    sessionId,
+    questionId,
+    ...answer
+  }: Omit<ContextAgentAnswerProjectDomainQuestionInput, "instanceId">,
+): Effect.Effect<ContextAgentAnswerProjectDomainQuestionResult, ContextAgentAppSettingsError> =>
   Effect.flatMap(
     postAppSettingAnswer(
       httpClient,
@@ -327,7 +331,7 @@ export const answerProjectQuestion = (
       `/api/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}`,
       answer,
     ),
-    readAppSettingAnswer(EngineQuestionAnswerResult),
+    readAppSettingAnswer(EngineDomainQuestionAnswerResult),
   );
 
 /** The app's names for why one of its jobs over memory stopped short. */

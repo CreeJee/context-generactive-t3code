@@ -408,7 +408,7 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
     "",
     `- File: ${report.evidenceFilePath}`,
     `- Engine project / session: \`${report.projectId}\` / \`${report.sessionId}\` (ref \`${session.ref}\`, ${session.runCount} runs)`,
-    `- Engine environment: release ${environment.release}, ${environment.platform}, ${environment.runtime}, provider ${environment.provider ?? "unknown"}${environment.model === null ? "" : ` / ${environment.model}`}, kanban concurrency ${environment.kanbanConcurrency === null ? "default" : String(environment.kanbanConcurrency)}`,
+    `- Engine environment: release ${environment.release}, ${environment.platform}, ${environment.runtime}, provider ${environment.provider ?? "unknown"}${environment.model === null ? "" : ` / ${environment.model}`}, card concurrency ${environment.cardConcurrency === null ? "default" : String(environment.cardConcurrency)}`,
   ];
   if (defects.items.length > 0) {
     lines.push("", "### Recent defects");
@@ -435,7 +435,7 @@ const contextAgentReportSection = (report: TriageContextAgentReport) => {
     }
   }
   if (failingBoards.length > 0) {
-    lines.push("", "### Kanban boards");
+    lines.push("", "### Goal boards");
     for (const board of failingBoards) {
       lines.push(
         `- Board \`${board.ref}\`: status \`${board.status}\`, health \`${board.health}\``,

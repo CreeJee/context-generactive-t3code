@@ -7,10 +7,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
-  ContextAgentAssumption,
-  ContextAgentQuestionBundle,
-  ContextAgentQuestionResolution,
-  ContextAgentQuestionSuggestedGoal,
+  ContextAgentAgentAssumption,
+  ContextAgentDomainQuestionBundle,
+  ContextAgentDomainQuestionResolution,
+  ContextAgentDomainQuestionSuggestedGoal,
   ContextAgentDomainQuestion,
   ContextAgentWikiAdr,
   ContextAgentWikiConflict,
@@ -32,7 +32,7 @@ export const CONTEXT_AGENT_SETTINGS_WS_METHODS = {
   readProjectWiki: "contextAgent.readProjectWiki",
   searchProjectMemory: "contextAgent.searchProjectMemory",
   readMemoryEvidence: "contextAgent.readMemoryEvidence",
-  answerProjectQuestion: "contextAgent.answerProjectQuestion",
+  answerProjectDomainQuestion: "contextAgent.answerProjectDomainQuestion",
   readProjectKnowledgeJobs: "contextAgent.readProjectKnowledgeJobs",
   runProjectKnowledgeJob: "contextAgent.runProjectKnowledgeJob",
   editProjectVocabulary: "contextAgent.editProjectVocabulary",
@@ -790,7 +790,7 @@ export const ContextAgentProjectOverlaySummary = Schema.Struct({
 });
 export type ContextAgentProjectOverlaySummary = typeof ContextAgentProjectOverlaySummary.Type;
 
-export const ContextAgentProjectQuestion = Schema.Struct({
+export const ContextAgentProjectDomainQuestion = Schema.Struct({
   goalInstanceId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
@@ -798,15 +798,15 @@ export const ContextAgentProjectQuestion = Schema.Struct({
   savedAt: Schema.String,
   question: ContextAgentDomainQuestion,
 });
-export type ContextAgentProjectQuestion = typeof ContextAgentProjectQuestion.Type;
+export type ContextAgentProjectDomainQuestion = typeof ContextAgentProjectDomainQuestion.Type;
 
-export const ContextAgentProjectAssumption = Schema.Struct({
+export const ContextAgentProjectAgentAssumption = Schema.Struct({
   goalInstanceId: Schema.String,
   sessionId: Schema.NullOr(Schema.String),
   sessionTitle: Schema.NullOr(Schema.String),
-  assumption: ContextAgentAssumption,
+  assumption: ContextAgentAgentAssumption,
 });
-export type ContextAgentProjectAssumption = typeof ContextAgentProjectAssumption.Type;
+export type ContextAgentProjectAgentAssumption = typeof ContextAgentProjectAgentAssumption.Type;
 
 /** One word or phrase of a project's vocabulary; an entry with an English name lives in the wiki. */
 export const ContextAgentVocabularyEntry = Schema.Struct({
@@ -828,9 +828,9 @@ export const ContextAgentProjectWikiData = Schema.Struct({
   conflicts: Schema.Array(ContextAgentWikiConflict),
   overlays: Schema.Array(ContextAgentProjectOverlaySummary),
   challengedProvenance: Schema.Array(ContextAgentChallengedProvenance),
-  questions: Schema.Array(ContextAgentProjectQuestion),
-  assumptions: Schema.Array(ContextAgentProjectAssumption),
-  openBundles: Schema.Array(ContextAgentQuestionBundle),
+  questions: Schema.Array(ContextAgentProjectDomainQuestion),
+  assumptions: Schema.Array(ContextAgentProjectAgentAssumption),
+  openBundles: Schema.Array(ContextAgentDomainQuestionBundle),
   openAllCopyText: Schema.String,
   markdownFiles: Schema.Record(Schema.String, Schema.String),
 });
@@ -1080,7 +1080,7 @@ export type ContextAgentRunProjectKnowledgeJobInput =
  * is another by now.
  */
 export const ContextAgentProjectVocabularyCommand = Schema.TaggedUnion({
-  Put: {
+  Save: {
     ...ContextAgentVocabularyEntry.fields,
     replaces: Schema.optionalKey(Schema.String),
     asRead: Schema.optionalKey(ContextAgentVocabularyEntry),
@@ -1196,20 +1196,20 @@ export const ContextAgentReadMemoryEvidenceInput = Schema.Struct({
 });
 export type ContextAgentReadMemoryEvidenceInput = typeof ContextAgentReadMemoryEvidenceInput.Type;
 
-export const ContextAgentAnswerProjectQuestionInput = Schema.Struct({
+export const ContextAgentAnswerProjectDomainQuestionInput = Schema.Struct({
   instanceId: ProviderInstanceId,
   sessionId: Schema.String,
   questionId: Schema.String,
   choiceId: Schema.String,
   note: Schema.optionalKey(Schema.String),
 });
-export type ContextAgentAnswerProjectQuestionInput =
-  typeof ContextAgentAnswerProjectQuestionInput.Type;
+export type ContextAgentAnswerProjectDomainQuestionInput =
+  typeof ContextAgentAnswerProjectDomainQuestionInput.Type;
 
-export const ContextAgentAnswerProjectQuestionResult = Schema.Struct({
-  resolution: ContextAgentQuestionResolution,
+export const ContextAgentAnswerProjectDomainQuestionResult = Schema.Struct({
+  resolution: ContextAgentDomainQuestionResolution,
   reconcilingCardIds: Schema.Array(Schema.String),
-  suggestedGoal: Schema.NullOr(ContextAgentQuestionSuggestedGoal),
+  suggestedGoal: Schema.NullOr(ContextAgentDomainQuestionSuggestedGoal),
 });
-export type ContextAgentAnswerProjectQuestionResult =
-  typeof ContextAgentAnswerProjectQuestionResult.Type;
+export type ContextAgentAnswerProjectDomainQuestionResult =
+  typeof ContextAgentAnswerProjectDomainQuestionResult.Type;

@@ -15,7 +15,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
-  answerProjectQuestion,
+  answerProjectDomainQuestion,
   editProjectVocabulary,
   readMemoryEvidence,
   readProjectKnowledgeJobs,
@@ -189,10 +189,10 @@ describe("context-agent project wiki & knowledge base", () => {
       };
       const asRead = { ...order, koreanName: "구매" };
       const { client, sent } = mockApp(200, [order]);
-      const { Put, Remove } = ContextAgentProjectVocabularyCommand.cases;
+      const { Save, Remove } = ContextAgentProjectVocabularyCommand.cases;
       const result = yield* editProjectVocabulary(client, APP_URL, {
         projectId: "proj-1",
-        command: Put.make({ ...order, replaces: "구매", asRead }),
+        command: Save.make({ ...order, replaces: "구매", asRead }),
       });
       yield* editProjectVocabulary(client, APP_URL, {
         projectId: "proj-1",
@@ -203,7 +203,7 @@ describe("context-agent project wiki & knowledge base", () => {
       assert.deepEqual(
         sent.map(({ body }) => JSON.parse(body)),
         [
-          { type: "put", ...order, replaces: "구매", asRead },
+          { type: "save", ...order, replaces: "구매", asRead },
           { type: "remove", koreanName: "주문", asRead: order },
         ],
       );
@@ -222,7 +222,7 @@ describe("context-agent project wiki & knowledge base", () => {
         },
         answeredAt: "2026-12-19T00:00:00.000Z",
       });
-      const result = yield* answerProjectQuestion(client, APP_URL, {
+      const result = yield* answerProjectDomainQuestion(client, APP_URL, {
         sessionId: "sess-1",
         questionId: "q-1",
         choiceId: "later",

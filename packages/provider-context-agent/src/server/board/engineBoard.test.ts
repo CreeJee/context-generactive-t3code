@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   ContextAgentCommand,
-  ContextAgentDecisionQuestion,
+  ContextAgentDeveloperDecisionQuestion,
   ContextAgentReadError,
 } from "@t3tools/contracts/contextAgentBoard";
 import * as Effect from "effect/Effect";
@@ -11,10 +11,10 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { EngineRead } from "../engineSession.ts";
 import {
-  answerDecision,
+  answerDeveloperDecision,
   answerToolApproval,
-  changeKanban,
-  EngineKanbanCommand,
+  changeRunningBoard,
+  EngineRunningBoardCommand,
   sendAgentMessage,
   startGoalBoard,
 } from "./boardCommands.ts";
@@ -22,7 +22,7 @@ import {
   readBoard,
   readCardDetails,
   readDecisions,
-  readKanban,
+  readRunningBoard,
   readSessionWorkflow,
   readToolApprovals,
 } from "./engineBoard.ts";
@@ -85,7 +85,7 @@ describe("context-agent agent messages", () => {
       assert.strictEqual(yield* reasonOf(409, "agent_finished"), "agent_finished");
       assert.strictEqual(yield* reasonOf(404, "subagent_not_found"), "agent_not_found");
       assert.strictEqual(yield* reasonOf(400, "empty_message"), "empty_message");
-      assert.strictEqual(yield* reasonOf(500, "kanban_storage_failed"), "refused");
+      assert.strictEqual(yield* reasonOf(500, "board_storage_failed"), "refused");
       const down = HttpClient.make(() => Effect.die("connection refused"));
       assert.strictEqual((yield* Effect.flip(send(down))).reason, "unreachable");
     }),
@@ -116,7 +116,7 @@ describe("context-agent card details", () => {
       const card = yield* details(
         reads({
           board: [200, recordedBoard],
-          "kanban/cards/s6/folder": [200, s6Folder],
+          "board/cards/s6/folder": [200, s6Folder],
         }),
         "s6",
       );
@@ -127,7 +127,7 @@ describe("context-agent card details", () => {
 
       // A finished card has no folder left.
       const done = yield* details(
-        reads({ board: [200, recordedBoard], "kanban/cards/s0/folder": [200, null] }),
+        reads({ board: [200, recordedBoard], "board/cards/s0/folder": [200, null] }),
         "s0",
       );
       assert.isNull(done?.folder);
@@ -136,11 +136,11 @@ describe("context-agent card details", () => {
 
   it.effect("answers null for a card or conversation the app does not have", () =>
     Effect.gen(function* () {
-      const app = reads({ board: [200, recordedBoard], "kanban/cards/gone/folder": [200, null] });
+      const app = reads({ board: [200, recordedBoard], "board/cards/gone/folder": [200, null] });
       assert.isNull(yield* details(app, "gone"));
       const forgotten = reads({
         board: [404, { error: "session_not_found" }],
-        "kanban/cards/s6/folder": [404, { error: "session_not_found" }],
+        "board/cards/s6/folder": [404, { error: "session_not_found" }],
       });
       assert.isNull(yield* details(forgotten, "s6"));
     }),
@@ -150,7 +150,7 @@ describe("context-agent card details", () => {
     Effect.gen(function* () {
       const failing = reads({
         board: [200, recordedBoard],
-        "kanban/cards/s6/folder": [500, { error: "kanban_storage_failed" }],
+        "board/cards/s6/folder": [500, { error: "board_storage_failed" }],
       });
       const failure = yield* Effect.flip(details(failing, "s6"));
       assert.instanceOf(failure, ContextAgentReadError);
@@ -164,11 +164,11 @@ describe("context-agent decisions and approvals", () => {
   it.effect("answers a decision with the request's Goal, card and facts", () =>
     Effect.gen(function* () {
       const answered = app(200, { requestId: "r/1", state: { type: "Answered" } });
-      yield* answerDecision(
+      yield* answerDeveloperDecision(
         answered.client,
         "http://engine.test/",
         "session 1",
-        ContextAgentCommand.cases.AnswerDecision.make({
+        ContextAgentCommand.cases.AnswerDeveloperDecision.make({
           requestId: "r/1",
           goalInstanceId: "goal-1",
           cardId: "s6",
@@ -197,11 +197,11 @@ describe("context-agent decisions and approvals", () => {
       const reasonOf = (status: number, error: string) =>
         Effect.map(
           Effect.flip(
-            answerDecision(
+            answerDeveloperDecision(
               app(status, { error }).client,
               "http://engine.test",
               "session 1",
-              ContextAgentCommand.cases.AnswerDecision.make({
+              ContextAgentCommand.cases.AnswerDeveloperDecision.make({
                 requestId: "r1",
                 goalInstanceId: "goal-1",
                 cardId: "s6",
@@ -222,56 +222,56 @@ describe("context-agent decisions and approvals", () => {
     }),
   );
 
-  it.effect("approves and cancels a card and restarts the loop through the kanban", () =>
+  it.effect("approves and cancels a card and restarts the loop through the running board", () =>
     Effect.gen(function* () {
       const approved = app(200, { type: "Applied", state: {} });
       assert.strictEqual(
-        yield* changeKanban(
+        yield* changeRunningBoard(
           approved.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.Approve.make({ cardId: "c9" }),
+          EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
         ),
         "applied",
       );
       // A running card's cancel waits for the Goal's planner.
       const requested = app(202, { type: "Requested", request: { id: 3 } });
       assert.strictEqual(
-        yield* changeKanban(
+        yield* changeRunningBoard(
           requested.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.Cancel.make({ cardId: "c9" }),
+          EngineRunningBoardCommand.cases.Cancel.make({ cardId: "c9" }),
         ),
         "requested",
       );
       const restarted = app(200, { restarted: true });
       assert.strictEqual(
-        yield* changeKanban(
+        yield* changeRunningBoard(
           restarted.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.RestartLoop.make({}),
+          EngineRunningBoardCommand.cases.RestartLoop.make({}),
         ),
         "applied",
       );
       const held = app(200, { type: "Applied", state: {} });
       assert.strictEqual(
-        yield* changeKanban(
+        yield* changeRunningBoard(
           held.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.Hold.make({ cardId: "c9" }),
+          EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
         ),
         "applied",
       );
       const released = app(200, { type: "Applied", state: {} });
       assert.strictEqual(
-        yield* changeKanban(
+        yield* changeRunningBoard(
           released.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.Release.make({ cardId: "c9" }),
+          EngineRunningBoardCommand.cases.Release.make({ cardId: "c9" }),
         ),
         "applied",
       );
@@ -284,30 +284,46 @@ describe("context-agent decisions and approvals", () => {
           ...released.asked,
         ],
         [
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Approve", cardId: "c9" } },
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Cancel", cardId: "c9" } },
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "RestartLoop" } },
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Hold", cardId: "c9" } },
-          { method: "POST", url: `${SESSION_URL}/kanban`, body: { type: "Release", cardId: "c9" } },
+          {
+            method: "POST",
+            url: `${SESSION_URL}/running-board`,
+            body: { type: "Approve", cardId: "c9" },
+          },
+          {
+            method: "POST",
+            url: `${SESSION_URL}/running-board`,
+            body: { type: "Cancel", cardId: "c9" },
+          },
+          { method: "POST", url: `${SESSION_URL}/running-board`, body: { type: "RestartLoop" } },
+          {
+            method: "POST",
+            url: `${SESSION_URL}/running-board`,
+            body: { type: "Hold", cardId: "c9" },
+          },
+          {
+            method: "POST",
+            url: `${SESSION_URL}/running-board`,
+            body: { type: "Release", cardId: "c9" },
+          },
         ],
       );
       const gone = app(409, { error: "card_not_pending" });
       const refused = yield* Effect.flip(
-        changeKanban(
+        changeRunningBoard(
           gone.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.Approve.make({ cardId: "c9" }),
+          EngineRunningBoardCommand.cases.Approve.make({ cardId: "c9" }),
         ),
       );
       assert.strictEqual(refused.reason, "not_waiting");
       const alreadyHeld = app(409, { error: "card_held" });
       const holdRefused = yield* Effect.flip(
-        changeKanban(
+        changeRunningBoard(
           alreadyHeld.client,
           "http://engine.test",
           "session 1",
-          EngineKanbanCommand.cases.Hold.make({ cardId: "c9" }),
+          EngineRunningBoardCommand.cases.Hold.make({ cardId: "c9" }),
         ),
       );
       assert.strictEqual(holdRefused.reason, "not_waiting");
@@ -341,7 +357,7 @@ describe("context-agent decisions and approvals", () => {
             pendingChanges: [],
           },
         ],
-        kanban: [
+        "running-board": [
           200,
           {
             active: true,
@@ -374,11 +390,11 @@ describe("context-agent decisions and approvals", () => {
       if (EngineRead.$is("read")(board)) {
         assert.strictEqual(board.value.plan?.status, "ready");
       }
-      const kanban = yield* readKanban(client, "http://engine.test", "session-1");
-      assert.isTrue(EngineRead.$is("read")(kanban));
-      if (EngineRead.$is("read")(kanban)) {
-        assert.isTrue(kanban.value.allHeld);
-        assert.strictEqual(kanban.value.cards[0]?.commitSha, "fedcba9876543210");
+      const runningBoard = yield* readRunningBoard(client, "http://engine.test", "session-1");
+      assert.isTrue(EngineRead.$is("read")(runningBoard));
+      if (EngineRead.$is("read")(runningBoard)) {
+        assert.isTrue(runningBoard.value.allHeld);
+        assert.strictEqual(runningBoard.value.cards[0]?.commitSha, "fedcba9876543210");
       }
       const workflow = yield* readSessionWorkflow(client, "http://engine.test", "session-1");
       assert.deepEqual(
@@ -393,14 +409,17 @@ describe("context-agent decisions and approvals", () => {
       );
 
       /** The app approves the Plan alike whether its board then runs or could not start. */
-      const startWith = (kanban: readonly [number, unknown]) =>
+      const startWith = (runningBoard: readonly [number, unknown]) =>
         startGoalBoard(
-          reads({ "": [200, { phase: "running", plan: { status: "executing" } }], kanban }),
+          reads({
+            "": [200, { phase: "running", plan: { status: "executing" } }],
+            "running-board": runningBoard,
+          }),
           "http://engine.test",
           "session-1",
         );
       yield* startWith([200, { active: true, goalInstanceId: "g1", cards: [] }]);
-      yield* startWith([500, { error: "kanban_storage_failed" }]);
+      yield* startWith([500, { error: "board_storage_failed" }]);
       const notStarted = yield* Effect.flip(startWith([200, { active: false }]));
       assert.strictEqual(notStarted.reason, "refused");
       const notReady = yield* Effect.flip(
@@ -500,7 +519,9 @@ describe("context-agent decisions and approvals", () => {
               cardId: "s6",
               factsSeq: 1,
               factsChanged: false,
-              question: ContextAgentDecisionQuestion.cases.RetryExhausted.make({ attempts: 8 }),
+              question: ContextAgentDeveloperDecisionQuestion.cases.RetryExhausted.make({
+                attempts: 8,
+              }),
               choices: ["requeue", "stop"],
               askedAt: "2026-12-06T06:39:44.553Z",
             },
@@ -510,7 +531,7 @@ describe("context-agent decisions and approvals", () => {
               cardId: "goal",
               factsSeq: 1,
               factsChanged: false,
-              question: ContextAgentDecisionQuestion.cases.ProtectedBranchMerge.make({
+              question: ContextAgentDeveloperDecisionQuestion.cases.ProtectedBranchMerge.make({
                 targetBranch: "main",
                 pullRequestAvailable: false,
               }),

@@ -75,7 +75,7 @@ vi.mock(import("../../state/contextAgentSettings"), () => ({
     projectMemory: () => "projectMemory",
     projectKnowledgeJobs: () => "projectKnowledgeJobs",
     memoryEvidence: () => "memoryEvidence",
-    answerProjectQuestion: "answerProjectQuestion",
+    answerProjectDomainQuestion: "answerProjectDomainQuestion",
     runProjectKnowledgeJob: "runProjectKnowledgeJob",
     editProjectVocabulary: "editProjectVocabulary",
   } as never,
@@ -982,7 +982,7 @@ describe("ContextAgentSettingsPanel", () => {
       expect.objectContaining({
         input: expect.objectContaining({
           projectId: "web",
-          command: ContextAgentProjectVocabularyCommand.cases.Put.make({
+          command: ContextAgentProjectVocabularyCommand.cases.Save.make({
             koreanName: "주문",
             englishName: "Order",
             meaning: "Confirmed purchase",

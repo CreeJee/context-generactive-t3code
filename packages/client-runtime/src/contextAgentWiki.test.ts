@@ -18,7 +18,7 @@ const order = {
 describe("a vocabulary entry open in a form", () => {
   it("saves back what was read, with a comma inside an expression to avoid", () => {
     const { _tag, ...saved } = vocabularyPutOf(openVocabularyEntry(order)) ?? {};
-    assert.equal(_tag, "Put");
+    assert.equal(_tag, "Save");
     assert.deepEqual(saved, { ...order, replaces: "주문", asRead: order });
   });
 

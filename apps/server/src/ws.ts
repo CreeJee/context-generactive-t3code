@@ -5195,8 +5195,8 @@ const layerWsRpc = (
             contextAgentAppSettings.searchProjectMemory(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence]: (input) =>
             contextAgentAppSettings.readMemoryEvidence(input),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectQuestion]: (input) =>
-            contextAgentAppSettings.answerProjectQuestion(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: (input) =>
+            contextAgentAppSettings.answerProjectDomainQuestion(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: (input) =>
             contextAgentAppSettings.readProjectKnowledgeJobs(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: (input) =>

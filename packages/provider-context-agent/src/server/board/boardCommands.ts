@@ -8,7 +8,7 @@ import {
   ContextAgentCardAgentMessageDelivery,
   type ContextAgentCommand,
   ContextAgentCommandError,
-  ContextAgentQuestionResolution,
+  ContextAgentDomainQuestionResolution,
   ContextAgentWikiOverlayStatus,
 } from "@t3tools/contracts/contextAgentBoard";
 import * as Effect from "effect/Effect";
@@ -24,7 +24,7 @@ import {
   readCommandAnswer,
 } from "../engineSession.ts";
 import { CaseName, JsonTaggedUnion } from "../engineUnion.ts";
-import { readKanban } from "./engineBoard.ts";
+import { readRunningBoard } from "./engineBoard.ts";
 
 const MESSAGE_REFUSALS: CommandRefusals = {
   subagent_not_found: "agent_not_found",
@@ -53,7 +53,7 @@ const NOT_WAITING: CommandRefusals = {
       "card_not_waiting",
       "card_not_pending",
       "card_status_changed",
-      "not_kanban",
+      "board_not_running",
       "plan_missing",
       "plan_closed",
       "approval_not_pending",
@@ -118,7 +118,7 @@ export const sendAgentMessage = (
  * Answers a card's decision for the facts the person saw. A 409 `facts_changed` means the request
  * has newer facts: the person looks again before answering.
  */
-export const answerDecision = (
+export const answerDeveloperDecision = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
@@ -129,7 +129,7 @@ export const answerDecision = (
     factsSeq,
     kind,
     choice,
-  }: typeof ContextAgentCommand.cases.AnswerDecision.Type,
+  }: typeof ContextAgentCommand.cases.AnswerDeveloperDecision.Type,
 ): Effect.Effect<void, ContextAgentCommandError> =>
   Effect.asVoid(
     postSessionCommand(httpClient, appUrl, sessionId, {
@@ -161,8 +161,8 @@ export const answerToolApproval = (
     }),
   );
 
-/** What a person does to a card or the board's loop, as `POST …/kanban` takes it. */
-export const EngineKanbanCommand = JsonTaggedUnion({
+/** What a person does to a card or the board's loop, as `POST …/running-board` takes it. */
+export const EngineRunningBoardCommand = JsonTaggedUnion({
   Approve: { cardId: Schema.String },
   Cancel: { cardId: Schema.String },
   Hold: { cardId: Schema.String },
@@ -170,10 +170,10 @@ export const EngineKanbanCommand = JsonTaggedUnion({
   RestartLoop: {},
   RerunUnjudgedVerifications: {},
 });
-export type EngineKanbanCommand = typeof EngineKanbanCommand.Type;
-const encodeKanbanCommand = Schema.encodeEffect(EngineKanbanCommand);
+export type EngineRunningBoardCommand = typeof EngineRunningBoardCommand.Type;
+const encodeRunningBoardCommand = Schema.encodeEffect(EngineRunningBoardCommand);
 const cardChange = () => "the card change";
-const nameOfKanbanCommand = EngineKanbanCommand.match({
+const nameOfRunningBoardCommand = EngineRunningBoardCommand.match({
   Approve: cardChange,
   Cancel: cardChange,
   Hold: cardChange,
@@ -183,13 +183,17 @@ const nameOfKanbanCommand = EngineKanbanCommand.match({
 });
 
 /** A change was applied, or stored for the Goal's planner; what runs the loop always applies. */
-const KanbanChange = Schema.Literals(["applied", "requested"]);
+const RunningBoardChange = Schema.Literals(["applied", "requested"]);
 const applied = () => "applied" as const;
-const readKanbanChange = readCommandAnswer(
+const readRunningBoardChange = readCommandAnswer(
   Schema.Union([
-    readAs(Schema.Struct({ type: CaseName(KanbanChange) }), KanbanChange, ({ type }) => type),
-    readAs(Schema.Struct({ restarted: Schema.Literal(true) }), KanbanChange, applied),
-    readAs(Schema.Struct({ rerun: Schema.Literal(true) }), KanbanChange, applied),
+    readAs(
+      Schema.Struct({ type: CaseName(RunningBoardChange) }),
+      RunningBoardChange,
+      ({ type }) => type,
+    ),
+    readAs(Schema.Struct({ restarted: Schema.Literal(true) }), RunningBoardChange, applied),
+    readAs(Schema.Struct({ rerun: Schema.Literal(true) }), RunningBoardChange, applied),
   ]),
 );
 
@@ -198,23 +202,23 @@ const readKanbanChange = readCommandAnswer(
  * that ended without a verdict. The Goal's planner reconciles a change to a running card, which is
  * only `requested` until then.
  */
-export const changeKanban = (
+export const changeRunningBoard = (
   httpClient: HttpClient.HttpClient,
   appUrl: string,
   sessionId: string,
-  command: EngineKanbanCommand,
-): Effect.Effect<typeof KanbanChange.Type, ContextAgentCommandError> =>
-  encodeKanbanCommand(command).pipe(
+  command: EngineRunningBoardCommand,
+): Effect.Effect<typeof RunningBoardChange.Type, ContextAgentCommandError> =>
+  encodeRunningBoardCommand(command).pipe(
     Effect.orDie,
     Effect.flatMap((body) =>
       postSessionCommand(httpClient, appUrl, sessionId, {
-        path: "kanban",
+        path: "running-board",
         body,
-        what: nameOfKanbanCommand(command),
+        what: nameOfRunningBoardCommand(command),
         refusals: NOT_WAITING,
       }),
     ),
-    Effect.flatMap(readKanbanChange),
+    Effect.flatMap(readRunningBoardChange),
   );
 
 /**
@@ -232,9 +236,9 @@ export const startGoalBoard = (
     what: "starting the board",
     refusals: START_REFUSALS,
   }).pipe(
-    Effect.andThen(readKanban(httpClient, appUrl, sessionId)),
-    Effect.flatMap((kanban) =>
-      EngineRead.$is("read")(kanban) && !kanban.value.active
+    Effect.andThen(readRunningBoard(httpClient, appUrl, sessionId)),
+    Effect.flatMap((runningBoard) =>
+      EngineRead.$is("read")(runningBoard) && !runningBoard.value.active
         ? Effect.fail(
             new ContextAgentCommandError({
               reason: "refused",
@@ -267,7 +271,7 @@ export const changeWikiOverlay = (
   );
 
 const readResolution = readCommandAnswer(
-  Schema.Struct({ resolution: ContextAgentQuestionResolution }),
+  Schema.Struct({ resolution: ContextAgentDomainQuestionResolution }),
 );
 
 /** Records an answer to one of the Goal's Domain Questions; a blank note is left out. */
@@ -280,7 +284,7 @@ export const answerDomainQuestion = (
     choiceId,
     note = "",
   }: { readonly questionId: string; readonly choiceId: string; readonly note?: string },
-): Effect.Effect<ContextAgentQuestionResolution, ContextAgentCommandError> =>
+): Effect.Effect<ContextAgentDomainQuestionResolution, ContextAgentCommandError> =>
   postSessionCommand(httpClient, appUrl, sessionId, {
     path: `questions/${encodeURIComponent(questionId)}`,
     body: { choiceId, note: note.trim() || undefined },

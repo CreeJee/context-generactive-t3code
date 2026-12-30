@@ -231,7 +231,7 @@ export type ContextAgentBoardLoop = typeof ContextAgentBoardLoop.Type;
 export const ContextAgentGoalBoard = Schema.Struct({
   /** Null while the conversation has no Goal, or its Goal could not be read. */
   goal: Schema.NullOr(Schema.Struct({ statement: Schema.String, status: ContextAgentGoalStatus })),
-  /** The Goal runs as a kanban board: its loop starts and verifies cards. */
+  /** The Goal runs as a Goal board: its loop starts and verifies cards. */
   running: Schema.Boolean,
   /** The user paused the Goal: no new card starts; cards already running finish. */
   paused: Schema.Boolean,
@@ -256,7 +256,7 @@ export const ContextAgentGoalBoard = Schema.Struct({
 export type ContextAgentGoalBoard = typeof ContextAgentGoalBoard.Type;
 
 /** What a card's decision asks a person about. */
-export const ContextAgentDecisionKind = Schema.Literals([
+export const ContextAgentDeveloperDecisionKind = Schema.Literals([
   "IntegrationConflict",
   "ImpactUnclear",
   "RetryExhausted",
@@ -266,10 +266,10 @@ export const ContextAgentDecisionKind = Schema.Literals([
   "SpecVerificationRejected",
   "PreReleaseReview",
 ]);
-export type ContextAgentDecisionKind = typeof ContextAgentDecisionKind.Type;
+export type ContextAgentDeveloperDecisionKind = typeof ContextAgentDeveloperDecisionKind.Type;
 
 /** What a card's decision asks, with the facts the engine saw. File lists are cut short. */
-export const ContextAgentDecisionQuestion = Schema.Union([
+export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
   /** Taking the card into the Goal branch kept conflicting in these files. */
   Schema.TaggedStruct("IntegrationConflict", { files: Schema.Array(Schema.String) }),
   /** The planner could not tell how a change of the Goal affects the card. */
@@ -311,10 +311,11 @@ export const ContextAgentDecisionQuestion = Schema.Union([
     assumptions: NonNegativeInt,
   }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-export type ContextAgentDecisionQuestion = typeof ContextAgentDecisionQuestion.Type;
+export type ContextAgentDeveloperDecisionQuestion =
+  typeof ContextAgentDeveloperDecisionQuestion.Type;
 
 /** An answer to a card's decision; which ones a question takes is on the decision. */
-export const ContextAgentDecisionChoice = Schema.Literals([
+export const ContextAgentDeveloperDecisionChoice = Schema.Literals([
   "resolved",
   "rework",
   "stop",
@@ -329,10 +330,10 @@ export const ContextAgentDecisionChoice = Schema.Literals([
   "update_wiki",
   "merge",
 ]);
-export type ContextAgentDecisionChoice = typeof ContextAgentDecisionChoice.Type;
+export type ContextAgentDeveloperDecisionChoice = typeof ContextAgentDeveloperDecisionChoice.Type;
 
 /** A card waiting for a person's decision. */
-export const ContextAgentDecision = Schema.Struct({
+export const ContextAgentDeveloperDecision = Schema.Struct({
   requestId: Schema.String,
   goalInstanceId: Schema.String,
   cardId: Schema.String,
@@ -340,12 +341,12 @@ export const ContextAgentDecision = Schema.Struct({
   factsSeq: NonNegativeInt,
   /** The facts changed after the request first asked. */
   factsChanged: Schema.Boolean,
-  question: ContextAgentDecisionQuestion,
+  question: ContextAgentDeveloperDecisionQuestion,
   /** The answers it takes, in the order to offer them. */
-  choices: Schema.Array(ContextAgentDecisionChoice),
+  choices: Schema.Array(ContextAgentDeveloperDecisionChoice),
   askedAt: IsoDateTime,
 });
-export type ContextAgentDecision = typeof ContextAgentDecision.Type;
+export type ContextAgentDeveloperDecision = typeof ContextAgentDeveloperDecision.Type;
 
 /**
  * A tool call of one of the Goal's agents waiting for a person: the permission review was unsure
@@ -506,91 +507,92 @@ export const ContextAgentGoalWiki = Schema.Struct({
 });
 export type ContextAgentGoalWiki = typeof ContextAgentGoalWiki.Type;
 
-export const ContextAgentQuestionOrigin = Schema.Literals([
+export const ContextAgentDomainQuestionOrigin = Schema.Literals([
   "new_spec",
   "legacy_behavior_confirmation",
 ]);
-export type ContextAgentQuestionOrigin = typeof ContextAgentQuestionOrigin.Type;
+export type ContextAgentDomainQuestionOrigin = typeof ContextAgentDomainQuestionOrigin.Type;
 
-export const ContextAgentQuestionResolution = Schema.Literals([
+export const ContextAgentDomainQuestionResolution = Schema.Literals([
   "confirmed_default",
   "applied_pre_merge",
   "reconciling",
   "unapplied_post_merge",
 ]);
-export type ContextAgentQuestionResolution = typeof ContextAgentQuestionResolution.Type;
+export type ContextAgentDomainQuestionResolution = typeof ContextAgentDomainQuestionResolution.Type;
 
-export const ContextAgentQuestionChoice = Schema.Struct({
+export const ContextAgentDomainQuestionChoice = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   experience: Schema.String,
   buildCost: Schema.String,
 });
-export type ContextAgentQuestionChoice = typeof ContextAgentQuestionChoice.Type;
+export type ContextAgentDomainQuestionChoice = typeof ContextAgentDomainQuestionChoice.Type;
 
-export const ContextAgentQuestionSuggestedGoal = Schema.Struct({
+export const ContextAgentDomainQuestionSuggestedGoal = Schema.Struct({
   statement: Schema.String,
   rationale: Schema.String,
 });
-export type ContextAgentQuestionSuggestedGoal = typeof ContextAgentQuestionSuggestedGoal.Type;
+export type ContextAgentDomainQuestionSuggestedGoal =
+  typeof ContextAgentDomainQuestionSuggestedGoal.Type;
 
-export const ContextAgentQuestionAnswer = Schema.Struct({
+export const ContextAgentDomainQuestionAnswer = Schema.Struct({
   choiceId: Schema.String,
   note: Schema.NullOr(Schema.String),
-  resolution: ContextAgentQuestionResolution,
-  suggestedGoal: Schema.NullOr(ContextAgentQuestionSuggestedGoal),
+  resolution: ContextAgentDomainQuestionResolution,
+  suggestedGoal: Schema.NullOr(ContextAgentDomainQuestionSuggestedGoal),
   answeredAt: Schema.String,
 });
-export type ContextAgentQuestionAnswer = typeof ContextAgentQuestionAnswer.Type;
+export type ContextAgentDomainQuestionAnswer = typeof ContextAgentDomainQuestionAnswer.Type;
 
 export const ContextAgentDomainQuestion = Schema.Struct({
   questionId: Schema.String,
   number: NonNegativeInt,
   recipientRole: Schema.String,
-  origin: ContextAgentQuestionOrigin,
+  origin: ContextAgentDomainQuestionOrigin,
   question: Schema.String,
   context: Schema.String,
-  choices: Schema.Array(ContextAgentQuestionChoice),
+  choices: Schema.Array(ContextAgentDomainQuestionChoice),
   defaultChoiceId: Schema.String,
   defaultRationale: Schema.String,
   affectedRuleIds: Schema.Array(Schema.String),
   affectedCardIds: Schema.Array(Schema.String),
-  answer: Schema.NullOr(ContextAgentQuestionAnswer),
+  answer: Schema.NullOr(ContextAgentDomainQuestionAnswer),
 });
 export type ContextAgentDomainQuestion = typeof ContextAgentDomainQuestion.Type;
 
-export const ContextAgentQuestionBundle = Schema.Struct({
+export const ContextAgentDomainQuestionBundle = Schema.Struct({
   recipientRole: Schema.String,
   questionIds: Schema.Array(Schema.String),
   copyText: Schema.String,
 });
-export type ContextAgentQuestionBundle = typeof ContextAgentQuestionBundle.Type;
+export type ContextAgentDomainQuestionBundle = typeof ContextAgentDomainQuestionBundle.Type;
 
-export const ContextAgentGoalQuestions = Schema.Struct({
+export const ContextAgentDomainQuestions = Schema.Struct({
   questions: Schema.Array(ContextAgentDomainQuestion),
   reconcilingCount: NonNegativeInt,
-  bundles: Schema.Array(ContextAgentQuestionBundle),
+  bundles: Schema.Array(ContextAgentDomainQuestionBundle),
   allCopyText: Schema.String,
 });
-export type ContextAgentGoalQuestions = typeof ContextAgentGoalQuestions.Type;
+export type ContextAgentDomainQuestions = typeof ContextAgentDomainQuestions.Type;
 
-export const ContextAgentAssumptionRecorder = Schema.Literals(["planner", "card_agent"]);
-export type ContextAgentAssumptionRecorder = typeof ContextAgentAssumptionRecorder.Type;
+export const ContextAgentAgentAssumptionRecorder = Schema.Literals(["planner", "card_agent"]);
+export type ContextAgentAgentAssumptionRecorder = typeof ContextAgentAgentAssumptionRecorder.Type;
 
-export const ContextAgentAssumption = Schema.Struct({
+export const ContextAgentAgentAssumption = Schema.Struct({
   assumptionId: Schema.String,
   summary: Schema.String,
   rationale: Schema.String,
   cardId: Schema.NullOr(Schema.String),
-  recordedBy: ContextAgentAssumptionRecorder,
+  recordedBy: ContextAgentAgentAssumptionRecorder,
   createdAt: Schema.String,
 });
-export type ContextAgentAssumption = typeof ContextAgentAssumption.Type;
+export type ContextAgentAgentAssumption = typeof ContextAgentAgentAssumption.Type;
 
 export const ContextAgentPreReleaseBriefing = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   summaryMarkdown: Schema.String,
-  assumptions: Schema.Array(ContextAgentAssumption),
+  assumptions: Schema.Array(ContextAgentAgentAssumption),
   canRelease: Schema.Boolean,
 });
 export type ContextAgentPreReleaseBriefing = typeof ContextAgentPreReleaseBriefing.Type;
@@ -611,7 +613,7 @@ export const ContextAgentBoardSnapshot = Schema.Struct({
    */
   board: Schema.optionalKey(Schema.NullOr(ContextAgentGoalBoard)),
   /** The cards' open decisions, oldest first. Left out until read, and by older servers. */
-  decisions: Schema.optionalKey(ForwardCompatibleArray(ContextAgentDecision)),
+  decisions: Schema.optionalKey(ForwardCompatibleArray(ContextAgentDeveloperDecision)),
   /**
    * The Goal's agents' tool calls waiting for a person, oldest first. Left out until read, and by
    * older servers.
@@ -620,7 +622,7 @@ export const ContextAgentBoardSnapshot = Schema.Struct({
   /** The Goal's wiki view, Overlay diff and conflicts. Left out on older servers or without a Goal. */
   wiki: Schema.optionalKey(ContextAgentGoalWiki),
   /** The Goal's domain questions, copy bundles and answers. Left out on older servers or without a Goal. */
-  questions: Schema.optionalKey(ContextAgentGoalQuestions),
+  questions: Schema.optionalKey(ContextAgentDomainQuestions),
   /** The Goal's pre-release briefing without code diffs. Left out on older servers or without a Goal. */
   briefing: Schema.optionalKey(ContextAgentPreReleaseBriefing),
 });
@@ -721,13 +723,13 @@ export const ContextAgentCommand = Schema.Union([
    */
   Schema.TaggedStruct("SendCardAgentMessage", { subagentId: Schema.String, text: Schema.String }),
   /** Answers a card's decision for the facts the person saw, as the decision names them. */
-  Schema.TaggedStruct("AnswerDecision", {
+  Schema.TaggedStruct("AnswerDeveloperDecision", {
     requestId: Schema.String,
     goalInstanceId: Schema.String,
     cardId: Schema.String,
     factsSeq: NonNegativeInt,
-    kind: ContextAgentDecisionKind,
-    choice: ContextAgentDecisionChoice,
+    kind: ContextAgentDeveloperDecisionKind,
+    choice: ContextAgentDeveloperDecisionChoice,
   }),
   /** Lets a card the planner added while the board ran start. */
   Schema.TaggedStruct("ApproveCard", { cardId: Schema.String }),
@@ -778,7 +780,7 @@ export type ContextAgentCardAgentMessageDelivery = typeof ContextAgentCardAgentM
 /** One case per command, so a client reads what its command did. */
 export const ContextAgentCommandResult = Schema.Union([
   Schema.TaggedStruct("CardAgentMessageSent", { delivery: ContextAgentCardAgentMessageDelivery }),
-  Schema.TaggedStruct("DecisionAnswered", {}),
+  Schema.TaggedStruct("DeveloperDecisionAnswered", {}),
   Schema.TaggedStruct("CardApproved", {}),
   /** `requested`: the card was running, so its cancel waits for the Goal's planner. */
   Schema.TaggedStruct("CardCancelled", { requested: Schema.Boolean }),
@@ -790,7 +792,9 @@ export const ContextAgentCommandResult = Schema.Union([
   Schema.TaggedStruct("WikiOverlayChanged", {
     overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   }),
-  Schema.TaggedStruct("DomainQuestionAnswered", { resolution: ContextAgentQuestionResolution }),
+  Schema.TaggedStruct("DomainQuestionAnswered", {
+    resolution: ContextAgentDomainQuestionResolution,
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 export type ContextAgentCommandResult = typeof ContextAgentCommandResult.Type;
 
