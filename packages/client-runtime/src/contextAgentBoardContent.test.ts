@@ -12,7 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it } from "vite-plus/test";
 
 import {
-  asksPreReleaseReview,
+  asksGoalMergeReview,
   boardNotices,
   goalTaskApprovalAnswers,
   goalTaskSuspensionAnswer,
@@ -70,7 +70,7 @@ const decision = (
   ...overrides,
 });
 
-const PRE_RELEASE_REVIEW = ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+const GOAL_MERGE_REVIEW = ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
   targetBranch: "main",
   protectedBranch: true,
   pullRequestAvailable: true,
@@ -155,12 +155,12 @@ it("sends each answer to what it stands beside", () => {
 
 it("keeps the decisions that no Goal task's row shows", () => {
   const shown = decision({});
-  const merge = decision({ requestId: "r2", goalTaskId: "merge", question: PRE_RELEASE_REVIEW });
+  const merge = decision({ requestId: "r2", goalTaskId: "merge", question: GOAL_MERGE_REVIEW });
   expect(decisionsWithoutGoalTask(board({ goalTasks: [goalTask({})] }), [shown, merge])).toEqual([
     merge,
   ]);
-  expect(asksPreReleaseReview([shown])).toBe(false);
-  expect(asksPreReleaseReview([shown, merge])).toBe(true);
+  expect(asksGoalMergeReview([shown])).toBe(false);
+  expect(asksGoalMergeReview([shown, merge])).toBe(true);
 });
 
 it("words a Goal task's place in the Plan and why it stopped", () => {
@@ -226,7 +226,7 @@ it("lists the briefing's open questions first, and falls back to the counts it w
   expect(text.assumptions[0]?.detail).toMatch(/^The database stores UTC \(.+ · c1\)$/);
 
   const counts = preReleaseBriefingText({
-    review: { ...PRE_RELEASE_REVIEW },
+    review: { ...GOAL_MERGE_REVIEW },
   });
   expect(counts.wikiChanges).toBe("2 domain changes, 1 ADR changes, 0 vocabulary changes.");
   expect(counts.questionsNote).toBe("4 built with default choices.");

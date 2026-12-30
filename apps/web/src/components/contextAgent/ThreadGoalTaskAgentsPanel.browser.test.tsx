@@ -685,7 +685,7 @@ it("handles Goal checkpoint 1 spec lock/reopen, domain questions, spec verificat
         goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
           targetBranch: "main",
           protectedBranch: false,
           pullRequestAvailable: false,
@@ -858,9 +858,9 @@ it("handles Goal checkpoint 1 spec lock/reopen, domain questions, spec verificat
   expect(specDecision.getByRole("button", { name: /skip|bypass/i }).all()).toHaveLength(0);
   await specDecision.getByRole("button", { name: "Redesign the code" }).click();
 
-  // Goal checkpoint ② PreReleaseReview shows non-code briefing and merge/rework controls.
+  // Goal checkpoint ② GoalMergeReview shows non-code briefing and merge/rework controls.
   const releaseDecision = waiting.getByRole("group", {
-    name: "Review the pre-release briefing before merging into main.",
+    name: "Goal Merge Review (main)",
   });
   await expect.element(releaseDecision.getByText("UTF-8 input only")).toBeVisible();
   await releaseDecision.getByRole("button", { name: "Send back for rework" }).click();
@@ -870,7 +870,7 @@ it("handles Goal checkpoint 1 spec lock/reopen, domain questions, spec verificat
       goalInstanceId: "goal-1",
       goalTaskId: "@goal",
       factsSeq: 1,
-      kind: "PreReleaseReview",
+      kind: "GoalMergeReview",
       choice: "rework",
     }),
   );

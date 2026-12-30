@@ -24,7 +24,7 @@ import {
   readCommandAnswer,
 } from "../engineSession.ts";
 import { CaseName, JsonTaggedUnion } from "../engineUnion.ts";
-import { readRunningBoard } from "./engineBoard.ts";
+import { engineDecisionKind, readRunningBoard } from "./engineBoard.ts";
 
 const MESSAGE_REFUSALS: CommandRefusals = {
   subagent_not_found: "agent_not_found",
@@ -138,7 +138,7 @@ export const answerDeveloperDecision = (
         goalInstanceId,
         goalTaskId,
         factsSeq,
-        answer: { type: kind, choice },
+        answer: { type: engineDecisionKind(kind), choice },
       },
       what: "the answer",
       refusals: DECISION_REFUSALS,

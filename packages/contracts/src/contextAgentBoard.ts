@@ -264,7 +264,7 @@ export const ContextAgentDeveloperDecisionKind = Schema.Literals([
   "MergeConflict",
   "FileOverlap",
   "SpecVerificationRejected",
-  "PreReleaseReview",
+  "GoalMergeReview",
 ]);
 export type ContextAgentDeveloperDecisionKind = typeof ContextAgentDeveloperDecisionKind.Type;
 
@@ -300,7 +300,7 @@ export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
     rejectionReason: Schema.String,
   }),
   /** Goal checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
-  Schema.TaggedStruct("PreReleaseReview", {
+  Schema.TaggedStruct("GoalMergeReview", {
     targetBranch: Schema.String,
     protectedBranch: Schema.Boolean,
     pullRequestAvailable: Schema.Boolean,

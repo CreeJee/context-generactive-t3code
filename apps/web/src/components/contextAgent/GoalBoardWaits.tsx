@@ -12,7 +12,7 @@ import {
   decisionTitle,
   isStagedPlanWaiting,
   isWikiSpecWaiting,
-  preReleaseReviewQuestion,
+  goalMergeReviewQuestion,
   specVerificationQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
@@ -46,7 +46,7 @@ function DecisionDetail({
   const m = useMessages();
   const { question } = decision;
   const specVerification = specVerificationQuestion(question);
-  const preRelease = preReleaseReviewQuestion(question);
+  const mergeReview = goalMergeReviewQuestion(question);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
@@ -66,8 +66,8 @@ function DecisionDetail({
           )}
         </div>
       )}
-      {preRelease === null ? null : (
-        <PreReleaseBriefingBlock briefing={briefing} questions={questions} review={preRelease} />
+      {mergeReview === null ? null : (
+        <PreReleaseBriefingBlock briefing={briefing} questions={questions} review={mergeReview} />
       )}
     </div>
   );

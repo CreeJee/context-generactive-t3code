@@ -1,5 +1,5 @@
 import {
-  asksPreReleaseReview,
+  asksGoalMergeReview,
   type BoardNotice,
   boardNotices,
   goalTaskSuspensionAnswer,
@@ -520,7 +520,7 @@ export function GoalBoardView(props: {
         {update.questions === undefined ? null : (
           <QuestionsSection {...context} questions={update.questions} />
         )}
-        {update.briefing === undefined || asksPreReleaseReview(decisions) ? null : (
+        {update.briefing === undefined || asksGoalMergeReview(decisions) ? null : (
           <PreReleaseBriefingSection briefing={update.briefing} questions={update.questions} />
         )}
         {board.expectedResults.length === 0 ? null : (

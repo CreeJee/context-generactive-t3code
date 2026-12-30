@@ -287,7 +287,7 @@ it("renders Goal checkpoint 1, domain questions, a spec verification decision an
         goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
           targetBranch: "main",
           protectedBranch: false,
           pullRequestAvailable: false,

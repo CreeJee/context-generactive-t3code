@@ -34,7 +34,6 @@ import { NonNegativeInt, OmittedWhenNull } from "@t3tools/contracts/baseSchemas"
 import * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Function from "effect/Function";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
@@ -421,7 +420,7 @@ const choicesOf = ContextAgentDeveloperDecisionQuestion.match({
   MergeConflict: () => choices("resolved", "stop"),
   FileOverlap: () => choices("wait", "proceed"),
   SpecVerificationRejected: () => choices("redesign", "update_wiki"),
-  PreReleaseReview: ({ protectedBranch, pullRequestAvailable }) =>
+  GoalMergeReview: ({ protectedBranch, pullRequestAvailable }) =>
     !protectedBranch
       ? choices("merge", "rework")
       : pullRequestAvailable
@@ -430,11 +429,15 @@ const choicesOf = ContextAgentDeveloperDecisionQuestion.match({
 });
 
 /** Only a decision that still waits for a person reads; the others are closed. */
+/** The pinned engine uses the same discriminator for a question and its answer. */
+export const engineDecisionKind = (kind: string) =>
+  kind === "GoalMergeReview" ? "PreReleaseReview" : kind;
+
 const EngineDeveloperDecision = readAs(
   Schema.Struct({
     ...Struct.omit(ContextAgentDeveloperDecision.fields, ["question", "choices", "askedAt"]),
     kind: engineUnionOf(ContextAgentDeveloperDecisionQuestion, {
-      nameOf: Function.identity,
+      nameOf: engineDecisionKind,
       fields: {
         files: FileNames,
         specSummary: NoteText,

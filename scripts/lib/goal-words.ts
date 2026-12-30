@@ -53,6 +53,11 @@ const OWN_SCREEN_WORDS = [
   },
   { pair: "Goal Merge = Goal 병합", english: /\bGoal merge\b/iu, korean: /Goal 병합/u },
   {
+    pair: "Goal Merge Review = Goal 병합 검토",
+    english: /\bGoal merge reviews?\b/iu,
+    korean: /Goal 병합 검토/u,
+  },
+  {
     pair: "Goal Branch = Goal 브랜치",
     english: /\bGoal(?:['’]s)? branch(?:es)?\b/iu,
     korean: /Goal 브랜치/u,

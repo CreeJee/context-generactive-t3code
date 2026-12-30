@@ -1,5 +1,5 @@
 import {
-  asksPreReleaseReview,
+  asksGoalMergeReview,
   type BoardNotice,
   boardNotices,
   goalTaskSuspensionAnswer,
@@ -548,7 +548,7 @@ function GoalBoard(
       {props.questions === undefined ? null : (
         <QuestionsSection {...props} questions={props.questions} />
       )}
-      {props.briefing === undefined || asksPreReleaseReview(props.decisions) ? null : (
+      {props.briefing === undefined || asksGoalMergeReview(props.decisions) ? null : (
         <PreReleaseBriefingSection briefing={props.briefing} questions={props.questions} />
       )}
       <GoalTaskAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />

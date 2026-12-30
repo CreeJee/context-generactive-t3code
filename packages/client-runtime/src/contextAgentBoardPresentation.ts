@@ -284,7 +284,7 @@ const DECISION_KINDS = {
   MergeConflict: () => "MergeConflict",
   FileOverlap: () => "FileOverlap",
   SpecVerificationRejected: () => "SpecVerificationRejected",
-  PreReleaseReview: () => "PreReleaseReview",
+  GoalMergeReview: () => "GoalMergeReview",
 } satisfies { readonly [Kind in ContextAgentDeveloperDecisionKind]: () => Kind };
 
 /** The kind of decision a question asks, as an answer names it. */
@@ -297,9 +297,9 @@ export const decisionKind = (
 export const specVerificationQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
   ContextAgentDeveloperDecisionQuestion.guards.SpecVerificationRejected(question) ? question : null;
 
-/** Narrows a decision question to `PreReleaseReview` without React Compiler uppercase-guard warnings. */
-export const preReleaseReviewQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
-  ContextAgentDeveloperDecisionQuestion.guards.PreReleaseReview(question) ? question : null;
+/** Narrows a decision question to `GoalMergeReview` without React Compiler uppercase-guard warnings. */
+export const goalMergeReviewQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
+  ContextAgentDeveloperDecisionQuestion.guards.GoalMergeReview(question) ? question : null;
 
 /** Heading of a developer decision, naming what was verified or the target branch when present. */
 export const decisionTitle = (
@@ -317,8 +317,7 @@ export const decisionTitle = (
       verification === "wiki_rule"
         ? resolve(msg("The Goal branch failed wiki rule verification twice."))
         : resolve(msg("The Goal branch failed behavioral tests twice.")),
-    PreReleaseReview: ({ targetBranch }) =>
-      resolve(msg`Review the pre-release briefing before merging into ${{ targetBranch }}.`),
+    GoalMergeReview: ({ targetBranch }) => resolve(msg`Goal Merge Review (${{ targetBranch }})`),
   });
 
 /** What each answer does, as the engine's own page words it. */
@@ -345,7 +344,7 @@ const DECISION_CHOICE_LABELS = {
   update_wiki: msg({
     context: "answer to a context-agent spec verification decision",
   })`Update the wiki spec`,
-  merge: msg({ context: "answer to a context-agent pre-release review" })`Merge now`,
+  merge: msg({ context: "answer to a context-agent Goal merge review" })`Merge now`,
 } satisfies Record<ContextAgentDeveloperDecisionChoice, string | Msg>;
 
 /** Where an answer does something else for one kind of decision. */
@@ -366,8 +365,8 @@ const KIND_CHOICE_LABELS: Partial<
     })`I resolved it; merge again`,
     stop: msg({ context: "answer to a context-agent merge decision" })`Stop merging by itself`,
   },
-  PreReleaseReview: {
-    rework: msg({ context: "answer to a context-agent pre-release review" })`Send back for rework`,
+  GoalMergeReview: {
+    rework: msg({ context: "answer to a context-agent Goal merge review" })`Send back for rework`,
   },
 };
 
@@ -417,7 +416,7 @@ export function decisionDetailText(
       resolve(
         msg`Rejected ${{ rejections }} times without passing spec verification: ${{ reason: rejectionReason }}`,
       ),
-    PreReleaseReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
+    GoalMergeReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
       protectedBranch
         ? pullRequestAvailable
           ? resolve(

@@ -1307,6 +1307,11 @@ describe("context-agent board feed", () => {
           note: "q1, q2",
         });
         assert.deepEqual(opened?.decisions?.[0]?.choices, ["redesign", "update_wiki"]);
+        assert.isTrue(
+          ContextAgentDeveloperDecisionQuestion.guards.GoalMergeReview(
+            opened?.decisions?.[1]?.question,
+          ),
+        );
         assert.deepEqual(opened?.decisions?.[1]?.choices, ["merge", "rework"]);
         assert.isTrue(opened?.wiki?.hasSpec);
         assert.deepEqual(

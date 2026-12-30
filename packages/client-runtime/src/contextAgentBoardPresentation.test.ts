@@ -189,8 +189,8 @@ it("words an answer by what it does for its kind of decision", () => {
   expect(m(decisionChoiceLabel("SpecVerificationRejected", "update_wiki"))).toBe(
     "Update the wiki spec",
   );
-  expect(m(decisionChoiceLabel("PreReleaseReview", "merge"))).toBe("Merge now");
-  expect(m(decisionChoiceLabel("PreReleaseReview", "rework"))).toBe("Send back for rework");
+  expect(m(decisionChoiceLabel("GoalMergeReview", "merge"))).toBe("Merge now");
+  expect(m(decisionChoiceLabel("GoalMergeReview", "rework"))).toBe("Send back for rework");
 });
 
 it("counts draft wiki spec approvals and words new decisions and refusals", () => {
@@ -242,7 +242,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
   ).toBe("The Goal branch failed wiki rule verification twice.");
   expect(
     decisionTitle(
-      ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+      ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
         targetBranch: "main",
         protectedBranch: false,
         pullRequestAvailable: false,
@@ -254,7 +254,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
       }),
       m,
     ),
-  ).toBe("Review the pre-release briefing before merging into main.");
+  ).toBe("Goal Merge Review (main)");
   expect(boardCommandResultText(BoardCommandResult.Failed({ reason: "domain_impure" }), m)).toBe(
     "Domain pages and rules cannot name code paths or file extensions.",
   );

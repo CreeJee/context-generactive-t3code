@@ -30,7 +30,7 @@ import {
   decisionKind,
   areAllGoalTasksSuspended,
   MERGE_STATE_LABELS,
-  preReleaseReviewQuestion,
+  goalMergeReviewQuestion,
   QUESTION_RESOLUTION_LABELS,
   unverifiedItemCount,
   WIKI_ENTRY_KIND_LABELS,
@@ -420,10 +420,10 @@ function assumptionDetail(assumption: ContextAgentAgentAssumption, resolve: M): 
   return `${assumption.rationale} (${recordedBy})`;
 }
 
-/** Whether a decision asks for the pre-release review, which shows the briefing itself. */
-export const asksPreReleaseReview = (
+/** Whether a decision asks for the Goal merge review, which shows the briefing itself. */
+export const asksGoalMergeReview = (
   decisions: ReadonlyArray<ContextAgentDeveloperDecision>,
-): boolean => decisions.some((decision) => preReleaseReviewQuestion(decision.question) !== null);
+): boolean => decisions.some((decision) => goalMergeReviewQuestion(decision.question) !== null);
 
 /** Whether the briefing says anything yet. */
 export const hasBriefingToShow = (briefing: ContextAgentPreReleaseBriefing): boolean =>
@@ -433,7 +433,7 @@ export interface PreReleaseBriefingSources {
   readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
   readonly questions?: ContextAgentDomainQuestions | undefined;
   /** The counts the decision asked with, for a board read without the briefing itself. */
-  readonly review?: NonNullable<ReturnType<typeof preReleaseReviewQuestion>> | undefined;
+  readonly review?: NonNullable<ReturnType<typeof goalMergeReviewQuestion>> | undefined;
 }
 
 /** The pre-release briefing in words; a note stands where there is nothing to list. */

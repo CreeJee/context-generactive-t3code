@@ -17,10 +17,14 @@ Linked Git worktree dev servers stay isolated in `<worktree>/.t3/userdata` (outr
 
 ## Execution
 
-| Term        | Avoid  | Meaning                                                                                                                                  |
-| ----------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `Run`       | `Turn` | The engine tracks each execution within a conversation by `runId`. In user-facing text, describe what the agent is doing or waiting for. |
-| `Statement` | `Turn` | One user or assistant message recorded in a conversation and its memory graph.                                                           |
+| Term               | Avoid            | Meaning                                                                                                                                                 |
+| ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Run`              | `Turn`           | One execution tracked by `runId` within a conversation. A Run can include multiple model and tool calls. Describe the work or wait in user-facing text. |
+| `Statement`        | `Turn`           | One contribution from a user or assistant. A tool call or result is a Message but does not count as a Statement.                                        |
+| `Message`          | —                | One conversation record, including a Statement, tool call or tool result. An engine notice sent to the model does not express user intent.              |
+| `Steering message` | `urgent message` | Redirects ongoing work. It can interrupt answer generation. A tool call already in progress finishes before the message takes effect.                   |
+| `Queued message`   | `held message`   | Waits for a tool boundary or the next Run without interrupting answer generation.                                                                       |
+| `Execution slot`   | —                | One place occupied by an active call or workflow. The concurrency limit caps active work of that kind. Queue capacity caps waiting work.                |
 
 `Turn` stays only at upstream T3 Code and `ProviderAdapter` protocol boundaries.
 
@@ -43,7 +47,8 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 | Goal 대상 브랜치        | `Goal Target Branch`       | `goalTargetBranch`         | —                                    | The user's branch that receives the completed Goal, such as `main`.                                                                                                                      |
 | 모델 역할               | `Model role`               | `ModelRole`                | —                                    | A role with its own model and account selection. Includes the three Goal model roles, improvement reporting and skill selection.                                                         |
 | Goal 모델 역할          | `Goal model role`          | `GoalModelRole`            | —                                    | The planner, Goal task agent and verifier roles in a Goal.                                                                                                                               |
-| Goal 체크포인트         | `Goal checkpoint`          | `GoalCheckpoint`           | `Board checkpoint`, 보드 체크포인트  | Applies to the entire Goal at spec approval and pre-release review. A workspace checkpoint saves files for restoration.                                                                  |
+| Goal 체크포인트         | `Goal checkpoint`          | `GoalCheckpoint`           | `Board checkpoint`, 보드 체크포인트  | A point where the Goal needs a user decision. A draft spec requires approval. A Goal with a briefing requires Goal Merge Review. A workspace checkpoint saves files for restoration.     |
+| Goal 병합 검토          | `Goal Merge Review`        | `GoalMergeReview`          | `PreReleaseReview`, 배포 전 검토     | After verification, the developer reviews the briefing and chooses how to merge or asks for rework. Protected branches allow manual merge or a pull request when available.              |
 | Git 워크트리            | `Git Worktree`             | `GitWorktree`              | `workspace`, `checkout`              | A working directory with its own files and index that shares a Git repository with other working trees.                                                                                  |
 | Goal 스케줄러           | `Goal Scheduler`           | `GoalScheduler`            | `Project Scheduler`                  | Selects ready Goal tasks by project order, Goal Execution Order and task order in the Plan. It checks concurrency limits, dependencies and file overlap. Goal orchestration starts them. |
 | Goal 실행 순서          | `Goal Execution Order`     | `GoalExecutionOrder`       | Goal 순서, `Goal order`              | The order in which the Goal Scheduler considers ready Goals in one project. A Goal waiting on a dependency can start later than the next Goal.                                           |
@@ -55,7 +60,7 @@ not; add a new pair here and to [`goal-words.ts`](../../scripts/lib/goal-words.t
 | Plan 검증               | `Plan Verification`        | `verifyPlanDependencies`   | —                                    | Checks Goal task dependencies and references to expected results when a Plan is saved or edited. Approval determines whether the Plan can run.                                           |
 | 미검증                  | `Unverified`               | `unverifiedCount`          | 미판정 검증, `Unjudged verification` | A verification ended without a result. Retry verification only. A failed verification requires a fix.                                                                                    |
 | Goal 태스크 재조정      | `Goal Task Reconciliation` | `goal_task_reconciliation` | —                                    | The planner adapts affected Goal tasks to a changed Domain Question answer before Goal Merge.                                                                                            |
-| 검증                    | `Verification`             | `verification`             | 확인, `Check` (for this meaning)     | Seeing whether a Goal task, an expected result or the Goal is met.                                                                                                                       |
+| 검증                    | `Verification`             | `verification`             | 확인, `Check` (for this meaning)     | Compare the work with its criteria. A Goal task is checked against its acceptance criteria and the whole Goal against its expected results and constraints.                              |
 
 `Outcome` is avoided for every meaning, so it never has to be told apart from an expected result: how
 a command, an attempt or a message ended is its `Result`.
@@ -65,26 +70,28 @@ a command, an attempt or a message ended is its `Result`.
 The project wiki separates product behavior (no repository paths, file extensions, or commit hashes)
 from developer architecture decisions, and bridges the two with a shared vocabulary.
 
-| Layer     | Term                 | Avoid                      | Meaning                                                                                                                               |
-| --------- | -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain    | `Domain Page`        | —                          | A code-free topic page holding a Korean concept summary and its `Domain Rule` entries.                                                |
-| Domain    | `Domain Rule`        | —                          | A normative product or business rule on a `Domain Page`, backed by provenance.                                                        |
-| Domain    | `Knowledge Article`  | —                          | Reusable, non-normative background context. Distinct from normative `Domain Rule` entries and technical `ADR` records.                |
-| Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.       |
-| Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a Goal task agent instead of blocking on a `Domain Question`.                           |
-| Developer | `ADR`                | —                          | An architecture decision record with module paths, invariants, and rejected alternatives.                                             |
-| Developer | `Developer Decision` | `HumanDecision`            | A Goal-board choice a developer resolves when execution hits a runtime, conflict, spec verification, retry, or protected-branch gate. |
-| Bridge    | `Vocabulary`         | `Glossary`, `ProjectTerms` | The project's list of `Vocabulary entry` records, read by engine runs and Claude/Codex threads with MCP.                              |
-| Bridge    | `Vocabulary entry`   | `Term`, `ProjectTerm`      | One word or phrase: its `koreanName`, the optional `englishName` code uses, its `meaning` and `forbiddenSynonyms`.                    |
+| Layer     | Term                 | Avoid                      | Meaning                                                                                                                                                                                  |
+| --------- | -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain    | `Domain Page`        | —                          | A code-free topic page holding a Korean concept summary and its `Domain Rule` entries.                                                                                                   |
+| Domain    | `Domain Rule`        | —                          | A normative product or business rule on a `Domain Page`, backed by provenance.                                                                                                           |
+| Domain    | `Knowledge Article`  | —                          | Reusable, non-normative background context. Distinct from normative `Domain Rule` entries and technical `ADR` records.                                                                   |
+| Domain    | `Domain Question`    | `Stakeholder question`     | A role-grouped, code-free product behavior question with a default choice and rationale. Answers back `Domain Rule` provenance.                                                          |
+| Domain    | `Agent Assumption`   | —                          | A minor assumption recorded by the planner or a Goal task agent instead of blocking on a `Domain Question`.                                                                              |
+| Developer | `ADR`                | —                          | An architecture decision record with module paths, invariants, and rejected alternatives.                                                                                                |
+| Developer | `Developer Decision` | `HumanDecision`            | A choice the developer makes on the Goal board, including conflict resolution and Goal Merge Review. A Goal task decision request goes to the planner and can trigger a Planner request. |
+| Bridge    | `Vocabulary`         | `Glossary`, `ProjectTerms` | The project's list of `Vocabulary entry` records, read by engine runs and Claude/Codex threads with MCP.                                                                                 |
+| Bridge    | `Vocabulary entry`   | `Term`, `ProjectTerm`      | One word or phrase: its `koreanName`, the optional `englishName` code uses, its `meaning` and `forbiddenSynonyms`.                                                                       |
 
 ### Wiki lifecycle
 
-| Term           | Avoid                               | Meaning                                                                                                                     |
-| -------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `Goal`         | —                                   | A Goal belongs to one engine conversation. Once the Plan is approved, Goal tasks use separate Git Worktrees when available. |
-| `Wiki Base`    | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                            |
-| `Wiki Overlay` | —                                   | Per-`Goal` spec changes layered onto `Wiki Base` (`draft` → `approved` lock → `promoted` on merge or `discarded` on stop).  |
-| `WikiProposal` | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.          |
+| Term              | Avoid                               | Meaning                                                                                                                                                |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Goal`            | —                                   | A Goal belongs to one engine conversation. Once the Plan is approved, Goal tasks use separate Git Worktrees when available.                            |
+| `Wiki Base`       | —                                   | The project's single canonical LLM wiki ledger (`baseRevision`).                                                                                       |
+| `Wiki Overlay`    | —                                   | Wiki changes over Wiki Base. A Goal locks its draft spec on approval and promotes it on merge. Wiki proposals and direct user edits also use overlays. |
+| `WikiProposal`    | `distilled overlay`, `wiki-distill` | Batch-extracted wiki changes (`pendingWikiProposals`) waiting for approval or discard before touching `Wiki Base`.                                     |
+| `Wiki Promotion`  | —                                   | Applies the changes in a Wiki Overlay to Wiki Base. Approving a Goal spec locks the draft. Merging the Goal applies it.                                |
+| `Skill Promotion` | —                                   | Registers a reviewed skill candidate for all conversations and Goal tasks in the project.                                                              |
 
 ### Memory and wiki drafting
 
