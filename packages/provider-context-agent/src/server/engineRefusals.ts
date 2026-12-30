@@ -52,7 +52,6 @@ const ENGINE_REFUSALS: Readonly<Record<string, string>> = {
     "The vocabulary already has an entry with this Korean name or English name.",
   vocabulary_entry_changed:
     "This entry was changed elsewhere since you opened it. Your list has been refreshed.",
-  vocabulary_full: "The vocabulary is full. Remove an entry first.",
   settings_failed: "The context-agent engine could not save the setting. Try again in a moment.",
   storage_failed: "The context-agent engine could not save the setting. Try again in a moment.",
   goal_merge_settings_storage_failed:
