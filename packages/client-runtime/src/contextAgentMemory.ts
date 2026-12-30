@@ -359,7 +359,7 @@ export const MEMORY_BATCH_FAILURE_LABELS = {
   other: msg("The batch job could not finish. Try again."),
 } satisfies Record<ContextAgentMemoryBatchFailure, string | Msg>;
 
-export interface MemoryTrackingStatus {
+export interface StatementTrackingStatus {
   readonly text: string;
   /** What the running job has found so far. */
   readonly found: string | null;
@@ -368,10 +368,10 @@ export interface MemoryTrackingStatus {
 }
 
 /** Where the search for the project's topics and corrections stands. */
-export const knowledgeTrackingStatus = (
+export const statementTrackingStatus = (
   { coverage, tracking }: ContextAgentProjectMemoryBatchesData,
   resolve: M = mSource,
-): MemoryTrackingStatus => {
+): StatementTrackingStatus => {
   const waiting = coverage.unqueuedStatements + coverage.pendingStatements;
   return ContextAgentMemoryTrackingState.match(tracking, {
     Idle: () => ({

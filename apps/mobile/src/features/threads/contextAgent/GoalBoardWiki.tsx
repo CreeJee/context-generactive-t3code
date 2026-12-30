@@ -1,8 +1,10 @@
 import {
   adrStatusText,
-  APPROVE_SPEC_ANSWER,
+  approveSpecAnswer,
+  changedRuleDetails,
+  wikiEntryDetails,
   domainRuleSourceText,
-  REOPEN_SPEC_ANSWER,
+  reopenSpecAnswer,
   wikiConflictText,
   wikiProvenanceText,
   wikiSpecDraftText,
@@ -12,6 +14,8 @@ import {
   WIKI_OVERLAY_STATUS_LABELS,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
 import type {
+  ContextAgentDomainQuestions,
+  ContextAgentGoalBoard,
   ContextAgentGoalWiki,
   ContextAgentWikiConflict,
 } from "@t3tools/contracts/contextAgentBoard";
@@ -56,17 +60,29 @@ export function WikiSpecPrompt(props: GoalBoardAccess & { readonly wiki: Context
         {wikiSpecDraftText(wiki, m)}
       </Text>
       <WikiConflictList conflicts={wiki.conflicts} />
-      <BoardAnswers {...props} answers={[APPROVE_SPEC_ANSWER]} />
+      {wiki.approval ? (
+        <BoardAnswers {...props} answers={[approveSpecAnswer(wiki.approval)]} />
+      ) : (
+        <Text className="text-xs text-foreground-muted">{gt`Reload the Goal to review the latest spec. If this persists, update the engine.`}</Text>
+      )}
     </View>
   );
 }
 
 /** What the Goal changes in the wiki, its conflicts, and spec approval/reopen controls. */
-export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
+export function WikiSection(
+  props: GoalBoardAccess & {
+    readonly board: ContextAgentGoalBoard;
+    readonly questions?: ContextAgentDomainQuestions | undefined;
+    readonly wiki: ContextAgentGoalWiki;
+  },
+) {
   const { wiki } = props;
   const gt = useGT();
   const m = useMessages();
   const command = useBoardCommand(props);
+  const approve = wiki.approval && approveSpecAnswer(wiki.approval);
+  const reopen = wiki.approval && reopenSpecAnswer(wiki.approval);
   if (wiki.overlayStatus === null) return null;
   const { domainPages, knowledgeArticles, adrs, vocabularyEntries, removedEntries } = wiki;
   return (
@@ -80,24 +96,32 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
             {m(WIKI_OVERLAY_STATUS_LABELS[wiki.overlayStatus])}
           </Text>
         </View>
-        {props.canOperate && wiki.overlayStatus === "draft" ? (
+        {props.canOperate && approve && wiki.overlayStatus === "draft" ? (
           <Button
             size="compact"
             tone="primary"
-            label={m(APPROVE_SPEC_ANSWER.label)}
+            label={m(approve.label)}
             disabled={command.busy || !wiki.hasSpec}
-            onPress={() => void command.run(APPROVE_SPEC_ANSWER.command)}
+            onPress={() => void command.run(approve.command)}
           />
-        ) : props.canOperate && wiki.overlayStatus === "approved" ? (
+        ) : props.canOperate && reopen && wiki.overlayStatus === "approved" ? (
           <Button
             size="compact"
             tone="secondary"
-            label={m(REOPEN_SPEC_ANSWER.label)}
+            label={m(reopen.label)}
             disabled={command.busy}
-            onPress={() => void command.run(REOPEN_SPEC_ANSWER.command)}
+            onPress={() => void command.run(reopen.command)}
           />
         ) : null}
       </View>
+      {wiki.changedRules?.length ? (
+        <Text className="text-xs text-warning-foreground">{gt`Rules changed since approval. Review these before Goal Merge · ${{ rules: wiki.changedRules.join(", ") }}`}</Text>
+      ) : null}
+      {changedRuleDetails(wiki, props.board, props.questions).map(({ id, text }) => (
+        <Text key={id} className="text-xs text-muted-foreground">
+          {text}
+        </Text>
+      ))}
       {command.status}
       <WikiConflictList conflicts={wiki.conflicts} />
 
@@ -166,6 +190,11 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
                 <View key={article.slug} className="gap-0.5">
                   <Text className="font-t3-medium text-xs text-foreground">{article.title}</Text>
                   <Text className="text-xs text-foreground-muted">{article.summary}</Text>
+                  {article.relatedDomainSlugs.length > 0 ? (
+                    <Text className="text-xs text-foreground-muted">
+                      {wikiEntryDetails(article, m)}
+                    </Text>
+                  ) : null}
                   <Text selectable className="text-xs text-foreground">
                     {article.body}
                   </Text>
@@ -191,6 +220,11 @@ export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAge
                   </Text>
                   <Text className="text-xs text-foreground-muted">{adr.problem}</Text>
                   <Text className="text-xs text-foreground">{adr.decision}</Text>
+                  {wikiEntryDetails(adr, m) ? (
+                    <Text className="text-xs text-foreground-muted">
+                      {wikiEntryDetails(adr, m)}
+                    </Text>
+                  ) : null}
                   {adr.invariants.map((invariant, index) => (
                     // oxlint-disable-next-line react/no-array-index-key -- invariants have no stable id
                     <Text key={index} className="text-2xs text-foreground-muted">

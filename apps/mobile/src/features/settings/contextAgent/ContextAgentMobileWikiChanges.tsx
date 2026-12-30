@@ -1,10 +1,12 @@
 import {
   type PendingWikiChange,
+  isWikiProposal,
   pendingWikiChangeLabel,
   wikiChangeTitle,
   wikiDraftingLabel,
   wikiConflictKey,
   wikiHistory,
+  wikiHistoryText,
 } from "@t3tools/client-runtime/context-agent-wiki";
 import {
   ContextAgentProjectMemoryBatchCommand,
@@ -13,7 +15,7 @@ import {
   ContextAgentWikiDraftingState,
 } from "@t3tools/contracts/contextAgentSettings";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 
 import { AppActivityIndicator } from "../../../components/ui/AppActivityIndicator";
@@ -87,7 +89,7 @@ export function PendingWikiChanges(props: {
   const locked = pending || (jobs !== null && isDraftingWiki(jobs.wikiDrafting));
   return props.changes.map((change) => {
     const reviewing = reviewedId === change.id;
-    const proposalId = change.id;
+    const proposal = isWikiProposal(change);
     return (
       <View
         key={change.id}
@@ -96,30 +98,33 @@ export function PendingWikiChanges(props: {
         <Text textRole="footnote" className="text-foreground">
           {m(pendingWikiChangeLabel(change))}
         </Text>
-        {reviewing ? <WikiChangeSummary target={props.target} changeId={change.id} /> : null}
+        {reviewing ? (
+          <WikiChangeSummary target={props.target} changeId={change.id}>
+            {proposal ? (
+              <Button
+                size="compact"
+                tone="primary"
+                label={gt({ context: "verb, adds proposed wiki entries to the wiki" })`Approve`}
+                disabled={locked}
+                onPress={() =>
+                  void run(
+                    ContextAgentProjectMemoryBatchCommand.cases.ApproveWikiProposal.make({
+                      proposalId: change.id,
+                    }),
+                    gt`Could not approve the proposed wiki entries`,
+                  )
+                }
+              />
+            ) : null}
+          </WikiChangeSummary>
+        ) : null}
         <View className="flex-row flex-wrap gap-2">
           <Button
             size="compact"
             label={reviewing ? gt`Close` : gt({ context: "verb, shows what would change" })`Review`}
             onPress={() => setReviewedId(reviewing ? null : change.id)}
           />
-          {change.goalTitle === null && reviewing ? (
-            <Button
-              size="compact"
-              tone="primary"
-              label={gt({ context: "verb, adds proposed wiki entries to the wiki" })`Approve`}
-              disabled={locked}
-              onPress={() =>
-                void run(
-                  ContextAgentProjectMemoryBatchCommand.cases.ApproveWikiProposal.make({
-                    proposalId,
-                  }),
-                  gt`Could not approve the proposed wiki entries`,
-                )
-              }
-            />
-          ) : null}
-          {change.goalTitle === null ? (
+          {proposal ? (
             <Button
               size="compact"
               label={gt({ context: "verb, throws away proposed wiki entries" })`Discard`}
@@ -127,7 +132,7 @@ export function PendingWikiChanges(props: {
               onPress={() =>
                 void run(
                   ContextAgentProjectMemoryBatchCommand.cases.DiscardWikiProposal.make({
-                    proposalId,
+                    proposalId: change.id,
                   }),
                   gt`Could not discard the proposed wiki entries`,
                 )
@@ -143,8 +148,11 @@ export function PendingWikiChanges(props: {
 function WikiChangeSummary(props: {
   readonly target: ContextAgentProjectTarget;
   readonly changeId: string;
+  readonly history?: boolean;
+  readonly children?: ReactNode;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, instanceId, projectId } = props.target;
   const query = useEnvironmentQuery(
     contextAgentSettingsEnvironment.projectWiki({
@@ -153,18 +161,26 @@ function WikiChangeSummary(props: {
     }),
   );
   if (query.error !== null) return <Notice tone="danger" message={query.error} />;
-  if (query.data === null || !isAvailableWiki(query.data)) {
-    return <AppActivityIndicator size="small" />;
+  if (query.data === null) return <AppActivityIndicator size="small" />;
+  if (!isAvailableWiki(query.data)) {
+    return (
+      <Text
+        textRole="footnote"
+        className="text-foreground-muted"
+      >{gt`Update and restart the context-agent engine to see the project's wiki.`}</Text>
+    );
   }
   const { diffSummaryMarkdown, conflicts } = query.data.wiki;
   return (
     <>
       <View className="rounded-lg border border-border-subtle bg-grouped-card p-3">
         <Text selectable textRole="footnote" className="text-foreground">
-          {diffSummaryMarkdown.trim() || gt`Nothing changes.`}
+          {props.history
+            ? wikiHistoryText(query.data.wiki, m, (iso) => formatMobileTimestamp(iso))
+            : diffSummaryMarkdown.trim() || gt`Nothing changes.`}
         </Text>
       </View>
-      {conflicts.length > 0 ? (
+      {!props.history && conflicts.length > 0 ? (
         <View className="gap-1 rounded-lg border border-warning-border bg-card-alt p-3">
           <Text textRole="footnote" className="font-t3-medium text-warning-foreground">
             {gt`Something else changed these too`}
@@ -180,6 +196,7 @@ function WikiChangeSummary(props: {
           ))}
         </View>
       ) : null}
+      {query.isPending ? null : props.children}
     </>
   );
 }
@@ -187,7 +204,14 @@ function WikiChangeSummary(props: {
 const HISTORY_PREVIEW = 5;
 
 /** What became part of the wiki, the latest first. */
-export function WikiHistorySection({ wiki }: { readonly wiki: ContextAgentProjectWikiData }) {
+export function WikiHistorySection({
+  wiki,
+  target,
+}: {
+  readonly wiki: ContextAgentProjectWikiData;
+  readonly target: ContextAgentProjectTarget;
+}) {
+  const [selected, select] = useState<string | null>(null);
   const gt = useGT();
   const m = useMessages();
   const [expanded, setExpanded] = useState(false);
@@ -203,8 +227,27 @@ export function WikiHistorySection({ wiki }: { readonly wiki: ContextAgentProjec
             </Text>
             <Text textRole="caption" className="text-foreground-muted">
               {formatMobileTimestamp(change.openedAt)} ·{" "}
-              {gt`Changed entries: ${{ count: change.entryCount.toLocaleString() }}`}
+              {change.status === "discarded"
+                ? gt`Discarded draft`
+                : gt`Changed entries: ${{ count: change.entryCount.toLocaleString() }}`}
             </Text>
+            {change.origin === "goal" ? (
+              <Button
+                size="compact"
+                label={selected === change.goalInstanceId ? gt`Close` : gt`View history`}
+                onPress={() =>
+                  select(selected === change.goalInstanceId ? null : change.goalInstanceId)
+                }
+              />
+            ) : null}
+            {selected === change.goalInstanceId ? (
+              <WikiChangeSummary
+                key={change.goalInstanceId}
+                target={target}
+                changeId={change.goalInstanceId}
+                history
+              />
+            ) : null}
           </View>
         ))}
         {history.length > HISTORY_PREVIEW ? (

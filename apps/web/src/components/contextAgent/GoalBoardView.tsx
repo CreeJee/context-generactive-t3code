@@ -516,7 +516,9 @@ export function GoalBoardView(props: {
           questions={update.questions}
           briefing={update.briefing}
         />
-        {update.wiki === undefined ? null : <WikiSection {...context} wiki={update.wiki} />}
+        {update.wiki === undefined ? null : (
+          <WikiSection {...context} wiki={update.wiki} questions={update.questions} />
+        )}
         {update.questions === undefined ? null : (
           <QuestionsSection {...context} questions={update.questions} />
         )}

@@ -7,6 +7,7 @@
 import {
   ContextAgentGoalTaskAgentMessageDelivery,
   type ContextAgentCommand,
+  type ContextAgentGoalApproval,
   ContextAgentCommandError,
   ContextAgentDomainQuestionResolution,
   ContextAgentWikiOverlayStatus,
@@ -80,6 +81,7 @@ const START_REFUSALS: CommandRefusals = {
 };
 
 const WIKI_REFUSALS: CommandRefusals = {
+  spec_changed: "facts_changed",
   goal_missing: "goal_missing",
   spec_empty: "spec_empty",
   domain_impure: "domain_impure",
@@ -127,6 +129,7 @@ export const answerDeveloperDecision = (
     goalInstanceId,
     goalTaskId,
     factsSeq,
+    specVersion,
     kind,
     choice,
   }: typeof ContextAgentCommand.cases.AnswerDeveloperDecision.Type,
@@ -138,7 +141,7 @@ export const answerDeveloperDecision = (
         goalInstanceId,
         goalTaskId,
         factsSeq,
-        answer: { type: engineDecisionKind(kind), choice },
+        answer: { type: specVersion ? kind : engineDecisionKind(kind), choice },
       },
       what: "the answer",
       refusals: DECISION_REFUSALS,
@@ -168,7 +171,7 @@ export const EngineRunningBoardCommand = JsonTaggedUnion({
   Suspend: { goalTaskId: Schema.String },
   Resume: { goalTaskId: Schema.String },
   RestartOrchestration: {},
-  RerunUnjudgedVerifications: {},
+  RetryVerification: {},
 });
 export type EngineRunningBoardCommand = typeof EngineRunningBoardCommand.Type;
 const encodeRunningBoardCommand = Schema.encodeEffect(EngineRunningBoardCommand);
@@ -179,7 +182,7 @@ const nameOfRunningBoardCommand = EngineRunningBoardCommand.match({
   Suspend: goalTaskChange,
   Resume: goalTaskChange,
   RestartOrchestration: () => "the restart",
-  RerunUnjudgedVerifications: () => "the rerun of the unjudged verifications",
+  RetryVerification: () => "the verification retry",
 });
 
 /** A change was applied, or stored for the Goal's planner; what restarts Goal orchestration always applies. */
@@ -198,8 +201,8 @@ const readRunningBoardChange = readCommandAnswer(
 );
 
 /**
- * Approves, cancels, suspends or resumes a Goal task, restarts Goal orchestration, or reruns verifications
- * that ended without a verdict. The Goal's planner reconciles a change to a running Goal task, which is
+ * Approves, cancels, suspends or resumes a Goal task, restarts Goal orchestration, or retries verification
+ * when it ended without a result. The Goal's planner reconciles a change to a running Goal task, which is
  * only `requested` until then.
  */
 export const changeRunningBoard = (
@@ -229,23 +232,40 @@ export const startGoalBoard = (
   httpClient: HttpClient.HttpClient,
   engineUrl: string,
   sessionId: string,
+  approval: ContextAgentGoalApproval,
+  retry = false,
 ): Effect.Effect<void, ContextAgentCommandError> =>
   postSessionCommand(httpClient, engineUrl, sessionId, {
-    path: "",
-    body: { type: "Move", move: "run" },
+    path: retry ? "running-board" : "",
+    body: retry ? { type: "Start", approval } : { type: "Move", move: "run", approval },
     what: "starting the board",
     refusals: START_REFUSALS,
   }).pipe(
     Effect.andThen(readRunningBoard(httpClient, engineUrl, sessionId)),
     Effect.flatMap((runningBoard) =>
-      EngineRead.$is("read")(runningBoard) && !runningBoard.value.active
+      !EngineRead.$is("read")(runningBoard)
         ? Effect.fail(
             new ContextAgentCommandError({
-              reason: "refused",
-              message: "The context-agent engine approved the Plan but could not start its board.",
+              reason: "unreachable",
+              message: "Could not read the Goal board after approval.",
             }),
           )
-        : Effect.void,
+        : runningBoard.value.active && runningBoard.value.goalInstanceId !== approval.goalInstanceId
+          ? Effect.fail(
+              new ContextAgentCommandError({
+                reason: "facts_changed",
+                message: "Another Goal is running.",
+              }),
+            )
+          : !runningBoard.value.active
+            ? Effect.fail(
+                new ContextAgentCommandError({
+                  reason: "refused",
+                  message:
+                    "The context-agent engine approved the Plan but could not start its board.",
+                }),
+              )
+            : Effect.void,
     ),
   );
 
@@ -259,10 +279,14 @@ export const changeWikiOverlay = (
   engineUrl: string,
   sessionId: string,
   action: "ApproveOverlay" | "ReopenOverlay",
+  approval: ContextAgentGoalApproval,
 ): Effect.Effect<ContextAgentWikiOverlayStatus | null, ContextAgentCommandError> =>
   postSessionCommand(httpClient, engineUrl, sessionId, {
     path: "wiki",
-    body: { type: action },
+    body: {
+      type: action,
+      approval: { goalInstanceId: approval.goalInstanceId, specVersion: approval.specVersion },
+    },
     what: action === "ApproveOverlay" ? "the spec approval" : "reopening the spec",
     refusals: WIKI_REFUSALS,
   }).pipe(

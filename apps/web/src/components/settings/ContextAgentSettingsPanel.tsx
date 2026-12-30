@@ -11,7 +11,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  isModelAvailable,
+  canKeepModelSelection,
   modelChoiceKey,
   modelLabel,
   selectionSource,
@@ -517,17 +517,17 @@ function ModelRow(props: {
   const source = selection === null ? null : selectionSource(selection);
   const selectedKey = source === null ? UNSET : modelChoiceKey(source);
   const current = choices.find((choice) => modelChoiceKey(choice) === selectedKey);
-  const available =
+  const canKeepSelection =
     source !== null &&
-    (props.accounts === null || isModelAvailable(props.accounts, modelChoices, source));
-  const subscription = available
+    (props.accounts === null || canKeepModelSelection(props.accounts, modelChoices, source));
+  const subscription = canKeepSelection
     ? props.accounts?.subscriptions.find(({ provider }) => provider === source.provider)
     : undefined;
   const change = (next: ContextAgentModelSelection | null) =>
     void props.controls.run(props.onChange(next), gt`Could not change the model`);
   const sourceLabel = source === null ? null : modelLabel(source, current, endpoints);
   const label =
-    sourceLabel === null || available
+    sourceLabel === null || canKeepSelection
       ? sourceLabel
       : gt`${{ model: sourceLabel }} (not available now)`;
   return (
@@ -615,7 +615,7 @@ function ModelRow(props: {
             </Select>
           ) : null}
           {selection !== null &&
-          available &&
+          canKeepSelection &&
           (current === undefined || current.reasoningEfforts.length > 1) ? (
             <Select
               value={selection.reasoningEffort}

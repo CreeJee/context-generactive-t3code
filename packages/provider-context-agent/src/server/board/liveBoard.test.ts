@@ -292,6 +292,111 @@ const takeUntil = <A>(seen: Queue.Queue<A>, check: (update: A) => boolean): Effe
   });
 
 describe("context-agent board feed", () => {
+  it.effect("does not carry a previous spec or start approval through a partial Goal change", () =>
+    Effect.gen(function* () {
+      const engine = yield* makeEngine;
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
+      const scope = yield* Scope.make();
+      const seen = yield* watch(feeds.subscribe(target), scope);
+      const stream = yield* Queue.take(engine.streams);
+      const staged = (goalInstanceId: string) => ({
+        goalInstanceId,
+        phase: "planning",
+        stageOnly: true,
+        goal: { statement: goalInstanceId, status: "active" },
+        plan: { version: 1, status: "ready", summary: "Review" },
+        approval: { goalInstanceId, goalVersion: 1, planVersion: 1, specVersion: "first" },
+        goalTasks: [],
+        expectedResults: [],
+      });
+      const spec = {
+        goalInstanceId: "goal-1",
+        specVersion: "first",
+        overlayStatus: "draft",
+        view: { domainPages: [], knowledgeArticles: [], adrs: [], vocabularyEntries: [] },
+        diff: NO_WIKI_CHANGES,
+        conflicts: [],
+      };
+      engine.state.runningBoard = { active: false };
+      engine.state.board = staged("goal-1");
+      engine.state.wiki = spec;
+      stream.send(ready);
+      assert.strictEqual((yield* Queue.take(seen))?.wiki?.approval?.goalInstanceId, "goal-1");
+      engine.state.board = staged("goal-2");
+      engine.state.wiki = undefined;
+      stream.send(changed("run-state"));
+      const next = yield* Queue.take(seen);
+      assert.strictEqual(next?.goalInstanceId, "goal-2");
+      assert.strictEqual(next?.board?.goal?.statement, "goal-2");
+      assert.isUndefined(next?.wiki);
+      assert.isUndefined(next?.board?.approval);
+      engine.state.wiki = { ...spec, goalInstanceId: "goal-2", specVersion: "newer" };
+      stream.send(changed("run-state"));
+      const mismatch = yield* Queue.take(seen);
+      assert.isUndefined(mismatch?.wiki?.approval);
+      assert.isUndefined(mismatch?.board?.approval);
+      engine.state.board = {
+        ...staged("goal-2"),
+        goal: { statement: "Updated", status: "active" },
+        goalTasks: [{ goalTask: { id: "incomplete" } }],
+      };
+      engine.state.wiki = { ...spec, goalInstanceId: "goal-2" };
+      stream.send(changed("run-state"));
+      assert.isUndefined((yield* Queue.take(seen))?.board?.approval);
+      engine.state.board = staged("goal-2");
+      engine.state.decisions = [
+        {
+          requestId: "decision",
+          sessionId: SESSION,
+          goalInstanceId: "goal-2",
+          goalTaskId: "@goal",
+          kind: {
+            type: "GoalMergeReview",
+            specVersion: "first",
+            targetBranch: "main",
+            protectedBranch: false,
+            prAvailable: false,
+            domainChanges: 1,
+            adrChanges: 0,
+            vocabularyChanges: 0,
+            unansweredDefaults: 0,
+            assumptions: 0,
+          },
+          factsSeq: 1,
+          factsChanged: false,
+          createdAt: 0,
+          state: { type: "Pending" },
+        },
+      ];
+      engine.state.briefing = {
+        goalInstanceId: "goal-2",
+        specVersion: "first",
+        overlayStatus: "approved",
+        wikiDiff: { summaryMarkdown: "Summary" },
+        assumptions: [],
+        canRelease: true,
+      };
+      engine.state.questions = {
+        goalInstanceId: "goal-2",
+        specVersion: "first",
+        questions: [],
+        bundles: [],
+        allCopyText: "",
+        reconcilingCount: 0,
+      };
+      stream.send(changed("run-state"));
+      assert.deepEqual((yield* Queue.take(seen))?.decisions?.[0]?.choices, ["merge", "rework"]);
+      engine.state.questions = { ...engine.state.questions, specVersion: "earlier" };
+      stream.send(changed("run-state"));
+      assert.deepEqual((yield* Queue.take(seen))?.decisions?.[0]?.choices, []);
+      engine.state.board = {};
+      stream.send(changed("run-state"));
+      const missing = yield* Queue.take(seen);
+      assert.strictEqual(missing?.goalInstanceId, null);
+      assert.isUndefined(missing?.wiki);
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.scoped),
+  );
   it.effect("shares one stream and refetches only what each change touches", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
@@ -843,7 +948,7 @@ describe("context-agent board feed", () => {
           orchestration: { type: "Exhausted", error: "BoardStorageFailed" },
           plannerStalled: true,
           goalPaused: true,
-          unjudgedExpectedResults: [],
+          unverifiedExpectedResults: [],
         };
         const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
@@ -965,13 +1070,13 @@ describe("context-agent board feed", () => {
           active: true,
           goalInstanceId: "goal-1",
           allGoalTasksSuspended: true,
-          unjudgedGoalTasks: [
+          unverifiedGoalTasks: [
             { goalTaskId: "c1", failure: { type: "NoVerdict" }, needsUser: false },
           ],
-          unjudgedExpectedResults: [
+          unverifiedExpectedResults: [
             { expectedResultId: "o1", failure: { type: "NoVerdict" }, needsUser: false },
           ],
-          unjudgedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
+          unverifiedGoal: { failure: { type: "NoVerdict" }, needsUser: false },
           goalTasks: [
             { goalTaskId: "c1", failures: 0, reason: null, commitSha: "abcdef1234567890" },
           ],
@@ -1062,7 +1167,7 @@ describe("context-agent board feed", () => {
           orchestration: { type: "Healthy" },
           plannerStalled: false,
           goalPaused: false,
-          unjudgedExpectedResults: [],
+          unverifiedExpectedResults: [],
         };
         engine.state.decisions = [
           {
@@ -1312,7 +1417,8 @@ describe("context-agent board feed", () => {
             opened?.decisions?.[1]?.question,
           ),
         );
-        assert.deepEqual(opened?.decisions?.[1]?.choices, ["merge", "rework"]);
+        // An old engine can describe the review but cannot bind an answer to the spec.
+        assert.deepEqual(opened?.decisions?.[1]?.choices, []);
         assert.isTrue(opened?.wiki?.hasSpec);
         assert.deepEqual(
           opened?.wiki?.domainPages.map(({ slug, rules }) => [slug, rules.map((r) => r.ruleId)]),
@@ -1464,11 +1570,21 @@ describe("context-agent board feed", () => {
       );
 
       assert.strictEqual(
-        yield* changeWikiOverlay(client, "http://engine.test", SESSION, "ApproveOverlay"),
+        yield* changeWikiOverlay(client, "http://engine.test", SESSION, "ApproveOverlay", {
+          goalInstanceId: "goal-1",
+          specVersion: "draft-7",
+          goalVersion: 1,
+          planVersion: 1,
+        }),
         "approved",
       );
       assert.strictEqual(
-        yield* changeWikiOverlay(client, "http://engine.test", SESSION, "ReopenOverlay"),
+        yield* changeWikiOverlay(client, "http://engine.test", SESSION, "ReopenOverlay", {
+          goalInstanceId: "goal-1",
+          specVersion: "draft-7",
+          goalVersion: 1,
+          planVersion: 1,
+        }),
         "draft",
       );
       assert.strictEqual(
@@ -1493,8 +1609,22 @@ describe("context-agent board feed", () => {
         }),
       );
       assert.deepEqual(sent, [
-        { method: "POST", path: "wiki", body: { type: "ApproveOverlay" } },
-        { method: "POST", path: "wiki", body: { type: "ReopenOverlay" } },
+        {
+          method: "POST",
+          path: "wiki",
+          body: {
+            type: "ApproveOverlay",
+            approval: { goalInstanceId: "goal-1", specVersion: "draft-7" },
+          },
+        },
+        {
+          method: "POST",
+          path: "wiki",
+          body: {
+            type: "ReopenOverlay",
+            approval: { goalInstanceId: "goal-1", specVersion: "draft-7" },
+          },
+        },
         { method: "POST", path: "questions/q1", body: { choiceId: "yes", note: "Ship it" } },
         {
           method: "POST",
@@ -1517,7 +1647,12 @@ describe("context-agent board feed", () => {
         ),
       );
       const failure = yield* Effect.flip(
-        changeWikiOverlay(impureClient, "http://engine.test", SESSION, "ApproveOverlay"),
+        changeWikiOverlay(impureClient, "http://engine.test", SESSION, "ApproveOverlay", {
+          goalInstanceId: "goal-1",
+          specVersion: "draft-7",
+          goalVersion: 1,
+          planVersion: 1,
+        }),
       );
       assert.strictEqual(failure.reason, "domain_impure");
     }),
@@ -1567,7 +1702,7 @@ describe("context-agent board feed", () => {
       }),
   );
 
-  it.effect("sends RerunUnjudgedVerifications and accepts { rerun: true }", () =>
+  it.effect("sends RetryVerification and accepts { rerun: true }", () =>
     Effect.gen(function* () {
       const sent: Array<{ readonly path: string; readonly body: unknown }> = [];
       const client = HttpClient.make((request) =>
@@ -1587,13 +1722,11 @@ describe("context-agent board feed", () => {
           client,
           "http://engine.test",
           SESSION,
-          EngineRunningBoardCommand.cases.RerunUnjudgedVerifications.make({}),
+          EngineRunningBoardCommand.cases.RetryVerification.make({}),
         ),
         "applied",
       );
-      assert.deepEqual(sent, [
-        { path: "running-board", body: { type: "RerunUnjudgedVerifications" } },
-      ]);
+      assert.deepEqual(sent, [{ path: "running-board", body: { type: "RetryVerification" } }]);
     }),
   );
 });

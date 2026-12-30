@@ -2,7 +2,7 @@ import {
   goalTaskApprovalAnswers,
   goalTaskReviewText,
   decisionAnswers,
-  START_BOARD_ANSWER,
+  startBoardAnswer,
   toolApprovalAnswers,
   toolApprovalReasonText,
 } from "@t3tools/client-runtime/context-agent-board-content";
@@ -10,8 +10,7 @@ import {
   goalTaskAgentTitle,
   decisionDetailText,
   decisionTitle,
-  isStagedPlanWaiting,
-  isWikiSpecWaiting,
+  boardStartPrompt,
   goalMergeReviewQuestion,
   specVerificationQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
@@ -97,7 +96,11 @@ export function DecisionPrompt(
       {decision.factsChanged ? (
         <p className="text-warning-foreground">{gt`The facts changed since it first asked.`}</p>
       ) : null}
-      <BoardAnswers {...props} answers={decisionAnswers(decision)} />
+      {decision.choices.length === 0 && goalMergeReviewQuestion(decision.question) !== null ? (
+        <p className="text-xs text-warning-foreground">{gt`Reload the Goal to review the latest spec. If this persists, update the engine.`}</p>
+      ) : (
+        <BoardAnswers {...props} answers={decisionAnswers(decision)} />
+      )}
     </div>
   );
 }
@@ -153,17 +156,28 @@ function ToolApprovalRow(
   );
 }
 
-function StagedPlanPrompt(props: GoalBoardAccess) {
+function PlanApprovalPrompt(
+  props: GoalBoardAccess & { readonly board: ContextAgentGoalBoard; readonly retry: boolean },
+) {
+  const { approval } = props.board;
   const gt = useGT();
   return (
-    <div data-staged-plan-wait className="flex flex-col gap-1.5 text-xs">
+    <div data-plan-approval className="flex flex-col gap-1.5 text-xs">
       <p className="font-medium text-foreground/85">
-        {gt`The Plan is ready for your review before Goal tasks start.`}
+        {props.retry
+          ? gt`The Plan is approved. The Goal board has not started.`
+          : gt`The Plan is ready for your review before Goal tasks start.`}
       </p>
       <p className="text-muted-foreground">
-        {gt`Suspend or inspect Goal tasks below, then start the board when ready.`}
+        {!approval
+          ? gt`Reload the Goal to review the latest Plan. If this persists, update the engine.`
+          : props.retry
+            ? gt`Start the board again without approving the Plan twice.`
+            : gt`Suspend or inspect Goal tasks below, then start the board when ready.`}
       </p>
-      <BoardAnswers {...props} answers={[START_BOARD_ANSWER]} />
+      {approval ? (
+        <BoardAnswers {...props} answers={[startBoardAnswer(approval, props.retry)]} />
+      ) : null}
     </div>
   );
 }
@@ -184,11 +198,12 @@ export function WaitingSection(
   },
 ) {
   const gt = useGT();
-  const specWaiting = isWikiSpecWaiting(props.wiki);
-  const stagedWaiting = isStagedPlanWaiting(props.board);
+  const request = boardStartPrompt(props.board, props.wiki);
+  const userPending = props.board.goalTasks.some((t) => t.pendingReason?.awaitingUser);
   if (
-    !specWaiting &&
-    !stagedWaiting &&
+    request === null &&
+    !userPending &&
+    !props.board.runningUnknown &&
     props.approvals.length === 0 &&
     props.decisions.length === 0
   ) {
@@ -206,10 +221,17 @@ export function WaitingSection(
       >
         {gt({ context: "heading of what a context-agent Goal asks a person" })`Waiting for you`}
       </h3>
-      {specWaiting && props.wiki !== undefined ? (
+      {request === "spec" && props.wiki !== undefined ? (
         <WikiSpecPrompt {...props} wiki={props.wiki} />
       ) : null}
-      {stagedWaiting ? <StagedPlanPrompt {...props} /> : null}
+      {userPending ? (
+        <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">{gt`The planner is waiting for your answer in the conversation.`}</p>
+      ) : null}
+      {props.board.runningUnknown ? (
+        <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">{gt`Could not read the Goal board. Reopen it to check whether it started.`}</p>
+      ) : request === "plan" || request === "retryStart" ? (
+        <PlanApprovalPrompt {...props} retry={request === "retryStart"} />
+      ) : null}
       {props.decisions.map((decision) => (
         <div key={decision.requestId} className="text-xs">
           <DecisionPrompt {...props} decision={decision} />

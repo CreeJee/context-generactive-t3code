@@ -305,6 +305,12 @@ it("renders Goal spec approval, domain questions, a spec verification decision a
     wiki: {
       overlayStatus: "draft",
       hasSpec: true,
+      approval: {
+        goalInstanceId: "goal-1",
+        specVersion: "draft-7",
+        goalVersion: 1,
+        planVersion: 1,
+      },
       domainPages: [
         {
           slug: "parser",
@@ -401,7 +407,14 @@ it("renders Goal spec approval, domain questions, a spec verification decision a
         environmentId,
         input: {
           threadId,
-          command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+          command: ContextAgentCommand.cases.ApproveWikiOverlay.make({
+            approval: {
+              goalInstanceId: "goal-1",
+              specVersion: "draft-7",
+              goalVersion: 1,
+              planVersion: 1,
+            },
+          }),
         },
       },
       {
@@ -420,7 +433,7 @@ it("renders Goal spec approval, domain questions, a spec verification decision a
   }
 });
 
-it("renders staged start control, allGoalTasksSuspended notice, short commitSha, and suspend and resume buttons", async () => {
+it("renders Plan approval, allGoalTasksSuspended notice, short commitSha, and suspend and resume buttons", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",
@@ -432,6 +445,12 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
       orchestration: "healthy",
       plannerStalled: false,
       stageOnly: true,
+      approval: {
+        goalInstanceId: "goal-1",
+        specVersion: "draft-7",
+        goalVersion: 1,
+        planVersion: 1,
+      },
       planStatus: "ready",
       allGoalTasksSuspended: false,
       targetBranch: "main",
@@ -453,7 +472,7 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
     expect(sheet.container.textContent).toContain(
       "The Plan is ready for your review before Goal tasks start.",
     );
-    await sheet.press("Start board");
+    await sheet.press("Approve Plan and start board");
 
     const openGoalTask = async (title: string) => {
       const label = [...sheet.container.querySelectorAll("div")].find(
@@ -475,7 +494,18 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
     expect(board.sent).toEqual([
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.StartBoard.make({}) },
+        input: {
+          threadId,
+          command: ContextAgentCommand.cases.StartBoard.make({
+            approval: {
+              goalInstanceId: "goal-1",
+              specVersion: "draft-7",
+              goalVersion: 1,
+              planVersion: 1,
+            },
+            retry: false,
+          }),
+        },
       },
       {
         environmentId,

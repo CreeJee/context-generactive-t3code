@@ -27,7 +27,7 @@ import {
   ContextAgentProjectOverlaySummary,
   ContextAgentProjectDomainQuestion,
   ContextAgentProjectVocabularyCommand,
-  type ContextAgentProjectWikiData,
+  ContextAgentProjectWikiData,
   ContextAgentProjectWikiResult,
   type ContextAgentReadMemoryEvidenceInput,
   type ContextAgentReadProjectMemoryBatchesInput,
@@ -77,6 +77,7 @@ const projectPath = (projectId: string, path: string, query: UrlParams.Input = {
 };
 
 const EngineProjectWiki = Schema.Struct({
+  history: ContextAgentProjectWikiData.fields.history,
   projectId: Schema.String,
   view: Schema.Struct({
     domainPages: ReadableItems(EngineDomainPage),

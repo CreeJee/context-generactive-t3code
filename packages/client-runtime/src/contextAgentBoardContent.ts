@@ -11,6 +11,7 @@ import {
   type ContextAgentDeveloperDecision,
   type ContextAgentDomainQuestion,
   type ContextAgentGoalBoard,
+  type ContextAgentGoalApproval,
   type ContextAgentDomainQuestions,
   type ContextAgentGoalWiki,
   type ContextAgentGoalMergeBriefing,
@@ -49,6 +50,7 @@ export function decisionAnswers(
   decision: ContextAgentDeveloperDecision,
 ): ReadonlyArray<BoardAnswer> {
   const kind = decisionKind(decision.question);
+  const specVersion = goalMergeReviewQuestion(decision.question)?.specVersion;
   return decision.choices.map((choice) => ({
     label: decisionChoiceLabel(kind, choice),
     command: ContextAgentCommand.cases.AnswerDeveloperDecision.make({
@@ -56,6 +58,7 @@ export function decisionAnswers(
       goalInstanceId: decision.goalInstanceId,
       goalTaskId: decision.goalTaskId,
       factsSeq: decision.factsSeq,
+      ...(specVersion && { specVersion }),
       kind,
       choice,
     }),
@@ -115,27 +118,46 @@ export const goalTaskSuspensionAnswer = (goalTask: ContextAgentGoalTask): BoardA
         primary: false,
       };
 
-export const START_BOARD_ANSWER: BoardAnswer = {
-  label: msg({
-    context: "approves a staged Plan and starts the context-agent board",
-  })`Start board`,
-  command: ContextAgentCommand.cases.StartBoard.make({}),
+export const startBoardAnswer = (
+  approval: ContextAgentGoalApproval,
+  retry: boolean,
+): BoardAnswer => ({
+  label: retry
+    ? msg({ context: "starts the Goal board for an already approved Plan" })`Start board`
+    : msg("Approve Plan and start board"),
+  command: ContextAgentCommand.cases.StartBoard.make({ approval, retry }),
   primary: true,
-};
+});
 
-export const APPROVE_SPEC_ANSWER: BoardAnswer = {
+export const approveSpecAnswer = (approval: ContextAgentGoalApproval): BoardAnswer => ({
   label: msg({
     context: "locks a context-agent Goal's wiki spec",
   })`Approve spec`,
-  command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
+  command: ContextAgentCommand.cases.ApproveWikiOverlay.make({ approval }),
   primary: true,
-};
+});
 
-export const REOPEN_SPEC_ANSWER: BoardAnswer = {
+export const reopenSpecAnswer = (approval: ContextAgentGoalApproval): BoardAnswer => ({
   label: msg({ context: "unlocks a Goal's approved wiki spec" })`Reopen spec`,
-  command: ContextAgentCommand.cases.ReopenWikiOverlay.make({}),
+  command: ContextAgentCommand.cases.ReopenWikiOverlay.make({ approval }),
   primary: false,
-};
+});
+
+export function wikiEntryDetails(
+  entry: Pick<ContextAgentWikiAdr, "relatedDomainSlugs"> &
+    Partial<Pick<ContextAgentWikiAdr, "modulePaths" | "rejectedAlternatives">>,
+  m: M,
+) {
+  const domains = entry.relatedDomainSlugs.join(", ");
+  const paths = entry.modulePaths?.join(", ");
+  return [
+    ...(domains ? [m(msg`Related domains · ${{ domains }}`)] : []),
+    ...(paths ? [m(msg`Modules · ${{ paths }}`)] : []),
+    ...(entry.rejectedAlternatives ?? []).map(({ alternative, reason }) =>
+      m(msg`Rejected · ${{ alternative }} · ${{ reason }}`),
+    ),
+  ].join("\n");
+}
 
 const RESTART_ORCHESTRATION_ANSWER: BoardAnswer = {
   label: msg({ context: "restarts a context-agent board's stopped orchestration" })`Restart`,
@@ -282,10 +304,41 @@ export function goalTaskPendingText(
   pendingReason: NonNullable<ContextAgentGoalTask["pendingReason"]>,
   resolve: M = mSource,
 ): string {
-  const reason = resolve(GOAL_TASK_PENDING_REASON_LABELS[pendingReason.reason]);
+  const reason = pendingReason.awaitingUser
+    ? resolve(msg("Waiting for your answer"))
+    : resolve(GOAL_TASK_PENDING_REASON_LABELS[pendingReason.reason]);
   return pendingReason.failure === null
     ? reason
     : `${reason} · ${resolve(GOAL_TASK_FAILURE_LABELS[pendingReason.failure])}`;
+}
+
+/** A question connects a domain rule to specific Goal tasks. A shared domain alone does not. */
+export function changedRuleDetails(
+  wiki: ContextAgentGoalWiki,
+  board: ContextAgentGoalBoard,
+  questions: ContextAgentDomainQuestions | undefined,
+) {
+  if (!wiki.changedRules?.length || !questions) return [];
+  const tasks = new Map(board.goalTasks.map((task) => [task.id, task]));
+  const results = new Map(board.expectedResults.map(({ id, text }) => [id, text]));
+  return questions.questions.flatMap((question) => {
+    const rules = wiki.changedRules?.filter((key) =>
+      question.affectedRuleIds.some((id) => key === id || key.endsWith("/" + id)),
+    );
+    if (!rules?.length) return [];
+    const lines = question.affectedGoalTaskIds.flatMap((id) => {
+      const task = tasks.get(id);
+      if (!task) return [];
+      const expected = task.expectedResults.map((result) => results.get(result) ?? result);
+      return [[`#${task.number} ${task.title}`, ...expected].join(" · ")];
+    });
+    return [
+      {
+        id: question.questionId,
+        text: [rules.join(", ") + " · " + question.question, ...lines].join("\n"),
+      },
+    ];
+  });
 }
 
 /** A Goal task's place in the Plan and its commit: a line for each it has. */

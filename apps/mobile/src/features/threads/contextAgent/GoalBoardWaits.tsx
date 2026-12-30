@@ -2,7 +2,7 @@ import {
   goalTaskApprovalAnswers,
   goalTaskReviewText,
   decisionAnswers,
-  START_BOARD_ANSWER,
+  startBoardAnswer,
   toolApprovalAnswers,
   toolApprovalReasonText,
 } from "@t3tools/client-runtime/context-agent-board-content";
@@ -10,8 +10,7 @@ import {
   goalTaskAgentTitle,
   decisionDetailText,
   decisionTitle,
-  isStagedPlanWaiting,
-  isWikiSpecWaiting,
+  boardStartPrompt,
   goalMergeReviewQuestion,
   specVerificationQuestion,
 } from "@t3tools/client-runtime/context-agent-board-presentation";
@@ -98,7 +97,11 @@ export function DecisionPrompt(
           {gt`The facts changed since it first asked.`}
         </Text>
       ) : null}
-      <BoardAnswers {...props} answers={decisionAnswers(decision)} />
+      {decision.choices.length === 0 && goalMergeReviewQuestion(decision.question) !== null ? (
+        <Text className="text-xs text-warning-foreground">{gt`Reload the Goal to review the latest spec. If this persists, update the engine.`}</Text>
+      ) : (
+        <BoardAnswers {...props} answers={decisionAnswers(decision)} />
+      )}
     </View>
   );
 }
@@ -162,17 +165,28 @@ function ToolApprovalRow(
   );
 }
 
-function StagedPlanPrompt(props: GoalBoardAccess) {
+function PlanApprovalPrompt(
+  props: GoalBoardAccess & { readonly board: ContextAgentGoalBoard; readonly retry: boolean },
+) {
+  const { approval } = props.board;
   const gt = useGT();
   return (
     <View className="gap-1.5">
       <Text className="font-t3-medium text-sm text-foreground">
-        {gt`The Plan is ready for your review before Goal tasks start.`}
+        {props.retry
+          ? gt`The Plan is approved. The Goal board has not started.`
+          : gt`The Plan is ready for your review before Goal tasks start.`}
       </Text>
       <Text className="text-xs leading-normal text-foreground-muted">
-        {gt`Suspend or inspect Goal tasks below, then start the board when ready.`}
+        {!approval
+          ? gt`Reload the Goal to review the latest Plan. If this persists, update the engine.`
+          : props.retry
+            ? gt`Start the board again without approving the Plan twice.`
+            : gt`Suspend or inspect Goal tasks below, then start the board when ready.`}
       </Text>
-      <BoardAnswers {...props} answers={[START_BOARD_ANSWER]} />
+      {approval ? (
+        <BoardAnswers {...props} answers={[startBoardAnswer(approval, props.retry)]} />
+      ) : null}
     </View>
   );
 }
@@ -193,11 +207,12 @@ export function WaitingSection(
   },
 ) {
   const gt = useGT();
-  const specWaiting = isWikiSpecWaiting(props.wiki);
-  const stagedWaiting = isStagedPlanWaiting(props.board);
+  const request = boardStartPrompt(props.board, props.wiki);
+  const userPending = props.board.goalTasks.some((t) => t.pendingReason?.awaitingUser);
   if (
-    !specWaiting &&
-    !stagedWaiting &&
+    request === null &&
+    !userPending &&
+    !props.board.runningUnknown &&
     props.approvals.length === 0 &&
     props.decisions.length === 0
   ) {
@@ -208,10 +223,17 @@ export function WaitingSection(
       <GoalBoardHeading>
         {gt({ context: "heading of what a context-agent Goal asks a person" })`Waiting for you`}
       </GoalBoardHeading>
-      {specWaiting && props.wiki !== undefined ? (
+      {request === "spec" && props.wiki !== undefined ? (
         <WikiSpecPrompt {...props} wiki={props.wiki} />
       ) : null}
-      {stagedWaiting ? <StagedPlanPrompt {...props} /> : null}
+      {userPending ? (
+        <Text className="text-xs text-foreground-muted">{gt`The planner is waiting for your answer in the conversation.`}</Text>
+      ) : null}
+      {props.board.runningUnknown ? (
+        <Text className="text-xs text-foreground-muted">{gt`Could not read the Goal board. Reopen it to check whether it started.`}</Text>
+      ) : request === "plan" || request === "retryStart" ? (
+        <PlanApprovalPrompt {...props} retry={request === "retryStart"} />
+      ) : null}
       {props.decisions.map((decision) => (
         <DecisionPrompt key={decision.requestId} {...props} decision={decision} />
       ))}

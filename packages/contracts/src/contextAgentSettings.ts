@@ -818,7 +818,34 @@ export const ContextAgentVocabularyEntry = Schema.Struct({
 });
 export type ContextAgentVocabularyEntry = typeof ContextAgentVocabularyEntry.Type;
 
+const WikiHistoryValue = Schema.NullOr(Schema.String);
 export const ContextAgentProjectWikiData = Schema.Struct({
+  history: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.Int,
+        action: Schema.Literals(["approved", "reopened", "promoted", "discarded"]),
+        recordedAt: Schema.String,
+        statement: Schema.NullOr(Schema.String),
+        planVersion: Schema.NullOr(Schema.Int),
+        commits: Schema.Array(Schema.String),
+        assumptions: Schema.Array(Schema.String),
+        baseRevision: Schema.Int,
+        revisionId: Schema.NullOr(Schema.Int),
+        entries: Schema.Array(
+          Schema.Struct({
+            key: Schema.String,
+            kind: Schema.String,
+            before: WikiHistoryValue,
+            after: WikiHistoryValue,
+            dependency: Schema.Boolean,
+            current: WikiHistoryValue,
+          }),
+        ),
+        questions: Schema.Array(Schema.String),
+      }),
+    ),
+  ),
   projectId: Schema.String,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
   knowledgeArticles: Schema.Array(ContextAgentWikiKnowledgeArticle),

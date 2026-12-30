@@ -12,7 +12,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
-  isModelAvailable,
+  canKeepModelSelection,
   modelChoiceKey,
   modelLabel,
   selectionSource,
@@ -305,17 +305,17 @@ export function ContextAgentModelPickerRow(props: {
     source === null
       ? undefined
       : choices.find((choice) => modelChoiceKey(choice) === modelChoiceKey(source));
-  const available =
+  const canKeepSelection =
     source !== null &&
-    (props.accounts === null || isModelAvailable(props.accounts, modelChoices, source));
-  const subscription = available
+    (props.accounts === null || canKeepModelSelection(props.accounts, modelChoices, source));
+  const subscription = canKeepSelection
     ? props.accounts?.subscriptions.find(({ provider }) => provider === source.provider)
     : undefined;
   const sourceLabel = source === null ? null : modelLabel(source, current, endpoints);
   const label =
     sourceLabel === null
       ? props.unsetLabel
-      : available
+      : canKeepSelection
         ? sourceLabel
         : gt`${{ model: sourceLabel }} (not available now)`;
 
@@ -415,7 +415,10 @@ export function ContextAgentModelPickerRow(props: {
             />
           </Menu>
         ) : null}
-        {selection !== null && current !== undefined && current.reasoningEfforts.length > 1 ? (
+        {selection !== null &&
+        canKeepSelection &&
+        current !== undefined &&
+        current.reasoningEfforts.length > 1 ? (
           <Menu
             title={gt`${{ title: props.title }}'s reasoning effort`}
             actions={effortActions}

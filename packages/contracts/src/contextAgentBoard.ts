@@ -110,6 +110,7 @@ export const ContextAgentGoalTaskFailure = Schema.Literals([
 export type ContextAgentGoalTaskFailure = typeof ContextAgentGoalTaskFailure.Type;
 
 export const ContextAgentGoalTaskPending = Schema.Struct({
+  awaitingUser: Schema.optionalKey(Schema.Boolean),
   reason: ContextAgentGoalTaskPendingReason,
   failure: ForwardCompatibleNullable(ContextAgentGoalTaskFailure),
   /** Words to show with it: a verifier's or the planner's note, or the conflicting files. */
@@ -227,8 +228,19 @@ export type ContextAgentGoalMerge = typeof ContextAgentGoalMerge.Type;
 export const ContextAgentGoalOrchestration = Schema.Literals(["healthy", "retrying", "stopped"]);
 export type ContextAgentGoalOrchestration = typeof ContextAgentGoalOrchestration.Type;
 
+export const ContextAgentGoalApproval = Schema.Struct({
+  goalInstanceId: Schema.NonEmptyString,
+  goalVersion: Schema.Int,
+  planVersion: Schema.NullOr(Schema.Int),
+  specVersion: Schema.NonEmptyString,
+});
+export type ContextAgentGoalApproval = typeof ContextAgentGoalApproval.Type;
+
 /** The conversation's Goal and its Plan as a board. Long texts are cut short. */
 export const ContextAgentGoalBoard = Schema.Struct({
+  approval: Schema.optionalKey(ContextAgentGoalApproval),
+  startPending: Schema.optionalKey(Schema.Boolean),
+  runningUnknown: Schema.optionalKey(Schema.Boolean),
   /** Null while the conversation has no Goal, or its Goal could not be read. */
   goal: Schema.NullOr(Schema.Struct({ statement: Schema.String, status: ContextAgentGoalStatus })),
   /** The Goal runs as a Goal board: its orchestration starts and verifies Goal tasks. */
@@ -301,6 +313,7 @@ export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
   }),
   /** Goal merge review: Goal passed verification and stops for Goal merge briefing review. */
   Schema.TaggedStruct("GoalMergeReview", {
+    specVersion: Schema.optionalKey(Schema.String),
     targetBranch: Schema.String,
     protectedBranch: Schema.Boolean,
     pullRequestAvailable: Schema.Boolean,
@@ -496,6 +509,8 @@ export type ContextAgentWikiRemovedEntry = typeof ContextAgentWikiRemovedEntry.T
  * rules it sets, and the entries it deletes.
  */
 export const ContextAgentGoalWiki = Schema.Struct({
+  changedRules: Schema.optionalKey(Schema.Array(Schema.String)),
+  approval: Schema.optionalKey(ContextAgentGoalApproval),
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   hasSpec: Schema.Boolean,
   domainPages: Schema.Array(ContextAgentWikiDomainPage),
@@ -590,6 +605,7 @@ export const ContextAgentAgentAssumption = Schema.Struct({
 export type ContextAgentAgentAssumption = typeof ContextAgentAgentAssumption.Type;
 
 export const ContextAgentGoalMergeBriefing = Schema.Struct({
+  specVersion: Schema.optionalKey(Schema.String),
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   summaryMarkdown: Schema.String,
   assumptions: Schema.Array(ContextAgentAgentAssumption),
@@ -728,6 +744,7 @@ export const ContextAgentCommand = Schema.Union([
   }),
   /** Answers a Goal task's decision for the facts the person saw, as the decision names them. */
   Schema.TaggedStruct("AnswerDeveloperDecision", {
+    specVersion: Schema.optionalKey(Schema.String),
     requestId: Schema.String,
     goalInstanceId: Schema.String,
     goalTaskId: Schema.String,
@@ -750,11 +767,11 @@ export const ContextAgentCommand = Schema.Union([
   /** Resumes a suspended Goal task so the board can run it again. */
   Schema.TaggedStruct("ResumeGoalTask", { goalTaskId: Schema.String }),
   /** Approves a staged `ready` Plan (`/goal --stage`) and starts the Goal board. */
-  Schema.TaggedStruct("StartBoard", {}),
+  Schema.TaggedStruct("StartBoard", { approval: ContextAgentGoalApproval, retry: Schema.Boolean }),
   /** Goal spec approval locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
-  Schema.TaggedStruct("ApproveWikiOverlay", {}),
+  Schema.TaggedStruct("ApproveWikiOverlay", { approval: ContextAgentGoalApproval }),
   /** Reopens an approved wiki Overlay back to `draft`. */
-  Schema.TaggedStruct("ReopenWikiOverlay", {}),
+  Schema.TaggedStruct("ReopenWikiOverlay", { approval: ContextAgentGoalApproval }),
   /** Records an answer to a Goal domain question (Goal Task Reconciliation). */
   Schema.TaggedStruct("AnswerDomainQuestion", {
     questionId: Schema.String,
