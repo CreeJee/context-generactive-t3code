@@ -13,7 +13,7 @@ const target = {
   engineUrl: "http://engine.test/",
   sessionId: "session-1",
   subagentId: "goal-task-c1-g1",
-  runId: "run-1",
+  subagentRunId: "run-1",
 };
 
 const frame = (seq: number, event: object) =>
@@ -86,7 +86,7 @@ describe("followAgentRun", () => {
       ]);
       const states = yield* Stream.runCollect(followAgentRun(engine.client, target, options));
       assert.deepEqual(states.at(-1), {
-        runId: "run-1",
+        subagentRunId: "run-1",
         messages: [
           {
             id: "a1",

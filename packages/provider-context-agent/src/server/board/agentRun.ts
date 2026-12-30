@@ -22,9 +22,9 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { readEngineEvents } from "../engineEvents.ts";
 import { sessionUrl } from "../engineHttp.ts";
 
-/** The steps a run wrote so far, oldest first, each under the id its saved message takes. */
+/** Messages from one execution of the subagent, keyed by their saved message IDs. */
 export interface LiveAgentRun {
-  readonly runId: string;
+  readonly subagentRunId: string;
   readonly messages: ReadonlyArray<ContextAgentTranscriptMessage>;
 }
 
@@ -32,7 +32,7 @@ export interface FollowAgentRunTarget {
   readonly engineUrl: string;
   readonly sessionId: string;
   readonly subagentId: string;
-  readonly runId: string;
+  readonly subagentRunId: string;
 }
 
 export interface FollowAgentRunOptions {
@@ -133,7 +133,7 @@ export const followAgentRun = (
   Stream.unwrap(
     Effect.gen(function* () {
       const lastRead = yield* Ref.make("-1");
-      const path = `subagents/${encodeURIComponent(target.subagentId)}/runs/${encodeURIComponent(target.runId)}/events`;
+      const path = `subagents/${encodeURIComponent(target.subagentId)}/runs/${encodeURIComponent(target.subagentRunId)}/events`;
       const request = HttpClientRequest.get(sessionUrl(target.engineUrl, target.sessionId, path));
       // Each connection reads on from the last event the one before it read. A refused run is not
       // this agent's, or its log is gone: nothing more will come.
@@ -143,7 +143,7 @@ export const followAgentRun = (
         ),
         Stream.unwrap,
       );
-      const initial = (): LiveAgentRun => ({ runId: target.runId, messages: [] });
+      const initial = (): LiveAgentRun => ({ subagentRunId: target.subagentRunId, messages: [] });
       return connection.pipe(
         // Any other event is the app's failure event: the run's log could not be read.
         Stream.takeWhile(({ event }) => event === "message"),

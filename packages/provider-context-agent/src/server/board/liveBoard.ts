@@ -241,7 +241,7 @@ const boardSnapshot =
 /** One agent's saved conversation, and its run still going; null for an agent not on the board. */
 type AgentView = {
   readonly saved: ContextAgentGoalTaskAgentSnapshot;
-  readonly activeRunId: string | null;
+  readonly activeSubagentRunId: string | null;
 } | null;
 
 /**
@@ -263,7 +263,7 @@ const agentView =
         messages,
         hasOlder: older !== null,
       },
-      activeRunId: activeRun?.runId ?? null,
+      activeSubagentRunId: activeRun?.runId ?? null,
     });
   };
 
@@ -276,8 +276,8 @@ const withLiveRun =
   (limit: number) =>
   (view: AgentView, run: Option.Option<LiveAgentRun>): ContextAgentGoalTaskAgentUpdate => {
     if (view === null) return null;
-    const { saved, activeRunId } = view;
-    if (Option.isNone(run) || run.value.runId !== activeRunId) return saved;
+    const { saved, activeSubagentRunId } = view;
+    if (Option.isNone(run) || run.value.subagentRunId !== activeSubagentRunId) return saved;
     const savedIds = new Set(saved.messages.map(({ id }) => id));
     const messages = [
       ...saved.messages,
@@ -385,14 +385,14 @@ export const makeContextAgentLiveBoard = Effect.fn("makeContextAgentLiveBoard")(
       );
       // A run that ended or gave way to another is dropped.
       const liveRun = values.pipe(
-        Stream.map((view) => view?.activeRunId ?? null),
+        Stream.map((view) => view?.activeSubagentRunId ?? null),
         Stream.changes,
-        Stream.switchMap((runId) => {
+        Stream.switchMap((subagentRunId) => {
           const none = Stream.succeed(Option.none<LiveAgentRun>());
-          if (runId === null) return none;
+          if (subagentRunId === null) return none;
           const run = followAgentRun(
             httpClient,
-            { ...target, runId },
+            { ...target, subagentRunId },
             {
               ...(runFlushEvery !== undefined && { flushEvery: runFlushEvery }),
               ...(reconnectDelay !== undefined && { reconnectDelay }),

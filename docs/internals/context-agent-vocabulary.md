@@ -28,8 +28,15 @@ A **Subscription Account (구독 계정)** lets the user sign in to a provider s
 | `Workspace Checkpoint` | —                | A snapshot of the workspace before a file change. It supports restoring files. Use Spec Approval and Goal Merge Review for decisions.                      |
 | `Execution slot`       | —                | One place occupied by an active call or workflow. The concurrency limit caps active work of that kind. Queue capacity caps waiting work.                   |
 
-The engine uses `sessionId` for a conversation and a fresh `runId` for each execution within it.
-One conversation can have many executions. Keep both identifiers at the boundary.
+In the engine chat API, `sessionId` identifies the conversation. A `runId` groups the events of
+one agent response, which can span several model and tool calls. A client reconnecting to the
+event log uses the same ID. When ACP answers an approval request, it starts a new execution
+and passes the earlier ID as `parentRunId`.
+
+For a Goal task, the board identifies the work it delegated separately from the subagent's event
+log. Follow `activeRun.runId` as `subagentRunId`. The same attempt can start another execution
+after a restart, so the attempt number alone cannot identify the live messages.
+
 `Turn` stays only at upstream T3 Code and `ProviderAdapter` protocol boundaries.
 
 ## Goal words, in Korean and English
