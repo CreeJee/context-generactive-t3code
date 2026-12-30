@@ -10,7 +10,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { ContextAgentSettings } from "../settings.ts";
-import { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import { ContextAgentEngineUnavailableError } from "./engine.ts";
 import {
   checkContextAgentProviderStatus,
   checkContextAgentUsageLimits,
@@ -198,7 +198,7 @@ describe("context-agent usage limits", () => {
       unavailable: {
         reason: "probeFailed",
         message:
-          "Sign in to Claude again to see its usage limits. The context-agent app could not read the ChatGPT usage limits.",
+          "Sign in to Claude again to see its usage limits. The context-agent engine could not read the ChatGPT usage limits.",
       },
     });
 
@@ -286,7 +286,7 @@ describe("context-agent status", () => {
     findExecutable: Effect.Effect<string, ContextAgentExecutableMissingError> = Effect.succeed(
       "/usr/local/bin/context-agent",
     ),
-    appUrl: Effect.Effect<string, ContextAgentAppUnavailableError> = Effect.succeed(
+    engineUrl: Effect.Effect<string, ContextAgentEngineUnavailableError> = Effect.succeed(
       "http://127.0.0.1:5173",
     ),
     pinnedVersion: Option.Option<string> = Option.none(),
@@ -298,7 +298,7 @@ describe("context-agent status", () => {
         client,
         catalog,
         findExecutable,
-        appUrl,
+        engineUrl,
         Effect.succeedNone,
         pinnedVersion,
       );
@@ -328,14 +328,14 @@ describe("context-agent status", () => {
         client,
         undefined,
         Effect.fail(
-          new ContextAgentAppUnavailableError({
-            detail: "The context-agent app did not answer within 1m.",
+          new ContextAgentEngineUnavailableError({
+            detail: "The context-agent engine did not answer within 1m.",
           }),
         ),
       );
       assert.isTrue(provider.installed);
       assert.strictEqual(provider.status, "error");
-      assert.strictEqual(provider.message, "The context-agent app did not answer within 1m.");
+      assert.strictEqual(provider.message, "The context-agent engine did not answer within 1m.");
       assert.deepEqual(asked, []);
     }),
   );
@@ -358,7 +358,7 @@ describe("context-agent status", () => {
       assert.strictEqual(provider.status, "error");
       assert.strictEqual(
         provider.message,
-        "The context-agent app at http://127.0.0.1:5173 does not answer.",
+        "The context-agent engine at http://127.0.0.1:5173 does not answer.",
       );
     }),
   );
@@ -422,7 +422,7 @@ describe("context-agent status", () => {
       assert.strictEqual(provider.version, null);
       assert.deepEqual(provider.usageLimits?.unavailable, {
         reason: "probeFailed",
-        message: "The context-agent app could not read the Claude usage limits.",
+        message: "The context-agent engine could not read the Claude usage limits.",
       });
     }),
   );
@@ -670,7 +670,7 @@ describe("closing a context-agent conversation", () => {
   };
   const close = (client: HttpClient.HttpClient) =>
     postContextAgentSessionClosed(client, "http://engine.test", "session-1");
-  const stopRequest = { type: "Control", workflowAction: "stop" };
+  const stopRequest = { type: "Control", goalAction: "stop" };
   const archiveRequest = { type: "Archive", archived: true };
 
   it.effect(
@@ -705,11 +705,11 @@ describe("closing a context-agent conversation", () => {
         });
       assert.strictEqual(
         yield* failed({ status: 500, body: {} }),
-        "The context-agent app did not stop the conversation's Goal (500).",
+        "The context-agent engine did not stop the conversation's Goal (500).",
       );
       assert.strictEqual(
         yield* failed({ status: 409, body: { error: "run_in_progress" } }),
-        "The context-agent app did not stop the conversation's Goal (409 run_in_progress).",
+        "The context-agent engine did not stop the conversation's Goal (409 run_in_progress).",
       );
     }),
   );

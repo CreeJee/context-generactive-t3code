@@ -1,29 +1,29 @@
 import {
   type ContextAgentAccounts,
   ContextAgentAccountsUpdate,
-  type ContextAgentAppSettings,
-  ContextAgentAppSettingsCommand,
-  ContextAgentAppSettingsError,
-  ContextAgentAppSettingsUpdate,
+  type ContextAgentEngineSettings,
+  ContextAgentEngineSettingsCommand,
+  ContextAgentEngineSettingsError,
+  ContextAgentEngineSettingsUpdate,
   ContextAgentEmbeddingRunner,
   type ContextAgentGoalSettings,
-  ContextAgentImportWatch,
+  ContextAgentConversationImportHealth,
   ContextAgentImprovementReading,
   ContextAgentImprovements,
   ContextAgentImprovementScanCommand,
   ContextAgentImprovementScanState,
   ContextAgentKagiSettings,
-  ContextAgentKnowledgeTrackingState,
+  ContextAgentMemoryTrackingState,
   ContextAgentMemoryEvidenceResult,
   ContextAgentModelDownload,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentModelChoices,
-  ContextAgentProjectKnowledgeJobCommand,
-  ContextAgentProjectKnowledgeJobsResult,
+  ContextAgentProjectMemoryBatchCommand,
+  ContextAgentProjectMemoryBatchesResult,
   ContextAgentProjectMemoryResult,
   ContextAgentProjectWikiResult,
   ContextAgentWebGpuCheck,
-  ContextAgentWikiCompileState,
+  ContextAgentWikiDraftingState,
 } from "@t3tools/contracts/contextAgentSettings";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -38,12 +38,12 @@ import { render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
   scopes: new Set<string>(),
-  appSettings: null as ContextAgentAppSettingsUpdate | null,
+  engineSettings: null as ContextAgentEngineSettingsUpdate | null,
   accounts: null as ContextAgentAccountsUpdate | null,
   improvements: null as ContextAgentImprovements | null,
   projectWiki: null as ContextAgentProjectWikiResult | null,
   projectMemory: null as ContextAgentProjectMemoryResult | null,
-  projectKnowledgeJobs: null as ContextAgentProjectKnowledgeJobsResult | null,
+  projectMemoryBatches: null as ContextAgentProjectMemoryBatchesResult | null,
   memoryEvidence: null as ContextAgentMemoryEvidenceResult | null,
   projects: [] as ReadonlyArray<{
     readonly id: string;
@@ -65,18 +65,18 @@ vi.mock(import("~/state/session"), async (original) => ({
 }));
 vi.mock(import("../../state/contextAgentSettings"), () => ({
   contextAgentSettingsEnvironment: {
-    appSettings: () => "appSettings",
+    engineSettings: () => "engineSettings",
     accounts: () => "accounts",
     modelChoices: () => "modelChoices",
-    appSettingsCommand: "appSettingsCommand",
+    engineSettingsCommand: "engineSettingsCommand",
     improvements: () => "improvements",
     improvementScan: "improvementScan",
     projectWiki: () => "projectWiki",
     projectMemory: () => "projectMemory",
-    projectKnowledgeJobs: () => "projectKnowledgeJobs",
+    projectMemoryBatches: () => "projectMemoryBatches",
     memoryEvidence: () => "memoryEvidence",
     answerProjectDomainQuestion: "answerProjectDomainQuestion",
-    runProjectKnowledgeJob: "runProjectKnowledgeJob",
+    runProjectMemoryBatch: "runProjectMemoryBatch",
     editProjectVocabulary: "editProjectVocabulary",
   } as never,
 }));
@@ -84,8 +84,8 @@ vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((atom: unknown) => {
     const data =
-      atom === "appSettings"
-        ? state.appSettings
+      atom === "engineSettings"
+        ? state.engineSettings
         : atom === "accounts"
           ? state.accounts
           : atom === "modelChoices"
@@ -96,8 +96,8 @@ vi.mock(import("../../state/query"), async (original) => ({
                 ? state.projectWiki
                 : atom === "projectMemory"
                   ? state.projectMemory
-                  : atom === "projectKnowledgeJobs"
-                    ? state.projectKnowledgeJobs
+                  : atom === "projectMemoryBatches"
+                    ? state.projectMemoryBatches
                     : atom === "memoryEvidence"
                       ? state.memoryEvidence
                       : null;
@@ -210,7 +210,7 @@ const goals: ContextAgentGoalSettings = {
       model: "glm",
       reasoningEffort: "high",
     },
-    executor: null,
+    goalTaskAgent: null,
     verifier: {
       provider: "anthropic",
       account: "c1",
@@ -218,7 +218,7 @@ const goals: ContextAgentGoalSettings = {
       reasoningEffort: "medium",
     },
   },
-  skillRouterModel: {
+  skillSelectionModel: {
     provider: "openai",
     account: null,
     model: "gpt-5.5",
@@ -227,10 +227,10 @@ const goals: ContextAgentGoalSettings = {
   improvementModel: null,
 };
 
-const others: Omit<ContextAgentAppSettings, "goals"> = {
+const others: Omit<ContextAgentEngineSettings, "goals"> = {
   conversation: { summaryStartPercent: 25 },
   recall: {
-    crossProjectRecall: true,
+    crossProjectMemorySearch: true,
     projects: [
       { id: "p-web", name: "web", root: "/work/web", foundByOtherProjects: false },
       { id: "p-api", name: "api", root: "/work/api", foundByOtherProjects: true },
@@ -247,8 +247,8 @@ const others: Omit<ContextAgentAppSettings, "goals"> = {
     unindexed: 0,
     repair: {
       status: "completed",
-      repairedEdges: 0,
-      suppressedEdges: 0,
+      repairedLinks: 0,
+      suppressedLinks: 0,
       retiredTopics: 0,
       error: null,
     },
@@ -273,7 +273,7 @@ const others: Omit<ContextAgentAppSettings, "goals"> = {
         root: "/Users/me/.claude/projects",
         transcripts: 10,
         migrated: 9,
-        nodes: 12000,
+        memoryNodes: 12000,
         failed: 1,
       },
     ],
@@ -287,7 +287,7 @@ const others: Omit<ContextAgentAppSettings, "goals"> = {
     ],
     unindexed: 0,
     activity: null,
-    watch: ContextAgentImportWatch.cases.Exhausted.make({ error: "WatchFailed" }),
+    health: ContextAgentConversationImportHealth.cases.Exhausted.make({ error: "WatchFailed" }),
   },
   kagi: ContextAgentKagiSettings.cases.KeyRegistered.make({ enabled: false }),
   image: { enabled: true, claudeConsent: "ask" },
@@ -303,7 +303,7 @@ const panel = (page: ReactNode) => (
 
 function setup() {
   state.scopes = new Set(["providers:manage"]);
-  state.appSettings = ContextAgentAppSettingsUpdate.cases.Available.make({
+  state.engineSettings = ContextAgentEngineSettingsUpdate.cases.Available.make({
     settings: { goals, ...others },
   });
   state.accounts = ContextAgentAccountsUpdate.cases.Available.make({ accounts });
@@ -327,8 +327,8 @@ function setup() {
   state.newThread.mockReset().mockResolvedValue(null);
 }
 
-const withKagi = (kagi: ContextAgentKagiSettings): ContextAgentAppSettingsUpdate =>
-  ContextAgentAppSettingsUpdate.cases.Available.make({ settings: { goals, ...others, kagi } });
+const withKagi = (kagi: ContextAgentKagiSettings): ContextAgentEngineSettingsUpdate =>
+  ContextAgentEngineSettingsUpdate.cases.Available.make({ settings: { goals, ...others, kagi } });
 
 describe("ContextAgentSettingsPanel", () => {
   it("saves how many Goal tasks run at once, or goes back to the device's default", async () => {
@@ -345,11 +345,11 @@ describe("ContextAgentSettingsPanel", () => {
     await count.fill("4");
     await save.click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: 4 }),
+      ContextAgentEngineSettingsCommand.cases.SetConcurrency.make({ concurrency: 4 }),
     );
     await screen.getByRole("button", { name: "Use default" }).click();
     expect(sent(1)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: null }),
+      ContextAgentEngineSettingsCommand.cases.SetConcurrency.make({ concurrency: null }),
     );
   });
 
@@ -360,12 +360,12 @@ describe("ContextAgentSettingsPanel", () => {
     await expect.element(screen.getByRole("button", { name: "Move docs down" })).toBeDisabled();
     await screen.getByRole("button", { name: "Move api up" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.MoveProject.make({ projectId: "api", before: "web" }),
+      ContextAgentEngineSettingsCommand.cases.MoveProject.make({ projectId: "api", before: "web" }),
     );
     await screen.getByRole("button", { name: "Move api down" }).click();
     // Moving down the second to last project puts it last.
     expect(sent(1)).toEqual(
-      ContextAgentAppSettingsCommand.cases.MoveProject.make({ projectId: "api", before: null }),
+      ContextAgentEngineSettingsCommand.cases.MoveProject.make({ projectId: "api", before: null }),
     );
   });
 
@@ -384,7 +384,7 @@ describe("ContextAgentSettingsPanel", () => {
     await screen.getByRole("combobox", { name: "Planner model's reasoning effort" }).click();
     await browserPage.getByRole("option", { name: "low" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetRoleModel.make({
+      ContextAgentEngineSettingsCommand.cases.SetRoleModel.make({
         role: "planner",
         selection: {
           provider: "openai-compatible",
@@ -395,11 +395,11 @@ describe("ContextAgentSettingsPanel", () => {
       }),
     );
 
-    await screen.getByRole("combobox", { name: "Executor model", exact: true }).click();
+    await screen.getByRole("combobox", { name: "Goal task agent model", exact: true }).click();
     await browserPage.getByRole("option", { name: "GPT-5.5 · ChatGPT" }).click();
     expect(sent(1)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetRoleModel.make({
-        role: "executor",
+      ContextAgentEngineSettingsCommand.cases.SetRoleModel.make({
+        role: "goalTaskAgent",
         selection: {
           provider: "openai",
           account: null,
@@ -417,7 +417,7 @@ describe("ContextAgentSettingsPanel", () => {
     await screen.getByRole("combobox", { name: "Skill picker model's account" }).click();
     await browserPage.getByRole("option", { name: "Work" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({
+      ContextAgentEngineSettingsCommand.cases.SetSkillSelectionModel.make({
         selection: {
           provider: "openai",
           account: "p2",
@@ -429,7 +429,7 @@ describe("ContextAgentSettingsPanel", () => {
     await screen.getByRole("combobox", { name: "Skill picker model", exact: true }).click();
     await browserPage.getByRole("option", { name: "Off" }).click();
     expect(sent(1)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({ selection: null }),
+      ContextAgentEngineSettingsCommand.cases.SetSkillSelectionModel.make({ selection: null }),
     );
     await userEvent.keyboard("{Escape}");
   });
@@ -446,11 +446,11 @@ describe("ContextAgentSettingsPanel", () => {
     await percent.fill("30");
     await screen.getByRole("button", { name: "Save" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetSummaryStart.make({ percent: 30 }),
+      ContextAgentEngineSettingsCommand.cases.SetSummaryStart.make({ percent: 30 }),
     );
     await screen.getByRole("switch", { name: "Search other projects' memory" }).click();
     expect(sent(1)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make({ enabled: false }),
+      ContextAgentEngineSettingsCommand.cases.SetCrossProjectMemorySearch.make({ enabled: false }),
     );
     const web = screen.getByRole("switch", { name: "Let other projects find web's memory" });
     await expect.element(web).not.toBeChecked();
@@ -459,7 +459,7 @@ describe("ContextAgentSettingsPanel", () => {
       .toBeChecked();
     await web.click();
     expect(sent(2)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetProjectFoundByOthers.make({
+      ContextAgentEngineSettingsCommand.cases.SetProjectFoundByOthers.make({
         projectId: "p-web",
         found: true,
       }),
@@ -479,18 +479,18 @@ describe("ContextAgentSettingsPanel", () => {
     await screen.getByRole("combobox", { name: "Embedding runs on" }).click();
     await browserPage.getByRole("option", { name: "CPU" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode: "cpu" }),
+      ContextAgentEngineSettingsCommand.cases.SetEmbeddingMode.make({ mode: "cpu" }),
     );
     await screen.getByRole("button", { name: "Check again" }).click();
-    expect(sent(1)).toEqual(ContextAgentAppSettingsCommand.cases.CheckWebGpu.make({}));
+    expect(sent(1)).toEqual(ContextAgentEngineSettingsCommand.cases.CheckWebGpu.make({}));
     // The failed download comes before the statements not interpreted.
     await screen.getByRole("button", { name: "Try again" }).nth(0).click();
     expect(sent(2)).toEqual(
-      ContextAgentAppSettingsCommand.cases.RetryModelDownload.make({ purpose: "gpuCheck" }),
+      ContextAgentEngineSettingsCommand.cases.RetryModelDownload.make({ purpose: "gpuCheck" }),
     );
     await expect.element(screen.getByText("3 statements not interpreted")).toBeVisible();
     await screen.getByRole("button", { name: "Try again" }).nth(1).click();
-    expect(sent(3)).toEqual(ContextAgentAppSettingsCommand.cases.RetryInterpretation.make({}));
+    expect(sent(3)).toEqual(ContextAgentEngineSettingsCommand.cases.RetryInterpretation.make({}));
   });
 
   it("imports conversations, restarts a stalled watch and lists what was not imported", async () => {
@@ -514,22 +514,24 @@ describe("ContextAgentSettingsPanel", () => {
       .toBeVisible();
 
     await screen.getByRole("button", { name: "Import now" }).click();
-    expect(sent()).toEqual(ContextAgentAppSettingsCommand.cases.RunImport.make({}));
+    expect(sent()).toEqual(ContextAgentEngineSettingsCommand.cases.RunImport.make({}));
     await screen.getByRole("button", { name: "Restart" }).click();
-    expect(sent(1)).toEqual(ContextAgentAppSettingsCommand.cases.RestartImportWatch.make({}));
+    expect(sent(1)).toEqual(
+      ContextAgentEngineSettingsCommand.cases.RestartConversationImport.make({}),
+    );
     await screen.getByRole("switch", { name: "Keep importing" }).click();
     expect(sent(2)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetImportWatch.make({ enabled: false }),
+      ContextAgentEngineSettingsCommand.cases.SetConversationImportEnabled.make({ enabled: false }),
     );
     await screen.getByRole("switch", { name: "Interpret imported statements" }).click();
     expect(sent(3)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetImportInterpret.make({ interpret: true }),
+      ContextAgentEngineSettingsCommand.cases.SetImportInterpret.make({ interpret: true }),
     );
   });
 
   it("saves a Kagi key without showing it, and turns search on only once a key is saved", async () => {
     setup();
-    state.appSettings = withKagi(ContextAgentKagiSettings.cases.NoKey.make({}));
+    state.engineSettings = withKagi(ContextAgentKagiSettings.cases.NoKey.make({}));
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await expect
       .element(screen.getByText("Register an API key below to turn it on."))
@@ -542,7 +544,7 @@ describe("ContextAgentSettingsPanel", () => {
     await key.fill("  kagi-key  ");
     await save.click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make({ key: "kagi-key" }),
+      ContextAgentEngineSettingsCommand.cases.RegisterKagiKey.make({ key: "kagi-key" }),
     );
     await expect.element(key).toHaveValue("");
   });
@@ -552,24 +554,24 @@ describe("ContextAgentSettingsPanel", () => {
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await expect
       .element(
-        screen.getByText("Saved in the context-agent app's keychain. It is not shown again."),
+        screen.getByText("Saved in the context-agent engine's keychain. It is not shown again."),
       )
       .toBeVisible();
     await screen.getByRole("switch", { name: "Kagi web search" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: true }),
+      ContextAgentEngineSettingsCommand.cases.SetKagiEnabled.make({ enabled: true }),
     );
     state.confirm.mockResolvedValueOnce(false);
     await screen.getByRole("button", { name: "Remove key" }).click();
     expect(state.confirm).toHaveBeenCalledTimes(1);
     expect(state.command).toHaveBeenCalledTimes(1);
     await screen.getByRole("button", { name: "Remove key" }).click();
-    expect(sent(1)).toEqual(ContextAgentAppSettingsCommand.cases.RemoveKagiKey.make({}));
+    expect(sent(1)).toEqual(ContextAgentEngineSettingsCommand.cases.RemoveKagiKey.make({}));
   });
 
   it("says when the app cannot read the keychain, and still takes a key", async () => {
     setup();
-    state.appSettings = withKagi(ContextAgentKagiSettings.cases.KeychainUnavailable.make({}));
+    state.engineSettings = withKagi(ContextAgentKagiSettings.cases.KeychainUnavailable.make({}));
     await using screen = await render(panel(<ContextAgentToolsPage />));
     await expect.element(screen.getByText(/could not read this computer's keychain/)).toBeVisible();
     await expect.element(screen.getByRole("switch", { name: "Kagi web search" })).toBeDisabled();
@@ -584,17 +586,17 @@ describe("ContextAgentSettingsPanel", () => {
     await claude.click();
     await browserPage.getByRole("option", { name: "Always allow" }).click();
     expect(sent()).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetClaudeImageConsent.make({ consent: "always" }),
+      ContextAgentEngineSettingsCommand.cases.SetClaudeImageConsent.make({ consent: "always" }),
     );
     await screen.getByRole("switch", { name: "Use image generation" }).click();
     expect(sent(1)).toEqual(
-      ContextAgentAppSettingsCommand.cases.SetImageGeneration.make({ enabled: false }),
+      ContextAgentEngineSettingsCommand.cases.SetImageGeneration.make({ enabled: false }),
     );
   });
 
   it("keeps the Claude choice until image generation is on", async () => {
     setup();
-    state.appSettings = ContextAgentAppSettingsUpdate.cases.Available.make({
+    state.engineSettings = ContextAgentEngineSettingsUpdate.cases.Available.make({
       settings: { goals, ...others, image: { enabled: false, claudeConsent: "disabled" } },
     });
     await using screen = await render(panel(<ContextAgentToolsPage />));
@@ -720,7 +722,7 @@ describe("ContextAgentSettingsPanel", () => {
     state.improvements = ContextAgentImprovements.cases.Unreadable.make({ failure: "storage" });
     await using screen = await render(panel(<ContextAgentImprovementsPage />));
     await expect
-      .element(screen.getByText("The context-agent app could not read the projects' history."))
+      .element(screen.getByText("The context-agent engine could not read the projects' history."))
       .toBeVisible();
   });
 
@@ -729,9 +731,9 @@ describe("ContextAgentSettingsPanel", () => {
     state.command.mockResolvedValueOnce(
       AsyncResult.failure(
         Cause.fail(
-          new ContextAgentAppSettingsError({
+          new ContextAgentEngineSettingsError({
             reason: "refused",
-            message: "The context-agent app no longer has this project.",
+            message: "The context-agent engine no longer has this project.",
           }),
         ),
       ),
@@ -742,19 +744,19 @@ describe("ContextAgentSettingsPanel", () => {
       expect.objectContaining({
         type: "error",
         title: "Could not move the project",
-        description: "The context-agent app no longer has this project.",
+        description: "The context-agent engine no longer has this project.",
       }),
     );
   });
 
   it("says when the app does not answer, and when the connection may not manage providers", async () => {
     setup();
-    state.appSettings = ContextAgentAppSettingsUpdate.cases.Unreachable.make({});
+    state.engineSettings = ContextAgentEngineSettingsUpdate.cases.Unreachable.make({});
     {
       await using screen = await render(panel(<ContextAgentGoalsPage />));
       await expect
         .element(
-          screen.getByText(/The context-agent app did not answer\. Check that it is running/),
+          screen.getByText(/The context-agent engine did not answer\. Check that it is running/),
         )
         .toBeVisible();
     }
@@ -779,7 +781,7 @@ describe("ContextAgentSettingsPanel", () => {
                 slug: "refund",
                 ruleId: "r1",
                 body: "Refunds settle within 7 days",
-                provenance: { source: "memory", quote: "7 days", nodeId: "node-orig" },
+                provenance: { source: "memory", quote: "7 days", memoryNodeId: "node-orig" },
                 specAnchor: { specKind: "e2e", specRef: "refund.e2e" },
               },
             ],
@@ -833,11 +835,11 @@ describe("ContextAgentSettingsPanel", () => {
         ],
         challengedProvenance: [
           {
-            nodeId: "node-orig",
+            memoryNodeId: "node-orig",
             appliedCount: 1,
             unconfirmedCount: 0,
             latestReason: "Updated window to 14 days",
-            latestChallengingNodeId: "node-fix",
+            latestChallengingEntryId: "node-fix",
           },
         ],
         questions: [
@@ -878,7 +880,7 @@ describe("ContextAgentSettingsPanel", () => {
         markdownFiles: { "knowledge/card-cycle.md": "# Card settlement cycle" },
       },
     });
-    state.projectKnowledgeJobs = ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+    state.projectMemoryBatches = ContextAgentProjectMemoryBatchesResult.cases.Available.make({
       jobs: {
         projectId: "p1",
         coverage: {
@@ -887,10 +889,10 @@ describe("ContextAgentSettingsPanel", () => {
           pendingStatements: 10,
           unqueuedStatements: 30,
           failedStatements: 1,
-          unembeddedNodes: 4,
+          unembeddedEntries: 4,
         },
-        tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
-        wikiCompilation: ContextAgentWikiCompileState.cases.Idle.make({}),
+        tracking: ContextAgentMemoryTrackingState.cases.Idle.make({}),
+        wikiDrafting: ContextAgentWikiDraftingState.cases.Idle.make({}),
         pendingWikiProposals: [
           { proposalId: "proposal-1", openedAt: "2026-12-19T00:00:00.000Z", entryCount: 3 },
         ],
@@ -898,7 +900,7 @@ describe("ContextAgentSettingsPanel", () => {
     });
     state.memoryEvidence = ContextAgentMemoryEvidenceResult.cases.Available.make({
       detail: {
-        nodeId: "node-orig",
+        memoryNodeId: "node-orig",
         kind: "user",
         createdAt: "2026-12-18T00:00:00.000Z",
         projectId: "p1",
@@ -952,7 +954,7 @@ describe("ContextAgentSettingsPanel", () => {
       expect.objectContaining({
         input: expect.objectContaining({
           projectId: "web",
-          command: ContextAgentProjectKnowledgeJobCommand.cases.ApproveWikiProposal.make({
+          command: ContextAgentProjectMemoryBatchCommand.cases.ApproveWikiProposal.make({
             proposalId: "proposal-1",
           }),
         }),
@@ -1008,7 +1010,7 @@ describe("ContextAgentSettingsPanel", () => {
         query: "",
         mode: "browse",
         counts: {
-          totalNodes: 60000,
+          totalEntries: 60000,
           topicCount: 12,
           noteCount: 1,
           planCount: 2,
@@ -1020,7 +1022,7 @@ describe("ContextAgentSettingsPanel", () => {
         nextBeforeSeq: 100,
         items: [
           {
-            nodeId: "node-note",
+            memoryNodeId: "node-note",
             projectId: "p1",
             projectName: "Project 1",
             fromOtherProject: false,
@@ -1040,7 +1042,7 @@ describe("ContextAgentSettingsPanel", () => {
         ],
       },
     });
-    state.projectKnowledgeJobs = ContextAgentProjectKnowledgeJobsResult.cases.Available.make({
+    state.projectMemoryBatches = ContextAgentProjectMemoryBatchesResult.cases.Available.make({
       jobs: {
         projectId: "p1",
         coverage: {
@@ -1049,10 +1051,10 @@ describe("ContextAgentSettingsPanel", () => {
           pendingStatements: 10,
           unqueuedStatements: 30,
           failedStatements: 1,
-          unembeddedNodes: 4,
+          unembeddedEntries: 4,
         },
-        tracking: ContextAgentKnowledgeTrackingState.cases.Idle.make({}),
-        wikiCompilation: ContextAgentWikiCompileState.cases.Idle.make({}),
+        tracking: ContextAgentMemoryTrackingState.cases.Idle.make({}),
+        wikiDrafting: ContextAgentWikiDraftingState.cases.Idle.make({}),
         pendingWikiProposals: [],
       },
     });
@@ -1065,7 +1067,7 @@ describe("ContextAgentSettingsPanel", () => {
       expect.objectContaining({
         input: expect.objectContaining({
           projectId: "web",
-          command: ContextAgentProjectKnowledgeJobCommand.cases.StartTracking.make({
+          command: ContextAgentProjectMemoryBatchCommand.cases.StartTracking.make({
             retryFailed: true,
           }),
         }),

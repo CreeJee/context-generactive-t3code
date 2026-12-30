@@ -25,7 +25,7 @@ import {
   syncEngineMcpServer,
 } from "./engineMcpServer.ts";
 
-const APP_URL = "http://127.0.0.1:5173";
+const ENGINE_URL = "http://127.0.0.1:5173";
 const FIRST_TOKEN = "a".repeat(64);
 const SECOND_TOKEN = "b".repeat(64);
 
@@ -79,11 +79,11 @@ const recordingServer = (keepResult: ProviderMcpServerResult = "added") => {
   return { server, calls };
 };
 
-const engineTransport = (token: string) => engineMcpTransport({ url: `${APP_URL}/mcp`, token });
+const engineTransport = (token: string) => engineMcpTransport({ url: `${ENGINE_URL}/mcp`, token });
 
 describe("context-agent engine MCP server", () => {
   it("sends the token only to an app on this machine", () => {
-    assert.deepEqual(engineMcpUrl("http://127.0.0.1:5173/"), Option.some(`${APP_URL}/mcp`));
+    assert.deepEqual(engineMcpUrl("http://127.0.0.1:5173/"), Option.some(`${ENGINE_URL}/mcp`));
     assert.deepEqual(
       engineMcpUrl(" http://localhost:5190 "),
       Option.some("http://localhost:5190/mcp"),
@@ -114,14 +114,19 @@ describe("context-agent engine MCP server", () => {
     withStorage((tokenFile) =>
       Effect.gen(function* () {
         const { server, calls } = recordingServer();
-        const sync = syncEngineMcpServer({ server, enabled: true, appUrl: APP_URL, tokenFile });
+        const sync = syncEngineMcpServer({
+          server,
+          enabled: true,
+          engineUrl: ENGINE_URL,
+          tokenFile,
+        });
 
         yield* writeToken(tokenFile, FIRST_TOKEN);
         yield* sync;
         assert.deepEqual(calls, [
           {
             type: "http",
-            url: `${APP_URL}/mcp`,
+            url: `${ENGINE_URL}/mcp`,
             headers: [{ name: "Authorization", value: `Bearer ${FIRST_TOKEN}`, sensitive: true }],
           },
         ]);
@@ -138,7 +143,12 @@ describe("context-agent engine MCP server", () => {
     withStorage((tokenFile) =>
       Effect.gen(function* () {
         const { server, calls } = recordingServer();
-        const sync = syncEngineMcpServer({ server, enabled: true, appUrl: APP_URL, tokenFile });
+        const sync = syncEngineMcpServer({
+          server,
+          enabled: true,
+          engineUrl: ENGINE_URL,
+          tokenFile,
+        });
 
         yield* sync;
         yield* writeToken(tokenFile, "not-a-token");
@@ -157,7 +167,7 @@ describe("context-agent engine MCP server", () => {
         yield* syncEngineMcpServer({
           server: disabled.server,
           enabled: false,
-          appUrl: APP_URL,
+          engineUrl: ENGINE_URL,
           tokenFile,
         });
         assert.deepEqual(disabled.calls, ["release"]);
@@ -166,7 +176,7 @@ describe("context-agent engine MCP server", () => {
         yield* syncEngineMcpServer({
           server: remote.server,
           enabled: true,
-          appUrl: "http://10.0.0.2:5173",
+          engineUrl: "http://10.0.0.2:5173",
           tokenFile,
         });
         assert.deepEqual(remote.calls, ["release"]);
@@ -191,13 +201,13 @@ describe("context-agent engine MCP server", () => {
         yield* syncEngineMcpServer({
           server: recordingServer("added").server,
           enabled: true,
-          appUrl: APP_URL,
+          engineUrl: ENGINE_URL,
           tokenFile,
         }).pipe(captureLogs);
         yield* syncEngineMcpServer({
           server: recordingServer("userChanged").server,
           enabled: true,
-          appUrl: APP_URL,
+          engineUrl: ENGINE_URL,
           tokenFile,
         }).pipe(captureLogs);
         // A failed save whose cause carries the header it was writing.
@@ -215,7 +225,7 @@ describe("context-agent engine MCP server", () => {
         yield* syncEngineMcpServer({
           server: failing,
           enabled: true,
-          appUrl: APP_URL,
+          engineUrl: ENGINE_URL,
           tokenFile,
         }).pipe(captureLogs);
 

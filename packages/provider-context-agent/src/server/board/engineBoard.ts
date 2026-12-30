@@ -1,5 +1,5 @@
 /**
- * What the context-agent app answers about one conversation's board. An item this client cannot
+ * What the context-agent engine answers about one conversation's board. An item this client cannot
  * read leaves out only itself, so an app older or newer than it still shows as much as it can.
  *
  * @module provider-context-agent/server/board/engineBoard
@@ -24,7 +24,7 @@ import {
   ContextAgentGoalStatus,
   ContextAgentGoalWiki,
   ContextAgentPlanStatus,
-  ContextAgentPreReleaseBriefing,
+  ContextAgentGoalMergeBriefing,
   ContextAgentReadError,
   ContextAgentToolApproval,
   ContextAgentTranscriptMessage,
@@ -34,7 +34,6 @@ import { NonNegativeInt, OmittedWhenNull } from "@t3tools/contracts/baseSchemas"
 import * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Function from "effect/Function";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
@@ -236,7 +235,7 @@ const EngineRunningBoard = Schema.Struct({
   unjudgedExpectedResults: AbsentAsEmpty(Schema.Array(Schema.Unknown)),
   /** Set while the Goal's own verification waits without a verdict. */
   unjudgedGoal: AbsentAsNull(Schema.Unknown),
-  schedule: AbsentAsNull(
+  mergeSettings: AbsentAsNull(
     Schema.Struct({
       targetBranch: AbsentAsNull(Schema.String),
       merge: OmittedWhenNull(EngineMerge),
@@ -266,9 +265,9 @@ const EngineGoal = Schema.Struct({
 });
 
 /** The conversation's Goal and Plan status; chat mode has neither, whatever it had before. */
-const EngineSessionWorkflow = readAs(
+const EngineSessionGoalState = readAs(
   Schema.Struct({
-    workflow: Schema.Struct({
+    goalState: Schema.Struct({
       phase: Schema.String,
       goal: OmittedWhenNull(EngineGoal),
       stageOnly: AbsentAsFalse,
@@ -280,14 +279,14 @@ const EngineSessionWorkflow = readAs(
     stageOnly: Schema.Boolean,
     planStatus: Schema.NullOr(ContextAgentPlanStatus),
   }),
-  ({ workflow: { phase, goal, stageOnly, plan } }) =>
+  ({ goalState: { phase, goal, stageOnly, plan } }) =>
     phase === "chat"
       ? { goal: null, stageOnly: false, planStatus: null }
       : { goal, stageOnly, planStatus: plan?.status ?? null },
 );
-export type EngineSessionWorkflow = typeof EngineSessionWorkflow.Type;
+export type EngineSessionGoalState = typeof EngineSessionGoalState.Type;
 
-export const readSessionWorkflow = sessionReader(() => "", EngineSessionWorkflow);
+export const readSessionGoalState = sessionReader(() => "", EngineSessionGoalState);
 
 const readGoalTaskContracts = sessionReader(
   () => "board",
@@ -319,14 +318,14 @@ const readGoalTaskFolder = sessionReader(
 export const readGoalTaskDetails = Effect.fn("ContextAgentEngineBoard.readGoalTaskDetails")(
   function* (
     httpClient: HttpClient.HttpClient,
-    appUrl: string,
+    engineUrl: string,
     sessionId: string,
     goalTaskId: string,
   ): Effect.fn.Return<ContextAgentGoalTaskDetails | null, ContextAgentReadError> {
     const [tasks, folder] = yield* Effect.all(
       [
-        readGoalTaskContracts(httpClient, appUrl, sessionId),
-        readGoalTaskFolder(httpClient, appUrl, sessionId, goalTaskId),
+        readGoalTaskContracts(httpClient, engineUrl, sessionId),
+        readGoalTaskFolder(httpClient, engineUrl, sessionId, goalTaskId),
       ],
       { concurrency: "unbounded" },
     );
@@ -334,7 +333,9 @@ export const readGoalTaskDetails = Effect.fn("ContextAgentEngineBoard.readGoalTa
       return null;
     }
     if (!EngineRead.$is("read")(tasks) || !EngineRead.$is("read")(folder)) {
-      return yield* new ContextAgentReadError({ message: "The context-agent app did not answer." });
+      return yield* new ContextAgentReadError({
+        message: "The context-agent engine did not answer.",
+      });
     }
     return Option.match(
       Arr.findFirst(tasks.value.goalTasks, ({ goalTask }) => goalTask.id === goalTaskId),
@@ -419,7 +420,7 @@ const choicesOf = ContextAgentDeveloperDecisionQuestion.match({
   MergeConflict: () => choices("resolved", "stop"),
   FileOverlap: () => choices("wait", "proceed"),
   SpecVerificationRejected: () => choices("redesign", "update_wiki"),
-  PreReleaseReview: ({ protectedBranch, pullRequestAvailable }) =>
+  GoalMergeReview: ({ protectedBranch, pullRequestAvailable }) =>
     !protectedBranch
       ? choices("merge", "rework")
       : pullRequestAvailable
@@ -428,11 +429,15 @@ const choicesOf = ContextAgentDeveloperDecisionQuestion.match({
 });
 
 /** Only a decision that still waits for a person reads; the others are closed. */
+/** The pinned engine uses the same discriminator for a question and its answer. */
+export const engineDecisionKind = (kind: string) =>
+  kind === "GoalMergeReview" ? "PreReleaseReview" : kind;
+
 const EngineDeveloperDecision = readAs(
   Schema.Struct({
     ...Struct.omit(ContextAgentDeveloperDecision.fields, ["question", "choices", "askedAt"]),
     kind: engineUnionOf(ContextAgentDeveloperDecisionQuestion, {
-      nameOf: Function.identity,
+      nameOf: engineDecisionKind,
       fields: {
         files: FileNames,
         specSummary: NoteText,
@@ -527,7 +532,7 @@ const keysOf = (...changes: ReadonlyArray<ReadonlyArray<{ readonly key: string }
 const EngineGoalWiki = readAs(
   Schema.Struct({
     goalInstanceId: AbsentAsNull(Schema.String),
-    overlayStatus: ContextAgentPreReleaseBriefing.fields.overlayStatus,
+    overlayStatus: ContextAgentGoalMergeBriefing.fields.overlayStatus,
     view: Schema.Struct({
       domainPages: ReadableItems(EngineDomainPage),
       knowledgeArticles: ReadableItems(EngineKnowledgeArticle),
@@ -608,23 +613,23 @@ export type EngineDomainQuestions = typeof EngineDomainQuestions.Type;
 /** The Goal's Domain Questions, their copy texts and answers. */
 export const readQuestions = goalReader("questions", EngineDomainQuestions);
 
-const EnginePreReleaseBriefing = readAs(
+const EngineGoalMergeBriefing = readAs(
   Schema.Struct({
-    ...Struct.omit(ContextAgentPreReleaseBriefing.fields, ["summaryMarkdown"]),
+    ...Struct.omit(ContextAgentGoalMergeBriefing.fields, ["summaryMarkdown"]),
     goalInstanceId: AbsentAsNull(Schema.String),
     wikiDiff: Schema.Struct({ summaryMarkdown: MarkdownText }),
     assumptions: ReadableItems(EngineAgentAssumption),
   }),
   Schema.Struct({
     goalInstanceId: Schema.NullOr(Schema.String),
-    briefing: ContextAgentPreReleaseBriefing,
+    briefing: ContextAgentGoalMergeBriefing,
   }),
   ({ goalInstanceId, wikiDiff: { summaryMarkdown }, ...briefing }) => ({
     goalInstanceId,
     briefing: { ...briefing, summaryMarkdown },
   }),
 );
-export type EnginePreReleaseBriefing = typeof EnginePreReleaseBriefing.Type;
+export type EngineGoalMergeBriefing = typeof EngineGoalMergeBriefing.Type;
 
 /** What the Goal changes before it merges, without code diffs. */
-export const readBriefing = goalReader("briefing", EnginePreReleaseBriefing);
+export const readBriefing = goalReader("briefing", EngineGoalMergeBriefing);

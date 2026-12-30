@@ -248,7 +248,7 @@ it("shows a read-only client what waits, without the answers", () => {
   }
 });
 
-it("renders Checkpoint 1, domain questions, a spec verification decision and Checkpoint 2 briefing", async () => {
+it("renders Goal spec approval, domain questions, a spec verification decision and Goal merge briefing", async () => {
   board.snapshot = {
     sessionId: "session",
     goalInstanceId: "goal-1",
@@ -272,7 +272,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
-          verification: "interface",
+          verification: "wiki_rule",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
           extractedSignature: "export function parse(input: string): void",
@@ -287,7 +287,7 @@ it("renders Checkpoint 1, domain questions, a spec verification decision and Che
         goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
           targetBranch: "main",
           protectedBranch: false,
           pullRequestAvailable: false,
@@ -504,23 +504,21 @@ it("renders staged start control, allGoalTasksSuspended notice, short commitSha,
       stageOnly: false,
       planStatus: "executing",
       allGoalTasksSuspended: true,
-      unjudgedVerifications: 2,
+      unverifiedCount: 2,
     },
   };
   board.sent = [];
   const suspendedSheet = renderSheet();
   try {
     expect(suspendedSheet.container.textContent).toContain(
-      "All remaining Goal tasks are suspended: resume one to continue.",
+      "The board is waiting. Resume a suspended Goal task to continue.",
     );
-    expect(suspendedSheet.container.textContent).toContain(
-      "2 verifications ended without a verdict and wait to run again.",
-    );
+    expect(suspendedSheet.container.textContent).toContain("2 items remain unverified.");
     await suspendedSheet.press("Verify again");
     expect(board.sent).toEqual([
       {
         environmentId,
-        input: { threadId, command: ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}) },
+        input: { threadId, command: ContextAgentCommand.cases.RetryVerification.make({}) },
       },
     ]);
   } finally {

@@ -153,7 +153,7 @@ export const ContextAgentGoalTask = Schema.Struct({
   failures: NonNegativeInt,
   /** Why the board stopped or delayed it; null while nothing does. */
   pendingReason: ForwardCompatibleNullable(ContextAgentGoalTaskPending),
-  /** The commit the Goal task landed on the Goal branch as; null before integration or on older servers. */
+  /** The commit the Goal task landed on the Goal branch as; null before the Goal task merge or on older servers. */
   commitSha: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The Goal's expected results it serves, by id. */
   expectedResults: Schema.Array(Schema.String),
@@ -193,7 +193,7 @@ export const ContextAgentGoalStatus = Schema.Literals([
 ]);
 export type ContextAgentGoalStatus = typeof ContextAgentGoalStatus.Type;
 
-/** Where the Goal's merge into its target branch stands, in the engine's words. */
+/** Progress of the Goal merge into the Goal target branch, in the engine's words. */
 export const ContextAgentGoalMergeState = Schema.Literals([
   "resolving_conflict",
   "verifying",
@@ -240,8 +240,8 @@ export const ContextAgentGoalBoard = Schema.Struct({
   plannerStalled: Schema.Boolean,
   /** Every unfinished Goal task is suspended or depends on a suspended one; nothing runs until one resumes. */
   allGoalTasksSuspended: Schema.optionalKey(Schema.Boolean),
-  /** Verifications of Goal tasks, expected results, or the Goal that ended without a verdict and wait. */
-  unjudgedVerifications: Schema.optionalKey(NonNegativeInt),
+  /** Verifications of Goal tasks, expected results, or the Goal that ended without a result and wait. */
+  unverifiedCount: Schema.optionalKey(NonNegativeInt),
   /** The Plan stopped at `ready` (`/goal --stage`) and waits for a person to start the board. */
   stageOnly: Schema.optionalKey(Schema.Boolean),
   /** Status of the current Plan; null before one or on older servers. */
@@ -264,13 +264,13 @@ export const ContextAgentDeveloperDecisionKind = Schema.Literals([
   "MergeConflict",
   "FileOverlap",
   "SpecVerificationRejected",
-  "PreReleaseReview",
+  "GoalMergeReview",
 ]);
 export type ContextAgentDeveloperDecisionKind = typeof ContextAgentDeveloperDecisionKind.Type;
 
 /** What a Goal task's decision asks, with the facts the engine saw. File lists are cut short. */
 export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
-  /** Taking the Goal task into the Goal branch kept conflicting in these files. */
+  /** A Goal task merge conflict. The engine sends the existing IntegrationConflict tag. */
   Schema.TaggedStruct("IntegrationConflict", { files: Schema.Array(Schema.String) }),
   /** The planner could not tell how a change of the Goal affects the Goal task. */
   Schema.TaggedStruct("ImpactUnclear", { fromGoalVersion: Schema.Int, toGoalVersion: Schema.Int }),
@@ -291,16 +291,16 @@ export const ContextAgentDeveloperDecisionQuestion = Schema.Union([
     otherGoalTaskId: Schema.String,
     files: Schema.Array(Schema.String),
   }),
-  /** Goal-level blind interface or behavioral spec verification rejected the Goal branch twice. */
+  /** The Goal branch failed wiki rule verification or behavioral tests twice. */
   Schema.TaggedStruct("SpecVerificationRejected", {
-    verification: Schema.Literals(["interface", "behavioral_spec"]),
+    verification: Schema.Literals(["wiki_rule", "behavioral_test"]),
     rejections: NonNegativeInt,
     specSummary: Schema.String,
     extractedSignature: Schema.String,
     rejectionReason: Schema.String,
   }),
-  /** Checkpoint ②: Goal passed verification and stops for pre-release briefing review. */
-  Schema.TaggedStruct("PreReleaseReview", {
+  /** Goal merge review: Goal passed verification and stops for Goal merge briefing review. */
+  Schema.TaggedStruct("GoalMergeReview", {
     targetBranch: Schema.String,
     protectedBranch: Schema.Boolean,
     pullRequestAvailable: Schema.Boolean,
@@ -392,7 +392,7 @@ export type ContextAgentWikiProvenanceSource = typeof ContextAgentWikiProvenance
 export const ContextAgentWikiProvenance = Schema.Struct({
   source: ContextAgentWikiProvenanceSource,
   quote: Schema.String,
-  nodeId: Schema.optionalKey(Schema.String),
+  memoryNodeId: Schema.optionalKey(Schema.String),
 });
 export type ContextAgentWikiProvenance = typeof ContextAgentWikiProvenance.Type;
 
@@ -589,13 +589,13 @@ export const ContextAgentAgentAssumption = Schema.Struct({
 });
 export type ContextAgentAgentAssumption = typeof ContextAgentAgentAssumption.Type;
 
-export const ContextAgentPreReleaseBriefing = Schema.Struct({
+export const ContextAgentGoalMergeBriefing = Schema.Struct({
   overlayStatus: Schema.NullOr(ContextAgentWikiOverlayStatus),
   summaryMarkdown: Schema.String,
   assumptions: Schema.Array(ContextAgentAgentAssumption),
   canRelease: Schema.Boolean,
 });
-export type ContextAgentPreReleaseBriefing = typeof ContextAgentPreReleaseBriefing.Type;
+export type ContextAgentGoalMergeBriefing = typeof ContextAgentGoalMergeBriefing.Type;
 
 export const ContextAgentBoardSnapshot = Schema.Struct({
   /** The engine conversation the thread runs as. */
@@ -623,8 +623,8 @@ export const ContextAgentBoardSnapshot = Schema.Struct({
   wiki: Schema.optionalKey(ContextAgentGoalWiki),
   /** The Goal's domain questions, copy bundles and answers. Left out on older servers or without a Goal. */
   questions: Schema.optionalKey(ContextAgentDomainQuestions),
-  /** The Goal's pre-release briefing without code diffs. Left out on older servers or without a Goal. */
-  briefing: Schema.optionalKey(ContextAgentPreReleaseBriefing),
+  /** The Goal merge briefing without code diffs. Left out on older servers or without a Goal. */
+  briefing: Schema.optionalKey(ContextAgentGoalMergeBriefing),
 });
 export type ContextAgentBoardSnapshot = typeof ContextAgentBoardSnapshot.Type;
 
@@ -743,19 +743,19 @@ export const ContextAgentCommand = Schema.Union([
   Schema.TaggedStruct("AnswerApproval", { approvalId: Schema.String, approved: Schema.Boolean }),
   /** Runs Goal orchestration again after it stopped on repeated errors. */
   Schema.TaggedStruct("RestartOrchestration", {}),
-  /** Runs again the verifications that ended without a verdict. */
-  Schema.TaggedStruct("RerunUnjudgedVerifications", {}),
+  /** Runs again the verifications that ended without a result. */
+  Schema.TaggedStruct("RetryVerification", {}),
   /** Suspends a backlog or ready Goal task so nothing starts it until it is resumed. */
   Schema.TaggedStruct("SuspendGoalTask", { goalTaskId: Schema.String }),
   /** Resumes a suspended Goal task so the board can run it again. */
   Schema.TaggedStruct("ResumeGoalTask", { goalTaskId: Schema.String }),
   /** Approves a staged `ready` Plan (`/goal --stage`) and starts the Goal board. */
   Schema.TaggedStruct("StartBoard", {}),
-  /** Checkpoint ①: locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
+  /** Goal spec approval locks the Goal's draft wiki Overlay (`draft` -> `approved`). */
   Schema.TaggedStruct("ApproveWikiOverlay", {}),
   /** Reopens an approved wiki Overlay back to `draft`. */
   Schema.TaggedStruct("ReopenWikiOverlay", {}),
-  /** Records an answer to a Goal domain question (4-A reconciliation). */
+  /** Records an answer to a Goal domain question (Goal Task Reconciliation). */
   Schema.TaggedStruct("AnswerDomainQuestion", {
     questionId: Schema.String,
     choiceId: TrimmedNonEmptyString,
@@ -793,7 +793,7 @@ export const ContextAgentCommandResult = Schema.Union([
   Schema.TaggedStruct("GoalTaskCancelled", { requested: Schema.Boolean }),
   Schema.TaggedStruct("ApprovalAnswered", {}),
   Schema.TaggedStruct("OrchestrationRestarted", {}),
-  Schema.TaggedStruct("UnjudgedVerificationsRerun", {}),
+  Schema.TaggedStruct("VerificationRetryRequested", {}),
   Schema.TaggedStruct("GoalTaskSuspensionChanged", { suspended: Schema.Boolean }),
   Schema.TaggedStruct("BoardStarted", {}),
   Schema.TaggedStruct("WikiOverlayChanged", {

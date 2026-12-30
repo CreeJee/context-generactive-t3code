@@ -136,7 +136,7 @@ export const GOAL_TASK_PENDING_REASON_LABELS = {
   })`Waiting for the planner's decision`,
   question_reconciling: msg({
     context: "why a context-agent Goal task stopped",
-  })`Waiting for answer reconciliation`,
+  })`Waiting for Goal task reconciliation`,
 } satisfies Record<ContextAgentGoalTaskPendingReason, string | Msg>;
 
 export const GOAL_TASK_FAILURE_LABELS = {
@@ -218,7 +218,7 @@ export const QUESTION_RESOLUTION_LABELS = {
   })`Reconciling Goal tasks`,
   unapplied_post_merge: msg({
     context: "4-A resolution status of a question answer",
-  })`Arrived after merge`,
+  })`Not applied to this Goal`,
 } satisfies Record<ContextAgentDomainQuestionResolution, string | Msg>;
 
 export const ASSUMPTION_RECORDER_LABELS = {
@@ -226,7 +226,7 @@ export const ASSUMPTION_RECORDER_LABELS = {
   goal_task_agent: msg({ context: "who recorded a Goal assumption" })`Goal task agent`,
 } satisfies Record<ContextAgentAgentAssumptionRecorder, string | Msg>;
 
-/** Whether Checkpoint ① spec review is ready for the user to approve before Goal tasks run. */
+/** Whether Goal spec review is ready for the user to approve before Goal tasks run. */
 export function isWikiSpecWaiting(wiki: ContextAgentGoalWiki | null | undefined): boolean {
   return wiki?.overlayStatus === "draft" && wiki.hasSpec;
 }
@@ -236,14 +236,16 @@ export function isStagedPlanWaiting(board: ContextAgentGoalBoard | null | undefi
   return board?.stageOnly === true && board.planStatus === "ready" && !board.running;
 }
 
-/** Whether the board is running with every remaining Goal task suspended. */
-export function areAllGoalTasksSuspended(board: ContextAgentGoalBoard | null | undefined): boolean {
+/** The board needs a Goal task resumed. Other Goal tasks may be waiting on that one. */
+export function isWaitingForGoalTaskResume(
+  board: ContextAgentGoalBoard | null | undefined,
+): boolean {
   return board?.running === true && board.allGoalTasksSuspended === true;
 }
 
-/** How many verifications ended without a verdict on a running board and wait to run again. */
-export function unjudgedVerificationCount(board: ContextAgentGoalBoard | null | undefined): number {
-  return board?.running === true ? Math.max(0, board.unjudgedVerifications ?? 0) : 0;
+/** How many verifications ended without a result on a running board and wait to run again. */
+export function unverifiedItemCount(board: ContextAgentGoalBoard | null | undefined): number {
+  return board?.running === true ? Math.max(0, board.unverifiedCount ?? 0) : 0;
 }
 
 /** Whether a person can suspend or resume this Goal task from the board. */
@@ -259,8 +261,8 @@ export function canToggleGoalTaskSuspension(
 
 /**
  * How many things wait for a person on the board: open decisions, Goal tasks waiting for approval,
- * the agents' tool calls, Checkpoint ① draft spec approval, staged Plan start, and all-suspended
- * pauses. Zero before the board was read.
+ * the agents' tool calls, spec approval, Plan approval, and a board waiting for a Goal task
+ * to resume. Zero before the board was read.
  */
 export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | undefined): number {
   if (snapshot == null) return 0;
@@ -272,7 +274,7 @@ export function boardWaitingCount(snapshot: ContextAgentBoardSnapshot | null | u
     (snapshot.approvals?.length ?? 0) +
     (isWikiSpecWaiting(snapshot.wiki) ? 1 : 0) +
     (isStagedPlanWaiting(snapshot.board) ? 1 : 0) +
-    (areAllGoalTasksSuspended(snapshot.board) ? 1 : 0)
+    (isWaitingForGoalTaskResume(snapshot.board) ? 1 : 0)
   );
 }
 
@@ -284,7 +286,7 @@ const DECISION_KINDS = {
   MergeConflict: () => "MergeConflict",
   FileOverlap: () => "FileOverlap",
   SpecVerificationRejected: () => "SpecVerificationRejected",
-  PreReleaseReview: () => "PreReleaseReview",
+  GoalMergeReview: () => "GoalMergeReview",
 } satisfies { readonly [Kind in ContextAgentDeveloperDecisionKind]: () => Kind };
 
 /** The kind of decision a question asks, as an answer names it. */
@@ -297,9 +299,9 @@ export const decisionKind = (
 export const specVerificationQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
   ContextAgentDeveloperDecisionQuestion.guards.SpecVerificationRejected(question) ? question : null;
 
-/** Narrows a decision question to `PreReleaseReview` without React Compiler uppercase-guard warnings. */
-export const preReleaseReviewQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
-  ContextAgentDeveloperDecisionQuestion.guards.PreReleaseReview(question) ? question : null;
+/** Narrows a decision question to `GoalMergeReview` without React Compiler uppercase-guard warnings. */
+export const goalMergeReviewQuestion = (question: ContextAgentDeveloperDecisionQuestion) =>
+  ContextAgentDeveloperDecisionQuestion.guards.GoalMergeReview(question) ? question : null;
 
 /** Heading of a developer decision, naming what was verified or the target branch when present. */
 export const decisionTitle = (
@@ -314,11 +316,10 @@ export const decisionTitle = (
     MergeConflict: () => resolve(msg("Merging your branch into the Goal branch conflicted")),
     FileOverlap: () => resolve(msg("Another Goal changed the same files")),
     SpecVerificationRejected: ({ verification }) =>
-      verification === "interface"
-        ? resolve(msg("The blind interface verification rejected the Goal branch twice."))
-        : resolve(msg("The behavioral spec verification rejected the Goal branch twice.")),
-    PreReleaseReview: ({ targetBranch }) =>
-      resolve(msg`Review the pre-release briefing before merging into ${{ targetBranch }}.`),
+      verification === "wiki_rule"
+        ? resolve(msg("The Goal branch failed wiki rule verification twice."))
+        : resolve(msg("The Goal branch failed behavioral tests twice.")),
+    GoalMergeReview: ({ targetBranch }) => resolve(msg`Goal Merge Review (${{ targetBranch }})`),
   });
 
 /** What each answer does, as the engine's own page words it. */
@@ -345,7 +346,7 @@ const DECISION_CHOICE_LABELS = {
   update_wiki: msg({
     context: "answer to a context-agent spec verification decision",
   })`Update the wiki spec`,
-  merge: msg({ context: "answer to a context-agent pre-release review" })`Merge now`,
+  merge: msg({ context: "answer to a context-agent Goal merge review" })`Merge now`,
 } satisfies Record<ContextAgentDeveloperDecisionChoice, string | Msg>;
 
 /** Where an answer does something else for one kind of decision. */
@@ -366,8 +367,8 @@ const KIND_CHOICE_LABELS: Partial<
     })`I resolved it; merge again`,
     stop: msg({ context: "answer to a context-agent merge decision" })`Stop merging by itself`,
   },
-  PreReleaseReview: {
-    rework: msg({ context: "answer to a context-agent pre-release review" })`Send back for rework`,
+  GoalMergeReview: {
+    rework: msg({ context: "answer to a context-agent Goal merge review" })`Send back for rework`,
   },
 };
 
@@ -415,9 +416,9 @@ export function decisionDetailText(
       ),
     SpecVerificationRejected: ({ rejections, rejectionReason }) =>
       resolve(
-        msg`Rejected ${{ rejections }} times without passing spec verification: ${{ reason: rejectionReason }}`,
+        msg`Spec verification failed ${{ rejections }} times. ${{ reason: rejectionReason }}`,
       ),
-    PreReleaseReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
+    GoalMergeReview: ({ protectedBranch, pullRequestAvailable, targetBranch }) =>
       protectedBranch
         ? pullRequestAvailable
           ? resolve(
@@ -664,22 +665,18 @@ export function goalStopQuestion(
     Match.when("archive", () => ({
       title: resolve(msg`Archive thread "${{ title }}"?`),
       message: resolve(
-        msg(
-          "This also stops its Goal. Unarchiving the thread later brings the thread back, but not its Goal.",
-        ),
+        msg("This also cancels its Goal. Restoring the thread will not resume the Goal."),
       ),
     })),
     Match.when("settle", () => ({
       title: resolve(msg`Settle thread "${{ title }}"?`),
       message: resolve(
-        msg(
-          "This also stops its Goal. Un-settling the thread later brings the thread back, but not its Goal.",
-        ),
+        msg("This also cancels its Goal. Restoring the thread will not resume the Goal."),
       ),
     })),
     Match.when("delete", () => ({
       title: resolve(msg`Delete thread "${{ title }}"?`),
-      message: resolve(msg("This also stops its Goal.")),
+      message: resolve(msg("This also cancels its Goal.")),
     })),
     Match.exhaustive,
   );
@@ -688,8 +685,8 @@ export function goalStopQuestion(
 /** The sentence a delete confirmation adds when deleting `count` threads stops a Goal. */
 export function goalStopDeleteSentence(count: number, resolve: M = mSource): string {
   return count === 1
-    ? resolve(msg("This also stops its Goal."))
-    : resolve(msg("This also stops the Goals running in these threads."));
+    ? resolve(msg("This also cancels its Goal."))
+    : resolve(msg("This also cancels the Goals running in these threads."));
 }
 
 export const GOAL_ATTENTION_TITLES = {

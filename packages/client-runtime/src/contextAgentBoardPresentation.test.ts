@@ -19,9 +19,9 @@ import {
   decisionTitle,
   goalBoardState,
   groupGoalTasks,
-  areAllGoalTasksSuspended,
+  isWaitingForGoalTaskResume,
   isStagedPlanWaiting,
-  unjudgedVerificationCount,
+  unverifiedItemCount,
 } from "./contextAgentBoardPresentation.ts";
 
 const goalTask = (
@@ -189,8 +189,8 @@ it("words an answer by what it does for its kind of decision", () => {
   expect(m(decisionChoiceLabel("SpecVerificationRejected", "update_wiki"))).toBe(
     "Update the wiki spec",
   );
-  expect(m(decisionChoiceLabel("PreReleaseReview", "merge"))).toBe("Merge now");
-  expect(m(decisionChoiceLabel("PreReleaseReview", "rework"))).toBe("Send back for rework");
+  expect(m(decisionChoiceLabel("GoalMergeReview", "merge"))).toBe("Merge now");
+  expect(m(decisionChoiceLabel("GoalMergeReview", "rework"))).toBe("Send back for rework");
 });
 
 it("counts draft wiki spec approvals and words new decisions and refusals", () => {
@@ -231,7 +231,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
   expect(
     decisionTitle(
       ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
-        verification: "interface",
+        verification: "wiki_rule",
         rejections: 2,
         specSummary: "Parser API",
         extractedSignature: "parse(): void",
@@ -239,10 +239,10 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
       }),
       m,
     ),
-  ).toBe("The blind interface verification rejected the Goal branch twice.");
+  ).toBe("The Goal branch failed wiki rule verification twice.");
   expect(
     decisionTitle(
-      ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+      ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
         targetBranch: "main",
         protectedBranch: false,
         pullRequestAvailable: false,
@@ -254,7 +254,7 @@ it("counts draft wiki spec approvals and words new decisions and refusals", () =
       }),
       m,
     ),
-  ).toBe("Review the pre-release briefing before merging into main.");
+  ).toBe("Goal Merge Review (main)");
   expect(boardCommandResultText(BoardCommandResult.Failed({ reason: "domain_impure" }), m)).toBe(
     "Domain pages and rules cannot name code paths or file extensions.",
   );
@@ -282,7 +282,7 @@ it("tells the same waits of a thread once, though the subscription reads them ag
   expect(isNew(there, attention("decision:r1"))).toBe(true);
 });
 
-it("identifies staged plans, all-suspended pauses, and which Goal tasks can be suspended", () => {
+it("identifies staged plans, boards waiting on suspended Goal tasks, and which Goal tasks can be suspended", () => {
   const stagedBoard: ContextAgentGoalBoard = {
     goal: { statement: "Ship staged work", status: "active" },
     running: false,
@@ -304,16 +304,12 @@ it("identifies staged plans, all-suspended pauses, and which Goal tasks can be s
   expect(isStagedPlanWaiting(stagedBoard)).toBe(true);
   expect(isStagedPlanWaiting({ ...stagedBoard, running: true })).toBe(false);
   expect(
-    areAllGoalTasksSuspended({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
+    isWaitingForGoalTaskResume({ ...stagedBoard, running: true, allGoalTasksSuspended: true }),
   ).toBe(true);
-  expect(areAllGoalTasksSuspended(stagedBoard)).toBe(false);
-  expect(
-    unjudgedVerificationCount({ ...stagedBoard, running: true, unjudgedVerifications: 2 }),
-  ).toBe(2);
-  expect(
-    unjudgedVerificationCount({ ...stagedBoard, running: false, unjudgedVerifications: 2 }),
-  ).toBe(0);
-  expect(unjudgedVerificationCount(null)).toBe(0);
+  expect(isWaitingForGoalTaskResume(stagedBoard)).toBe(false);
+  expect(unverifiedItemCount({ ...stagedBoard, running: true, unverifiedCount: 2 })).toBe(2);
+  expect(unverifiedItemCount({ ...stagedBoard, running: false, unverifiedCount: 2 })).toBe(0);
+  expect(unverifiedItemCount(null)).toBe(0);
 
   expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[0]!)).toBe(true);
   expect(canToggleGoalTaskSuspension(stagedBoard, stagedBoard.goalTasks[1]!)).toBe(true);

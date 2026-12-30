@@ -60,7 +60,7 @@ import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ResetCreditCoordinator from "./resetCreditCoordinator.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as OpenCodeRuntime from "@t3tools/provider-opencode/server/OpenCodeRuntime";
 import * as OpenCodeServerLedger from "@t3tools/provider-opencode/server/OpenCodeServerLedger";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -3396,7 +3396,7 @@ it.layer(
         } satisfies ServerSettingsModule.ServerSettingsService["Service"];
         const scope = yield* Scope.make();
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-        const contextAgentApp = yield* makeTestContextAgentApp();
+        const contextAgentEngine = yield* makeTestContextAgentEngine();
         const layerProviderRegistry = ProviderRegistry.layer.pipe(
           Layer.provideMerge(
             ProviderInstanceRegistryHydration.layer.pipe(
@@ -3428,7 +3428,7 @@ it.layer(
           ),
           Layer.provideMerge(ProviderLatestVersions.layer),
           Layer.provideMerge(McpProviderSessions.layer),
-          Layer.provideMerge(contextAgentApp.layer),
+          Layer.provideMerge(contextAgentEngine.layer),
           Layer.provideMerge(ModelManifest.layerTest),
           Layer.provideMerge(ResetCreditCoordinator.layerTest),
           Layer.provideMerge(

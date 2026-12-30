@@ -4,7 +4,7 @@ import type {
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import {
-  ContextAgentApp,
+  ContextAgentEngine,
   postContextAgentSessionClosed,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
@@ -23,7 +23,7 @@ import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { forkParked, ServerActivation, withoutParentSpan } from "../serverActivation.ts";
-import { contextAgentAppUrlOf } from "./ContextAgentAccounts.ts";
+import { contextAgentEngineUrlOf } from "./ContextAgentAccounts.ts";
 import { contextAgentConversation } from "./ContextAgentBoard.ts";
 import * as GoalStopStore from "./GoalStopStore.ts";
 
@@ -78,7 +78,7 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
-  const app = yield* ContextAgentApp;
+  const app = yield* ContextAgentEngine;
   const httpClient = yield* HttpClient.HttpClient;
   const store = yield* GoalStopStore.GoalStopStore;
   /** The stops still being tried, one for each way a thread was put away, and the start's look. */
@@ -103,8 +103,8 @@ const make = Effect.gen(function* () {
     if (!stillClosed(stop.closing, yield* orchestrator.getThreadShell(stop.threadId))) return;
     // Safe to repeat: the open session's own close may have stopped the Goal already. The app is
     // the instance's as it runs now, started if need be: its port changes when it starts again.
-    const appUrl = yield* contextAgentAppUrlOf(app, stop.providerInstanceId);
-    yield* postContextAgentSessionClosed(httpClient, appUrl, stop.sessionId);
+    const engineUrl = yield* contextAgentEngineUrlOf(app, stop.providerInstanceId);
+    yield* postContextAgentSessionClosed(httpClient, engineUrl, stop.sessionId);
   });
 
   /**
@@ -115,7 +115,7 @@ const make = Effect.gen(function* () {
   const keepTrying = (stop: GoalStopStore.GoalStop, waitFirst: boolean) => {
     const tries = attempt(stop).pipe(
       Effect.tapError((error) =>
-        Effect.logDebug("the context-agent app did not take a Goal stop yet", {
+        Effect.logDebug("the context-agent engine did not take a Goal stop yet", {
           threadId: stop.threadId,
           error,
         }),

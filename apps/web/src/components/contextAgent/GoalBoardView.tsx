@@ -1,5 +1,5 @@
 import {
-  asksPreReleaseReview,
+  asksGoalMergeReview,
   type BoardNotice,
   boardNotices,
   goalTaskSuspensionAnswer,
@@ -59,7 +59,7 @@ import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { BoardAnswers, type GoalBoardAccess, InlineBoardAnswer } from "./GoalBoardAnswers";
-import { PreReleaseBriefingSection } from "./GoalBoardBriefing";
+import { GoalMergeBriefingSection } from "./GoalBoardBriefing";
 import { GoalBoardFold } from "./GoalBoardFold";
 import { QuestionsSection } from "./GoalBoardQuestions";
 import { GoalTaskApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
@@ -91,7 +91,7 @@ const NOTICE_ICONS = {
   orchestration: TriangleAlertIcon,
   planner: TriangleAlertIcon,
   all_goal_tasks_suspended: TriangleAlertIcon,
-  unjudged: TriangleAlertIcon,
+  unverified: TriangleAlertIcon,
   merge: PullRequestGlyph.merged,
 } satisfies Record<BoardNotice["kind"], LucideIcon>;
 
@@ -520,8 +520,8 @@ export function GoalBoardView(props: {
         {update.questions === undefined ? null : (
           <QuestionsSection {...context} questions={update.questions} />
         )}
-        {update.briefing === undefined || asksPreReleaseReview(decisions) ? null : (
-          <PreReleaseBriefingSection briefing={update.briefing} questions={update.questions} />
+        {update.briefing === undefined || asksGoalMergeReview(decisions) ? null : (
+          <GoalMergeBriefingSection briefing={update.briefing} questions={update.questions} />
         )}
         {board.expectedResults.length === 0 ? null : (
           <section aria-labelledby="context-agent-board-expected-results" className="pt-2.5">

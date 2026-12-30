@@ -23,7 +23,7 @@ import type {
   ContextAgentWikiProvenance,
 } from "@t3tools/contracts/contextAgentBoard";
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   type ContextAgentChallengedProvenance,
   type ContextAgentProjectDomainQuestion,
   ContextAgentProjectWikiResult,
@@ -47,7 +47,7 @@ import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSett
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "../components/SettingsSection";
-import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
+import { type ContextAgentProjectTarget, useMemoryBatches } from "./contextAgentMemoryBatches";
 import { ContextAgentMobileEvidenceSheet } from "./ContextAgentMobileEvidenceSheet";
 import { ContextAgentMobileVocabulary } from "./ContextAgentMobileVocabulary";
 import {
@@ -57,7 +57,7 @@ import {
 import { ContextAgentMobileSettingsShell } from "./ContextAgentMobileSettingsShell";
 import {
   PendingWikiChanges,
-  WikiCompileRow,
+  WikiDraftingRow,
   WikiHistorySection,
 } from "./ContextAgentMobileWikiChanges";
 
@@ -84,7 +84,7 @@ export function SettingsContextAgentWikiRouteScreen() {
 function WikiPage(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly onNotify: (message: string) => void;
   readonly onError: (message: string) => void;
 }) {
@@ -97,7 +97,7 @@ function WikiPage(props: {
     return (
       <SettingsSection title={gt`Wiki`}>
         <Text textRole="footnote" className="p-4 text-foreground-muted">
-          {gt`The context-agent app has no projects yet. Open one there first.`}
+          {gt`The context-agent engine has no projects yet. Open one there first.`}
         </Text>
       </SettingsSection>
     );
@@ -156,7 +156,7 @@ function ProjectWiki({
       input: { instanceId, projectId },
     }),
   );
-  const knowledgeJobs = useKnowledgeJobs(target, { onChanged: wikiQuery.refresh, onError });
+  const memoryBatches = useMemoryBatches(target, { onChanged: wikiQuery.refresh, onError });
 
   const wikiData =
     wikiQuery.data !== null && isAvailableWiki(wikiQuery.data) ? wikiQuery.data.wiki : null;
@@ -167,18 +167,18 @@ function ProjectWiki({
   const pendingChanges =
     wikiData === null
       ? []
-      : pendingWikiChanges(wikiData, knowledgeJobs.jobs?.pendingWikiProposals ?? []);
+      : pendingWikiChanges(wikiData, memoryBatches.jobs?.pendingWikiProposals ?? []);
 
   return (
     <>
       <SettingsSection title={gt`Wiki`}>
         {projectRow}
-        <WikiCompileRow knowledgeJobs={knowledgeJobs} />
+        <WikiDraftingRow memoryBatches={memoryBatches} />
       </SettingsSection>
 
       {wikiUnsupported ? (
         <Text textRole="footnote" className="px-2 text-foreground-muted">
-          {gt`Update and restart the context-agent app to see the project's wiki.`}
+          {gt`Update and restart the context-agent engine to see the project's wiki.`}
         </Text>
       ) : wikiData === null || content === null ? (
         wikiQuery.error !== null ? (
@@ -205,7 +205,7 @@ function ProjectWiki({
           <PendingWikiChanges
             target={target}
             changes={pendingChanges}
-            knowledgeJobs={knowledgeJobs}
+            memoryBatches={memoryBatches}
           />
 
           <SettingsSection title={gt`Contents`}>
@@ -614,7 +614,7 @@ function ProjectWiki({
 
       <ContextAgentMobileEvidenceSheet
         target={target}
-        nodeId={evidenceNodeId}
+        memoryNodeId={evidenceNodeId}
         crossProject={false}
         onSelectNode={setEvidenceNodeId}
       />
@@ -623,13 +623,13 @@ function ProjectWiki({
 }
 
 function ProvenanceBlock({
-  provenance: { source, quote, nodeId },
+  provenance: { source, quote, memoryNodeId },
   challenged,
   onInspectEvidence,
 }: {
   readonly provenance: ContextAgentWikiProvenance;
   readonly challenged: ContextAgentChallengedProvenance | null;
-  readonly onInspectEvidence: (nodeId: string) => void;
+  readonly onInspectEvidence: (memoryNodeId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -643,12 +643,12 @@ function ProvenanceBlock({
           </Text>
         ) : null}
       </View>
-      {nodeId ? (
+      {memoryNodeId ? (
         <Button
           size="compact"
           icon="magnifyingglass"
           label={gt`Inspect evidence & trace`}
-          onPress={() => onInspectEvidence(nodeId)}
+          onPress={() => onInspectEvidence(memoryNodeId)}
         />
       ) : null}
       {challenged ? (
@@ -805,7 +805,7 @@ function ProjectDomainQuestionCard({
       {suggestedFollowUp ? (
         <View className="gap-1.5 rounded-lg border border-warning-border bg-card-alt p-2.5">
           <Text textRole="caption" className="font-t3-medium text-warning-foreground">
-            {gt`Suggested follow-up Goal (post-merge answer)`}
+            {gt`Suggested follow-up Goal`}
           </Text>
           <Text selectable textRole="footnote" className="text-foreground">
             {suggestedFollowUp.statement}

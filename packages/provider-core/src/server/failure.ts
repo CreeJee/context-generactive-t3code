@@ -176,7 +176,7 @@ function curatedCauseMessages(cause: unknown): {
         case "CodexAppServerUnresponsiveError":
         case "CodexAppServerRetiredError":
         case "ContextAgentExecutableMissingError":
-        case "ContextAgentAppUnavailableError":
+        case "ContextAgentEngineUnavailableError":
         case "ProviderSetupError":
         case "ProviderAdapterThreadInUseError":
         case "ProviderCompactionUnsupportedError":

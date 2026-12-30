@@ -1,5 +1,5 @@
 /**
- * The saved messages of one of a conversation's agents, as the context-agent app sends them.
+ * The saved messages of one of a conversation's agents, as the context-agent engine sends them.
  *
  * @module provider-context-agent/server/engineTranscript
  */

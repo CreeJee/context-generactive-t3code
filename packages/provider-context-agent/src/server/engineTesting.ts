@@ -1,7 +1,7 @@
 /**
- * A stand-in for the app service in tests: each instance's app answers at the URL the test sets,
+ * A stand-in for the engine service in tests: each instance's app answers at the URL the test sets,
  * runs nowhere (null), or the instance is not registered.
- * @module provider-context-agent/server/engineAppTesting
+ * @module provider-context-agent/server/engineTesting
  */
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
@@ -11,10 +11,10 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import {
-  ContextAgentApp,
-  ContextAgentAppUnavailableError,
+  ContextAgentEngine,
+  ContextAgentEngineUnavailableError,
   type ContextAgentLaunch,
-} from "./engineApp.ts";
+} from "./engine.ts";
 
 type Apps = Readonly<Record<string, string | null>>;
 
@@ -23,7 +23,7 @@ const launchOf = (instanceId: string): ContextAgentLaunch => ({
   command: "context-agent",
   environment: {},
   home: "/home/test",
-  storageRoot: instanceId,
+  storageFolder: instanceId,
   canStart: true,
 });
 
@@ -32,32 +32,34 @@ const registered = (instanceId: string) => (current: Apps) =>
 
 const urlIn = (current: Apps, launch: ContextAgentLaunch) =>
   Option.fromNullishOr(
-    Object.hasOwn(current, launch.storageRoot) ? current[launch.storageRoot] : null,
+    Object.hasOwn(current, launch.storageFolder) ? current[launch.storageFolder] : null,
   );
 
-export const makeTestContextAgentApp = Effect.fn("makeTestContextAgentApp")(function* (
+export const makeTestContextAgentEngine = Effect.fn("makeTestContextAgentEngine")(function* (
   initial: Apps = {},
 ) {
   const apps = yield* SubscriptionRef.make<Apps>(initial);
 
-  const register = Effect.fn("TestContextAgentApp.register")(function* (
+  const register = Effect.fn("TestContextAgentEngine.register")(function* (
     _instanceId: ProviderInstanceId,
     _launch: ContextAgentLaunch,
   ) {});
-  const launch = Effect.fn("TestContextAgentApp.launchOf")(function* (
+  const launch = Effect.fn("TestContextAgentEngine.launchOf")(function* (
     instanceId: ProviderInstanceId,
   ) {
     return registered(instanceId)(yield* SubscriptionRef.get(apps));
   });
-  const url = Effect.fn("TestContextAgentApp.url")(function* (found: ContextAgentLaunch) {
+  const url = Effect.fn("TestContextAgentEngine.url")(function* (found: ContextAgentLaunch) {
     return yield* Effect.fromOption(
       urlIn(yield* SubscriptionRef.get(apps), found),
       () =>
-        new ContextAgentAppUnavailableError({ detail: "The context-agent app is not running." }),
+        new ContextAgentEngineUnavailableError({
+          detail: "The context-agent engine is not running.",
+        }),
     );
   });
 
-  const service = ContextAgentApp.of({
+  const service = ContextAgentEngine.of({
     register,
     launchOf: launch,
     followLaunch: (instanceId) =>
@@ -74,8 +76,8 @@ export const makeTestContextAgentApp = Effect.fn("makeTestContextAgentApp")(func
       ),
   });
   return {
-    layer: Layer.succeed(ContextAgentApp, service),
-    /** Moves the instance's app: a URL, null for no app, undefined to unregister the instance. */
+    layer: Layer.succeed(ContextAgentEngine, service),
+    /** Moves the instance's app: a URL, null for no engine, undefined to unregister the instance. */
     set: (instanceId: ProviderInstanceId, next: string | null | undefined) =>
       SubscriptionRef.update(apps, (current) =>
         next === undefined

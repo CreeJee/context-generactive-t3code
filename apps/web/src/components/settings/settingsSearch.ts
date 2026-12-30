@@ -151,7 +151,7 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string | Msg>> =
   "/settings/access": msg({ context: "settings navigation item" })`Sharing & access`,
 };
 
-/** The context-agent app's own settings, one page per part of it. */
+/** The context-agent engine's own settings, one page per part of it. */
 export const CONTEXT_AGENT_SETTINGS_PATHS = [
   "/settings/context-agent/goals",
   "/settings/context-agent/memory",
@@ -162,7 +162,7 @@ export const CONTEXT_AGENT_SETTINGS_PATHS = [
 
 const CONTEXT_AGENT_SETTINGS_ROOT = "/settings/context-agent";
 
-/** A page of the context-agent app's settings, or the address its pages share. */
+/** A page of the context-agent engine's settings, or the address its pages share. */
 export const isContextAgentSettingsPath = (pathname: string) =>
   pathname === CONTEXT_AGENT_SETTINGS_ROOT ||
   pathname.startsWith(`${CONTEXT_AGENT_SETTINGS_ROOT}/`);
@@ -1829,16 +1829,21 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "context-agent-role-models",
-    title: msg("Goal role models"),
+    title: msg("Goal model roles"),
     to: "/settings/context-agent/goals",
-    searchTerms: [msg("context-agent goal board planner executor verifier model")],
+    searchTerms: [
+      msg("context-agent goal board"),
+      msg("Planner model"),
+      msg("Goal task agent model"),
+      msg("Verifier model"),
+    ],
     contextAgentOnly: true,
   },
   {
     id: "context-agent-skill-router",
     title: msg("Skill picker model"),
     to: "/settings/context-agent/tools",
-    searchTerms: [msg("context-agent skill router search model")],
+    searchTerms: [msg("context-agent skill selection model")],
     contextAgentOnly: true,
   },
   {

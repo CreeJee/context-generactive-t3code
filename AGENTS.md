@@ -44,7 +44,7 @@ Of note: Most Context Agent contributions will come from Context Agent itself, o
 
 - **you** = the agent reading this file. **we / us / maintainers** = the people building Context Agent. **user** = person driving coding agents in Context Agent. **agent** = coding agent running inside Context Agent.
 - Upstream T3 Code base terms (environment, project, thread, turn, provider, checkpoint, etc.): [00_glossary.md](docs/internals/00_glossary.md).
-- Context Agent domain vocabulary (`Run`/`Statement` over `Turn`, `Vocabulary`, `Domain Question` vs `Developer Decision`/`ADR`, wiki lifecycle, and avoiding vague `settle*` names in fork code): [context-agent-vocabulary.md](docs/internals/context-agent-vocabulary.md).
+- Context Agent domain vocabulary (`Conversation` and `Statement`, `Vocabulary`, `Domain Question` vs `Developer Decision`/`ADR`, wiki lifecycle, and avoiding vague `settle*` names in fork code): [context-agent-vocabulary.md](docs/internals/context-agent-vocabulary.md). Name planned work `GoalTask`, one attempt `GoalTaskAttempt`, a requirement `ExpectedResult` and what happened `Result`. Avoid `GoalRun`, `PlanStep`, `RunLoop` and `Outcome`. Keep protocol fields such as `runId` intact.
 
 ## The four ways to hurt yourself
 

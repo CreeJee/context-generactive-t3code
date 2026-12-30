@@ -109,7 +109,7 @@ const CONTEXT_AGENT_FLAVOR_OPTIONS: Parameters<typeof makeContextAgentAcpAdapter
   ),
   engineInstalled: Effect.void,
   findExecutable: Effect.succeed("context-agent"),
-  appUrl: Effect.succeed("http://127.0.0.1:5173"),
+  engineUrl: Effect.succeed("http://127.0.0.1:5173"),
 };
 
 const layerTest = AdapterHarness.testLayer();

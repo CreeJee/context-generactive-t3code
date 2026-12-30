@@ -193,7 +193,7 @@ interface ContextAgentAcpRuntimeInput extends Omit<
 > {
   readonly contextAgentSettings: Pick<ContextAgentSettings, "command">;
   /** The app the bridge works through. */
-  readonly appUrl: string;
+  readonly engineUrl: string;
   readonly environment?: NodeJS.ProcessEnv;
 }
 
@@ -221,13 +221,13 @@ export const makeContextAgentAcpRuntime = Effect.fn("makeContextAgentAcpRuntime"
   EffectAcpErrors.AcpError,
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > {
-  const { contextAgentSettings, appUrl, environment, ...runtimeOptions } = input;
+  const { contextAgentSettings, engineUrl, environment, ...runtimeOptions } = input;
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...withoutEngineMcp(runtimeOptions),
       spawn: {
         command: contextAgentCommand(contextAgentSettings),
-        args: contextAgentAcpArgs(appUrl),
+        args: contextAgentAcpArgs(engineUrl),
         cwd: input.cwd,
         env: { ...environment },
       },

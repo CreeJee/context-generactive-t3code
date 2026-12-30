@@ -8,7 +8,7 @@ import { modelChanges } from "./engineEvents.ts";
 
 const changed = (change: object) => `event: changed\ndata: ${JSON.stringify(change)}\n\n`;
 
-describe("context-agent app events", () => {
+describe("context-agent engine events", () => {
   it.effect("announces only what may change the models: an opened stream, models and sign-in", () =>
     Effect.gen(function* () {
       const frames = [

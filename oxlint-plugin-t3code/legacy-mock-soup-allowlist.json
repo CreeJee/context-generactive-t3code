@@ -183,7 +183,7 @@
   "apps/mobile/src/widgets/useSubscriptionUsage.test.ts",
   "apps/server/src/contextAgent/ContextAgentBoard.test.ts",
   "apps/server/src/contextAgent/ContextAgentConversationImport.test.ts",
-  "apps/server/src/contextAgent/ContextAgentGoalWatch.test.ts",
+  "apps/server/src/contextAgent/ContextAgentGoalNotifications.test.ts",
   "apps/web/src/bootstrap.test.ts",
   "apps/web/src/browser/ElectronBrowserHost.browser.test.tsx",
   "apps/web/src/browser/ServerBrowserSurface.browser.test.tsx",

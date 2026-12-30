@@ -11,11 +11,11 @@ import {
   withToggledTopic,
 } from "@t3tools/client-runtime/context-agent-memory";
 import {
-  type ContextAgentAppSettings,
-  ContextAgentKnowledgeTrackingState,
+  type ContextAgentEngineSettings,
+  ContextAgentMemoryTrackingState,
   type ContextAgentMemorySearchItem,
-  type ContextAgentProjectKnowledgeJobsData,
-  ContextAgentProjectKnowledgeJobCommand as ProjectKnowledgeJobCommand,
+  type ContextAgentProjectMemoryBatchesData,
+  ContextAgentProjectMemoryBatchCommand as ProjectMemoryBatchCommand,
   ContextAgentProjectMemoryResult,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -34,7 +34,7 @@ import { cn } from "../../../lib/cn";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../../state/query";
 import { SettingsSection } from "../components/SettingsSection";
-import { type ContextAgentProjectTarget, useKnowledgeJobs } from "./contextAgentKnowledgeJobs";
+import { type ContextAgentProjectTarget, useMemoryBatches } from "./contextAgentMemoryBatches";
 import { ContextAgentMobileEvidenceSheet } from "./ContextAgentMobileEvidenceSheet";
 import {
   ContextAgentMobileProjectRow,
@@ -44,10 +44,10 @@ import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 
 const isAvailableMemory = ContextAgentProjectMemoryResult.guards.Available;
 const isUnsupportedMemory = ContextAgentProjectMemoryResult.guards.Unsupported;
-const isRunningTracking = ContextAgentKnowledgeTrackingState.guards.Running;
-const isFailedTracking = ContextAgentKnowledgeTrackingState.guards.Failed;
+const isRunningTracking = ContextAgentMemoryTrackingState.guards.Running;
+const isFailedTracking = ContextAgentMemoryTrackingState.guards.Failed;
 
-function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectKnowledgeJobsData }) {
+function TrackingStatus({ jobsData }: { readonly jobsData: ContextAgentProjectMemoryBatchesData }) {
   const { text, found, percent } = knowledgeTrackingStatus(jobsData, useMessages());
   if (found === null)
     return (
@@ -96,7 +96,7 @@ function SnippetText({ item }: { readonly item: ContextAgentMemorySearchItem }) 
 export function ContextAgentMobileMemoryBrowser(props: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly onError: (message: string) => void;
 }) {
   const { projects, project, chooseProject } = useContextAgentProject(
@@ -143,7 +143,7 @@ function ProjectMemory(props: {
     }),
   );
 
-  const knowledgeJobs = useKnowledgeJobs(props.target, {
+  const memoryBatches = useMemoryBatches(props.target, {
     onChanged: memoryQuery.refresh,
     onError: props.onError,
   });
@@ -154,7 +154,7 @@ function ProjectMemory(props: {
       : null;
   const isUnsupported = memoryQuery.data !== null && isUnsupportedMemory(memoryQuery.data);
 
-  const { jobs, pending: jobPending } = knowledgeJobs;
+  const { jobs, pending: jobPending } = memoryBatches;
   const trackingRunning = jobs !== null && isRunningTracking(jobs.tracking);
 
   const { items, nextPage, nothingFoundLabel, canShowAllKinds } = memorySearchContent(
@@ -167,8 +167,8 @@ function ProjectMemory(props: {
     <>
       <SettingsSection title={gt`Project memory`}>
         {props.projectRow}
-        {knowledgeJobs.error !== null ? (
-          <Notice tone="danger" message={knowledgeJobs.error} />
+        {memoryBatches.error !== null ? (
+          <Notice tone="danger" message={memoryBatches.error} />
         ) : null}
         {jobs === null ? null : (
           <View className="gap-2 border-t border-border-subtle px-4 py-3">
@@ -185,8 +185,8 @@ function ProjectMemory(props: {
                 label={gt`Stop`}
                 disabled={jobPending}
                 onPress={() =>
-                  void knowledgeJobs.run(
-                    ProjectKnowledgeJobCommand.cases.StopTracking.make({}),
+                  void memoryBatches.run(
+                    ProjectMemoryBatchCommand.cases.StopTracking.make({}),
                     gt`Could not stop batch tracking`,
                   )
                 }
@@ -197,8 +197,8 @@ function ProjectMemory(props: {
                 label={gt`Start tracking`}
                 disabled={jobPending}
                 onPress={() =>
-                  void knowledgeJobs.run(
-                    ProjectKnowledgeJobCommand.cases.StartTracking.make({ retryFailed: true }),
+                  void memoryBatches.run(
+                    ProjectMemoryBatchCommand.cases.StartTracking.make({ retryFailed: true }),
                     gt`Could not start batch tracking`,
                   )
                 }
@@ -212,7 +212,7 @@ function ProjectMemory(props: {
         <View className="gap-3 px-4 py-3">
           {isUnsupported ? (
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt`Update and restart the context-agent app to browse and search the project knowledge base.`}
+              {gt`Update and restart the context-agent engine to browse and search the project knowledge base.`}
             </Text>
           ) : null}
 
@@ -220,7 +220,7 @@ function ProjectMemory(props: {
             <View className="flex-row flex-wrap gap-1.5">
               <Chip
                 size="small"
-                label={`${gt`Total nodes`}: ${memoryData.counts.totalNodes.toLocaleString()}`}
+                label={`${gt`Total nodes`}: ${memoryData.counts.totalEntries.toLocaleString()}`}
               />
               <Chip
                 size="small"
@@ -276,7 +276,7 @@ function ProjectMemory(props: {
               label={gt`Refresh`}
               onPress={() => {
                 memoryQuery.refresh();
-                knowledgeJobs.refresh();
+                memoryBatches.refresh();
               }}
             />
           </View>
@@ -378,10 +378,10 @@ function ProjectMemory(props: {
           ) : (
             <>
               {items.map((item) => {
-                const selected = selectedNodeId === item.nodeId;
+                const selected = selectedNodeId === item.memoryNodeId;
                 return (
                   <View
-                    key={`${item.projectId}-${item.nodeId}`}
+                    key={`${item.projectId}-${item.memoryNodeId}`}
                     className={cn(
                       "gap-2 rounded-xl border p-3",
                       selected ? "border-focus bg-card-alt" : "border-border-subtle bg-subtle",
@@ -413,7 +413,7 @@ function ProjectMemory(props: {
                     ) : null}
                     <SnippetText item={item} />
                     <Text textRole="caption" className="font-mono text-foreground-muted">
-                      {formatMobileTimestamp(item.createdAt)} · {item.nodeId}
+                      {formatMobileTimestamp(item.createdAt)} · {item.memoryNodeId}
                     </Text>
                     {item.topics.length > 0 ? (
                       <View className="flex-row flex-wrap gap-1">
@@ -432,7 +432,7 @@ function ProjectMemory(props: {
                       size="compact"
                       tone={selected ? "primary" : "secondary"}
                       label={gt`Inspect evidence & trace`}
-                      onPress={() => setSelectedNodeId(item.nodeId)}
+                      onPress={() => setSelectedNodeId(item.memoryNodeId)}
                     />
                   </View>
                 );
@@ -455,7 +455,7 @@ function ProjectMemory(props: {
 
       <ContextAgentMobileEvidenceSheet
         target={props.target}
-        nodeId={selectedNodeId}
+        memoryNodeId={selectedNodeId}
         crossProject={search.crossProject}
         onSelectNode={setSelectedNodeId}
       />

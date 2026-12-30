@@ -18,7 +18,7 @@ import { SheetScrollView } from "../../../components/ui/SheetScrollView";
 import { copyTextWithHaptic } from "../../../lib/copyTextWithHaptic";
 import { contextAgentSettingsEnvironment } from "../../../state/contextAgentSettings";
 import { useEnvironmentQuery } from "../../../state/query";
-import type { ContextAgentProjectTarget } from "./contextAgentKnowledgeJobs";
+import type { ContextAgentProjectTarget } from "./contextAgentMemoryBatches";
 import { formatMobileTimestamp } from "./ContextAgentMobileSettingsShell";
 
 const isUnsupportedEvidence = ContextAgentMemoryEvidenceResult.guards.Unsupported;
@@ -27,18 +27,18 @@ const isNotFoundEvidence = ContextAgentMemoryEvidenceResult.guards.NotFound;
 /** The original text of one memory, what corrected it since, and what it came from. */
 export function ContextAgentMobileEvidenceSheet(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly nodeId: string | null;
+  readonly memoryNodeId: string | null;
   readonly crossProject: boolean;
-  readonly onSelectNode: (nodeId: string | null) => void;
+  readonly onSelectNode: (memoryNodeId: string | null) => void;
 }) {
   const gt = useGT();
-  if (props.nodeId === null) return null;
+  if (props.memoryNodeId === null) return null;
   return (
     <Sheet title={gt`Evidence & trace`} onClose={() => props.onSelectNode(null)}>
       <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 16 }}>
         <Evidence
           target={props.target}
-          nodeId={props.nodeId}
+          memoryNodeId={props.memoryNodeId}
           crossProject={props.crossProject}
           onSelectNode={props.onSelectNode}
         />
@@ -49,19 +49,25 @@ export function ContextAgentMobileEvidenceSheet(props: {
 
 function Evidence(props: {
   readonly target: ContextAgentProjectTarget;
-  readonly nodeId: string;
+  readonly memoryNodeId: string;
   readonly crossProject: boolean;
-  readonly onSelectNode: (nodeId: string) => void;
+  readonly onSelectNode: (memoryNodeId: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { nodeId, crossProject, onSelectNode } = props;
+  const { memoryNodeId, crossProject, onSelectNode } = props;
   const { environmentId, instanceId, projectId } = props.target;
   const [offsetByNode, setOffsetByNode] = useState<Readonly<Record<string, number>>>({});
   const evidenceQuery = useEnvironmentQuery(
     contextAgentSettingsEnvironment.memoryEvidence({
       environmentId,
-      input: { instanceId, projectId, nodeId, offset: offsetByNode[nodeId] ?? 0, crossProject },
+      input: {
+        instanceId,
+        projectId,
+        memoryNodeId,
+        offset: offsetByNode[memoryNodeId] ?? 0,
+        crossProject,
+      },
     }),
   );
   const setNodeOffset = (id: string, nextOffset: number) => {
@@ -84,14 +90,14 @@ function Evidence(props: {
   if (isUnsupportedEvidence(evidenceQuery.data)) {
     return (
       <Text textRole="footnote" className="text-foreground-muted">
-        {gt`Update and restart the context-agent app to inspect original evidence and traces.`}
+        {gt`Update and restart the context-agent engine to inspect original evidence and traces.`}
       </Text>
     );
   }
   if (isNotFoundEvidence(evidenceQuery.data)) {
     return (
       <Text textRole="footnote" className="text-foreground-muted">
-        {gt`This memory node was not found or is outside the selected project recall scope.`}
+        {gt`This memory node was not found or is outside the selected search scope.`}
       </Text>
     );
   }
@@ -108,7 +114,7 @@ function Evidence(props: {
       </View>
 
       <Text selectable textRole="caption" className="font-mono text-foreground-muted">
-        {detail.nodeId}
+        {detail.memoryNodeId}
       </Text>
       <Text textRole="caption" className="text-foreground-muted">
         {gt`Recorded`}: {formatMobileTimestamp(detail.createdAt)} · {gt`Characters`}:{" "}
@@ -132,14 +138,14 @@ function Evidence(props: {
           size="compact"
           label={gt`Previous page`}
           disabled={detail.offset <= 0 || evidenceQuery.isPending}
-          onPress={() => setNodeOffset(detail.nodeId, Math.max(0, detail.offset - 4_000))}
+          onPress={() => setNodeOffset(detail.memoryNodeId, Math.max(0, detail.offset - 4_000))}
         />
         <Button
           size="compact"
           label={gt`Next page`}
           disabled={!detail.hasMore || detail.nextOffset === null || evidenceQuery.isPending}
           onPress={() => {
-            if (detail.nextOffset !== null) setNodeOffset(detail.nodeId, detail.nextOffset);
+            if (detail.nextOffset !== null) setNodeOffset(detail.memoryNodeId, detail.nextOffset);
           }}
         />
       </View>

@@ -20,12 +20,12 @@ import * as TestClock from "effect/testing/TestClock";
 
 import {
   canMigrateFromOsKeychain,
-  ContextAgentApp,
-  ContextAgentAppUnavailableError,
+  ContextAgentEngine,
+  ContextAgentEngineUnavailableError,
   type ContextAgentLaunch,
   layer,
   makeContextAgentSecretEnvironment,
-} from "./engineApp.ts";
+} from "./engine.ts";
 
 /**
  * Stands in for the context-agent executable: it serves `/api/version` on a free port, records the
@@ -118,19 +118,19 @@ const memoryCredentials = (initial: Option.Option<Uint8Array> = Option.none()) =
 /** One server's app service; closing the scope is the server stopping. */
 const startServer = Effect.fnUntraced(function* (scope: Scope.Scope) {
   const services = yield* Layer.buildWithScope(Layer.provide(layer, platform), scope);
-  return Context.get(services, ContextAgentApp);
+  return Context.get(services, ContextAgentEngine);
 });
 
 const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" | "migrate" = "serve") {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
-  const storageRoot = path.join(folder, "storage");
+  const storageFolder = path.join(folder, "storage");
   const startsFile = path.join(folder, "starts");
   const migratedFile = path.join(folder, "migrated");
   const script = path.join(folder, "fake-app.mjs");
   const command = path.join(folder, "context-agent");
-  yield* fs.makeDirectory(storageRoot);
+  yield* fs.makeDirectory(storageFolder);
   yield* fs.writeFileString(script, FAKE_APP);
   yield* fs.writeFileString(command, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
   yield* fs.chmod(command, 0o755);
@@ -143,7 +143,7 @@ const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" | "migrate" 
       FAKE_APP_MODE: mode,
     },
     home: folder,
-    storageRoot,
+    storageFolder,
     canStart: true,
   };
   const starts = fs.readFileString(startsFile).pipe(
@@ -155,7 +155,7 @@ const fakeApp = Effect.fnUntraced(function* (mode: "serve" | "fail" | "migrate" 
       ),
     ),
   );
-  const lockExists = fs.exists(path.join(storageRoot, "backend.lock"));
+  const lockExists = fs.exists(path.join(storageFolder, "backend.lock"));
   const finishMigration = fs.writeFileString(migratedFile, "");
   return { launch, starts, lockExists, finishMigration };
 });
@@ -166,9 +166,9 @@ const untilReal = <E, R>(condition: Effect.Effect<boolean, E, R>) =>
     until: (met) => met,
   });
 
-const isUnavailable = Schema.is(ContextAgentAppUnavailableError);
+const isUnavailable = Schema.is(ContextAgentEngineUnavailableError);
 
-describe("the context-agent app", () => {
+describe("the context-agent engine", () => {
   it.live("is started when none runs, found afterwards, and stopped with the server", () =>
     Effect.gen(function* () {
       const fake = yield* fakeApp();
@@ -186,7 +186,7 @@ describe("the context-agent app", () => {
         "auto",
         "--no-open",
         "--storage",
-        fake.launch.storageRoot,
+        fake.launch.storageFolder,
       ]);
       assert.strictEqual(starts[0]?.cwd, fake.launch.home);
       assert.deepEqual(
@@ -318,7 +318,7 @@ describe("the context-agent app", () => {
         beforeStart: Effect.gen(function* () {
           yield* Deferred.await(gate);
           if (!allow) {
-            return yield* new ContextAgentAppUnavailableError({ detail: "still downloading" });
+            return yield* new ContextAgentEngineUnavailableError({ detail: "still downloading" });
           }
         }),
       };
@@ -349,13 +349,13 @@ describe("the context-agent app", () => {
         credentials: store.credentials,
         path,
         platform: "darwin",
-        storageRoot: fake.launch.storageRoot,
+        storageFolder: fake.launch.storageFolder,
       });
       const second = yield* makeContextAgentSecretEnvironment({
         credentials: store.credentials,
         path,
         platform: "darwin",
-        storageRoot: fake.launch.storageRoot,
+        storageFolder: fake.launch.storageFolder,
       });
 
       const firstEnv = yield* first(fake.launch.environment);
@@ -377,7 +377,10 @@ describe("the context-agent app", () => {
 
       yield* app.url({ ...fake.launch, prepareEnvironment: first(fake.launch.environment) });
       const starts = yield* fake.starts;
-      assert.strictEqual(starts[0]?.secretDirectory, path.join(fake.launch.storageRoot, "secrets"));
+      assert.strictEqual(
+        starts[0]?.secretDirectory,
+        path.join(fake.launch.storageFolder, "secrets"),
+      );
       assert.strictEqual(starts[0]?.secretKey, key);
       assert.strictEqual(starts[0]?.migrateKeychain, "1");
     }).pipe(Effect.scoped, Effect.provide(platform)),
@@ -391,7 +394,7 @@ describe("the context-agent app", () => {
         credentials: unused.credentials,
         path,
         platform: "darwin",
-        storageRoot: "/tmp/storage",
+        storageFolder: "/tmp/storage",
       });
       const configured = {
         CONTEXT_AGENT_SECRET_DIRECTORY: "/custom/secrets",
@@ -407,7 +410,7 @@ describe("the context-agent app", () => {
         credentials: corrupted.credentials,
         path,
         platform: "darwin",
-        storageRoot: "/tmp/storage",
+        storageFolder: "/tmp/storage",
       });
       const error = yield* Effect.flip(prepareCorrupted({}));
       assert.isTrue(isUnavailable(error));

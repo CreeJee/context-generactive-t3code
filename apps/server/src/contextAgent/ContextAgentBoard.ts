@@ -18,10 +18,10 @@ import {
   answerToolApproval,
   changeRunningBoard,
   changeWikiOverlay,
-  ContextAgentApp,
+  ContextAgentEngine,
   ContextAgentDriver,
   EngineRunningBoardCommand,
-  makeContextAgentBoardFeeds,
+  makeContextAgentLiveBoard,
   readGoalTaskDetails,
   sendAgentMessage,
   startGoalBoard,
@@ -38,9 +38,9 @@ import * as HttpClient from "effect/http/HttpClient";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import {
-  contextAgentAppUrlOf,
-  FollowedContextAgentApp,
-  followContextAgentApp,
+  contextAgentEngineUrlOf,
+  FollowedContextAgentEngine,
+  followContextAgentEngine,
 } from "./ContextAgentAccounts.ts";
 
 /**
@@ -105,9 +105,9 @@ const sameConversation = (
 
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const app = yield* ContextAgentApp;
+  const app = yield* ContextAgentEngine;
   const httpClient = yield* HttpClient.HttpClient;
-  const feeds = yield* makeContextAgentBoardFeeds(httpClient);
+  const feeds = yield* makeContextAgentLiveBoard(httpClient);
 
   const lookup = Effect.fn("ContextAgentBoard.lookup")(function* (threadId: ThreadId) {
     const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
@@ -138,12 +138,12 @@ const make = Effect.gen(function* () {
         Option.match({
           onNone: () => Stream.succeed(null),
           onSome: ({ providerInstanceId, sessionId }) =>
-            followContextAgentApp(app, providerInstanceId).pipe(
+            followContextAgentEngine(app, providerInstanceId).pipe(
               Stream.switchMap(
-                FollowedContextAgentApp.$match({
+                FollowedContextAgentEngine.$match({
                   UnknownInstance: () => Stream.succeed(null),
                   Unreachable: () => Stream.succeed(null),
-                  Answering: ({ url }) => view({ appUrl: url, sessionId }),
+                  Answering: ({ url }) => view({ engineUrl: url, sessionId }),
                 }),
               ),
             ),
@@ -153,8 +153,8 @@ const make = Effect.gen(function* () {
 
   /** Where the thread's conversation is: its session in the app it runs on, started if need be. */
   const target = Effect.fn("ContextAgentBoard.target")(function* (found: ContextAgentConversation) {
-    const appUrl = yield* contextAgentAppUrlOf(app, found.providerInstanceId);
-    return { appUrl, sessionId: found.sessionId } satisfies ContextAgentBoardTarget;
+    const engineUrl = yield* contextAgentEngineUrlOf(app, found.providerInstanceId);
+    return { engineUrl, sessionId: found.sessionId } satisfies ContextAgentBoardTarget;
   });
 
   const command = Effect.fn("ContextAgentBoard.command")(function* ({
@@ -174,23 +174,23 @@ const make = Effect.gen(function* () {
           new ContextAgentCommandError({ reason: "unreachable", message: missing.message }),
       ),
     );
-    const { appUrl, sessionId } = board;
+    const { engineUrl, sessionId } = board;
     const results = ContextAgentCommandResult.cases;
     const runningBoard = EngineRunningBoardCommand.cases;
     const change = (runningBoardCommand: EngineRunningBoardCommand) =>
-      changeRunningBoard(httpClient, appUrl, sessionId, runningBoardCommand);
+      changeRunningBoard(httpClient, engineUrl, sessionId, runningBoardCommand);
     const changeOverlay = (overlayCommand: "ApproveOverlay" | "ReopenOverlay") =>
       Effect.map(
-        changeWikiOverlay(httpClient, appUrl, sessionId, overlayCommand),
+        changeWikiOverlay(httpClient, engineUrl, sessionId, overlayCommand),
         (overlayStatus) => results.WikiOverlayChanged.make({ overlayStatus }),
       );
     return yield* Match.valueTags(command, {
       SendGoalTaskAgentMessage: (message) =>
-        Effect.map(sendAgentMessage(httpClient, appUrl, sessionId, message), (delivery) =>
+        Effect.map(sendAgentMessage(httpClient, engineUrl, sessionId, message), (delivery) =>
           results.GoalTaskAgentMessageSent.make({ delivery }),
         ),
       AnswerDeveloperDecision: (answer) =>
-        answerDeveloperDecision(httpClient, appUrl, sessionId, answer).pipe(
+        answerDeveloperDecision(httpClient, engineUrl, sessionId, answer).pipe(
           Effect.as(results.DeveloperDecisionAnswered.make({})),
           // The person answered facts older than the request's: the viewers see the new ones.
           Effect.tapError((error) =>
@@ -211,7 +211,7 @@ const make = Effect.gen(function* () {
         ),
       AnswerApproval: (answer) =>
         Effect.as(
-          answerToolApproval(httpClient, appUrl, sessionId, answer),
+          answerToolApproval(httpClient, engineUrl, sessionId, answer),
           results.ApprovalAnswered.make({}),
         ),
       RestartOrchestration: () =>
@@ -219,10 +219,10 @@ const make = Effect.gen(function* () {
           change(runningBoard.RestartOrchestration.make({})),
           results.OrchestrationRestarted.make({}),
         ),
-      RerunUnjudgedVerifications: () =>
+      RetryVerification: () =>
         Effect.as(
           change(runningBoard.RerunUnjudgedVerifications.make({})),
-          results.UnjudgedVerificationsRerun.make({}),
+          results.VerificationRetryRequested.make({}),
         ),
       SuspendGoalTask: ({ goalTaskId }) =>
         Effect.as(
@@ -235,11 +235,11 @@ const make = Effect.gen(function* () {
           results.GoalTaskSuspensionChanged.make({ suspended: false }),
         ),
       StartBoard: () =>
-        Effect.as(startGoalBoard(httpClient, appUrl, sessionId), results.BoardStarted.make({})),
+        Effect.as(startGoalBoard(httpClient, engineUrl, sessionId), results.BoardStarted.make({})),
       ApproveWikiOverlay: () => changeOverlay("ApproveOverlay"),
       ReopenWikiOverlay: () => changeOverlay("ReopenOverlay"),
       AnswerDomainQuestion: (input) =>
-        Effect.map(answerDomainQuestion(httpClient, appUrl, sessionId, input), (resolution) =>
+        Effect.map(answerDomainQuestion(httpClient, engineUrl, sessionId, input), (resolution) =>
           results.DomainQuestionAnswered.make({ resolution }),
         ),
     });
@@ -254,7 +254,7 @@ const make = Effect.gen(function* () {
     const board = yield* target(found.value).pipe(
       Effect.mapError((missing) => new ContextAgentReadError({ message: missing.message })),
     );
-    return yield* readGoalTaskDetails(httpClient, board.appUrl, board.sessionId, goalTaskId);
+    return yield* readGoalTaskDetails(httpClient, board.engineUrl, board.sessionId, goalTaskId);
   });
 
   return ContextAgentBoard.of({

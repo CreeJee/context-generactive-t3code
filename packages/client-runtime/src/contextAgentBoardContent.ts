@@ -1,7 +1,7 @@
 /**
  * What web and mobile both show on a context-agent thread's Goal board beside its labels: the
  * answers a person can give, each with the command it sends, the board's notices, and the texts of
- * its Goal tasks, wiki, domain questions and pre-release briefing. Each app draws them in its own
+ * its Goal tasks, wiki, domain questions and Goal merge briefing. Each app draws them in its own
  * components.
  */
 import {
@@ -13,7 +13,7 @@ import {
   type ContextAgentGoalBoard,
   type ContextAgentDomainQuestions,
   type ContextAgentGoalWiki,
-  type ContextAgentPreReleaseBriefing,
+  type ContextAgentGoalMergeBriefing,
   type ContextAgentToolApproval,
   type ContextAgentWikiAdr,
   ContextAgentWikiConflict,
@@ -28,11 +28,11 @@ import {
   GOAL_TASK_PENDING_REASON_LABELS,
   decisionChoiceLabel,
   decisionKind,
-  areAllGoalTasksSuspended,
+  isWaitingForGoalTaskResume,
   MERGE_STATE_LABELS,
-  preReleaseReviewQuestion,
+  goalMergeReviewQuestion,
   QUESTION_RESOLUTION_LABELS,
-  unjudgedVerificationCount,
+  unverifiedItemCount,
   WIKI_ENTRY_KIND_LABELS,
   WIKI_PROVENANCE_LABELS,
 } from "./contextAgentBoardPresentation.ts";
@@ -124,7 +124,9 @@ export const START_BOARD_ANSWER: BoardAnswer = {
 };
 
 export const APPROVE_SPEC_ANSWER: BoardAnswer = {
-  label: msg({ context: "locks a context-agent Goal's wiki spec (Checkpoint 1)" })`Approve spec`,
+  label: msg({
+    context: "locks a context-agent Goal's wiki spec",
+  })`Approve spec`,
   command: ContextAgentCommand.cases.ApproveWikiOverlay.make({}),
   primary: true,
 };
@@ -141,9 +143,11 @@ const RESTART_ORCHESTRATION_ANSWER: BoardAnswer = {
   primary: false,
 };
 
-const RERUN_UNJUDGED_VERIFICATIONS_ANSWER: BoardAnswer = {
-  label: msg({ context: "runs unjudged context-agent board verifications again" })`Verify again`,
-  command: ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
+const RETRY_VERIFICATION_ANSWER: BoardAnswer = {
+  label: msg({
+    context: "retries verification for unverified items on a Goal board",
+  })`Verify again`,
+  command: ContextAgentCommand.cases.RetryVerification.make({}),
   primary: false,
 };
 
@@ -172,7 +176,7 @@ export interface BoardNotice {
     | "orchestration"
     | "planner"
     | "all_goal_tasks_suspended"
-    | "unjudged"
+    | "unverified"
     | "merge";
   readonly text: string | Msg;
   /** Whether it keeps the board from going on. */
@@ -226,27 +230,27 @@ export function boardNotices(board: ContextAgentGoalBoard): ReadonlyArray<BoardN
       }),
     );
   }
-  if (areAllGoalTasksSuspended(board)) {
+  if (isWaitingForGoalTaskResume(board)) {
     notices.push(
       boardNotice({
         kind: "all_goal_tasks_suspended",
-        text: msg("All remaining Goal tasks are suspended: resume one to continue."),
+        text: msg("The board is waiting. Resume a suspended Goal task to continue."),
       }),
     );
   }
-  const unjudged = unjudgedVerificationCount(board);
-  if (unjudged > 0) {
+  const unverified = unverifiedItemCount(board);
+  if (unverified > 0) {
     notices.push(
       boardNotice({
-        kind: "unjudged",
+        kind: "unverified",
         text: msg`${plural(
-          { count: unjudged },
+          { count: unverified },
           {
-            one: part`${{ count: unjudged }} verification ended without a verdict and waits to run again.`,
-            other: part`${{ count: unjudged }} verifications ended without a verdict and wait to run again.`,
+            one: part`${{ count: unverified }} item remains unverified.`,
+            other: part`${{ count: unverified }} items remain unverified.`,
           },
         )}`,
-        answer: RERUN_UNJUDGED_VERIFICATIONS_ANSWER,
+        answer: RETRY_VERIFICATION_ANSWER,
       }),
     );
   }
@@ -416,24 +420,24 @@ function assumptionDetail(assumption: ContextAgentAgentAssumption, resolve: M): 
   return `${assumption.rationale} (${recordedBy})`;
 }
 
-/** Whether a decision asks for the pre-release review, which shows the briefing itself. */
-export const asksPreReleaseReview = (
+/** Whether a decision asks for the Goal merge review, which shows the briefing itself. */
+export const asksGoalMergeReview = (
   decisions: ReadonlyArray<ContextAgentDeveloperDecision>,
-): boolean => decisions.some((decision) => preReleaseReviewQuestion(decision.question) !== null);
+): boolean => decisions.some((decision) => goalMergeReviewQuestion(decision.question) !== null);
 
 /** Whether the briefing says anything yet. */
-export const hasBriefingToShow = (briefing: ContextAgentPreReleaseBriefing): boolean =>
+export const hasBriefingToShow = (briefing: ContextAgentGoalMergeBriefing): boolean =>
   briefing.assumptions.length > 0 || briefing.summaryMarkdown.trim() !== "";
 
-export interface PreReleaseBriefingSources {
-  readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+export interface GoalMergeBriefingSources {
+  readonly briefing?: ContextAgentGoalMergeBriefing | undefined;
   readonly questions?: ContextAgentDomainQuestions | undefined;
   /** The counts the decision asked with, for a board read without the briefing itself. */
-  readonly review?: NonNullable<ReturnType<typeof preReleaseReviewQuestion>> | undefined;
+  readonly review?: NonNullable<ReturnType<typeof goalMergeReviewQuestion>> | undefined;
 }
 
-/** The pre-release briefing in words; a note stands where there is nothing to list. */
-export interface PreReleaseBriefingText {
+/** The Goal merge briefing in words; a note stands where there is nothing to list. */
+export interface GoalMergeBriefingText {
   readonly wikiChanges: string;
   /** Those built with their default choice come first: nobody has chosen them yet. */
   readonly questions: ReadonlyArray<{ readonly id: string; readonly line: string }>;
@@ -446,10 +450,10 @@ export interface PreReleaseBriefingText {
   readonly assumptionsNote: string;
 }
 
-export function preReleaseBriefingText(
-  { briefing, questions, review }: PreReleaseBriefingSources,
+export function goalMergeBriefingText(
+  { briefing, questions, review }: GoalMergeBriefingSources,
   resolve: M = mSource,
-): PreReleaseBriefingText {
+): GoalMergeBriefingText {
   const summary = briefing?.summaryMarkdown.trim() ?? "";
   const asked = questions?.questions ?? [];
   return {

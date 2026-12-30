@@ -1,5 +1,5 @@
 /**
- * The context-agent app's memory settings over its HTTP API, read into T3's contract: long
+ * The context-agent engine's memory settings over its HTTP API, read into T3's contract: long
  * conversations, recall, embedding, model downloads, failed interpretations and imports.
  *
  * @module provider-context-agent/server/settings/engineMemorySettings
@@ -30,7 +30,7 @@ import type * as HttpClient from "effect/http/HttpClient";
 
 import { KnownCode, readAs } from "../engineSchema.ts";
 import { engineUnionOf, JsonTaggedUnion } from "../engineUnion.ts";
-import { getAppSetting } from "./appSettingsHttp.ts";
+import { getEngineSetting } from "./engineSettingsHttp.ts";
 
 const EngineEmbeddingSettings = Schema.Struct({
   ...ContextAgentEmbeddingSettings.fields,
@@ -108,7 +108,7 @@ const EngineImportSettings = Schema.Struct({
   ...ContextAgentImportSettings.fields,
   sources: Schema.Array(
     Schema.Struct({ ...ContextAgentImportedSource.fields, source: EngineImportSource }).pipe(
-      Schema.encodeKeys({ source: "name" }),
+      Schema.encodeKeys({ source: "name", memoryNodes: "memoryEntries" }),
     ),
   ),
   unplaced: Schema.Array(
@@ -132,7 +132,7 @@ const EngineImportSettings = Schema.Struct({
   ),
   activity: Schema.NullOr(engineUnionOf(ContextAgentImportActivity)),
   // The app names these cases the contract's way.
-  watch: Schema.NullOr(
+  health: Schema.NullOr(
     JsonTaggedUnion({
       Healthy: {},
       Retrying: { attempt: Schema.Int, of: Schema.Int },
@@ -145,22 +145,32 @@ const EngineImportSettings = Schema.Struct({
 const EngineRecallProject = Schema.Struct({
   ...ContextAgentRecallProject.fields,
   foundByOtherProjects: readAs(Schema.Boolean, Schema.Boolean, (excluded) => !excluded),
-}).pipe(Schema.encodeKeys({ foundByOtherProjects: "crossRecallExcluded" }));
+}).pipe(Schema.encodeKeys({ foundByOtherProjects: "crossProjectMemorySearchExcluded" }));
 
 const recallFields = Struct.omit(ContextAgentRecallSettings.fields, ["projects"]);
 const EngineRecall = Schema.Struct(recallFields);
 
-export const readConversationSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  getAppSetting(httpClient, appUrl, ContextAgentConversationSettings, "/api/settings/conversation");
+export const readConversationSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
+  getEngineSetting(
+    httpClient,
+    engineUrl,
+    ContextAgentConversationSettings,
+    "/api/settings/conversation",
+  );
 
-export const readRecallSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
+export const readRecallSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
   Effect.map(
     Effect.all(
       {
-        recall: getAppSetting(httpClient, appUrl, EngineRecall, "/api/settings/recall"),
-        projects: getAppSetting(
+        recall: getEngineSetting(
           httpClient,
-          appUrl,
+          engineUrl,
+          EngineRecall,
+          "/api/settings/memory-search",
+        ),
+        projects: getEngineSetting(
+          httpClient,
+          engineUrl,
           Schema.Array(EngineRecallProject),
           "/api/projects",
         ),
@@ -170,24 +180,29 @@ export const readRecallSettings = (httpClient: HttpClient.HttpClient, appUrl: st
     ({ recall, projects }) => ({ ...recall, projects }),
   );
 
-export const readInterpretationSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  getAppSetting(
+export const readInterpretationSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
+  getEngineSetting(
     httpClient,
-    appUrl,
+    engineUrl,
     ContextAgentInterpretationSettings,
     "/api/settings/interpretation",
   );
 
-export const readEmbeddingSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  getAppSetting(httpClient, appUrl, EngineEmbeddingSettings, "/api/settings/embedding");
+export const readEmbeddingSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
+  getEngineSetting(httpClient, engineUrl, EngineEmbeddingSettings, "/api/settings/embedding");
 
-export const readModelDownloads = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  getAppSetting(
+export const readModelDownloads = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
+  getEngineSetting(
     httpClient,
-    appUrl,
+    engineUrl,
     Schema.Array(EngineModelDownload),
     "/api/settings/model-downloads",
   );
 
-export const readImportSettings = (httpClient: HttpClient.HttpClient, appUrl: string) =>
-  getAppSetting(httpClient, appUrl, EngineImportSettings, "/api/settings/imports");
+export const readImportSettings = (httpClient: HttpClient.HttpClient, engineUrl: string) =>
+  getEngineSetting(
+    httpClient,
+    engineUrl,
+    EngineImportSettings,
+    "/api/settings/conversation-imports",
+  );

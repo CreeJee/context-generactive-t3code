@@ -76,10 +76,10 @@ import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as ContextAgentAccounts from "../contextAgent/ContextAgentAccounts.ts";
-import * as ContextAgentAppSettings from "../contextAgent/ContextAgentAppSettings.ts";
+import * as ContextAgentEngineSettings from "../contextAgent/ContextAgentEngineSettings.ts";
 import * as ContextAgentConversations from "../contextAgent/ContextAgentConversations.ts";
 import * as ContextAgentBoard from "../contextAgent/ContextAgentBoard.ts";
-import * as ContextAgentGoalWatch from "../contextAgent/ContextAgentGoalWatch.ts";
+import * as ContextAgentGoalNotifications from "../contextAgent/ContextAgentGoalNotifications.ts";
 import * as ContextAgentProjectVocabulary from "../contextAgent/ContextAgentProjectVocabulary.ts";
 import * as GoalStopStore from "../contextAgent/GoalStopStore.ts";
 import * as ThreadClosedReactor from "../contextAgent/ThreadClosedReactor.ts";
@@ -468,12 +468,12 @@ export const layerProduction = Layer.mergeAll(
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),
   // One board service: the Goal watch follows the boards viewers follow, on the same streams.
-  ContextAgentGoalWatch.layer.pipe(
+  ContextAgentGoalNotifications.layer.pipe(
     Layer.provideMerge(ContextAgentBoard.layer),
     Layer.provide(layerOrchestratorProvided),
   ),
   ContextAgentAccounts.layer,
-  ContextAgentAppSettings.layer,
+  ContextAgentEngineSettings.layer,
   ThreadClosedReactor.layer.pipe(
     Layer.provide(
       Layer.mergeAll(

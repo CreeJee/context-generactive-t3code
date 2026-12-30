@@ -125,13 +125,13 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // The context-agent app's accounts are its provider's sign-in, kept in the app.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand]: AuthProvidersManageScope,
   // The app's own settings choose the accounts and models its provider spends.
-  [CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand]: AuthProvidersManageScope,
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.engineSettingsCommand]: AuthProvidersManageScope,
   // A scan reads every item it finds with the improvement model.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.improvementScan]: AuthProvidersManageScope,
   // Answering a domain question steers the project's Goal decisions.
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: AuthProvidersManageScope,
-  // Starting or stopping project knowledge batch jobs spends model calls and writes Wiki Base.
-  [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: AuthProvidersManageScope,
+  // Starting or stopping project memory batches spends model calls and writes Wiki Base.
+  [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectMemoryBatch]: AuthProvidersManageScope,
   [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary]: AuthProvidersManageScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;

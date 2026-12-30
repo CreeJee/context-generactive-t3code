@@ -74,7 +74,7 @@ interface Controls {
 }
 
 /**
- * The accounts of the context-agent app this provider instance runs on: its subscription
+ * The accounts of the context-agent engine this provider instance runs on: its subscription
  * accounts, its OpenAI-compatible endpoints with their models, and its default model. The app
  * keeps all of them. A subscription account is added through the provider's sign-in, which its
  * group starts and follows; an endpoint by its address and key.
@@ -138,16 +138,16 @@ export function ContextAgentAccountsSection(props: {
       {query.error === null ? (
         <>
           <Spinner size="sm" />
-          <T>Reading the context-agent app's accounts…</T>
+          <T>Reading the context-agent engine's accounts…</T>
         </>
       ) : (
-        <T>Could not read the context-agent app's accounts.</T>
+        <T>Could not read the context-agent engine's accounts.</T>
       )}
     </Notice>
   ) : isUnreachable(update) ? (
     <Notice>
       <T>
-        The context-agent app did not answer or could not list its accounts. Check that it is
+        The context-agent engine did not answer or could not list its accounts. Check that it is
         running; this list follows it once it answers.
       </T>
     </Notice>
@@ -162,7 +162,7 @@ export function ContextAgentAccountsSection(props: {
   if (body === null) return null;
   return (
     <SettingsSection
-      title={gt({ context: "context-agent app accounts" })`Accounts`}
+      title={gt({ context: "context-agent engine accounts" })`Accounts`}
       headerAction={
         <Button
           size="xs"
@@ -262,7 +262,7 @@ function DefaultModelRow(props: {
   return (
     <SettingsRow
       title={gt`Default model`}
-      description={gt`The model the context-agent app runs when a client names none, such as Zed or the command line.`}
+      description={gt`The model the context-agent engine runs when a client names none, such as Zed or the command line.`}
       control={
         <div className="flex w-full flex-col gap-2 @min-[32rem]/settings-row:w-64">
           <Select
@@ -403,7 +403,7 @@ function AccountActions(props: {
   const gt = useGT();
   const remove = async () => {
     const confirmed = await ensureLocalApi().dialogs.confirm(
-      gt`Remove "${{ label: props.label }}" from the context-agent app?`,
+      gt`Remove "${{ label: props.label }}" from the context-agent engine?`,
       { variant: "destructive" },
     );
     if (!confirmed) return;
@@ -495,7 +495,7 @@ function SubscriptionAccounts(props: {
           disabled={props.controls.disabled || props.signIn.busy || props.signIn.active}
           onClick={() => void props.signIn.start(provider)}
         >
-          {gt({ context: "add a subscription account to the context-agent app" })`Add account`}
+          {gt({ context: "add a subscription account to the context-agent engine" })`Add account`}
         </Button>
       }
     >
@@ -774,7 +774,9 @@ function AddEndpointForm(props: { readonly controls: Controls; readonly onClose:
         onValueChange={setApiKey}
       />
       <p className="text-3xs text-muted-foreground">
-        <T>A key goes only to a context-agent app on this machine, and only into its keychain.</T>
+        <T>
+          A key goes only to a context-agent engine on this machine, and only into its keychain.
+        </T>
       </p>
       <div className="flex items-center gap-1">
         <Button type="submit" size="xs" disabled={props.controls.disabled || baseUrl.trim() === ""}>
@@ -850,7 +852,9 @@ function ConnectionForm(props: {
         </label>
       ) : null}
       <p className="text-3xs text-muted-foreground">
-        <T>A key goes only to a context-agent app on this machine, and only into its keychain.</T>
+        <T>
+          A key goes only to a context-agent engine on this machine, and only into its keychain.
+        </T>
       </p>
       <div className="flex items-center gap-1">
         <Button type="submit" size="xs" disabled={props.controls.disabled || baseUrl.trim() === ""}>

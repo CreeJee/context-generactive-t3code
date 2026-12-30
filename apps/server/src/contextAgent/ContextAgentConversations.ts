@@ -1,7 +1,7 @@
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveProviderInstanceEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 import {
-  ContextAgentApp,
+  ContextAgentEngine,
   type ContextAgentConversation,
   ContextAgentDriver,
   listContextAgentConversations,
@@ -23,7 +23,7 @@ export interface ContextAgentInstanceConversation {
 }
 
 /**
- * The conversations the context-agent apps of the enabled instances hold, for the project import
+ * The conversations the context-agent engines of the enabled instances hold, for the project import
  * to bring in as threads bound to them. An app not running is started, as for the provider's other
  * pages; one that cannot be read lists none, and the import still runs for the other agents.
  */
@@ -45,7 +45,7 @@ const enabledContextAgentInstances = (
 
 const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
-  const app = yield* ContextAgentApp;
+  const app = yield* ContextAgentEngine;
   const httpClient = yield* HttpClient.HttpClient;
 
   const list = Effect.gen(function* () {
@@ -59,13 +59,13 @@ const make = Effect.gen(function* () {
     // Instances that share a storage folder share one app, which is read once.
     const apps = Arr.dedupeWith(
       Arr.getSomes(launches),
-      (one, other) => one.launch.storageRoot === other.launch.storageRoot,
+      (one, other) => one.launch.storageFolder === other.launch.storageFolder,
     );
     const listed = yield* Effect.forEach(
       apps,
       ({ instanceId, launch }) =>
         app.url(launch).pipe(
-          Effect.flatMap((appUrl) => listContextAgentConversations(httpClient, appUrl)),
+          Effect.flatMap((engineUrl) => listContextAgentConversations(httpClient, engineUrl)),
           Effect.map((conversations) =>
             conversations.map((conversation) => ({ instanceId, conversation })),
           ),

@@ -24,7 +24,7 @@ import type * as EffectAcpSchema from "effect-acp/schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
 import { withCommandAnswer } from "./commandAnswers.ts";
-import type { ContextAgentAppUnavailableError } from "./engineApp.ts";
+import type { ContextAgentEngineUnavailableError } from "./engine.ts";
 import { EngineRead } from "./engineSession.ts";
 import {
   cutShort,
@@ -369,7 +369,7 @@ const endOf = (
 export const readSubagentThread = Effect.fn("contextAgent.readSubagentThread")(function* (
   app: {
     readonly httpClient: HttpClient.HttpClient;
-    readonly appUrl: Effect.Effect<string, ContextAgentAppUnavailableError>;
+    readonly engineUrl: Effect.Effect<string, ContextAgentEngineUnavailableError>;
   },
   call: {
     readonly sessionId: string;
@@ -377,11 +377,11 @@ export const readSubagentThread = Effect.fn("contextAgent.readSubagentThread")(f
     readonly prompt: string;
   },
 ): Effect.fn.Return<SubagentTranscript> {
-  const appUrl = yield* Effect.option(app.appUrl);
-  if (call.childSessionId === null || Option.isNone(appUrl)) return { entries: [] };
+  const engineUrl = yield* Effect.option(app.engineUrl);
+  if (call.childSessionId === null || Option.isNone(engineUrl)) return { entries: [] };
   const read = yield* readSubagentPage(
     app.httpClient,
-    appUrl.value,
+    engineUrl.value,
     call.sessionId,
     subagentIdOf(call.childSessionId),
     MESSAGE_PAGE,

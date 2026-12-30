@@ -33,7 +33,7 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as DateTime from "effect/DateTime";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -279,9 +279,9 @@ it.effect(
           items: [{ kind: "mcp", name: "t3-code", scope: "user", status: "failed", code: "503" }],
           truncated: false,
         },
-        loops: {
+        conversationImports: {
           status: "available",
-          items: [{ loop: "imports.watch", health: "Healthy" }],
+          items: [{ health: "Healthy" }],
           truncated: false,
         },
         boards: {
@@ -356,21 +356,23 @@ it.effect(
         unlinked: { status: "empty", items: [], truncated: false },
       };
 
-      const app = yield* makeTestContextAgentApp({ [providerInstanceId]: "http://127.0.0.1:4321" });
+      const app = yield* makeTestContextAgentEngine({
+        [providerInstanceId]: "http://127.0.0.1:4321",
+      });
       const stubHttpClient = HttpClient.make((request) =>
         Effect.sync(() => {
           const url = new URL(request.url);
           if (url.pathname === "/api/projects") {
             return HttpClientResponse.fromWeb(request, Response.json([{ id: "ca-proj-1" }]));
           }
-          if (url.pathname === "/api/reports/delivery") {
+          if (url.pathname === "/api/problem-reports/delivery") {
             return HttpClientResponse.fromWeb(
               request,
               Response.json({ configured: true, webhookIdSuffix: "5544", defectReports: true }),
             );
           }
           if (
-            url.pathname === "/api/reports/evidence" &&
+            url.pathname === "/api/problem-reports/evidence" &&
             url.searchParams.get("project") === "ca-proj-1" &&
             url.searchParams.get("session") === "ca-session-42"
           ) {
@@ -456,7 +458,7 @@ it.effect(
       assert.include(context, "Board.tick > Verifier.check");
       assert.include(context, "Verifier timed out");
       assert.include(context, "## Developer report webhook");
-      assert.include(context, "POST http://127.0.0.1:4321/api/reports/delivery");
+      assert.include(context, "POST http://127.0.0.1:4321/api/problem-reports/delivery");
       assert.include(context, "5544");
 
       const savedEvidence = yield* fs.readFileString(`${dir}/context-agent-evidence.json`);

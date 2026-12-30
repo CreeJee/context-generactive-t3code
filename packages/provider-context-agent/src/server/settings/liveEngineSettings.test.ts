@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ContextAgentAppSettingsUpdate } from "@t3tools/contracts/contextAgentSettings";
+import { ContextAgentEngineSettingsUpdate } from "@t3tools/contracts/contextAgentSettings";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
@@ -10,13 +10,13 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import { makeContextAgentAppSettingsFeeds } from "./appSettingsFeed.ts";
-import recorded from "./fixtures/appSettings.json" with { type: "json" };
+import { makeContextAgentLiveEngineSettings } from "./liveEngineSettings.ts";
+import recorded from "./fixtures/engineSettings.json" with { type: "json" };
 
-const APP_URL = "http://127.0.0.1:5173/";
+const ENGINE_URL = "http://127.0.0.1:5173/";
 const BOARD_SETTINGS = "/api/settings/goal-board";
-const IMPORTS = "/api/settings/imports";
-const RECALL = "/api/settings/recall";
+const IMPORTS = "/api/settings/conversation-imports";
+const RECALL = "/api/settings/memory-search";
 
 interface EventStream {
   readonly send: (frame: string) => void;
@@ -74,9 +74,9 @@ const makeApp = Effect.gen(function* () {
 });
 
 /** A view whose updates arrive on a queue until its scope closes. */
-const watch = (subscribe: Stream.Stream<ContextAgentAppSettingsUpdate>, scope: Scope.Scope) =>
+const watch = (subscribe: Stream.Stream<ContextAgentEngineSettingsUpdate>, scope: Scope.Scope) =>
   Effect.gen(function* () {
-    const seen = yield* Queue.unbounded<ContextAgentAppSettingsUpdate>();
+    const seen = yield* Queue.unbounded<ContextAgentEngineSettingsUpdate>();
     yield* subscribe.pipe(
       Stream.runForEach((update) => Queue.offer(seen, update)),
       Effect.forkIn(scope),
@@ -84,8 +84,8 @@ const watch = (subscribe: Stream.Stream<ContextAgentAppSettingsUpdate>, scope: S
     return seen;
   });
 
-const concurrency = (update: ContextAgentAppSettingsUpdate) =>
-  ContextAgentAppSettingsUpdate.match(update, {
+const concurrency = (update: ContextAgentEngineSettingsUpdate) =>
+  ContextAgentEngineSettingsUpdate.match(update, {
     Available: ({ settings }) => settings.goals.concurrency,
     Unreachable: () => "Unreachable",
     UnknownInstance: () => "UnknownInstance",
@@ -99,20 +99,20 @@ const untilReads = (app: Effect.Success<typeof makeApp>, count: number, path = B
 
 const options = { debounce: 0, idleTimeToLive: 0 };
 
-describe("context-agent app settings feed", () => {
+describe("context-agent engine settings feed", () => {
   it.effect("shares one read and reads Goals again only on the changes that touch them", () =>
     Effect.gen(function* () {
       const app = yield* makeApp;
-      const feeds = yield* makeContextAgentAppSettingsFeeds(app.client, options);
+      const feeds = yield* makeContextAgentLiveEngineSettings(app.client, options);
       const scope = yield* Scope.make();
-      const first = yield* watch(feeds.subscribe(APP_URL), scope);
+      const first = yield* watch(feeds.subscribe(ENGINE_URL), scope);
       const second = yield* watch(feeds.subscribe("http://127.0.0.1:5173"), scope);
       assert.strictEqual(concurrency(yield* Queue.take(first)), 2);
       assert.strictEqual(concurrency(yield* Queue.take(second)), 2);
       const stream = yield* Queue.take(app.streams);
 
       // A change to another part reads that part alone; `ready` reads every part again.
-      stream.send(changed("imports"));
+      stream.send(changed("conversationImports"));
       yield* untilReads(app, 2, IMPORTS);
       assert.strictEqual(yield* app.readsOf(BOARD_SETTINGS), 1);
       stream.send(changed("embedding"));
@@ -137,10 +137,10 @@ describe("context-agent app settings feed", () => {
     Effect.gen(function* () {
       const app = yield* makeApp;
       app.state.running = false;
-      const feeds = yield* makeContextAgentAppSettingsFeeds(app.client, options);
+      const feeds = yield* makeContextAgentLiveEngineSettings(app.client, options);
       const scope = yield* Scope.make();
-      const view = yield* watch(feeds.subscribe(APP_URL), scope);
-      assert.isTrue(ContextAgentAppSettingsUpdate.guards.Unreachable(yield* Queue.take(view)));
+      const view = yield* watch(feeds.subscribe(ENGINE_URL), scope);
+      assert.isTrue(ContextAgentEngineSettingsUpdate.guards.Unreachable(yield* Queue.take(view)));
       app.state.running = true;
       // The event stream connects again after its wait and opens with `ready`.
       yield* TestClock.adjust("5 seconds");
@@ -156,14 +156,14 @@ describe("context-agent app settings feed", () => {
     () =>
       Effect.gen(function* () {
         const app = yield* makeApp;
-        const feeds = yield* makeContextAgentAppSettingsFeeds(app.client, options);
-        yield* feeds.refresh(APP_URL, "goals");
+        const feeds = yield* makeContextAgentLiveEngineSettings(app.client, options);
+        yield* feeds.refresh(ENGINE_URL, "goals");
         assert.strictEqual(yield* app.readsOf(BOARD_SETTINGS), 0);
         const scope = yield* Scope.make();
-        const view = yield* watch(feeds.subscribe(APP_URL), scope);
+        const view = yield* watch(feeds.subscribe(ENGINE_URL), scope);
         yield* Queue.take(view);
         app.state.concurrency = 8;
-        yield* feeds.refresh(APP_URL, "goals");
+        yield* feeds.refresh(ENGINE_URL, "goals");
         assert.strictEqual(concurrency(yield* Queue.take(view)), 8);
         yield* Scope.close(scope, Exit.void);
       }),

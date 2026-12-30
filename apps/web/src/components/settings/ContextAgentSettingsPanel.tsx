@@ -2,9 +2,9 @@ import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import {
   type ContextAgentAccounts,
   ContextAgentAccountsUpdate,
-  type ContextAgentAppSettings,
-  ContextAgentAppSettingsCommand,
-  ContextAgentAppSettingsUpdate,
+  type ContextAgentEngineSettings,
+  ContextAgentEngineSettingsCommand,
+  ContextAgentEngineSettingsUpdate,
   type ContextAgentGoalSettings,
   type ContextAgentModelSelection,
 } from "@t3tools/contracts/contextAgentSettings";
@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-models";
 import {
   concurrencyLabel,
-  GOAL_ROLE_MODELS,
+  GOAL_MODEL_ROLES,
   wholeNumber,
 } from "@t3tools/client-runtime/context-agent-settings-content";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -50,8 +50,8 @@ import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsL
 import { useSearchableSetting } from "./settingsSearch";
 import { useContextAgentModelChoices } from "./useContextAgentModelChoices";
 
-const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
-const isUnreachableApp = ContextAgentAppSettingsUpdate.guards.Unreachable;
+const isAvailableSettings = ContextAgentEngineSettingsUpdate.guards.Available;
+const isUnreachableApp = ContextAgentEngineSettingsUpdate.guards.Unreachable;
 const isAvailableAccounts = ContextAgentAccountsUpdate.guards.Available;
 
 /** What every page of the app's settings works with, read once for all of them. */
@@ -60,7 +60,7 @@ interface AppSettingsContextValue {
     readonly environmentId: EnvironmentId;
     readonly input: { readonly instanceId: ProviderInstanceId };
   };
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly accounts: ContextAgentAccounts | null;
   readonly controls: Controls;
 }
@@ -68,7 +68,7 @@ interface AppSettingsContextValue {
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
 
 /**
- * The context-agent app's own settings on one environment, around the page of them on screen: the
+ * The context-agent engine's own settings on one environment, around the page of them on screen: the
  * provider to change, whether this connection may, and the app's settings once read. The app keeps
  * every value; the pages read and change them through T3's server.
  */
@@ -148,10 +148,10 @@ function AppSettings(props: {
 }) {
   const m = useMessages();
   const target = { environmentId: props.environmentId, input: { instanceId: props.instanceId } };
-  const query = useEnvironmentQuery(contextAgentSettingsEnvironment.appSettings(target));
+  const query = useEnvironmentQuery(contextAgentSettingsEnvironment.engineSettings(target));
   // The pickers name each model's account or endpoint, and read the models only once opened.
   const accountsQuery = useEnvironmentQuery(contextAgentSettingsEnvironment.accounts(target));
-  const send = useAtomCommand(contextAgentSettingsEnvironment.appSettingsCommand, {
+  const send = useAtomCommand(contextAgentSettingsEnvironment.engineSettingsCommand, {
     reportFailure: false,
   });
   const [pending, setPending] = useState(false);
@@ -172,14 +172,14 @@ function AppSettings(props: {
           query.error === null ? (
             <>
               <Spinner size="sm" />
-              <T>Reading the context-agent app's settings…</T>
+              <T>Reading the context-agent engine's settings…</T>
             </>
           ) : (
-            <T>Could not read the context-agent app's settings.</T>
+            <T>Could not read the context-agent engine's settings.</T>
           )
         ) : isUnreachableApp(update) ? (
           <T>
-            The context-agent app did not answer. Check that it is running; this page follows it
+            The context-agent engine did not answer. Check that it is running; this page follows it
             once it answers.
           </T>
         ) : (
@@ -276,11 +276,11 @@ export function ContextAgentToolsPage() {
               title={gt`Skill picker model`}
               description={gt`When a model searches skills, this model keeps only the results that fit the task. It is called once per search, for every project.`}
               unsetLabel={gt({ context: "skill picker model" })`Off`}
-              selection={settings.goals.skillRouterModel}
+              selection={settings.goals.skillSelectionModel}
               accounts={accounts}
               controls={controls}
               onChange={(selection) =>
-                ContextAgentAppSettingsCommand.cases.SetSkillRouterModel.make({ selection })
+                ContextAgentEngineSettingsCommand.cases.SetSkillSelectionModel.make({ selection })
               }
             />
           </SettingsSection>
@@ -304,12 +304,12 @@ export function ContextAgentImprovementsPage() {
             searchId="context-agent-improvement-model"
             title={gt`Improvement scan model`}
             description={gt`The model that reads a project and proposes improvements to it.`}
-            unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}
+            unsetLabel={gt({ context: "the context-agent engine's default model" })`Default model`}
             selection={settings.goals.improvementModel}
             accounts={accounts}
             controls={controls}
             onChange={(selection) =>
-              ContextAgentAppSettingsCommand.cases.SetImprovementModel.make({ selection })
+              ContextAgentEngineSettingsCommand.cases.SetImprovementModel.make({ selection })
             }
           />
           <ImprovementScanRows target={target} />
@@ -331,19 +331,19 @@ function GoalsSection(props: {
     <SettingsSection title={gt`Goals`}>
       <ConcurrencyRow goals={props.goals} controls={props.controls} />
       <ProjectOrderRow goals={props.goals} controls={props.controls} />
-      {GOAL_ROLE_MODELS.map(({ role, title, description }, index) => (
+      {GOAL_MODEL_ROLES.map(({ role, title, description }, index) => (
         <ModelRow
           target={props.target}
           key={role}
           {...(index === 0 ? { searchId: "context-agent-role-models" as const } : {})}
           title={m(title)}
           description={m(description)}
-          unsetLabel={gt({ context: "the context-agent app's default model" })`Default model`}
+          unsetLabel={gt({ context: "the context-agent engine's default model" })`Default model`}
           selection={props.goals.roleModels[role]}
           accounts={props.accounts}
           controls={props.controls}
           onChange={(selection) =>
-            ContextAgentAppSettingsCommand.cases.SetRoleModel.make({ role, selection })
+            ContextAgentEngineSettingsCommand.cases.SetRoleModel.make({ role, selection })
           }
         />
       ))}
@@ -367,7 +367,7 @@ function ConcurrencyRow(props: {
   const save = async (value: number | null) => {
     if (
       await props.controls.run(
-        ContextAgentAppSettingsCommand.cases.SetConcurrency.make({ concurrency: value }),
+        ContextAgentEngineSettingsCommand.cases.SetConcurrency.make({ concurrency: value }),
         gt`Could not change how many Goal tasks run at once`,
       )
     )
@@ -428,7 +428,7 @@ function ProjectOrderRow(props: {
   const ordered = props.goals.projectOrder;
   const move = (projectId: string, before: string | null) =>
     void props.controls.run(
-      ContextAgentAppSettingsCommand.cases.MoveProject.make({ projectId, before }),
+      ContextAgentEngineSettingsCommand.cases.MoveProject.make({ projectId, before }),
       gt`Could not move the project`,
     );
   return (
@@ -438,7 +438,7 @@ function ProjectOrderRow(props: {
     >
       {ordered.length === 0 ? (
         <p className="pb-2 text-xs text-muted-foreground">
-          <T>The context-agent app has no projects yet.</T>
+          <T>The context-agent engine has no projects yet.</T>
         </p>
       ) : (
         <ol className="flex flex-col pb-2">
@@ -503,7 +503,7 @@ function ModelRow(props: {
   readonly controls: Controls;
   readonly onChange: (
     selection: ContextAgentModelSelection | null,
-  ) => ContextAgentAppSettingsCommand;
+  ) => ContextAgentEngineSettingsCommand;
 }) {
   const gt = useGT();
   const searchable = useSearchableSetting();

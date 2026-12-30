@@ -43,7 +43,7 @@ function WikiConflictList({
   );
 }
 
-/** Checkpoint ① prompt in WaitingSection before Goal tasks execute. */
+/** Goal spec approval prompt in WaitingSection before Goal tasks execute. */
 export function WikiSpecPrompt(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
   const { wiki } = props;
   const gt = useGT();
@@ -67,7 +67,7 @@ const OVERLAY_STATUS_VARIANTS = {
   discarded: "secondary",
 } as const;
 
-/** What the Goal changes in the wiki, its conflicts, and Checkpoint ① approve/reopen controls. */
+/** What the Goal changes in the wiki, its conflicts, and spec approval/reopen controls. */
 export function WikiSection(props: GoalBoardAccess & { readonly wiki: ContextAgentGoalWiki }) {
   const { wiki } = props;
   const gt = useGT();

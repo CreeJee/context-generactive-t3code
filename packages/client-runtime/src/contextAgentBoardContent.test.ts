@@ -12,7 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it } from "vite-plus/test";
 
 import {
-  asksPreReleaseReview,
+  asksGoalMergeReview,
   boardNotices,
   goalTaskApprovalAnswers,
   goalTaskSuspensionAnswer,
@@ -21,7 +21,7 @@ import {
   decisionAnswers,
   decisionsWithoutGoalTask,
   domainQuestionAnswer,
-  preReleaseBriefingText,
+  goalMergeBriefingText,
 } from "./contextAgentBoardContent.ts";
 import {
   BoardCommandResult,
@@ -70,7 +70,7 @@ const decision = (
   ...overrides,
 });
 
-const PRE_RELEASE_REVIEW = ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+const GOAL_MERGE_REVIEW = ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
   targetBranch: "main",
   protectedBranch: true,
   pullRequestAvailable: true,
@@ -110,7 +110,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
       paused: true,
       orchestration: "stopped",
       plannerStalled: true,
-      unjudgedVerifications: 2,
+      unverifiedCount: 2,
       merge: { state: "verify_failed", note: "Tests fail", url: "https://example.com/pr/1" },
     }),
   );
@@ -120,7 +120,7 @@ it("tells what stands in a board's way in order, with the answer a person can gi
     ["paused", false, null],
     ["orchestration", true, "RestartOrchestration"],
     ["planner", true, null],
-    ["unjudged", true, "RerunUnjudgedVerifications"],
+    ["unverified", true, "RetryVerification"],
     ["merge", false, null],
   ]);
   expect(notices.at(-1)).toMatchObject({
@@ -155,12 +155,12 @@ it("sends each answer to what it stands beside", () => {
 
 it("keeps the decisions that no Goal task's row shows", () => {
   const shown = decision({});
-  const merge = decision({ requestId: "r2", goalTaskId: "merge", question: PRE_RELEASE_REVIEW });
+  const merge = decision({ requestId: "r2", goalTaskId: "merge", question: GOAL_MERGE_REVIEW });
   expect(decisionsWithoutGoalTask(board({ goalTasks: [goalTask({})] }), [shown, merge])).toEqual([
     merge,
   ]);
-  expect(asksPreReleaseReview([shown])).toBe(false);
-  expect(asksPreReleaseReview([shown, merge])).toBe(true);
+  expect(asksGoalMergeReview([shown])).toBe(false);
+  expect(asksGoalMergeReview([shown, merge])).toBe(true);
 });
 
 it("words a Goal task's place in the Plan and why it stopped", () => {
@@ -195,7 +195,7 @@ it("lists the briefing's open questions first, and falls back to the counts it w
     },
   });
   const open = question({ questionId: "q2", number: 2 });
-  const text = preReleaseBriefingText({
+  const text = goalMergeBriefingText({
     briefing: {
       overlayStatus: "approved",
       summaryMarkdown: " Adds one rule ",
@@ -225,13 +225,13 @@ it("lists the briefing's open questions first, and falls back to the counts it w
   expect(text.questions[1]?.line).toContain("-> gone (");
   expect(text.assumptions[0]?.detail).toMatch(/^The database stores UTC \(.+ · c1\)$/);
 
-  const counts = preReleaseBriefingText({
-    review: { ...PRE_RELEASE_REVIEW },
+  const counts = goalMergeBriefingText({
+    review: { ...GOAL_MERGE_REVIEW },
   });
   expect(counts.wikiChanges).toBe("2 domain changes, 1 ADR changes, 0 vocabulary changes.");
   expect(counts.questionsNote).toBe("4 built with default choices.");
   expect(counts.assumptionsNote).toBe("5 minor assumptions recorded.");
-  expect(preReleaseBriefingText({}).wikiChanges).toBe("No wiki changes.");
+  expect(goalMergeBriefingText({}).wikiChanges).toBe("No wiki changes.");
 });
 
 it("reads what became of a command, and where a message went", () => {

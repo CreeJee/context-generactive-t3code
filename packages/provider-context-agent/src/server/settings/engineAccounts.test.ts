@@ -124,7 +124,7 @@ describe("context-agent accounts", () => {
       "a refusal is told beside the accounts",
       500,
       { error: "settings_unavailable" },
-      "The context-agent app could not read or save its settings. Try again.",
+      "The context-agent engine could not read or save its settings. Try again.",
     ],
   ] as const)("default model: %s", ([, status, body, failure]) =>
     Effect.gen(function* () {
@@ -481,7 +481,7 @@ describe("context-agent account commands", () => {
 
   it.effect("says why the app refused a change", () =>
     Effect.gen(function* () {
-      const { client } = app({ answer: { status: 409, body: { error: "oauth_profile_in_use" } } });
+      const { client } = app({ answer: { status: 409, body: { error: "oauth_account_in_use" } } });
       const refused = yield* runContextAgentAccountCommand(
         client,
         LOOPBACK_APP,

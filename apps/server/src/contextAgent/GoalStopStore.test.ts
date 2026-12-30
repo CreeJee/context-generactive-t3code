@@ -58,7 +58,7 @@ describe("GoalStopStore", () => {
             {
               threadId: "thread:old",
               closing: "deleted",
-              appUrl: "http://127.0.0.1:5173",
+              engineUrl: "http://127.0.0.1:5173",
               sessionId: "engine-old",
             },
           ],

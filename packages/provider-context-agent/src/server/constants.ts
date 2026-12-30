@@ -34,7 +34,7 @@ export const ContextAgentProviderCapabilitiesV2 = {
 };
 /** The server's name in T3's settings; agents see its tools as `mcp__context-agent__…`. */
 export const ENGINE_MCP_SERVER_NAME: McpServerName = "context-agent";
-/** T3's slug for the model the context-agent app itself has selected. */
+/** T3's slug for the model the context-agent engine itself has selected. */
 export const CONTEXT_AGENT_DEFAULT_MODEL_SLUG = "default";
 export const CONTEXT_AGENT_EFFORT_CONFIG_ID = "effort";
 const CONTEXT_AGENT_EFFORT_LABELS: Readonly<Record<string, string>> = {
@@ -137,8 +137,8 @@ export const contextAgentCommand = (settings: Pick<ContextAgentSettings, "comman
  * The bridge's arguments. `acp` talks to the app on 127.0.0.1 at its `--port`, 5173 without one,
  * so it gets the port of the app the session's preflight found or started.
  */
-export const contextAgentAcpArgs = (appUrl: string): ReadonlyArray<string> => {
-  const trimmed = appUrl.trim();
+export const contextAgentAcpArgs = (engineUrl: string): ReadonlyArray<string> => {
+  const trimmed = engineUrl.trim();
   const url = URL.canParse(trimmed) ? new URL(trimmed) : undefined;
   if (url === undefined || (url.protocol !== "http:" && url.protocol !== "https:")) {
     return ["acp"];

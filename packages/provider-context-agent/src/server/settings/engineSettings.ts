@@ -1,17 +1,17 @@
 /**
- * The context-agent app's own settings over its HTTP API (`/api/settings/*`): read into T3's
+ * The context-agent engine's own settings over its HTTP API (`/api/settings/*`): read into T3's
  * contract a part at a time, and changed by T3's settings commands. Nothing is kept here; every
  * answer is the app's.
  *
  * @module provider-context-agent/server/settings/engineSettings
  */
 import {
-  type ContextAgentAppSettings,
-  ContextAgentAppSettingsCommand,
-  type ContextAgentAppSettingsError,
+  type ContextAgentEngineSettings,
+  ContextAgentEngineSettingsCommand,
+  type ContextAgentEngineSettingsError,
   ContextAgentClaudeImageConsent,
   ContextAgentEmbeddingMode,
-  ContextAgentGoalRole,
+  ContextAgentGoalModelRole,
   type ContextAgentGoalSettings,
   ContextAgentModelSelection,
   ContextAgentOrderedProject,
@@ -23,8 +23,8 @@ import type * as HttpClient from "effect/http/HttpClient";
 
 import { AbsentAsNull } from "../engineSchema.ts";
 import { JsonTaggedUnion } from "../engineUnion.ts";
-import type { PartReaders } from "../refreshedView.ts";
-import { getAppSetting, postAppSetting, settingsError } from "./appSettingsHttp.ts";
+import type { PartReaders } from "../liveState.ts";
+import { getEngineSetting, postEngineSetting, settingsError } from "./engineSettingsHttp.ts";
 import {
   EngineModelPurpose,
   readConversationSettings,
@@ -43,7 +43,7 @@ import {
 } from "./engineToolSettings.ts";
 
 /** The parts of the app's settings, each read on its own when the app announces its change. */
-export type ContextAgentAppSettingsPart = keyof ContextAgentAppSettings;
+export type ContextAgentEngineSettingsPart = keyof ContextAgentEngineSettings;
 
 /** The app's `goalTaskConcurrencyLimit`: the most Goal tasks it runs at once. */
 const CONCURRENCY_LIMIT = 32;
@@ -62,7 +62,7 @@ const EngineBoardSettings = Schema.Struct({
   projectOrder: Schema.Array(Schema.String),
   roleModels: Schema.Struct({
     planner: EngineModelSelection,
-    executor: EngineModelSelection,
+    goalTaskAgent: EngineModelSelection,
     verifier: EngineModelSelection,
   }),
 });
@@ -77,7 +77,7 @@ const SentModelSelection = Schema.Struct({
 
 const selectionToSend = (
   selection: ContextAgentModelSelection | null,
-): Effect.Effect<typeof SentModelSelection.Type | null, ContextAgentAppSettingsError> => {
+): Effect.Effect<typeof SentModelSelection.Type | null, ContextAgentEngineSettingsError> => {
   if (selection === null) return Effect.succeed(null);
   const { account, ...rest } = selection;
   if (account !== null) return Effect.succeed({ ...rest, account });
@@ -90,31 +90,31 @@ const selectionToSend = (
 /** How the app runs Goals: Goal task concurrency, project order, and its role and helper models. */
 export const readContextAgentGoalSettings = Effect.fn("contextAgent.readGoalSettings")(function* (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
 ) {
-  const { boardSettings, skillRouter, improvement, shownProjects } = yield* Effect.all(
+  const { boardSettings, skillSelection, improvement, shownProjects } = yield* Effect.all(
     {
-      boardSettings: getAppSetting(
+      boardSettings: getEngineSetting(
         httpClient,
-        appUrl,
+        engineUrl,
         EngineBoardSettings,
         "/api/settings/goal-board",
       ),
-      skillRouter: getAppSetting(
+      skillSelection: getEngineSetting(
         httpClient,
-        appUrl,
+        engineUrl,
         EngineModelSetting,
-        "/api/settings/skill-router",
+        "/api/settings/skill-selection",
       ),
-      improvement: getAppSetting(
+      improvement: getEngineSetting(
         httpClient,
-        appUrl,
+        engineUrl,
         EngineModelSetting,
         "/api/settings/improvement-model",
       ),
-      shownProjects: getAppSetting(
+      shownProjects: getEngineSetting(
         httpClient,
-        appUrl,
+        engineUrl,
         Schema.Array(ContextAgentOrderedProject),
         "/api/projects",
       ),
@@ -132,32 +132,32 @@ export const readContextAgentGoalSettings = Effect.fn("contextAgent.readGoalSett
       ),
     ),
     roleModels: boardSettings.roleModels,
-    skillRouterModel: skillRouter.model,
+    skillSelectionModel: skillSelection.model,
     improvementModel: improvement.model,
   } satisfies ContextAgentGoalSettings;
 });
 
 /** How each part of the settings is read from the app. */
-export const contextAgentAppSettingsReaders = (
+export const contextAgentEngineSettingsReaders = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
-): PartReaders<ContextAgentAppSettings, ContextAgentAppSettingsError> => ({
-  goals: readContextAgentGoalSettings(httpClient, appUrl),
-  conversation: readConversationSettings(httpClient, appUrl),
-  recall: readRecallSettings(httpClient, appUrl),
-  embedding: readEmbeddingSettings(httpClient, appUrl),
-  modelDownloads: readModelDownloads(httpClient, appUrl),
-  interpretation: readInterpretationSettings(httpClient, appUrl),
-  imports: readImportSettings(httpClient, appUrl),
-  kagi: readKagiSettings(httpClient, appUrl),
-  image: readImageSettings(httpClient, appUrl),
+  engineUrl: string,
+): PartReaders<ContextAgentEngineSettings, ContextAgentEngineSettingsError> => ({
+  goals: readContextAgentGoalSettings(httpClient, engineUrl),
+  conversation: readConversationSettings(httpClient, engineUrl),
+  recall: readRecallSettings(httpClient, engineUrl),
+  embedding: readEmbeddingSettings(httpClient, engineUrl),
+  modelDownloads: readModelDownloads(httpClient, engineUrl),
+  interpretation: readInterpretationSettings(httpClient, engineUrl),
+  imports: readImportSettings(httpClient, engineUrl),
+  kagi: readKagiSettings(httpClient, engineUrl),
+  image: readImageSettings(httpClient, engineUrl),
 });
 
 /** The bodies of the app's settings routes, as each route takes its changes. */
 const BoardSettingsChange = JsonTaggedUnion({
   SetConcurrency: { concurrency: Schema.NullOr(Schema.Int) },
   MoveProject: { projectId: Schema.String, before: Schema.NullOr(Schema.String) },
-  SetRoleModel: { role: ContextAgentGoalRole, selection: Schema.NullOr(SentModelSelection) },
+  SetRoleModel: { role: ContextAgentGoalModelRole, selection: Schema.NullOr(SentModelSelection) },
 });
 const EmbeddingChange = JsonTaggedUnion({
   choose: { choice: ContextAgentEmbeddingMode },
@@ -167,7 +167,7 @@ const ImportChange = JsonTaggedUnion({
   run: {},
   enable: {},
   disable: {},
-  restart_watch: {},
+  restart: {},
   interpret: { interpret: Schema.Boolean },
 });
 const KagiChange = JsonTaggedUnion({
@@ -178,7 +178,7 @@ const KagiChange = JsonTaggedUnion({
 });
 const ImageChange = JsonTaggedUnion({
   image_generation: { enabled: Schema.Boolean },
-  cross_provider_media: { mode: ContextAgentClaudeImageConsent },
+  cross_provider_image: { mode: ContextAgentClaudeImageConsent },
 });
 const ModelDownloadRetry = Schema.Struct({ purpose: EngineModelPurpose });
 
@@ -186,18 +186,18 @@ const ModelDownloadRetry = Schema.Struct({ purpose: EngineModelPurpose });
  * Carries out one settings command in the app, answering the part of the settings it changed;
  * the change reaches clients as an update.
  */
-export const runContextAgentAppSettingsCommand = (
+export const runContextAgentEngineSettingsCommand = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
-  command: ContextAgentAppSettingsCommand,
-): Effect.Effect<ContextAgentAppSettingsPart, ContextAgentAppSettingsError> => {
-  const post = (part: ContextAgentAppSettingsPart, path: string, body?: object) =>
-    Effect.as(postAppSetting(httpClient, appUrl, path, body), part);
+  engineUrl: string,
+  command: ContextAgentEngineSettingsCommand,
+): Effect.Effect<ContextAgentEngineSettingsPart, ContextAgentEngineSettingsError> => {
+  const post = (part: ContextAgentEngineSettingsPart, path: string, body?: object) =>
+    Effect.as(postEngineSetting(httpClient, engineUrl, path, body), part);
   /** A route that takes `changes`; this client's changes always encode. */
   const route =
     <Change, Body extends object>(
       changes: Schema.Codec<Change, Body>,
-      part: ContextAgentAppSettingsPart,
+      part: ContextAgentEngineSettingsPart,
       path: string,
     ) =>
     (change: Change) =>
@@ -213,10 +213,10 @@ export const runContextAgentAppSettingsCommand = (
     "modelDownloads",
     "/api/settings/model-downloads/retry",
   );
-  const imports = route(ImportChange, "imports", "/api/settings/imports");
+  const imports = route(ImportChange, "imports", "/api/settings/conversation-imports");
   const kagi = route(KagiChange, "kagi", KAGI_SETTINGS_PATH);
   const image = route(ImageChange, "image", IMAGE_SETTINGS_PATH);
-  return ContextAgentAppSettingsCommand.match(command, {
+  return ContextAgentEngineSettingsCommand.match(command, {
     SetConcurrency: ({ concurrency }) =>
       boardSettings(BoardSettingsChange.cases.SetConcurrency.make({ concurrency })),
     MoveProject: ({ projectId, before }) =>
@@ -225,34 +225,37 @@ export const runContextAgentAppSettingsCommand = (
       Effect.flatMap(selectionToSend(selection), (sent) =>
         boardSettings(BoardSettingsChange.cases.SetRoleModel.make({ role, selection: sent })),
       ),
-    SetSkillRouterModel: ({ selection }) => model("/api/settings/skill-router", selection),
+    SetSkillSelectionModel: ({ selection }) => model("/api/settings/skill-selection", selection),
     SetImprovementModel: ({ selection }) => model("/api/settings/improvement-model", selection),
     SetSummaryStart: ({ percent }) =>
       post("conversation", "/api/settings/conversation", { summaryStartPercent: percent }),
-    SetCrossProjectRecall: ({ enabled }) =>
-      post("recall", "/api/settings/recall", { crossProjectRecall: enabled }),
+    SetCrossProjectMemorySearch: ({ enabled }) =>
+      post("recall", "/api/settings/memory-search", { crossProjectMemorySearch: enabled }),
     SetProjectFoundByOthers: ({ projectId, found }) =>
       post("recall", `/api/projects/${encodeURIComponent(projectId)}`, {
-        crossRecallExcluded: !found,
+        crossProjectMemorySearchExcluded: !found,
       }),
     SetEmbeddingMode: ({ mode }) => embedding(EmbeddingChange.cases.choose.make({ choice: mode })),
     CheckWebGpu: () => embedding(EmbeddingChange.cases.check.make({})),
     RetryModelDownload: ({ purpose }) => retryModelDownload({ purpose }),
     RetryInterpretation: () => post("interpretation", "/api/settings/interpretation/retry"),
     RunImport: () => imports(ImportChange.cases.run.make({})),
-    SetImportWatch: ({ enabled }) =>
+    SetConversationImportEnabled: ({ enabled }) =>
       imports(enabled ? ImportChange.cases.enable.make({}) : ImportChange.cases.disable.make({})),
-    RestartImportWatch: () => imports(ImportChange.cases.restart_watch.make({})),
+    RestartConversationImport: () => imports(ImportChange.cases.restart.make({})),
     SetImportInterpret: ({ interpret }) =>
       imports(ImportChange.cases.interpret.make({ interpret })),
     RegisterKagiKey: ({ key }) =>
-      Effect.andThen(keyGoesToThisMachine(appUrl), kagi(KagiChange.cases.register.make({ key }))),
+      Effect.andThen(
+        keyGoesToThisMachine(engineUrl),
+        kagi(KagiChange.cases.register.make({ key })),
+      ),
     RemoveKagiKey: () => kagi(KagiChange.cases.remove.make({})),
     SetKagiEnabled: ({ enabled }) =>
       kagi(enabled ? KagiChange.cases.enable.make({}) : KagiChange.cases.disable.make({})),
     SetImageGeneration: ({ enabled }) =>
       image(ImageChange.cases.image_generation.make({ enabled })),
     SetClaudeImageConsent: ({ consent }) =>
-      image(ImageChange.cases.cross_provider_media.make({ mode: consent })),
+      image(ImageChange.cases.cross_provider_image.make({ mode: consent })),
   });
 };

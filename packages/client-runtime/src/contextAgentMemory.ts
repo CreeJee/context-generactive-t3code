@@ -1,5 +1,5 @@
 /**
- * What web and mobile share to show and change the context-agent app's memory.
+ * What web and mobile share to show and change the context-agent engine's memory.
  *
  * @module client-runtime/contextAgentMemory
  */
@@ -13,9 +13,9 @@ import {
   type ContextAgentImportFailureReason,
   type ContextAgentImportSettings,
   type ContextAgentImportSource,
-  ContextAgentImportWatch,
-  type ContextAgentKnowledgeJobFailure,
-  ContextAgentKnowledgeTrackingState,
+  ContextAgentConversationImportHealth,
+  type ContextAgentMemoryBatchFailure,
+  ContextAgentMemoryTrackingState,
   type ContextAgentMemoryEvidenceData,
   type ContextAgentMemoryKindFilter,
   type ContextAgentMemoryNodeKind,
@@ -23,7 +23,7 @@ import {
   type ContextAgentMemorySearchItem,
   ContextAgentModelDownload,
   type ContextAgentModelPurpose,
-  type ContextAgentProjectKnowledgeJobsData,
+  type ContextAgentProjectMemoryBatchesData,
   type ContextAgentProjectMemoryData,
   type ContextAgentUnplacedFolder,
   type ContextAgentUnplacedReason,
@@ -185,8 +185,8 @@ export const modelDownloadContent = (
 export const memoryRepairLabel = ({
   status,
   error,
-  repairedEdges,
-  suppressedEdges,
+  repairedLinks,
+  suppressedLinks,
   retiredTopics,
 }: ContextAgentMemoryRepair): string | Msg | null =>
   Match.value(status).pipe(
@@ -194,8 +194,8 @@ export const memoryRepairLabel = ({
     Match.when("running", () => msg("Checking the stored memory.")),
     Match.when("failed", () => msg`The check failed: ${{ error: error ?? "" }}`),
     Match.when("completed", () =>
-      repairedEdges + suppressedEdges + retiredTopics > 0
-        ? msg`Fixed ${{ repaired: repairedEdges }} evidence links and ${{ suppressed: suppressedEdges }} meaning links, and retired ${{ retired: retiredTopics }} stray topics.`
+      repairedLinks + suppressedLinks + retiredTopics > 0
+        ? msg`Fixed ${{ repaired: repairedLinks }} evidence links and ${{ suppressed: suppressedLinks }} meaning links, and retired ${{ retired: retiredTopics }} stray topics.`
         : null,
     ),
     Match.exhaustive,
@@ -273,8 +273,10 @@ export const importStatusText = (
     resolve,
   );
 
-export const importWatchLabel = (watch: ContextAgentImportWatch): string | Msg =>
-  ContextAgentImportWatch.match(watch, {
+export const conversationImportHealthLabel = (
+  watch: ContextAgentConversationImportHealth,
+): string | Msg =>
+  ContextAgentConversationImportHealth.match(watch, {
     Healthy: () => msg("Watching."),
     Retrying: ({ attempt, of }) => msg`Retrying, ${{ attempt }} of ${{ of }}.`,
     Exhausted: () =>
@@ -283,16 +285,19 @@ export const importWatchLabel = (watch: ContextAgentImportWatch): string | Msg =
   });
 
 /** A watch that starts again only when the user restarts it. */
-export const isStoppedImportWatch = ContextAgentImportWatch.isAnyOf(["Exhausted", "Defected"]);
+export const isStoppedConversationImportHealth = ContextAgentConversationImportHealth.isAnyOf([
+  "Exhausted",
+  "Defected",
+]);
 
 /** What was read of one agent. Conversations read before stay counted after their files go. */
 export const importedSourceText = (
-  { transcripts, migrated, nodes, failed }: ContextAgentImportedSource,
+  { transcripts, migrated, memoryNodes, failed }: ContextAgentImportedSource,
   resolve: M = mSource,
 ): string | null =>
   sentences(
     [
-      msg`Found ${{ transcripts: transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: migrated.toLocaleString() }} into ${{ nodes: nodes.toLocaleString() }} memory nodes.`,
+      msg`Found ${{ transcripts: transcripts.toLocaleString() }} conversations on this computer. Read ${{ migrated: migrated.toLocaleString() }} into ${{ memoryNodes: memoryNodes.toLocaleString() }} memory nodes.`,
       unreadConversationsLabel(failed),
     ],
     resolve,
@@ -343,7 +348,7 @@ export const importFailureText = (
     resolve,
   );
 
-export const KNOWLEDGE_JOB_FAILURE_LABELS = {
+export const MEMORY_BATCH_FAILURE_LABELS = {
   storage: msg("Could not read or write project memory storage."),
   embedding: msg("Embedding or text indexing failed during the job."),
   modelUnavailable: msg("No signed-in model is available. Check provider sign-in and try again."),
@@ -352,9 +357,9 @@ export const KNOWLEDGE_JOB_FAILURE_LABELS = {
   ),
   internal: msg("The batch job stopped unexpectedly. Try again."),
   other: msg("The batch job could not finish. Try again."),
-} satisfies Record<ContextAgentKnowledgeJobFailure, string | Msg>;
+} satisfies Record<ContextAgentMemoryBatchFailure, string | Msg>;
 
-export interface KnowledgeTrackingStatus {
+export interface MemoryTrackingStatus {
   readonly text: string;
   /** What the running job has found so far. */
   readonly found: string | null;
@@ -364,11 +369,11 @@ export interface KnowledgeTrackingStatus {
 
 /** Where the search for the project's topics and corrections stands. */
 export const knowledgeTrackingStatus = (
-  { coverage, tracking }: ContextAgentProjectKnowledgeJobsData,
+  { coverage, tracking }: ContextAgentProjectMemoryBatchesData,
   resolve: M = mSource,
-): KnowledgeTrackingStatus => {
+): MemoryTrackingStatus => {
   const waiting = coverage.unqueuedStatements + coverage.pendingStatements;
-  return ContextAgentKnowledgeTrackingState.match(tracking, {
+  return ContextAgentMemoryTrackingState.match(tracking, {
     Idle: () => ({
       text: resolve(
         waiting > 0
@@ -381,7 +386,7 @@ export const knowledgeTrackingStatus = (
     Running: ({ phase, done, total, topicsAdded, correctionsAdded, failedInRun }) => ({
       text: resolve(
         phase === "indexing"
-          ? msg("Indexing lexical & vector backlog…")
+          ? msg("Preparing memory search…")
           : msg`Tracking provenance: ${{ done: done.toLocaleString() }} / ${{ total: total.toLocaleString() }} statements`,
       ),
       found: resolve(
@@ -400,7 +405,7 @@ export const knowledgeTrackingStatus = (
       percent: null,
     }),
     Failed: ({ failure, processed }) => ({
-      text: `${resolve(KNOWLEDGE_JOB_FAILURE_LABELS[failure])} (${processed.toLocaleString()})`,
+      text: `${resolve(MEMORY_BATCH_FAILURE_LABELS[failure])} (${processed.toLocaleString()})`,
       found: null,
       percent: null,
     }),
@@ -516,7 +521,7 @@ export const memorySearchContent = (
   const items = [
     ...new Map(
       [...search.earlierPages, ...(memory?.items ?? [])].map((item) => [
-        `${item.projectId}-${item.nodeId}`,
+        `${item.projectId}-${item.memoryNodeId}`,
         item,
       ]),
     ).values(),

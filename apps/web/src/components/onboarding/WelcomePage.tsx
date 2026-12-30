@@ -139,8 +139,8 @@ import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   ContextAgentEmbeddingMode,
-  ContextAgentAppSettingsCommand,
-  ContextAgentAppSettingsUpdate,
+  ContextAgentEngineSettingsCommand,
+  ContextAgentEngineSettingsUpdate,
   ContextAgentModelDownload,
 } from "@t3tools/contracts/contextAgentSettings";
 import { contextAgentSettingsEnvironment } from "../../state/contextAgentSettings";
@@ -961,7 +961,7 @@ function FindProjectsSection({
     if (!includeUsage || !serverConfig) return;
     const results = await Promise.all(
       (providers ?? []).flatMap((provider) => {
-        // The context-agent app's conversations are read from the app, with no sign-in to check.
+        // The context-agent engine's conversations are read from the app, with no sign-in to check.
         if (
           !provider.enabled ||
           !isImportSource(provider.driver) ||
@@ -1220,7 +1220,7 @@ function ProjectsSection({
 }
 
 /**
- * Where the context-agent app makes the vectors its memory search uses. Shown once the app
+ * Where the context-agent engine makes the vectors its memory search uses. Shown once the app
  * answers: memory works on the CPU too, so this points out the faster choice and lets it be made
  * here, where it is seen, rather than only in Settings.
  */
@@ -1234,7 +1234,7 @@ function MemorySection({ environmentId }: { readonly environmentId: EnvironmentI
   );
 }
 
-const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
+const isAvailableSettings = ContextAgentEngineSettingsUpdate.guards.Available;
 const isFailedDownload = ContextAgentModelDownload.guards.Failed;
 
 function MemoryEmbeddingSection({
@@ -1247,8 +1247,8 @@ function MemoryEmbeddingSection({
   const gt = useGT();
   const m = useMessages();
   const target = { environmentId, input: { instanceId } };
-  const query = useEnvironmentQuery(contextAgentSettingsEnvironment.appSettings(target));
-  const send = useAtomCommand(contextAgentSettingsEnvironment.appSettingsCommand, {
+  const query = useEnvironmentQuery(contextAgentSettingsEnvironment.engineSettings(target));
+  const send = useAtomCommand(contextAgentSettingsEnvironment.engineSettingsCommand, {
     reportFailure: false,
   });
   const [pending, setPending] = useState(false);
@@ -1276,7 +1276,7 @@ function MemoryEmbeddingSection({
       ...target,
       input: {
         instanceId,
-        command: ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode }),
+        command: ContextAgentEngineSettingsCommand.cases.SetEmbeddingMode.make({ mode }),
       },
     });
     setPending(false);
@@ -1284,7 +1284,7 @@ function MemoryEmbeddingSection({
   };
   return (
     <WelcomeSection
-      title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
+      title={gt({ context: "what the context-agent engine remembers of conversations" })`Memory`}
     >
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
         <RowIcon>

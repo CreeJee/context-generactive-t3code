@@ -6,8 +6,8 @@ import {
   importedSourceText,
   importFailureText,
   importStatusText,
-  importWatchLabel,
-  isStoppedImportWatch,
+  conversationImportHealthLabel,
+  isStoppedConversationImportHealth,
   memoryRepairLabel,
   modelDownloadContent,
   SUMMARY_START_LIMIT,
@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/context-agent-memory";
 import { wholeNumber } from "@t3tools/client-runtime/context-agent-settings-content";
 import {
-  ContextAgentAppSettingsCommand,
+  ContextAgentEngineSettingsCommand,
   ContextAgentEmbeddingMode,
   type ContextAgentEmbeddingSettings,
   ContextAgentImportActivity,
@@ -43,18 +43,21 @@ import {
   formatMobileTimestamp,
 } from "./ContextAgentMobileSettingsShell";
 
-const makeSetSummaryStart = ContextAgentAppSettingsCommand.cases.SetSummaryStart.make;
-const makeSetCrossProjectRecall = ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make;
+const makeSetSummaryStart = ContextAgentEngineSettingsCommand.cases.SetSummaryStart.make;
+const makeSetCrossProjectMemorySearch =
+  ContextAgentEngineSettingsCommand.cases.SetCrossProjectMemorySearch.make;
 const makeSetProjectFoundByOthers =
-  ContextAgentAppSettingsCommand.cases.SetProjectFoundByOthers.make;
-const makeSetEmbeddingMode = ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make;
-const makeCheckWebGpu = ContextAgentAppSettingsCommand.cases.CheckWebGpu.make;
-const makeRetryModelDownload = ContextAgentAppSettingsCommand.cases.RetryModelDownload.make;
-const makeRetryInterpretation = ContextAgentAppSettingsCommand.cases.RetryInterpretation.make;
-const makeRunImport = ContextAgentAppSettingsCommand.cases.RunImport.make;
-const makeSetImportWatch = ContextAgentAppSettingsCommand.cases.SetImportWatch.make;
-const makeRestartImportWatch = ContextAgentAppSettingsCommand.cases.RestartImportWatch.make;
-const makeSetImportInterpret = ContextAgentAppSettingsCommand.cases.SetImportInterpret.make;
+  ContextAgentEngineSettingsCommand.cases.SetProjectFoundByOthers.make;
+const makeSetEmbeddingMode = ContextAgentEngineSettingsCommand.cases.SetEmbeddingMode.make;
+const makeCheckWebGpu = ContextAgentEngineSettingsCommand.cases.CheckWebGpu.make;
+const makeRetryModelDownload = ContextAgentEngineSettingsCommand.cases.RetryModelDownload.make;
+const makeRetryInterpretation = ContextAgentEngineSettingsCommand.cases.RetryInterpretation.make;
+const makeRunImport = ContextAgentEngineSettingsCommand.cases.RunImport.make;
+const makeSetConversationImportEnabled =
+  ContextAgentEngineSettingsCommand.cases.SetConversationImportEnabled.make;
+const makeRestartConversationImport =
+  ContextAgentEngineSettingsCommand.cases.RestartConversationImport.make;
+const makeSetImportInterpret = ContextAgentEngineSettingsCommand.cases.SetImportInterpret.make;
 
 const isCheckingWebGpu = ContextAgentWebGpuCheck.guards.Checking;
 const isFailedDownload = ContextAgentModelDownload.guards.Failed;
@@ -64,12 +67,14 @@ export function SettingsContextAgentMemoryRouteScreen() {
   const gt = useGT();
   return (
     <ContextAgentMobileSettingsShell
-      title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
+      title={gt({ context: "what the context-agent engine remembers of conversations" })`Memory`}
     >
       {({ target, settings, controls, onError }) => (
         <>
           <SettingsSection
-            title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
+            title={gt({
+              context: "what the context-agent engine remembers of conversations",
+            })`Memory`}
           >
             <SummaryStartRow
               percent={settings.conversation.summaryStartPercent}
@@ -78,11 +83,11 @@ export function SettingsContextAgentMemoryRouteScreen() {
             <SettingsSwitchRow
               label={gt`Search across projects`}
               subtitle={gt`Memory search also finds other projects' conversations, except projects kept out of it.`}
-              value={settings.recall.crossProjectRecall}
+              value={settings.recall.crossProjectMemorySearch}
               disabled={controls.disabled}
               onValueChange={(enabled) =>
                 void controls.run(
-                  makeSetCrossProjectRecall({ enabled }),
+                  makeSetCrossProjectMemorySearch({ enabled }),
                   gt`Could not change where memory search looks`,
                 )
               }
@@ -95,7 +100,7 @@ export function SettingsContextAgentMemoryRouteScreen() {
           >
             {settings.recall.projects.length === 0 ? (
               <Text textRole="footnote" className="p-4 text-foreground-muted">
-                <T>The context-agent app has no projects yet.</T>
+                <T>The context-agent engine has no projects yet.</T>
               </Text>
             ) : (
               settings.recall.projects.map((project, index) => (
@@ -322,7 +327,7 @@ function MemoryRepairRow({ repair }: { readonly repair: ContextAgentMemoryRepair
   return (
     <View className="gap-0.5 border-t border-border-subtle px-4 py-3">
       <Text textRole="body" className="text-foreground">
-        {gt`Memory link check`}
+        {gt`Memory edge check`}
       </Text>
       <Text textRole="footnote" className="text-foreground-muted">
         {m(label)}
@@ -374,7 +379,7 @@ function ImportsSection({
   const m = useMessages();
   const reading = isRunningImport(imports.activity);
   const status = importStatusText(imports, formatMobileTimestamp, m);
-  const watch = imports.watching ? imports.watch : null;
+  const watch = imports.watching ? imports.health : null;
 
   return (
     <SettingsSection title={gt`Conversation imports`}>
@@ -406,24 +411,27 @@ function ImportsSection({
           subtitle={
             watch === null
               ? gt`Reads new conversations every five minutes.`
-              : m(importWatchLabel(watch))
+              : m(conversationImportHealthLabel(watch))
           }
           value={imports.watching}
           disabled={controls.disabled}
           onValueChange={(enabled) =>
-            void controls.run(makeSetImportWatch({ enabled }), gt`Could not change the import`)
+            void controls.run(
+              makeSetConversationImportEnabled({ enabled }),
+              gt`Could not change the import`,
+            )
           }
         />
       </View>
 
-      {watch !== null && isStoppedImportWatch(watch) ? (
+      {watch !== null && isStoppedConversationImportHealth(watch) ? (
         <View className="px-4 pb-3">
           <Button
             size="compact"
             label={gt({ context: "restart the import that runs every five minutes" })`Restart`}
             disabled={controls.disabled}
             onPress={() =>
-              void controls.run(makeRestartImportWatch({}), gt`Could not restart the import`)
+              void controls.run(makeRestartConversationImport({}), gt`Could not restart the import`)
             }
           />
         </View>

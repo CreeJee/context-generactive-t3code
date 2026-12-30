@@ -4,14 +4,14 @@
  * @module client-runtime/contextAgentWiki
  */
 import {
-  type ContextAgentAppSettings,
+  type ContextAgentEngineSettings,
   type ContextAgentChallengedProvenance,
   ContextAgentProjectVocabularyCommand,
   type ContextAgentProjectOverlaySummary,
   type ContextAgentProjectDomainQuestion,
   type ContextAgentProjectWikiData,
   type ContextAgentVocabularyEntry,
-  ContextAgentWikiCompileState,
+  ContextAgentWikiDraftingState,
   type ContextAgentWikiProposal,
 } from "@t3tools/contracts/contextAgentSettings";
 import {
@@ -25,7 +25,7 @@ import * as Equal from "effect/Equal";
 import { type M, mSource, msg, type Msg } from "gt-i18n";
 
 import { QUESTION_RESOLUTION_LABELS } from "./contextAgentBoardPresentation.ts";
-import { KNOWLEDGE_JOB_FAILURE_LABELS } from "./contextAgentMemory.ts";
+import { MEMORY_BATCH_FAILURE_LABELS } from "./contextAgentMemory.ts";
 
 export interface ContextAgentProjectChoice {
   readonly id: string;
@@ -35,7 +35,7 @@ export interface ContextAgentProjectChoice {
 
 /** The app's projects, in the order Goals run in, then the others. */
 export function contextAgentProjects(
-  settings: ContextAgentAppSettings,
+  settings: ContextAgentEngineSettings,
 ): ReadonlyArray<ContextAgentProjectChoice> {
   const byId = new Map<string, ContextAgentProjectChoice>();
   for (const { id, name, root } of [...settings.goals.projectOrder, ...settings.recall.projects]) {
@@ -184,9 +184,11 @@ export function wikiContent(wiki: ContextAgentProjectWikiData, view: WikiView) {
     fields.some((field) => field.toLowerCase().includes(needle));
   const { vocabulary } = wiki;
   const openQuestions = wiki.questions.filter(questionNeedsAttention);
-  const challengedByNode = new Map(wiki.challengedProvenance.map((entry) => [entry.nodeId, entry]));
-  const challengedOf = ({ nodeId }: ContextAgentWikiProvenance) =>
-    nodeId === undefined ? null : (challengedByNode.get(nodeId) ?? null);
+  const challengedByEntry = new Map(
+    wiki.challengedProvenance.map((entry) => [entry.memoryNodeId, entry]),
+  );
+  const challengedOf = ({ memoryNodeId }: ContextAgentWikiProvenance) =>
+    memoryNodeId === undefined ? null : (challengedByEntry.get(memoryNodeId) ?? null);
   const supersededAdrs = Arr.groupBy(
     wiki.adrs.filter(({ status }) => status === "superseded"),
     ({ supersededBy }) => supersededBy ?? "",
@@ -285,8 +287,8 @@ export const domainQuestionStatusLabel = ({ answer }: ContextAgentDomainQuestion
     : QUESTION_RESOLUTION_LABELS[answer.resolution];
 
 /** Where the search for wiki entries in the project's memory stands. */
-export const wikiCompileLabel = (state: ContextAgentWikiCompileState): string | Msg =>
-  ContextAgentWikiCompileState.match(state, {
+export const wikiDraftingLabel = (state: ContextAgentWikiDraftingState): string | Msg =>
+  ContextAgentWikiDraftingState.match(state, {
     Idle: () =>
       msg(
         "Reads notes, plans and corrections, and proposes rules, decisions and vocabulary. Nothing joins the wiki until you approve it.",
@@ -304,7 +306,7 @@ export const wikiCompileLabel = (state: ContextAgentWikiCompileState): string | 
         ? msg`Read ${{ total: clustersProcessed.toLocaleString() }} topics and found nothing new.`
         : msg`Read ${{ total: clustersProcessed.toLocaleString() }} topics and proposed ${{ count: proposed.toLocaleString() }} entries.`;
     },
-    Failed: ({ failure }) => KNOWLEDGE_JOB_FAILURE_LABELS[failure],
+    Failed: ({ failure }) => MEMORY_BATCH_FAILURE_LABELS[failure],
     Stopped: () => msg("Stopped before anything was proposed."),
   });
 

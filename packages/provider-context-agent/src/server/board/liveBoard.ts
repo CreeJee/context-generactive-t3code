@@ -3,7 +3,7 @@
  * them sees them. One event stream per conversation serves all its views, and a change reads again
  * only what its topic can affect.
  *
- * @module provider-context-agent/server/board/boardFeed
+ * @module provider-context-agent/server/board/liveBoard
  */
 import type {
   ContextAgentBoardAgent,
@@ -24,16 +24,16 @@ import * as Stream from "effect/Stream";
 import type * as HttpClient from "effect/http/HttpClient";
 
 import { ALL_TOPICS, conversationChanges } from "../engineEvents.ts";
-import { normalizeAppUrl } from "../engineHttp.ts";
+import { normalizeEngineUrl } from "../engineHttp.ts";
 import { EngineRead } from "../engineSession.ts";
 import { cutShort } from "../engineTranscript.ts";
-import { followView, readParts, shareViews, type ViewOptions } from "../refreshedView.ts";
+import { followLiveState, readParts, shareLiveState, type LiveStateOptions } from "../liveState.ts";
 import { followAgentRun, type LiveAgentRun } from "./agentRun.ts";
 import {
   type EngineBoard,
   type EngineBoardAgent,
   type EngineRunningBoard,
-  type EngineSessionWorkflow,
+  type EngineSessionGoalState,
   NOT_RUNNING,
   readAgentTranscript,
   readBoard,
@@ -42,14 +42,14 @@ import {
   readDecisions,
   readRunningBoard,
   readQuestions,
-  readSessionWorkflow,
+  readSessionGoalState,
   readToolApprovals,
   readWiki,
 } from "./engineBoard.ts";
 
 /** The conversation a board belongs to, and where its app answers. */
 export interface ContextAgentBoardTarget {
-  readonly appUrl: string;
+  readonly engineUrl: string;
   readonly sessionId: string;
 }
 
@@ -59,7 +59,7 @@ export interface ContextAgentGoalTaskAgentTarget extends ContextAgentBoardTarget
   readonly limit: number;
 }
 
-export interface ContextAgentBoardFeedOptions extends ViewOptions {
+export interface ContextAgentLiveBoardOptions extends LiveStateOptions {
   readonly reconnectDelay?: Duration.Input;
   /** How long a followed run's events gather before its agent's view goes out again. */
   readonly runFlushEvery?: Duration.Input;
@@ -83,17 +83,17 @@ const valueOf = <A>(read: EngineRead<A>): A | undefined =>
 
 const boardReaders = (
   httpClient: HttpClient.HttpClient,
-  { appUrl, sessionId }: ContextAgentBoardTarget,
+  { engineUrl, sessionId }: ContextAgentBoardTarget,
 ) => ({
-  agents: readBoardAgents(httpClient, appUrl, sessionId),
-  runningBoard: readRunningBoard(httpClient, appUrl, sessionId),
-  board: readBoard(httpClient, appUrl, sessionId),
-  workflow: readSessionWorkflow(httpClient, appUrl, sessionId),
-  decisions: readDecisions(httpClient, appUrl, sessionId),
-  approvals: readToolApprovals(httpClient, appUrl, sessionId),
-  wiki: readWiki(httpClient, appUrl, sessionId),
-  questions: readQuestions(httpClient, appUrl, sessionId),
-  briefing: readBriefing(httpClient, appUrl, sessionId),
+  agents: readBoardAgents(httpClient, engineUrl, sessionId),
+  runningBoard: readRunningBoard(httpClient, engineUrl, sessionId),
+  board: readBoard(httpClient, engineUrl, sessionId),
+  goalState: readSessionGoalState(httpClient, engineUrl, sessionId),
+  decisions: readDecisions(httpClient, engineUrl, sessionId),
+  approvals: readToolApprovals(httpClient, engineUrl, sessionId),
+  wiki: readWiki(httpClient, engineUrl, sessionId),
+  questions: readQuestions(httpClient, engineUrl, sessionId),
+  briefing: readBriefing(httpClient, engineUrl, sessionId),
 });
 type BoardReads = Answers<ReturnType<typeof boardReaders>>;
 
@@ -103,9 +103,9 @@ const BOARD_TOPICS = {
   agents: ["subagents"],
   runningBoard: RUN_STATE,
   board: RUN_STATE,
-  workflow: RUN_STATE,
+  goalState: RUN_STATE,
   decisions: RUN_STATE,
-  approvals: ["relayed-approvals"],
+  approvals: ["subagent-approval-requests"],
   wiki: RUN_STATE,
   questions: RUN_STATE,
   briefing: RUN_STATE,
@@ -114,10 +114,10 @@ const UNREAD_BOARD: BoardReads = unread(BOARD_TOPICS);
 
 const agentReaders = (
   httpClient: HttpClient.HttpClient,
-  { appUrl, sessionId, subagentId, limit }: ContextAgentGoalTaskAgentTarget,
+  { engineUrl, sessionId, subagentId, limit }: ContextAgentGoalTaskAgentTarget,
 ) => ({
-  transcript: readAgentTranscript(httpClient, appUrl, sessionId, subagentId, limit),
-  board: readBoard(httpClient, appUrl, sessionId),
+  transcript: readAgentTranscript(httpClient, engineUrl, sessionId, subagentId, limit),
+  board: readBoard(httpClient, engineUrl, sessionId),
 });
 type AgentReads = Answers<ReturnType<typeof agentReaders>>;
 
@@ -153,12 +153,18 @@ const toBoardAgent = (
 const goalBoard = (
   { plan, expectedResults, goalTasks }: EngineBoard,
   runningBoard: EngineRunningBoard = NOT_RUNNING,
-  workflow?: EngineSessionWorkflow,
+  goalState?: EngineSessionGoalState,
 ): ContextAgentGoalBoard | null => {
-  const goal = workflow?.goal ?? null;
+  const goal = goalState?.goal ?? null;
   if (plan === null && goal === null) return null;
-  const { active, orchestration, plannerStalled, goalPaused, allGoalTasksSuspended, schedule } =
-    runningBoard;
+  const {
+    active,
+    orchestration,
+    plannerStalled,
+    goalPaused,
+    allGoalTasksSuspended,
+    mergeSettings,
+  } = runningBoard;
   const runningGoalTasks = new Map(
     runningBoard.goalTasks.map((goalTask) => [goalTask.goalTaskId, goalTask]),
   );
@@ -169,14 +175,14 @@ const goalBoard = (
     orchestration: orchestration?.type ?? "healthy",
     plannerStalled,
     allGoalTasksSuspended,
-    unjudgedVerifications:
+    unverifiedCount:
       runningBoard.unjudgedGoalTasks.length +
       runningBoard.unjudgedExpectedResults.length +
       (runningBoard.unjudgedGoal === null ? 0 : 1),
-    stageOnly: workflow?.stageOnly ?? false,
-    planStatus: plan?.status ?? workflow?.planStatus ?? null,
-    targetBranch: schedule?.targetBranch ?? null,
-    merge: schedule?.merge ?? null,
+    stageOnly: goalState?.stageOnly ?? false,
+    planStatus: plan?.status ?? goalState?.planStatus ?? null,
+    targetBranch: mergeSettings?.targetBranch ?? null,
+    merge: mergeSettings?.merge ?? null,
     expectedResults,
     goalTasks: goalTasks.map((goalTask) => {
       const known = runningGoalTasks.get(goalTask.id);
@@ -221,7 +227,7 @@ const boardSnapshot =
       sessionId,
       goalInstanceId,
       agents: goalAgents.map((agent) => toBoardAgent(agent, board?.goalTasks)),
-      ...(board && { board: goalBoard(board, runningBoard, valueOf(reads.workflow)) }),
+      ...(board && { board: goalBoard(board, runningBoard, valueOf(reads.goalState)) }),
       ...(decisions && { decisions }),
       ...(approvals && {
         approvals: approvals.filter(({ subagentId }) => agentIds.has(subagentId)),
@@ -235,7 +241,7 @@ const boardSnapshot =
 /** One agent's saved conversation, and its run still going; null for an agent not on the board. */
 type AgentView = {
   readonly saved: ContextAgentGoalTaskAgentSnapshot;
-  readonly activeRunId: string | null;
+  readonly activeSubagentRunId: string | null;
 } | null;
 
 /**
@@ -257,7 +263,7 @@ const agentView =
         messages,
         hasOlder: older !== null,
       },
-      activeRunId: activeRun?.runId ?? null,
+      activeSubagentRunId: activeRun?.runId ?? null,
     });
   };
 
@@ -270,8 +276,8 @@ const withLiveRun =
   (limit: number) =>
   (view: AgentView, run: Option.Option<LiveAgentRun>): ContextAgentGoalTaskAgentUpdate => {
     if (view === null) return null;
-    const { saved, activeRunId } = view;
-    if (Option.isNone(run) || run.value.runId !== activeRunId) return saved;
+    const { saved, activeSubagentRunId } = view;
+    if (Option.isNone(run) || run.value.subagentRunId !== activeSubagentRunId) return saved;
     const savedIds = new Set(saved.messages.map(({ id }) => id));
     const messages = [
       ...saved.messages,
@@ -290,7 +296,7 @@ const withLiveRun =
  * One conversation's changed topics for all its views, while the scope is open. A view that starts
  * after the stream opened missed that, and is told that anything may have changed.
  */
-const shareChanges = Effect.fn("ContextAgentBoardFeeds.shareChanges")(function* (
+const shareChanges = Effect.fn("ContextAgentLiveBoard.shareChanges")(function* (
   source: Stream.Stream<string>,
 ): Effect.fn.Return<Stream.Stream<string>, never, Scope.Scope> {
   const topics = yield* PubSub.unbounded<string>();
@@ -309,7 +315,7 @@ const shareChanges = Effect.fn("ContextAgentBoardFeeds.shareChanges")(function* 
   );
 });
 
-export interface ContextAgentBoardFeeds {
+export interface ContextAgentLiveBoard {
   /** The conversation's board, now and after each change; null when the app does not know it. */
   readonly subscribe: (target: ContextAgentBoardTarget) => Stream.Stream<ContextAgentBoardUpdate>;
   /**
@@ -326,8 +332,8 @@ export interface ContextAgentBoardFeeds {
   ) => Stream.Stream<ContextAgentGoalTaskAgentUpdate>;
 }
 
-const boardKey = ({ appUrl, sessionId }: ContextAgentBoardTarget): ContextAgentBoardTarget => ({
-  appUrl: normalizeAppUrl(appUrl),
+const boardKey = ({ engineUrl, sessionId }: ContextAgentBoardTarget): ContextAgentBoardTarget => ({
+  engineUrl: normalizeEngineUrl(engineUrl),
   sessionId,
 });
 
@@ -335,20 +341,20 @@ const boardKey = ({ appUrl, sessionId }: ContextAgentBoardTarget): ContextAgentB
  * Board and agent feeds shared by every viewer of a conversation; each closes when its last viewer
  * leaves, and the conversation's event stream when its last feed does.
  */
-export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds")(function* (
+export const makeContextAgentLiveBoard = Effect.fn("makeContextAgentLiveBoard")(function* (
   httpClient: HttpClient.HttpClient,
-  options: ContextAgentBoardFeedOptions = {},
+  options: ContextAgentLiveBoardOptions = {},
 ) {
   const { reconnectDelay, runFlushEvery } = options;
   const conversations = yield* RcMap.make({
-    lookup: ({ appUrl, sessionId }: ContextAgentBoardTarget) =>
-      shareChanges(conversationChanges(httpClient, appUrl, sessionId, reconnectDelay)),
+    lookup: ({ engineUrl, sessionId }: ContextAgentBoardTarget) =>
+      shareChanges(conversationChanges(httpClient, engineUrl, sessionId, reconnectDelay)),
   });
 
-  const boards = yield* shareViews(
-    Effect.fn("ContextAgentBoardFeeds.followBoard")(function* (target: ContextAgentBoardTarget) {
+  const boards = yield* shareLiveState(
+    Effect.fn("ContextAgentLiveBoard.followBoard")(function* (target: ContextAgentBoardTarget) {
       const readers = boardReaders(httpClient, target);
-      return yield* followView(
+      return yield* followLiveState(
         {
           topics: BOARD_TOPICS,
           changes: yield* RcMap.get(conversations, target),
@@ -362,12 +368,12 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
     options,
   );
 
-  const agents = yield* shareViews(
-    Effect.fn("ContextAgentBoardFeeds.followAgent")(function* (
+  const agents = yield* shareLiveState(
+    Effect.fn("ContextAgentLiveBoard.followAgent")(function* (
       target: ContextAgentGoalTaskAgentTarget,
     ) {
       const readers = agentReaders(httpClient, target);
-      const { values, refresh } = yield* followView(
+      const { values, refresh } = yield* followLiveState(
         {
           topics: AGENT_TOPICS,
           changes: yield* RcMap.get(conversations, boardKey(target)),
@@ -379,14 +385,14 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
       );
       // A run that ended or gave way to another is dropped.
       const liveRun = values.pipe(
-        Stream.map((view) => view?.activeRunId ?? null),
+        Stream.map((view) => view?.activeSubagentRunId ?? null),
         Stream.changes,
-        Stream.switchMap((runId) => {
+        Stream.switchMap((subagentRunId) => {
           const none = Stream.succeed(Option.none<LiveAgentRun>());
-          if (runId === null) return none;
+          if (subagentRunId === null) return none;
           const run = followAgentRun(
             httpClient,
-            { ...target, runId },
+            { ...target, subagentRunId },
             {
               ...(runFlushEvery !== undefined && { flushEvery: runFlushEvery }),
               ...(reconnectDelay !== undefined && { reconnectDelay }),
@@ -415,5 +421,5 @@ export const makeContextAgentBoardFeeds = Effect.fn("makeContextAgentBoardFeeds"
         subagentId: target.subagentId,
         limit: target.limit,
       }),
-  } satisfies ContextAgentBoardFeeds;
+  } satisfies ContextAgentLiveBoard;
 });

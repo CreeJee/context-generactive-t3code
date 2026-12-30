@@ -1,5 +1,5 @@
 import {
-  asksPreReleaseReview,
+  asksGoalMergeReview,
   type BoardNotice,
   boardNotices,
   goalTaskSuspensionAnswer,
@@ -32,7 +32,7 @@ import type {
   ContextAgentDomainQuestions,
   ContextAgentGoalWiki,
   ContextAgentExpectedResultState,
-  ContextAgentPreReleaseBriefing,
+  ContextAgentGoalMergeBriefing,
   ContextAgentToolApproval,
 } from "@t3tools/contracts/contextAgentBoard";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -57,7 +57,7 @@ import { PullRequestGlyph } from "../../pull-requests/pullRequestGlyphs";
 import { SubagentStatusDot } from "../SubagentStatusDot";
 import { BOARD_AGENT_STATUS, type GoalBoardTarget, useGoalBoard } from "./goalBoardTarget";
 import { BoardAnswers, type GoalBoardAccess } from "./GoalBoardAnswers";
-import { PreReleaseBriefingSection } from "./GoalBoardBriefing";
+import { GoalMergeBriefingSection } from "./GoalBoardBriefing";
 import { GoalBoardFold, GoalBoardHeading } from "./GoalBoardFold";
 import { QuestionsSection } from "./GoalBoardQuestions";
 import { GoalTaskApprovalPrompt, DecisionPrompt, WaitingSection } from "./GoalBoardWaits";
@@ -89,7 +89,7 @@ const NOTICE_SYMBOLS = {
   orchestration: "exclamationmark.triangle",
   planner: "exclamationmark.triangle",
   all_goal_tasks_suspended: "exclamationmark.triangle",
-  unjudged: "exclamationmark.triangle",
+  unverified: "exclamationmark.triangle",
   merge: PullRequestGlyph.merged,
 } satisfies Record<BoardNotice["kind"], AppSymbolName>;
 
@@ -534,7 +534,7 @@ function GoalBoard(
     readonly approvals: ReadonlyArray<ContextAgentToolApproval>;
     readonly wiki?: ContextAgentGoalWiki | undefined;
     readonly questions?: ContextAgentDomainQuestions | undefined;
-    readonly briefing?: ContextAgentPreReleaseBriefing | undefined;
+    readonly briefing?: ContextAgentGoalMergeBriefing | undefined;
   },
 ) {
   const { board } = props;
@@ -548,8 +548,8 @@ function GoalBoard(
       {props.questions === undefined ? null : (
         <QuestionsSection {...props} questions={props.questions} />
       )}
-      {props.briefing === undefined || asksPreReleaseReview(props.decisions) ? null : (
-        <PreReleaseBriefingSection briefing={props.briefing} questions={props.questions} />
+      {props.briefing === undefined || asksGoalMergeReview(props.decisions) ? null : (
+        <GoalMergeBriefingSection briefing={props.briefing} questions={props.questions} />
       )}
       <GoalTaskAgentsSection agents={props.agents} onOpenAgent={props.onOpenAgent} />
       {board.expectedResults.length === 0 ? null : (

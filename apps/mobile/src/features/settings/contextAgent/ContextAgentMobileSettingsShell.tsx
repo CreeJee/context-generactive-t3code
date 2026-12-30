@@ -2,9 +2,9 @@ import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import {
   type ContextAgentAccounts,
   ContextAgentAccountsUpdate,
-  type ContextAgentAppSettings,
-  type ContextAgentAppSettingsCommand,
-  ContextAgentAppSettingsUpdate,
+  type ContextAgentEngineSettings,
+  type ContextAgentEngineSettingsCommand,
+  ContextAgentEngineSettingsUpdate,
   type ContextAgentModelSelection,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -41,12 +41,15 @@ import { SettingsSection } from "../components/SettingsSection";
 import { useSettingsEnvironmentFilter } from "../settings-environment-filter";
 import { modelListStateActions, READ_MODELS_AGAIN } from "./contextAgentModelChoices";
 
-const isAvailableSettings = ContextAgentAppSettingsUpdate.guards.Available;
-const isUnreachableApp = ContextAgentAppSettingsUpdate.guards.Unreachable;
+const isAvailableSettings = ContextAgentEngineSettingsUpdate.guards.Available;
+const isUnreachableApp = ContextAgentEngineSettingsUpdate.guards.Unreachable;
 const isAvailableAccounts = ContextAgentAccountsUpdate.guards.Available;
 
 export interface ContextAgentMobileControls {
-  readonly run: (command: ContextAgentAppSettingsCommand, failureTitle: string) => Promise<boolean>;
+  readonly run: (
+    command: ContextAgentEngineSettingsCommand,
+    failureTitle: string,
+  ) => Promise<boolean>;
   readonly disabled: boolean;
 }
 
@@ -55,7 +58,7 @@ export interface ContextAgentMobileAppValue {
     readonly environmentId: EnvironmentId;
     readonly input: { readonly instanceId: ProviderInstanceId };
   };
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly accounts: ContextAgentAccounts | null;
   readonly controls: ContextAgentMobileControls;
   readonly onNotify: (message: string) => void;
@@ -191,12 +194,12 @@ function LoadedAppSettings(props: {
   const canManage = useEnvironmentScope(props.environmentId, AuthProvidersManageScope);
   const target = { environmentId: props.environmentId, input: { instanceId: props.instanceId } };
   const query = useEnvironmentQuery(
-    canManage ? contextAgentSettingsEnvironment.appSettings(target) : null,
+    canManage ? contextAgentSettingsEnvironment.engineSettings(target) : null,
   );
   const accountsQuery = useEnvironmentQuery(
     canManage ? contextAgentSettingsEnvironment.accounts(target) : null,
   );
-  const send = useAtomCommand(contextAgentSettingsEnvironment.appSettingsCommand, {
+  const send = useAtomCommand(contextAgentSettingsEnvironment.engineSettingsCommand, {
     reportFailure: false,
   });
   const [pending, setPending] = useState(false);
@@ -233,16 +236,16 @@ function LoadedAppSettings(props: {
         <View className="flex-row items-center gap-2 px-2 py-4">
           <AppActivityIndicator size="small" />
           <Text textRole="footnote" className="text-foreground-muted">
-            <T>Reading the context-agent app's settings…</T>
+            <T>Reading the context-agent engine's settings…</T>
           </Text>
         </View>
       );
     }
     const message =
       update === null
-        ? gt`Could not read the context-agent app's settings.`
+        ? gt`Could not read the context-agent engine's settings.`
         : isUnreachableApp(update)
-          ? gt`The context-agent app did not answer. Check that it is running; this page follows it once it answers.`
+          ? gt`The context-agent engine did not answer. Check that it is running; this page follows it once it answers.`
           : gt`No context-agent provider has this id any more.`;
     return <Notice tone="danger" message={message} />;
   }
@@ -290,7 +293,7 @@ export function ContextAgentModelPickerRow(props: {
   readonly divider?: boolean;
   readonly onChange: (
     selection: ContextAgentModelSelection | null,
-  ) => ContextAgentAppSettingsCommand;
+  ) => ContextAgentEngineSettingsCommand;
 }) {
   const gt = useGT();
   const { selection } = props;

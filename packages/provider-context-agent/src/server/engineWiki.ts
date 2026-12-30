@@ -1,5 +1,5 @@
 /**
- * The wiki entries, conflicts, Domain Questions and assumptions the context-agent app sends, for one
+ * The wiki entries, conflicts, Domain Questions and assumptions the context-agent engine sends, for one
  * Goal on its board and for a whole project in the settings alike, with long texts cut.
  * @module provider-context-agent/server/engineWiki
  */
@@ -37,10 +37,15 @@ export const MarkdownText = CutText(24_000);
 const listedEntry = <Entry extends Schema.Constraint>(value: Entry) =>
   Schema.Struct({ value, fromOverlay: Schema.Boolean });
 
-const EngineWikiProvenance = Schema.Struct({
-  ...ContextAgentWikiProvenance.fields,
-  quote: NoteText,
-});
+const EngineWikiProvenance = readAs(
+  Schema.Struct({
+    ...ContextAgentWikiProvenance.fields,
+    quote: NoteText,
+    memoryNodeId: AbsentAsNull(Schema.String),
+  }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
+  Schema.toType(ContextAgentWikiProvenance),
+  ({ memoryNodeId, ...source }) => (memoryNodeId === null ? source : { ...source, memoryNodeId }),
+);
 
 const EngineDomainRule = Schema.Struct({
   ...ContextAgentWikiDomainRule.fields,
@@ -183,7 +188,13 @@ export const EngineWikiConflict = engineUnionOf(ContextAgentWikiConflict);
 export const EngineSuggestedGoal = Schema.Struct({
   ...ContextAgentDomainQuestionSuggestedGoal.fields,
   statement: CutText(1_500),
-  rationale: NoteText,
+  // Older engines also wrote this prefix when a pull request failed or a Plan closed.
+  rationale: readAs(NoteText, Schema.String, (text) =>
+    text.replace(
+      /^병합 뒤에 (.+?)의 답이 도착해 이번 Goal에는 반영되지 않았습니다\./u,
+      "$1의 답변은 현재 Goal에 반영되지 않았습니다.",
+    ),
+  ),
 });
 
 export const EngineDomainQuestion = Schema.Struct({

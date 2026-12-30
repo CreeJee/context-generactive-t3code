@@ -11,7 +11,7 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
-import { ENGINE_FAILURE_MESSAGES, getFromEngine, normalizeAppUrl } from "./engineHttp.ts";
+import { ENGINE_FAILURE_MESSAGES, getFromEngine, normalizeEngineUrl } from "./engineHttp.ts";
 
 /** `GET /api/projects/skills?folder=`: the skills the engine's runs read in that folder. */
 const EngineSkillCatalog = Schema.Struct({
@@ -52,13 +52,13 @@ const providerSkillsOf = ({
 
 export const fetchEngineSkills = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   cwd: string,
 ): Effect.Effect<ReadonlyArray<ServerProviderSkill>, string> =>
   Effect.map(
     getFromEngine(
       httpClient,
-      `${normalizeAppUrl(appUrl)}/api/projects/skills?folder=${encodeURIComponent(cwd)}`,
+      `${normalizeEngineUrl(engineUrl)}/api/projects/skills?folder=${encodeURIComponent(cwd)}`,
       EngineSkillCatalog,
       ENGINE_FAILURE_MESSAGES,
     ),

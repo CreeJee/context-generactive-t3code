@@ -539,7 +539,7 @@ describe("ContextAgentAccountsSection", () => {
     {
       await using screen = await render(section());
       await expect
-        .element(screen.getByText(/The context-agent app did not answer or could not list/))
+        .element(screen.getByText(/The context-agent engine did not answer or could not list/))
         .toBeVisible();
     }
 
@@ -597,7 +597,7 @@ describe("ContextAgentAccountsSection", () => {
         .element(screen.getByText("Downloading the context-agent engine 0.5.1: 42% of 90 MB."))
         .toBeVisible();
       await expect
-        .element(screen.getByText(/The context-agent app did not answer/))
+        .element(screen.getByText(/The context-agent engine did not answer/))
         .not.toBeInTheDocument();
     }
 

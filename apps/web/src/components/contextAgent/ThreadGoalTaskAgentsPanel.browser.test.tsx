@@ -111,7 +111,7 @@ vi.mock(import("../../state/use-orchestration-command"), async (original) => ({
         CancelGoalTask: () => results.GoalTaskCancelled.make({ requested: false }),
         AnswerApproval: () => results.ApprovalAnswered.make({}),
         RestartOrchestration: () => results.OrchestrationRestarted.make({}),
-        RerunUnjudgedVerifications: () => results.UnjudgedVerificationsRerun.make({}),
+        RetryVerification: () => results.VerificationRetryRequested.make({}),
         SuspendGoalTask: () => results.GoalTaskSuspensionChanged.make({ suspended: true }),
         ResumeGoalTask: () => results.GoalTaskSuspensionChanged.make({ suspended: false }),
         StartBoard: () => results.BoardStarted.make({}),
@@ -657,7 +657,7 @@ it("shows a read-only client what waits, without the answers", async () => {
   }
 });
 
-it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, and Checkpoint 2 briefing", async () => {
+it("handles Goal spec lock/reopen, domain questions, spec verification, and Goal merge briefing", async () => {
   setup("contextAgent");
   if (state.board === null) throw new Error("set up the board first");
   state.board = {
@@ -670,7 +670,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
         factsSeq: 1,
         factsChanged: false,
         question: ContextAgentDeveloperDecisionQuestion.cases.SpecVerificationRejected.make({
-          verification: "interface",
+          verification: "wiki_rule",
           rejections: 2,
           specSummary: "Exports parse(input: string): Ast",
           extractedSignature: "export function parse(input: string): void",
@@ -685,7 +685,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
         goalTaskId: "@goal",
         factsSeq: 1,
         factsChanged: false,
-        question: ContextAgentDeveloperDecisionQuestion.cases.PreReleaseReview.make({
+        question: ContextAgentDeveloperDecisionQuestion.cases.GoalMergeReview.make({
           targetBranch: "main",
           protectedBranch: false,
           pullRequestAvailable: false,
@@ -800,12 +800,12 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
   };
 
   await using screen = await render(<ThreadWithPanel />);
-  // 1 approval Goal task + 2 decisions + 1 Checkpoint 1 draft wiki spec = 4 waiting.
+  // 1 approval Goal task + 2 decisions + 1 draft Goal spec = 4 waiting.
   await expect.element(screen.getByRole("button", { name: "Board 4 waiting" })).toBeVisible();
   await screen.getByRole("button", { name: /^Board/ }).click();
   const board = screen.getByRole("region", { name: "Board" });
 
-  // Checkpoint ① approve spec in Waiting for you.
+  // Approve the Goal spec in Waiting for you.
   const waiting = board.getByRole("region", { name: "Waiting for you" });
   await expect
     .element(
@@ -850,7 +850,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
 
   // A spec verification decision shows the signature without any skip/bypass button.
   const specDecision = waiting.getByRole("group", {
-    name: "The blind interface verification rejected the Goal branch twice.",
+    name: "The Goal branch failed wiki rule verification twice.",
   });
   await expect
     .element(specDecision.getByText("export function parse(input: string): void"))
@@ -858,9 +858,9 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
   expect(specDecision.getByRole("button", { name: /skip|bypass/i }).all()).toHaveLength(0);
   await specDecision.getByRole("button", { name: "Redesign the code" }).click();
 
-  // Checkpoint ② PreReleaseReview shows non-code briefing and merge/rework controls.
+  // GoalMergeReview shows non-code briefing and merge/rework controls.
   const releaseDecision = waiting.getByRole("group", {
-    name: "Review the pre-release briefing before merging into main.",
+    name: "Goal Merge Review (main)",
   });
   await expect.element(releaseDecision.getByText("UTF-8 input only")).toBeVisible();
   await releaseDecision.getByRole("button", { name: "Send back for rework" }).click();
@@ -870,7 +870,7 @@ it("handles Checkpoint 1 spec lock/reopen, domain questions, spec verification, 
       goalInstanceId: "goal-1",
       goalTaskId: "@goal",
       factsSeq: 1,
-      kind: "PreReleaseReview",
+      kind: "GoalMergeReview",
       choice: "rework",
     }),
   );
@@ -952,23 +952,19 @@ it("handles staged Start board, suspend and resume buttons, short commitSha, and
       stageOnly: false,
       planStatus: "executing",
       allGoalTasksSuspended: true,
-      unjudgedVerifications: 2,
+      unverifiedCount: 2,
     },
   };
   await using suspendedScreen = await render(<ThreadWithPanel />);
   const suspendedBoard = suspendedScreen.getByRole("region", { name: "Board" });
   await expect
     .element(
-      suspendedBoard.getByText("All remaining Goal tasks are suspended: resume one to continue."),
+      suspendedBoard.getByText("The board is waiting. Resume a suspended Goal task to continue."),
     )
     .toBeVisible();
-  await expect
-    .element(
-      suspendedBoard.getByText("2 verifications ended without a verdict and wait to run again."),
-    )
-    .toBeVisible();
+  await expect.element(suspendedBoard.getByText("2 items remain unverified.")).toBeVisible();
   await suspendedBoard.getByRole("button", { name: "Verify again" }).click();
   expect((state.commands.at(-1) as { command: unknown }).command).toEqual(
-    ContextAgentCommand.cases.RerunUnjudgedVerifications.make({}),
+    ContextAgentCommand.cases.RetryVerification.make({}),
   );
 });

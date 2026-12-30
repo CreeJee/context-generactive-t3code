@@ -24,10 +24,10 @@ const VOCABULARY_TIMEOUT = "2 seconds";
 const SLOW_APP_PAUSE = Duration.seconds(30);
 
 /** The app's base URL when `transport` is its MCP endpoint on this machine (`engineMcpUrl`). */
-const engineAppUrlOf = (transport: McpServerTransport): Option.Option<string> => {
+const engineUrlOf = (transport: McpServerTransport): Option.Option<string> => {
   if (transport.type !== "http" || !transport.url.endsWith("/mcp")) return Option.none();
-  const appUrl = transport.url.slice(0, -"/mcp".length);
-  return Option.as(engineMcpUrl(appUrl), appUrl);
+  const engineUrl = transport.url.slice(0, -"/mcp".length);
+  return Option.as(engineMcpUrl(engineUrl), engineUrl);
 };
 
 /**
@@ -38,19 +38,19 @@ const engineAppUrlOf = (transport: McpServerTransport): Option.Option<string> =>
 export const makeProjectVocabularyReader = Effect.fnUntraced(function* (
   httpClient: HttpClient.HttpClient,
 ) {
-  const slowApp = yield* Ref.make({ appUrl: "", askAgainAt: 0 });
+  const slowApp = yield* Ref.make({ engineUrl: "", askAgainAt: 0 });
   return Effect.fn("ContextAgent.readProjectVocabularyPrompt")(function* (
     transport: McpServerTransport,
     folder: string,
   ) {
-    const appUrl = engineAppUrlOf(transport);
-    if (Option.isNone(appUrl)) return "";
+    const engineUrl = engineUrlOf(transport);
+    if (Option.isNone(engineUrl)) return "";
     const slow = yield* Ref.get(slowApp);
-    if (slow.appUrl === appUrl.value && (yield* Clock.currentTimeMillis) < slow.askAgainAt)
+    if (slow.engineUrl === engineUrl.value && (yield* Clock.currentTimeMillis) < slow.askAgainAt)
       return "";
     return yield* getFromEngine(
       httpClient,
-      `${appUrl.value}/api/projects/vocabulary?folder=${encodeURIComponent(folder)}`,
+      `${engineUrl.value}/api/projects/vocabulary?folder=${encodeURIComponent(folder)}`,
       ProjectVocabularyAnswer,
       ENGINE_FAILURE_MESSAGES,
     ).pipe(
@@ -61,11 +61,11 @@ export const makeProjectVocabularyReader = Effect.fnUntraced(function* (
           Clock.currentTimeMillis.pipe(
             Effect.flatMap((now) =>
               Ref.set(slowApp, {
-                appUrl: appUrl.value,
+                engineUrl: engineUrl.value,
                 askAgainAt: now + Duration.toMillis(SLOW_APP_PAUSE),
               }),
             ),
-            Effect.andThen(Effect.fail("The context-agent app took too long to answer.")),
+            Effect.andThen(Effect.fail("The context-agent engine took too long to answer.")),
           ),
       }),
       Effect.catch((reason) =>

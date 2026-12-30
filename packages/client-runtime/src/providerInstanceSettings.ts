@@ -296,7 +296,7 @@ export function canWriteProviderOverride(
 }
 
 /**
- * Whether the app can sign this provider in or out. The context-agent app's own accounts section
+ * Whether the app can sign this provider in or out. The context-agent engine's own accounts section
  * adds and removes its accounts instead.
  */
 export const canManageProviderAccount = (

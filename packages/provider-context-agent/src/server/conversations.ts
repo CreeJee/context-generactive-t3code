@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
 import type { ContextAgentPermissionMode } from "./constants.ts";
-import { engineFailures, getFromEngine, normalizeAppUrl } from "./engineHttp.ts";
+import { engineFailures, getFromEngine, normalizeEngineUrl } from "./engineHttp.ts";
 
 export class ContextAgentConversationsError extends Schema.TaggedError<ContextAgentConversationsError>()(
   "ContextAgentConversationsError",
@@ -76,9 +76,9 @@ export interface ContextAgentConversation {
 /** The importable conversations of every project the app holds. */
 export const listContextAgentConversations = Effect.fn("listContextAgentConversations")(function* (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
 ) {
-  const base = normalizeAppUrl(appUrl);
+  const base = normalizeEngineUrl(engineUrl);
   const projects = yield* getFromEngine(
     httpClient,
     `${base}/api/projects`,

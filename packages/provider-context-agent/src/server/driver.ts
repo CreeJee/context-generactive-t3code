@@ -33,13 +33,13 @@ import {
 } from "./constants.ts";
 import { makeContextAgentAuth } from "./auth.ts";
 import {
-  ContextAgentApp,
-  ContextAgentAppUnavailableError,
+  ContextAgentEngine,
+  ContextAgentEngineUnavailableError,
   type ContextAgentLaunch,
-  contextAgentStorageRoot,
+  contextAgentStorageFolder,
   makeContextAgentSecretEnvironment,
   SECRET_STORE_NAMESPACE,
-} from "./engineApp.ts";
+} from "./engine.ts";
 import { modelChanges } from "./engineEvents.ts";
 import {
   EngineSource,
@@ -89,7 +89,7 @@ const MAINTENANCE = makeManualOnlyProviderMaintenanceCapabilities({
 
 export type ContextAgentDriverEnv =
   | ContextAgentAdapterV2DriverEnv
-  | ContextAgentApp
+  | ContextAgentEngine
   | HttpClient.HttpClient
   | ProviderHost.ProviderHost;
 
@@ -111,7 +111,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
   }) {
     const httpClient = yield* HttpClient.HttpClient;
     const host = yield* ProviderHost.ProviderHost;
-    const app = yield* ContextAgentApp;
+    const app = yield* ContextAgentEngine;
     const home = yield* HostProcess.HomeDirectory;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -163,12 +163,12 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       enabled,
       command: engineSourceCommand(engineSource),
     } satisfies ContextAgentSettings;
-    const storageRoot = contextAgentStorageRoot(path, { environment: launchEnvironment, home });
+    const storageFolder = contextAgentStorageFolder(path, { environment: launchEnvironment, home });
     const prepareSecretEnvironment = yield* makeContextAgentSecretEnvironment({
-      credentials: yield* host.credentials(SECRET_STORE_NAMESPACE, storageRoot),
+      credentials: yield* host.credentials(SECRET_STORE_NAMESPACE, storageFolder),
       path,
       platform,
-      storageRoot,
+      storageFolder,
     });
     // An update can still be downloading the pinned engine when a session or the app starts.
     const engineInstalled = Option.match(engineInstall, {
@@ -178,7 +178,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           Effect.asVoid,
           Effect.mapError(
             (error) =>
-              new ContextAgentAppUnavailableError({
+              new ContextAgentEngineUnavailableError({
                 detail: `Context Agent could not install the context-agent engine ${install.engine.release.version}. ${error.detail}`,
                 cause: error,
               }),
@@ -189,14 +189,14 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       command: contextAgentCommand(effectiveConfig),
       environment: launchEnvironment,
       home,
-      storageRoot,
+      storageFolder,
       canStart: enabled,
       prepareEnvironment: prepareSecretEnvironment(launchEnvironment),
       beforeStart: engineInstalled,
     };
     // The server's own pages (the board, the app's settings) find the app by this instance.
     yield* app.register(instanceId, launch);
-    const appUrl = app.url(launch);
+    const engineUrl = app.url(launch);
     // Every session spawns the engine's bridge, so the status and each session start look for it.
     const findExecutable = findContextAgentExecutable(
       contextAgentCommand(effectiveConfig),
@@ -223,7 +223,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         httpClient,
         engineCatalog,
         findExecutable,
-        appUrl,
+        engineUrl,
         Option.match(engineInstall, {
           onNone: () => Effect.succeedNone,
           onSome: (install) =>
@@ -233,7 +233,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         }),
         pinnedVersion,
       ).pipe(Effect.map(stampIdentity)),
-      checkUsageLimits: checkContextAgentUsageLimits(httpClient, appUrl, engineCatalog),
+      checkUsageLimits: checkContextAgentUsageLimits(httpClient, engineUrl, engineCatalog),
     }).pipe(
       Effect.mapError(
         (cause) =>
@@ -258,7 +258,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
         : syncEngineMcpServer({
             server: engineMcpServer,
             enabled,
-            appUrl: url,
+            engineUrl: url,
             tokenFile: engineMcpToken,
           }).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem));
 
@@ -313,8 +313,8 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
 
     const auth = yield* makeContextAgentAuth({
       instanceId,
-      appUrl,
-      credentialKey: launch.storageRoot,
+      engineUrl,
+      credentialKey: launch.storageFolder,
       httpClient,
       onChanged: snapshot.refresh.pipe(Effect.asVoid),
     });
@@ -332,7 +332,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           // Only an enabled provider downloads its engine; waiting for one that is off never ends.
           engineInstalled: enabled ? engineInstalled : Effect.void,
           findExecutable,
-          appUrl,
+          engineUrl,
           prepareEnvironment: prepareSecretEnvironment,
         }).create({
           instanceId,
@@ -349,7 +349,7 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
       load: loadProviderModule(() => import("./textGeneration.ts")).pipe(
         Effect.map(({ makeContextAgentTextGeneration }) =>
           makeContextAgentTextGeneration({
-            appUrl,
+            engineUrl,
             httpClient,
             engineCatalog: () => Ref.get(engineCatalog),
             resolveAttachmentPath: host.resolveAttachmentPath,
@@ -373,11 +373,11 @@ export const ContextAgentDriver: ProviderDriver<ContextAgentSettings, ContextAge
           ? snapshot.getSnapshot
           : Effect.all([
               snapshot.getSnapshot,
-              appUrl.pipe(
+              engineUrl.pipe(
                 Effect.flatMap((url) => fetchEngineSkills(httpClient, url, cwd)),
                 Effect.catchCause((cause) =>
                   Effect.as(
-                    Effect.logWarning("The context-agent app did not list its skills.", {
+                    Effect.logWarning("The context-agent engine did not list its skills.", {
                       cwd,
                       cause,
                     }),

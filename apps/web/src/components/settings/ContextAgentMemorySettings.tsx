@@ -6,8 +6,8 @@ import {
   importedSourceText,
   importFailureText,
   importStatusText,
-  importWatchLabel,
-  isStoppedImportWatch,
+  conversationImportHealthLabel,
+  isStoppedConversationImportHealth,
   memoryRepairLabel,
   modelDownloadContent,
   SUMMARY_START_LIMIT,
@@ -16,8 +16,8 @@ import {
 } from "@t3tools/client-runtime/context-agent-memory";
 import { wholeNumber } from "@t3tools/client-runtime/context-agent-settings-content";
 import {
-  type ContextAgentAppSettings,
-  ContextAgentAppSettingsCommand,
+  type ContextAgentEngineSettings,
+  ContextAgentEngineSettingsCommand,
   ContextAgentEmbeddingMode,
   type ContextAgentEmbeddingSettings,
   ContextAgentImportActivity,
@@ -49,7 +49,7 @@ import { useSearchableSetting } from "./settingsSearch";
  * vectors are made, and the import of other coding agents' conversations.
  */
 export function MemorySections(props: {
-  readonly settings: ContextAgentAppSettings;
+  readonly settings: ContextAgentEngineSettings;
   readonly controls: Controls;
 }) {
   const gt = useGT();
@@ -57,10 +57,13 @@ export function MemorySections(props: {
   return (
     <>
       <SettingsSection
-        title={gt({ context: "what the context-agent app remembers of conversations" })`Memory`}
+        title={gt({ context: "what the context-agent engine remembers of conversations" })`Memory`}
       >
         <SummaryStartRow percent={settings.conversation.summaryStartPercent} controls={controls} />
-        <CrossProjectRecallRow enabled={settings.recall.crossProjectRecall} controls={controls} />
+        <CrossProjectMemorySearchRow
+          enabled={settings.recall.crossProjectMemorySearch}
+          controls={controls}
+        />
         <ProjectsFoundByOthersRow projects={settings.recall.projects} controls={controls} />
       </SettingsSection>
       <SettingsSection title={gt`Memory search`}>
@@ -87,7 +90,7 @@ export function ConversationImportSection(props: { readonly environmentId: Envir
   const gt = useGT();
   return (
     <SettingsSection
-      title={gt({ context: "the context-agent app's conversations" })`Conversations`}
+      title={gt({ context: "the context-agent engine's conversations" })`Conversations`}
     >
       <SettingsRow
         title={gt`Import the app's conversations as threads`}
@@ -126,7 +129,7 @@ function SummaryStartRow(props: { readonly percent: number; readonly controls: C
             if (!valid || typed === props.percent) return;
             void props.controls
               .run(
-                ContextAgentAppSettingsCommand.cases.SetSummaryStart.make({ percent: typed }),
+                ContextAgentEngineSettingsCommand.cases.SetSummaryStart.make({ percent: typed }),
                 gt`Could not change when summaries start`,
               )
               .then((saved) => {
@@ -159,7 +162,10 @@ function SummaryStartRow(props: { readonly percent: number; readonly controls: C
   );
 }
 
-function CrossProjectRecallRow(props: { readonly enabled: boolean; readonly controls: Controls }) {
+function CrossProjectMemorySearchRow(props: {
+  readonly enabled: boolean;
+  readonly controls: Controls;
+}) {
   const gt = useGT();
   const searchable = useSearchableSetting();
   const row = searchable("context-agent-cross-project-recall");
@@ -174,7 +180,7 @@ function CrossProjectRecallRow(props: { readonly enabled: boolean; readonly cont
           aria-label={row.title}
           onCheckedChange={(checked) =>
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.SetCrossProjectRecall.make({
+              ContextAgentEngineSettingsCommand.cases.SetCrossProjectMemorySearch.make({
                 enabled: Boolean(checked),
               }),
               gt`Could not change where memory search looks`,
@@ -199,7 +205,7 @@ function ProjectsFoundByOthersRow(props: {
     >
       {props.projects.length === 0 ? (
         <p className="pb-2 text-xs text-muted-foreground">
-          <T>The context-agent app has no projects yet.</T>
+          <T>The context-agent engine has no projects yet.</T>
         </p>
       ) : (
         <ul className="flex flex-col pb-2">
@@ -218,7 +224,7 @@ function ProjectsFoundByOthersRow(props: {
                 aria-label={gt`Let other projects find ${{ project: project.name }}'s memory`}
                 onCheckedChange={(checked) =>
                   void props.controls.run(
-                    ContextAgentAppSettingsCommand.cases.SetProjectFoundByOthers.make({
+                    ContextAgentEngineSettingsCommand.cases.SetProjectFoundByOthers.make({
                       projectId: project.id,
                       found: Boolean(checked),
                     }),
@@ -259,7 +265,7 @@ function EmbeddingModeRow(props: {
           onValueChange={(mode) => {
             if (mode === null || mode === embedding.mode) return;
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.SetEmbeddingMode.make({ mode }),
+              ContextAgentEngineSettingsCommand.cases.SetEmbeddingMode.make({ mode }),
               gt`Could not change where embedding runs`,
             );
           }}
@@ -305,7 +311,7 @@ function WebGpuRow(props: {
           disabled={props.controls.disabled || checking}
           onClick={() =>
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.CheckWebGpu.make({}),
+              ContextAgentEngineSettingsCommand.cases.CheckWebGpu.make({}),
               gt`Could not check WebGPU`,
             )
           }
@@ -339,7 +345,7 @@ function ModelDownloadRow(props: {
             disabled={props.controls.disabled}
             onClick={() =>
               void props.controls.run(
-                ContextAgentAppSettingsCommand.cases.RetryModelDownload.make({
+                ContextAgentEngineSettingsCommand.cases.RetryModelDownload.make({
                   purpose: download.purpose,
                 }),
                 gt`Could not download the model again`,
@@ -369,8 +375,8 @@ function MemoryRepairRow(props: { readonly repair: ContextAgentMemoryRepair }) {
   if (status === null) return null;
   return (
     <SettingsRow
-      title={gt`Memory link check`}
-      description={gt`Checks the memory links earlier versions left wrong. Statements and sound vectors are kept, and corrections stay as they are.`}
+      title={gt`Memory edge check`}
+      description={gt`Checks the memory edges earlier versions left wrong. Statements and sound vectors are kept, and corrections stay as they are.`}
       status={m(status)}
     />
   );
@@ -390,7 +396,7 @@ function FailedInterpretationsRow(props: { readonly failed: number; readonly con
           disabled={props.controls.disabled}
           onClick={() =>
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.RetryInterpretation.make({}),
+              ContextAgentEngineSettingsCommand.cases.RetryInterpretation.make({}),
               gt`Could not interpret the statements again`,
             )
           }
@@ -431,7 +437,7 @@ function ImportsSection(props: {
             disabled={controls.disabled || reading}
             onClick={() =>
               void controls.run(
-                ContextAgentAppSettingsCommand.cases.RunImport.make({}),
+                ContextAgentEngineSettingsCommand.cases.RunImport.make({}),
                 gt`Could not start the import`,
               )
             }
@@ -445,18 +451,22 @@ function ImportsSection(props: {
         {...watchRow}
         description={gt`Reads new conversations every five minutes. Turning it on also reads what is there now.`}
         status={
-          imports.watching && imports.watch !== null ? m(importWatchLabel(imports.watch)) : null
+          imports.watching && imports.health !== null
+            ? m(conversationImportHealthLabel(imports.health))
+            : null
         }
         control={
           <div className="flex items-center gap-2">
-            {imports.watching && imports.watch !== null && isStoppedImportWatch(imports.watch) ? (
+            {imports.watching &&
+            imports.health !== null &&
+            isStoppedConversationImportHealth(imports.health) ? (
               <Button
                 size="xs"
                 variant="outline"
                 disabled={controls.disabled}
                 onClick={() =>
                   void controls.run(
-                    ContextAgentAppSettingsCommand.cases.RestartImportWatch.make({}),
+                    ContextAgentEngineSettingsCommand.cases.RestartConversationImport.make({}),
                     gt`Could not restart the import`,
                   )
                 }
@@ -470,7 +480,7 @@ function ImportsSection(props: {
               aria-label={watchRow.title}
               onCheckedChange={(checked) =>
                 void controls.run(
-                  ContextAgentAppSettingsCommand.cases.SetImportWatch.make({
+                  ContextAgentEngineSettingsCommand.cases.SetConversationImportEnabled.make({
                     enabled: Boolean(checked),
                   }),
                   gt`Could not change the import`,
@@ -490,7 +500,7 @@ function ImportsSection(props: {
             aria-label={interpretRow.title}
             onCheckedChange={(checked) =>
               void controls.run(
-                ContextAgentAppSettingsCommand.cases.SetImportInterpret.make({
+                ContextAgentEngineSettingsCommand.cases.SetImportInterpret.make({
                   interpret: Boolean(checked),
                 }),
                 gt`Could not change the import`,

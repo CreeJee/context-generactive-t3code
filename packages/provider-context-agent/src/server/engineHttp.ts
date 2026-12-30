@@ -1,5 +1,5 @@
 /**
- * One request to the context-agent app's HTTP API and the reading of its answer. Each caller names
+ * One request to the context-agent engine's HTTP API and the reading of its answer. Each caller names
  * its own errors.
  *
  * @module provider-context-agent/server/engineHttp
@@ -14,11 +14,12 @@ import { engineRefusalCode, engineRefusalMessage } from "./engineRefusals.ts";
 
 const REQUEST_TIMEOUT = "30 seconds";
 
-export const normalizeAppUrl = (appUrl: string): string => appUrl.trim().replace(/\/+$/, "");
+export const normalizeEngineUrl = (engineUrl: string): string =>
+  engineUrl.trim().replace(/\/+$/, "");
 
 /** The URL of one of the engine's conversations, or of a route under it. */
-export const sessionUrl = (appUrl: string, sessionId: string, path = ""): string =>
-  `${normalizeAppUrl(appUrl)}/api/sessions/${encodeURIComponent(sessionId)}${path === "" ? "" : `/${path}`}`;
+export const sessionUrl = (engineUrl: string, sessionId: string, path = ""): string =>
+  `${normalizeEngineUrl(engineUrl)}/api/sessions/${encodeURIComponent(sessionId)}${path === "" ? "" : `/${path}`}`;
 
 export interface EngineAnswer {
   readonly status: number;
@@ -35,7 +36,7 @@ export interface EngineFailures<E> {
 export const engineFailures = <E>(
   failure: (reason: "unreachable" | "refused", message: string) => E,
 ): EngineFailures<E> => ({
-  unreachable: () => failure("unreachable", "The context-agent app did not answer."),
+  unreachable: () => failure("unreachable", "The context-agent engine did not answer."),
   refused: (message) => failure("refused", message),
 });
 
@@ -83,7 +84,7 @@ export const postToEngine = <E>(
 export const isRouteMissing = ({ status, body }: EngineAnswer): boolean => {
   if (status !== 404) return false;
   const code = Option.getOrUndefined(engineRefusalCode(body));
-  return code !== "project_not_found" && code !== "memory_node_not_found";
+  return code !== "project_not_found" && code !== "memory_entry_not_found";
 };
 
 /** Whether the app did what was asked: 200, 201 for something new, or 202 for a change under way. */
@@ -102,7 +103,7 @@ export const readEngineBody =
   <S extends JsonSchema, E>(schema: S, failures: EngineFailures<E>) =>
   (body: string): Effect.Effect<S["Type"], E> =>
     Effect.fromOption(Schema.decodeOption(Schema.fromJsonString(schema))(body), () =>
-      failures.refused("The context-agent app's answer was unreadable."),
+      failures.refused("The context-agent engine's answer was unreadable."),
     );
 
 /** A success read with `schema`; any other status is the app's refusal. */

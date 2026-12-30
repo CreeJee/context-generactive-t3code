@@ -3,7 +3,7 @@ import {
   kagiProblemLabel,
 } from "@t3tools/client-runtime/context-agent-settings-content";
 import {
-  ContextAgentAppSettingsCommand,
+  ContextAgentEngineSettingsCommand,
   ContextAgentClaudeImageConsent,
   type ContextAgentImageSettings,
   ContextAgentKagiSettings,
@@ -67,7 +67,7 @@ function ImageGenerationRow(props: {
   return (
     <SettingsRow
       {...row}
-      description={gt`The /image command makes an image with OpenAI from what you write after it, and asks before each one. Every image costs money, and the context-agent app needs an OpenAI API key. Nothing else makes images.`}
+      description={gt`The /image command makes an image with OpenAI from what you write after it, and asks before each one. Every image costs money, and the context-agent engine needs an OpenAI API key. Nothing else makes images.`}
       control={
         <Switch
           checked={props.image.enabled}
@@ -75,7 +75,7 @@ function ImageGenerationRow(props: {
           aria-label={row.title}
           onCheckedChange={(checked) =>
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.SetImageGeneration.make({ enabled: checked }),
+              ContextAgentEngineSettingsCommand.cases.SetImageGeneration.make({ enabled: checked }),
               checked
                 ? gt`Could not turn image generation on`
                 : gt`Could not turn image generation off`,
@@ -108,7 +108,7 @@ function ClaudeImagesRow(props: {
           onValueChange={(consent) => {
             if (consent === null || consent === image.claudeConsent) return;
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.SetClaudeImageConsent.make({ consent }),
+              ContextAgentEngineSettingsCommand.cases.SetClaudeImageConsent.make({ consent }),
               gt`Could not change images in Claude conversations`,
             );
           }}
@@ -148,7 +148,7 @@ function KagiRow(props: { readonly kagi: ContextAgentKagiSettings; readonly cont
           aria-label={row.title}
           onCheckedChange={(checked) =>
             void props.controls.run(
-              ContextAgentAppSettingsCommand.cases.SetKagiEnabled.make({ enabled: checked }),
+              ContextAgentEngineSettingsCommand.cases.SetKagiEnabled.make({ enabled: checked }),
               checked ? gt`Could not turn web search on` : gt`Could not turn web search off`,
             )
           }
@@ -169,7 +169,9 @@ function KagiKeyForm(props: { readonly controls: Controls }) {
       {...row}
       description={
         <>
-          <T>A key goes only to a context-agent app on this machine, and only into its keychain.</T>{" "}
+          <T>
+            A key goes only to a context-agent engine on this machine, and only into its keychain.
+          </T>{" "}
           <T>Models, conversations and logs never see it. Saving it does not turn search on.</T>
         </>
       }
@@ -181,7 +183,7 @@ function KagiKeyForm(props: { readonly controls: Controls }) {
             if (typed === "") return;
             void props.controls
               .run(
-                ContextAgentAppSettingsCommand.cases.RegisterKagiKey.make({ key: typed }),
+                ContextAgentEngineSettingsCommand.cases.RegisterKagiKey.make({ key: typed }),
                 gt`Could not save the Kagi key`,
               )
               .then((saved) => {
@@ -213,19 +215,19 @@ function KagiKeyRow(props: { readonly controls: Controls }) {
   const searchable = useSearchableSetting();
   const remove = async () => {
     const confirmed = await ensureLocalApi().dialogs.confirm(
-      gt`Remove the Kagi API key? The context-agent app deletes it from the keychain and turns web search off. To use Kagi again, enter a new key.`,
+      gt`Remove the Kagi API key? The context-agent engine deletes it from the keychain and turns web search off. To use Kagi again, enter a new key.`,
       { variant: "destructive" },
     );
     if (!confirmed) return;
     await props.controls.run(
-      ContextAgentAppSettingsCommand.cases.RemoveKagiKey.make({}),
+      ContextAgentEngineSettingsCommand.cases.RemoveKagiKey.make({}),
       gt`Could not remove the Kagi key`,
     );
   };
   return (
     <SettingsRow
       {...searchable("context-agent-kagi-key")}
-      description={gt`Saved in the context-agent app's keychain. It is not shown again.`}
+      description={gt`Saved in the context-agent engine's keychain. It is not shown again.`}
       control={
         <Button
           type="button"

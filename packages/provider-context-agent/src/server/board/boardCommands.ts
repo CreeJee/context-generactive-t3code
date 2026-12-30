@@ -1,5 +1,5 @@
 /**
- * What a person does to a conversation's board, as commands to the context-agent app: messages to
+ * What a person does to a conversation's board, as commands to the context-agent engine: messages to
  * its agents, answers it waits for, and changes of its Goal tasks, its orchestration and its spec.
  *
  * @module provider-context-agent/server/board/boardCommands
@@ -24,7 +24,7 @@ import {
   readCommandAnswer,
 } from "../engineSession.ts";
 import { CaseName, JsonTaggedUnion } from "../engineUnion.ts";
-import { readRunningBoard } from "./engineBoard.ts";
+import { engineDecisionKind, readRunningBoard } from "./engineBoard.ts";
 
 const MESSAGE_REFUSALS: CommandRefusals = {
   subagent_not_found: "agent_not_found",
@@ -100,11 +100,11 @@ const readDelivery = readCommandAnswer(
 /** Sends a person's message to one of the conversation's agents. */
 export const sendAgentMessage = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   { subagentId, text }: { readonly subagentId: string; readonly text: string },
 ): Effect.Effect<ContextAgentGoalTaskAgentMessageDelivery, ContextAgentCommandError> =>
-  postSessionCommand(httpClient, appUrl, sessionId, {
+  postSessionCommand(httpClient, engineUrl, sessionId, {
     path: `subagents/${encodeURIComponent(subagentId)}/messages`,
     body: { text },
     what: "the message",
@@ -120,7 +120,7 @@ export const sendAgentMessage = (
  */
 export const answerDeveloperDecision = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   {
     requestId,
@@ -132,13 +132,13 @@ export const answerDeveloperDecision = (
   }: typeof ContextAgentCommand.cases.AnswerDeveloperDecision.Type,
 ): Effect.Effect<void, ContextAgentCommandError> =>
   Effect.asVoid(
-    postSessionCommand(httpClient, appUrl, sessionId, {
+    postSessionCommand(httpClient, engineUrl, sessionId, {
       path: `decisions/${encodeURIComponent(requestId)}`,
       body: {
         goalInstanceId,
         goalTaskId,
         factsSeq,
-        answer: { type: kind, choice },
+        answer: { type: engineDecisionKind(kind), choice },
       },
       what: "the answer",
       refusals: DECISION_REFUSALS,
@@ -148,12 +148,12 @@ export const answerDeveloperDecision = (
 /** Answers a board agent's tool call that waits for a person. */
 export const answerToolApproval = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   { approvalId, approved }: { readonly approvalId: string; readonly approved: boolean },
 ): Effect.Effect<void, ContextAgentCommandError> =>
   Effect.asVoid(
-    postSessionCommand(httpClient, appUrl, sessionId, {
+    postSessionCommand(httpClient, engineUrl, sessionId, {
       path: `approvals/${encodeURIComponent(approvalId)}`,
       body: { approved },
       what: "the answer",
@@ -204,14 +204,14 @@ const readRunningBoardChange = readCommandAnswer(
  */
 export const changeRunningBoard = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   command: EngineRunningBoardCommand,
 ): Effect.Effect<typeof RunningBoardChange.Type, ContextAgentCommandError> =>
   encodeRunningBoardCommand(command).pipe(
     Effect.orDie,
     Effect.flatMap((body) =>
-      postSessionCommand(httpClient, appUrl, sessionId, {
+      postSessionCommand(httpClient, engineUrl, sessionId, {
         path: "running-board",
         body,
         what: nameOfRunningBoardCommand(command),
@@ -227,22 +227,22 @@ export const changeRunningBoard = (
  */
 export const startGoalBoard = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
 ): Effect.Effect<void, ContextAgentCommandError> =>
-  postSessionCommand(httpClient, appUrl, sessionId, {
+  postSessionCommand(httpClient, engineUrl, sessionId, {
     path: "",
     body: { type: "Move", move: "run" },
     what: "starting the board",
     refusals: START_REFUSALS,
   }).pipe(
-    Effect.andThen(readRunningBoard(httpClient, appUrl, sessionId)),
+    Effect.andThen(readRunningBoard(httpClient, engineUrl, sessionId)),
     Effect.flatMap((runningBoard) =>
       EngineRead.$is("read")(runningBoard) && !runningBoard.value.active
         ? Effect.fail(
             new ContextAgentCommandError({
               reason: "refused",
-              message: "The context-agent app approved the Plan but could not start its board.",
+              message: "The context-agent engine approved the Plan but could not start its board.",
             }),
           )
         : Effect.void,
@@ -256,11 +256,11 @@ const readOverlayStatus = readCommandAnswer(
 /** Locks (`ApproveOverlay`) or reopens (`ReopenOverlay`) the Goal's wiki spec Overlay. */
 export const changeWikiOverlay = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   action: "ApproveOverlay" | "ReopenOverlay",
 ): Effect.Effect<ContextAgentWikiOverlayStatus | null, ContextAgentCommandError> =>
-  postSessionCommand(httpClient, appUrl, sessionId, {
+  postSessionCommand(httpClient, engineUrl, sessionId, {
     path: "wiki",
     body: { type: action },
     what: action === "ApproveOverlay" ? "the spec approval" : "reopening the spec",
@@ -277,7 +277,7 @@ const readResolution = readCommandAnswer(
 /** Records an answer to one of the Goal's Domain Questions; a blank note is left out. */
 export const answerDomainQuestion = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
   sessionId: string,
   {
     questionId,
@@ -285,7 +285,7 @@ export const answerDomainQuestion = (
     note = "",
   }: { readonly questionId: string; readonly choiceId: string; readonly note?: string },
 ): Effect.Effect<ContextAgentDomainQuestionResolution, ContextAgentCommandError> =>
-  postSessionCommand(httpClient, appUrl, sessionId, {
+  postSessionCommand(httpClient, engineUrl, sessionId, {
     path: `questions/${encodeURIComponent(questionId)}`,
     body: { choiceId, note: note.trim() || undefined },
     what: "the question answer",

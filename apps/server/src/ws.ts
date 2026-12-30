@@ -381,10 +381,10 @@ import { requestUrl } from "./requestUrl.ts";
 import { CONTEXT_AGENT_SETTINGS_WS_METHODS } from "@t3tools/contracts/contextAgentSettings";
 import { CONTEXT_AGENT_WS_METHODS } from "@t3tools/contracts/contextAgentBoard";
 import * as ContextAgentAccounts from "./contextAgent/ContextAgentAccounts.ts";
-import * as ContextAgentAppSettings from "./contextAgent/ContextAgentAppSettings.ts";
+import * as ContextAgentEngineSettings from "./contextAgent/ContextAgentEngineSettings.ts";
 import * as ContextAgentConversationImport from "./contextAgent/ContextAgentConversationImport.ts";
 import * as ContextAgentBoard from "./contextAgent/ContextAgentBoard.ts";
-import * as ContextAgentGoalWatch from "./contextAgent/ContextAgentGoalWatch.ts";
+import * as ContextAgentGoalNotifications from "./contextAgent/ContextAgentGoalNotifications.ts";
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
 const isProviderUploadFeedbackError = Schema.is(ProviderUploadFeedbackError);
@@ -3495,8 +3495,10 @@ const layerWsRpc = (
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const contextAgentBoard = yield* ContextAgentBoard.ContextAgentBoard;
         const contextAgentAccounts = yield* ContextAgentAccounts.ContextAgentAccounts;
-        const contextAgentAppSettings = yield* ContextAgentAppSettings.ContextAgentAppSettings;
-        const contextAgentGoalWatch = yield* ContextAgentGoalWatch.ContextAgentGoalWatch;
+        const contextAgentEngineSettings =
+          yield* ContextAgentEngineSettings.ContextAgentEngineSettings;
+        const contextAgentGoalNotifications =
+          yield* ContextAgentGoalNotifications.ContextAgentGoalNotifications;
         const contextAgentConversationImport =
           yield* ContextAgentConversationImport.ContextAgentConversationImport;
         const analytics = yield* AnalyticsService.AnalyticsService;
@@ -5174,35 +5176,35 @@ const layerWsRpc = (
           [CONTEXT_AGENT_WS_METHODS.command]: (input) => contextAgentBoard.command(input),
           [CONTEXT_AGENT_WS_METHODS.readGoalTask]: (input) => contextAgentBoard.readGoalTask(input),
           [CONTEXT_AGENT_WS_METHODS.subscribeAttention]: (_input) =>
-            contextAgentGoalWatch.attention,
+            contextAgentGoalNotifications.attention,
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAccounts]: (input) =>
             contextAgentAccounts.subscribe(input.instanceId),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeModelChoices]: (input) =>
             contextAgentAccounts.subscribeModelChoices(input.instanceId),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.accountCommand]: (input) =>
             contextAgentAccounts.command(input),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeAppSettings]: (input) =>
-            contextAgentAppSettings.subscribe(input.instanceId),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.appSettingsCommand]: (input) =>
-            contextAgentAppSettings.command(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.subscribeEngineSettings]: (input) =>
+            contextAgentEngineSettings.subscribe(input.instanceId),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.engineSettingsCommand]: (input) =>
+            contextAgentEngineSettings.command(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.readImprovements]: (input) =>
-            contextAgentAppSettings.readImprovements(input),
+            contextAgentEngineSettings.readImprovements(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.improvementScan]: (input) =>
-            contextAgentAppSettings.improvementScan(input),
+            contextAgentEngineSettings.improvementScan(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectWiki]: (input) =>
-            contextAgentAppSettings.readProjectWiki(input),
+            contextAgentEngineSettings.readProjectWiki(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.searchProjectMemory]: (input) =>
-            contextAgentAppSettings.searchProjectMemory(input),
+            contextAgentEngineSettings.searchProjectMemory(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.readMemoryEvidence]: (input) =>
-            contextAgentAppSettings.readMemoryEvidence(input),
+            contextAgentEngineSettings.readMemoryEvidence(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.answerProjectDomainQuestion]: (input) =>
-            contextAgentAppSettings.answerProjectDomainQuestion(input),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectKnowledgeJobs]: (input) =>
-            contextAgentAppSettings.readProjectKnowledgeJobs(input),
-          [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectKnowledgeJob]: (input) =>
-            contextAgentAppSettings.runProjectKnowledgeJob(input),
+            contextAgentEngineSettings.answerProjectDomainQuestion(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.readProjectMemoryBatches]: (input) =>
+            contextAgentEngineSettings.readProjectMemoryBatches(input),
+          [CONTEXT_AGENT_SETTINGS_WS_METHODS.runProjectMemoryBatch]: (input) =>
+            contextAgentEngineSettings.runProjectMemoryBatch(input),
           [CONTEXT_AGENT_SETTINGS_WS_METHODS.editProjectVocabulary]: (input) =>
-            contextAgentAppSettings.editProjectVocabulary(input),
+            contextAgentEngineSettings.editProjectVocabulary(input),
         });
         const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
         const otherHandlers: Pick<typeof handlers, Exclude<RemainingWsRpc, SplitWsRpc>["_tag"]> =

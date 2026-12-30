@@ -234,9 +234,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`goals`,
     msg({ context: "settings search keyword" })`concurrency`,
     msg({ context: "settings search keyword" })`project order`,
-    "planner",
-    "executor",
-    "verifier",
+    msg("Planner model"),
+    msg("Goal task agent model"),
+    msg("Verifier model"),
   ],
   SettingsContextAgentMemory: [
     "context-agent",

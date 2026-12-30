@@ -27,19 +27,19 @@ import {
   changeWikiOverlay,
   EngineRunningBoardCommand,
 } from "./boardCommands.ts";
-import { makeContextAgentBoardFeeds } from "./boardFeed.ts";
+import { makeContextAgentLiveBoard } from "./liveBoard.ts";
 import recordedBoard from "./fixtures/board.json" with { type: "json" };
 import recordedRunningBoard from "./fixtures/running-board.json" with { type: "json" };
 import recordedSession from "./fixtures/session.json" with { type: "json" };
 
 const SESSION = "session-1";
-const target = { appUrl: "http://engine.test/", sessionId: SESSION };
+const target = { engineUrl: "http://engine.test/", sessionId: SESSION };
 
 const agent = (id: string, status: string, board: object | null) => ({
   id,
   name: id,
   status,
-  lastTask: "a long task",
+  lastRequest: "a long task",
   lastAnswer: null,
   error: null,
   createdAt: Date.UTC(2026, 11, 6, 10),
@@ -100,7 +100,7 @@ const parserBoard: ContextAgentGoalBoard = {
   orchestration: "healthy",
   plannerStalled: false,
   allGoalTasksSuspended: false,
-  unjudgedVerifications: 0,
+  unverifiedCount: 0,
   stageOnly: false,
   planStatus: "executing",
   targetBranch: null,
@@ -172,7 +172,7 @@ const makeEngine = Effect.gen(function* () {
       pendingChanges: [],
     } as object,
     runningBoard: { active: true, goalInstanceId: "goal-1", goalTasks: [] } as object,
-    session: { workflow: { phase: "running", goal: goalArtifact("Ship the parser") } } as object,
+    session: { goalState: { phase: "running", goal: goalArtifact("Ship the parser") } } as object,
     /** Left out, the app answers as one older than decisions and approvals on the board. */
     decisions: undefined as ReadonlyArray<object> | undefined,
     approvals: undefined as ReadonlyArray<object> | undefined,
@@ -295,7 +295,7 @@ describe("context-agent board feed", () => {
   it.effect("shares one stream and refetches only what each change touches", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const first = yield* watch(feeds.subscribe(target), scope);
       const second = yield* watch(feeds.subscribe(target), scope);
@@ -331,7 +331,7 @@ describe("context-agent board feed", () => {
 
       // The board's own change reads the same snapshot, which no viewer is sent again.
       stream.send(changed("run-state"));
-      stream.send(changed("relayed-approvals"));
+      stream.send(changed("subagent-approval-requests"));
       engine.state.agents = [goalTaskAgent("failed")];
       stream.send(changed("subagents"));
       assert.strictEqual((yield* Queue.take(first))?.agents[0]?.status, "failed");
@@ -354,7 +354,7 @@ describe("context-agent board feed", () => {
   it.effect("reads everything again after reconnecting, and ends when its viewers leave", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const firstViewer = yield* Scope.make();
       const secondViewer = yield* Scope.make();
       const seen = yield* watch(feeds.subscribe(target), firstViewer);
@@ -396,7 +396,7 @@ describe("context-agent board feed", () => {
   it.effect("follows one agent's conversation on the board's stream as it saves steps", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const board = yield* watch(feeds.subscribe(target), scope);
       const stream = yield* Queue.take(engine.streams);
@@ -461,7 +461,7 @@ describe("context-agent board feed", () => {
     Effect.gen(function* () {
       const engine = yield* makeEngine;
       engine.state.activeRun = { runId: "run-1" };
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const opened = yield* watch(
         feeds.subscribeAgent({ ...target, subagentId: "goal-task-c1-g1", limit: 50 }),
@@ -575,7 +575,7 @@ describe("context-agent board feed", () => {
         engine.state.decisions = [decision(1)];
         // The helper is a chat's subagent: the prompt that runs it asks for its calls.
         engine.state.approvals = [call("a1", "goal-task-c1-g1"), call("a2", "helper")];
-        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         // Nobody views the board yet: there is nothing to read again.
         yield* feeds.refreshDecisions(target);
         assert.deepEqual(yield* Ref.get(engine.reads), {});
@@ -612,7 +612,7 @@ describe("context-agent board feed", () => {
         ]);
 
         engine.state.approvals = [];
-        stream.send(changed("relayed-approvals"));
+        stream.send(changed("subagent-approval-requests"));
         assert.deepEqual((yield* Queue.take(seen))?.approvals, []);
 
         // An answer refused for older facts reads the decisions again, outside any change.
@@ -653,7 +653,7 @@ describe("context-agent board feed", () => {
           goalTaskTitle: null,
         }),
       ];
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const seen = yield* watch(feeds.subscribe(target), scope);
       (yield* Queue.take(engine.streams)).send(ready);
@@ -672,7 +672,7 @@ describe("context-agent board feed", () => {
   it.effect("answers null for an agent the app does not have", () =>
     Effect.gen(function* () {
       const engine = yield* makeEngine;
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const seen = yield* watch(
         feeds.subscribeAgent({ ...target, subagentId: "no-such-agent", limit: 50 }),
@@ -690,7 +690,7 @@ describe("context-agent board feed", () => {
       engine.state.board = recordedBoard;
       engine.state.runningBoard = recordedRunningBoard;
       engine.state.session = recordedSession;
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const seen = yield* watch(feeds.subscribe(target), scope);
       (yield* Queue.take(engine.streams)).send(ready);
@@ -832,7 +832,7 @@ describe("context-agent board feed", () => {
               conflictRounds: 1,
             },
           ],
-          schedule: {
+          mergeSettings: {
             targetBranch: "main",
             dependsOn: [],
             waitingOn: [],
@@ -845,7 +845,7 @@ describe("context-agent board feed", () => {
           goalPaused: true,
           unjudgedExpectedResults: [],
         };
-        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
         const seen = yield* watch(feeds.subscribe(target), scope);
         (yield* Queue.take(engine.streams)).send(ready);
@@ -911,8 +911,8 @@ describe("context-agent board feed", () => {
           pendingChanges: [],
         };
         engine.state.runningBoard = { active: false };
-        engine.state.session = { workflow: { phase: "chat", goal: goalArtifact("Old Goal") } };
-        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        engine.state.session = { goalState: { phase: "chat", goal: goalArtifact("Old Goal") } };
+        const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
         const seen = yield* watch(feeds.subscribe(target), scope);
         const stream = yield* Queue.take(engine.streams);
@@ -920,7 +920,7 @@ describe("context-agent board feed", () => {
         assert.isNull((yield* Queue.take(seen))?.board);
 
         // A Goal being shaped has a board before it has Goal tasks.
-        engine.state.session = { workflow: { phase: "shaping", goal: goalArtifact("New Goal") } };
+        engine.state.session = { goalState: { phase: "shaping", goal: goalArtifact("New Goal") } };
         stream.send(changed("run-state"));
         assert.deepEqual((yield* Queue.take(seen))?.board, {
           goal: { statement: "New Goal", status: "active" },
@@ -929,7 +929,7 @@ describe("context-agent board feed", () => {
           orchestration: "healthy",
           plannerStalled: false,
           allGoalTasksSuspended: false,
-          unjudgedVerifications: 0,
+          unverifiedCount: 0,
           stageOnly: false,
           planStatus: null,
           targetBranch: null,
@@ -977,14 +977,14 @@ describe("context-agent board feed", () => {
           ],
         };
         engine.state.session = {
-          workflow: {
+          goalState: {
             phase: "planning",
             goal: goalArtifact("Ship staged work"),
             stageOnly: true,
             plan: { status: "ready" },
           },
         };
-        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
         const seen = yield* watch(feeds.subscribe(target), scope);
         (yield* Queue.take(engine.streams)).send(ready);
@@ -992,7 +992,7 @@ describe("context-agent board feed", () => {
         assert.strictEqual(board?.stageOnly, true);
         assert.strictEqual(board?.planStatus, "ready");
         assert.strictEqual(board?.allGoalTasksSuspended, true);
-        assert.strictEqual(board?.unjudgedVerifications, 3);
+        assert.strictEqual(board?.unverifiedCount, 3);
         assert.strictEqual(board?.goalTasks[0]?.commitSha, "abcdef1234567890");
         yield* Scope.close(scope, Exit.void);
       }),
@@ -1002,7 +1002,7 @@ describe("context-agent board feed", () => {
     Effect.gen(function* () {
       const engine = yield* makeEngine;
       engine.state.known = false;
-      const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+      const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
       const scope = yield* Scope.make();
       const seen = yield* watch(feeds.subscribe(target), scope);
       (yield* Queue.take(engine.streams)).send(ready);
@@ -1058,7 +1058,7 @@ describe("context-agent board feed", () => {
               conflictRounds: 0,
             },
           ],
-          schedule: null,
+          mergeSettings: null,
           orchestration: { type: "Healthy" },
           plannerStalled: false,
           goalPaused: false,
@@ -1072,7 +1072,7 @@ describe("context-agent board feed", () => {
             goalTaskId: "@goal",
             kind: {
               type: "SpecVerificationRejected",
-              verification: "interface",
+              verification: "wiki_rule",
               rejections: 2,
               specSummary: "Parser exports parse(input)",
               extractedSignature: "export function parse(s: string): void",
@@ -1186,7 +1186,7 @@ describe("context-agent board feed", () => {
                   englishName: "Token",
                   meaning: "Lexical unit",
                   forbiddenSynonyms: ["Lexeme"],
-                  provenance: { source: "user", quote: "Use Token" },
+                  provenance: { source: "user", quote: "Use Token", memoryEntryId: null },
                 },
                 fromOverlay: true,
               },
@@ -1289,7 +1289,7 @@ describe("context-agent board feed", () => {
           canRelease: false,
         };
 
-        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
         const seen = yield* watch(feeds.subscribe(target), scope);
         const stream = yield* Queue.take(engine.streams);
@@ -1307,6 +1307,11 @@ describe("context-agent board feed", () => {
           note: "q1, q2",
         });
         assert.deepEqual(opened?.decisions?.[0]?.choices, ["redesign", "update_wiki"]);
+        assert.isTrue(
+          ContextAgentDeveloperDecisionQuestion.guards.GoalMergeReview(
+            opened?.decisions?.[1]?.question,
+          ),
+        );
         assert.deepEqual(opened?.decisions?.[1]?.choices, ["merge", "rework"]);
         assert.isTrue(opened?.wiki?.hasSpec);
         assert.deepEqual(
@@ -1541,7 +1546,7 @@ describe("context-agent board feed", () => {
           pendingChanges: [],
         };
         engine.state.session = {
-          workflow: { phase: "planning", stageOnly: true, goal: goalArtifact("Second goal") },
+          goalState: { phase: "planning", stageOnly: true, goal: goalArtifact("Second goal") },
         };
         engine.state.wiki = {
           goalInstanceId: "goal-2",
@@ -1550,7 +1555,7 @@ describe("context-agent board feed", () => {
           diff: NO_WIKI_CHANGES,
           conflicts: [],
         };
-        const feeds = yield* makeContextAgentBoardFeeds(engine.client, options);
+        const feeds = yield* makeContextAgentLiveBoard(engine.client, options);
         const scope = yield* Scope.make();
         const seen = yield* watch(feeds.subscribe(target), scope);
         const stream = yield* Queue.take(engine.streams);

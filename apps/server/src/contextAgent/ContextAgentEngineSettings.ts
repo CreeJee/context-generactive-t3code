@@ -1,37 +1,37 @@
 import {
   type ContextAgentAnswerProjectDomainQuestionInput,
   type ContextAgentAnswerProjectDomainQuestionResult,
-  ContextAgentAppSettingsError,
-  type ContextAgentAppSettingsCommandInput,
-  ContextAgentAppSettingsUpdate,
+  ContextAgentEngineSettingsError,
+  type ContextAgentEngineSettingsCommandInput,
+  ContextAgentEngineSettingsUpdate,
   type ContextAgentEditProjectVocabularyInput,
   type ContextAgentEditProjectVocabularyResult,
   type ContextAgentImprovementScanInput,
   type ContextAgentImprovements,
   type ContextAgentMemoryEvidenceResult,
   type ContextAgentProjectMemoryResult,
-  type ContextAgentProjectKnowledgeJobsResult,
+  type ContextAgentProjectMemoryBatchesResult,
   type ContextAgentProjectWikiResult,
   type ContextAgentReadImprovementsInput,
   type ContextAgentReadMemoryEvidenceInput,
-  type ContextAgentReadProjectKnowledgeJobsInput,
+  type ContextAgentReadProjectMemoryBatchesInput,
   type ContextAgentReadProjectWikiInput,
-  type ContextAgentRunProjectKnowledgeJobInput,
+  type ContextAgentRunProjectMemoryBatchInput,
   type ContextAgentSearchProjectMemoryInput,
 } from "@t3tools/contracts/contextAgentSettings";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   answerProjectDomainQuestion,
-  ContextAgentApp,
+  ContextAgentEngine,
   editProjectVocabulary,
-  makeContextAgentAppSettingsFeeds,
+  makeContextAgentLiveEngineSettings,
   readImprovements,
   readMemoryEvidence,
-  readProjectKnowledgeJobs,
+  readProjectMemoryBatches,
   readProjectWiki,
-  runContextAgentAppSettingsCommand,
+  runContextAgentEngineSettingsCommand,
   runImprovementScan,
-  runProjectKnowledgeJob,
+  runProjectMemoryBatch,
   searchProjectMemory,
 } from "@t3tools/provider-context-agent/server";
 import * as Context from "effect/Context";
@@ -41,89 +41,92 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 import {
-  contextAgentAppUrlOf,
-  FollowedContextAgentApp,
-  followContextAgentApp,
+  contextAgentEngineUrlOf,
+  FollowedContextAgentEngine,
+  followContextAgentEngine,
 } from "./ContextAgentAccounts.ts";
 
 /**
- * The context-agent app's own settings, as T3's page for the app shows them: how it runs Goals and
+ * The context-agent engine's own settings, as T3's page for the app shows them: how it runs Goals and
  * which models its helpers use. The app keeps every setting; nothing here is persisted.
  */
-export class ContextAgentAppSettings extends Context.Service<
-  ContextAgentAppSettings,
+export class ContextAgentEngineSettings extends Context.Service<
+  ContextAgentEngineSettings,
   {
     /** The app's settings now and after every change, following the instance's app URL. */
     readonly subscribe: (
       instanceId: ProviderInstanceId,
-    ) => Stream.Stream<ContextAgentAppSettingsUpdate>;
+    ) => Stream.Stream<ContextAgentEngineSettingsUpdate>;
     /** Carries out a client's settings command in the instance's app. */
     readonly command: (
-      input: ContextAgentAppSettingsCommandInput,
-    ) => Effect.Effect<void, ContextAgentAppSettingsError>;
+      input: ContextAgentEngineSettingsCommandInput,
+    ) => Effect.Effect<void, ContextAgentEngineSettingsError>;
     /** Where the app's improvement scan stands and its last result, read when a client asks. */
     readonly readImprovements: (
       input: ContextAgentReadImprovementsInput,
-    ) => Effect.Effect<ContextAgentImprovements, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<ContextAgentImprovements, ContextAgentEngineSettingsError>;
     /** Starts or stops the app's improvement scan; the client reads where it stands again. */
     readonly improvementScan: (
       input: ContextAgentImprovementScanInput,
-    ) => Effect.Effect<void, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<void, ContextAgentEngineSettingsError>;
     readonly readProjectWiki: (
       input: ContextAgentReadProjectWikiInput,
-    ) => Effect.Effect<ContextAgentProjectWikiResult, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<ContextAgentProjectWikiResult, ContextAgentEngineSettingsError>;
     readonly searchProjectMemory: (
       input: ContextAgentSearchProjectMemoryInput,
-    ) => Effect.Effect<ContextAgentProjectMemoryResult, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<ContextAgentProjectMemoryResult, ContextAgentEngineSettingsError>;
     readonly readMemoryEvidence: (
       input: ContextAgentReadMemoryEvidenceInput,
-    ) => Effect.Effect<ContextAgentMemoryEvidenceResult, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<ContextAgentMemoryEvidenceResult, ContextAgentEngineSettingsError>;
     readonly answerProjectDomainQuestion: (
       input: ContextAgentAnswerProjectDomainQuestionInput,
-    ) => Effect.Effect<ContextAgentAnswerProjectDomainQuestionResult, ContextAgentAppSettingsError>;
-    readonly readProjectKnowledgeJobs: (
-      input: ContextAgentReadProjectKnowledgeJobsInput,
-    ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
-    readonly runProjectKnowledgeJob: (
-      input: ContextAgentRunProjectKnowledgeJobInput,
-    ) => Effect.Effect<ContextAgentProjectKnowledgeJobsResult, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<
+      ContextAgentAnswerProjectDomainQuestionResult,
+      ContextAgentEngineSettingsError
+    >;
+    readonly readProjectMemoryBatches: (
+      input: ContextAgentReadProjectMemoryBatchesInput,
+    ) => Effect.Effect<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError>;
+    readonly runProjectMemoryBatch: (
+      input: ContextAgentRunProjectMemoryBatchInput,
+    ) => Effect.Effect<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError>;
     readonly editProjectVocabulary: (
       input: ContextAgentEditProjectVocabularyInput,
-    ) => Effect.Effect<ContextAgentEditProjectVocabularyResult, ContextAgentAppSettingsError>;
+    ) => Effect.Effect<ContextAgentEditProjectVocabularyResult, ContextAgentEngineSettingsError>;
   }
->()("ca-desktop/contextAgent/ContextAgentAppSettings") {}
+>()("ca-desktop/contextAgent/ContextAgentEngineSettings") {}
 
 const make = Effect.gen(function* () {
-  const app = yield* ContextAgentApp;
+  const app = yield* ContextAgentEngine;
   const httpClient = yield* HttpClient.HttpClient;
-  const feeds = yield* makeContextAgentAppSettingsFeeds(httpClient);
+  const feeds = yield* makeContextAgentLiveEngineSettings(httpClient);
 
   const subscribe = (instanceId: ProviderInstanceId) =>
-    followContextAgentApp(app, instanceId).pipe(
+    followContextAgentEngine(app, instanceId).pipe(
       Stream.switchMap(
-        FollowedContextAgentApp.$match({
+        FollowedContextAgentEngine.$match({
           UnknownInstance: () =>
-            Stream.succeed(ContextAgentAppSettingsUpdate.cases.UnknownInstance.make({})),
+            Stream.succeed(ContextAgentEngineSettingsUpdate.cases.UnknownInstance.make({})),
           Unreachable: () =>
-            Stream.succeed(ContextAgentAppSettingsUpdate.cases.Unreachable.make({})),
+            Stream.succeed(ContextAgentEngineSettingsUpdate.cases.Unreachable.make({})),
           Answering: ({ url }) => feeds.subscribe(url),
         }),
       ),
     );
 
-  const appUrlOf = (instanceId: ProviderInstanceId) =>
-    contextAgentAppUrlOf(app, instanceId).pipe(
-      Effect.mapError((missing) => new ContextAgentAppSettingsError(missing)),
+  const engineUrlOf = (instanceId: ProviderInstanceId) =>
+    contextAgentEngineUrlOf(app, instanceId).pipe(
+      Effect.mapError((missing) => new ContextAgentEngineSettingsError(missing)),
     );
 
-  const command = Effect.fn("ContextAgentAppSettings.command")(function* ({
+  const command = Effect.fn("ContextAgentEngineSettings.command")(function* ({
     instanceId,
     command,
-  }: ContextAgentAppSettingsCommandInput) {
-    const appUrl = yield* appUrlOf(instanceId);
-    const part = yield* runContextAgentAppSettingsCommand(httpClient, appUrl, command);
+  }: ContextAgentEngineSettingsCommandInput) {
+    const engineUrl = yield* engineUrlOf(instanceId);
+    const part = yield* runContextAgentEngineSettingsCommand(httpClient, engineUrl, command);
     // The app also announces the change; reading at once shows it without that wait.
-    yield* feeds.refresh(appUrl, part);
+    yield* feeds.refresh(engineUrl, part);
   });
 
   /** An operation that asks the app of the instance its input names, with the rest of the input. */
@@ -131,31 +134,34 @@ const make = Effect.gen(function* () {
     operation: string,
     ask: (
       httpClient: HttpClient.HttpClient,
-      appUrl: string,
+      engineUrl: string,
       input: Omit<Input, "instanceId">,
-    ) => Effect.Effect<A, ContextAgentAppSettingsError>,
+    ) => Effect.Effect<A, ContextAgentEngineSettingsError>,
   ) =>
-    Effect.fn(`ContextAgentAppSettings.${operation}`)(function* ({ instanceId, ...input }: Input) {
-      return yield* ask(httpClient, yield* appUrlOf(instanceId), input);
+    Effect.fn(`ContextAgentEngineSettings.${operation}`)(function* ({
+      instanceId,
+      ...input
+    }: Input) {
+      return yield* ask(httpClient, yield* engineUrlOf(instanceId), input);
     });
 
-  return ContextAgentAppSettings.of({
+  return ContextAgentEngineSettings.of({
     subscribe,
     command,
     readImprovements: inApp("readImprovements", readImprovements),
     improvementScan: inApp(
       "improvementScan",
-      (client, appUrl, { command }: Omit<ContextAgentImprovementScanInput, "instanceId">) =>
-        runImprovementScan(client, appUrl, command),
+      (client, engineUrl, { command }: Omit<ContextAgentImprovementScanInput, "instanceId">) =>
+        runImprovementScan(client, engineUrl, command),
     ),
     readProjectWiki: inApp("readProjectWiki", readProjectWiki),
     searchProjectMemory: inApp("searchProjectMemory", searchProjectMemory),
     readMemoryEvidence: inApp("readMemoryEvidence", readMemoryEvidence),
     answerProjectDomainQuestion: inApp("answerProjectDomainQuestion", answerProjectDomainQuestion),
-    readProjectKnowledgeJobs: inApp("readProjectKnowledgeJobs", readProjectKnowledgeJobs),
-    runProjectKnowledgeJob: inApp("runProjectKnowledgeJob", runProjectKnowledgeJob),
+    readProjectMemoryBatches: inApp("readProjectMemoryBatches", readProjectMemoryBatches),
+    runProjectMemoryBatch: inApp("runProjectMemoryBatch", runProjectMemoryBatch),
     editProjectVocabulary: inApp("editProjectVocabulary", editProjectVocabulary),
   });
 });
 
-export const layer = Layer.effect(ContextAgentAppSettings, make);
+export const layer = Layer.effect(ContextAgentEngineSettings, make);

@@ -21,7 +21,7 @@ export const GoalStopClosing = Schema.Literals(["archived", "settled", "deleted"
 export type GoalStopClosing = typeof GoalStopClosing.Type;
 
 /**
- * A Goal stop a person's close asked for that the context-agent app has not taken yet: the thread,
+ * A Goal stop a person's close asked for that the context-agent engine has not taken yet: the thread,
  * how it was put away, and the engine conversation as it was when the thread closed. A deleted
  * thread no longer says which conversation it ran as, so the conversation is kept here.
  */

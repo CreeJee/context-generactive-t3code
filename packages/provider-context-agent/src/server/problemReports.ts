@@ -1,15 +1,15 @@
 /**
  * Reads a conversation's redacted evidence bundle and webhook delivery status from the running
- * context-agent app (`/api/reports/*`) for T3's triage context.
+ * context-agent engine (`/api/problem-reports/*`) for T3's triage context.
  *
- * @module provider-context-agent/server/reports
+ * @module provider-context-agent/server/problemReports
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as HttpClient from "effect/http/HttpClient";
 
-import { normalizeAppUrl, readFromEngine, readTextFromEngine } from "./engineHttp.ts";
+import { normalizeEngineUrl, readFromEngine, readTextFromEngine } from "./engineHttp.ts";
 
 export const ContextAgentBundleText = Schema.Struct({
   text: Schema.String,
@@ -92,7 +92,7 @@ export const ContextAgentBundleDefect = Schema.Struct({
 });
 export type ContextAgentBundleDefect = typeof ContextAgentBundleDefect.Type;
 
-export const ContextAgentReportBundle = Schema.Struct({
+export const ContextAgentDiagnosticBundle = Schema.Struct({
   version: Schema.Int,
   collectedAt: Schema.String,
   environment: Schema.Struct({
@@ -109,12 +109,12 @@ export const ContextAgentReportBundle = Schema.Struct({
     runCount: Schema.Int,
   }),
   integrations: ContextAgentBundleSection(ContextAgentBundleIntegration),
-  loops: ContextAgentBundleSection(Schema.Struct({ loop: Schema.String, health: Schema.String })),
+  conversationImports: ContextAgentBundleSection(Schema.Struct({ health: Schema.String })),
   boards: ContextAgentBundleSection(ContextAgentBundleBoard),
   defects: ContextAgentBundleSection(ContextAgentBundleDefect),
   timeline: ContextAgentBundleSection(ContextAgentBundleRun),
 });
-export type ContextAgentReportBundle = typeof ContextAgentReportBundle.Type;
+export type ContextAgentDiagnosticBundle = typeof ContextAgentDiagnosticBundle.Type;
 
 export const ContextAgentReportDeliveryStatus = Schema.Struct({
   configured: Schema.Boolean,
@@ -124,41 +124,41 @@ export const ContextAgentReportDeliveryStatus = Schema.Struct({
 export type ContextAgentReportDeliveryStatus = typeof ContextAgentReportDeliveryStatus.Type;
 
 export interface ContextAgentReportEvidence {
-  readonly appUrl: string;
+  readonly engineUrl: string;
   readonly projectId: string;
   readonly sessionId: string;
   readonly rawJson: string;
-  readonly bundle: ContextAgentReportBundle;
+  readonly bundle: ContextAgentDiagnosticBundle;
   readonly delivery: ContextAgentReportDeliveryStatus | null;
 }
 
 const EngineProjects = Schema.Array(Schema.Struct({ id: Schema.String }));
-const decodeReportBundle = Schema.decodeUnknownOption(
-  Schema.fromJsonString(ContextAgentReportBundle),
+const decodeDiagnosticBundle = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ContextAgentDiagnosticBundle),
 );
 
 /** Reads whether the engine has a developer Discord webhook configured for report delivery. */
 export const readContextAgentReportDeliveryStatus = (
   httpClient: HttpClient.HttpClient,
-  appUrl: string,
+  engineUrl: string,
 ): Effect.Effect<Option.Option<ContextAgentReportDeliveryStatus>> =>
   readFromEngine(
     httpClient,
-    `${normalizeAppUrl(appUrl)}/api/reports/delivery`,
+    `${normalizeEngineUrl(engineUrl)}/api/problem-reports/delivery`,
     ContextAgentReportDeliveryStatus,
   );
 
 /**
- * Reads the secret-redacted `ReportBundle` for `sessionId` by locating the owning project in the
- * running context-agent app. Returns none when the app or session is unavailable.
+ * Reads the secret-redacted `DiagnosticBundle` for `sessionId` by locating the owning project in the
+ * running context-agent engine. Returns none when the app or session is unavailable.
  */
 export const readContextAgentReportEvidence = Effect.fn("contextAgent.readReportEvidence")(
   function* (
     httpClient: HttpClient.HttpClient,
-    appUrl: string,
+    engineUrl: string,
     sessionId: string,
   ): Effect.fn.Return<Option.Option<ContextAgentReportEvidence>> {
-    const baseUrl = normalizeAppUrl(appUrl);
+    const baseUrl = normalizeEngineUrl(engineUrl);
     const [projects, delivery] = yield* Effect.all(
       [
         readFromEngine(httpClient, `${baseUrl}/api/projects`, EngineProjects),
@@ -170,13 +170,13 @@ export const readContextAgentReportEvidence = Effect.fn("contextAgent.readReport
 
     const encodedSession = encodeURIComponent(sessionId);
     for (const project of projects.value) {
-      const url = `${baseUrl}/api/reports/evidence?project=${encodeURIComponent(project.id)}&session=${encodedSession}`;
+      const url = `${baseUrl}/api/problem-reports/evidence?project=${encodeURIComponent(project.id)}&session=${encodedSession}`;
       const body = yield* readTextFromEngine(httpClient, url);
       if (Option.isNone(body)) continue;
-      const bundle = decodeReportBundle(body.value);
+      const bundle = decodeDiagnosticBundle(body.value);
       if (Option.isNone(bundle)) continue;
       return Option.some({
-        appUrl: baseUrl,
+        engineUrl: baseUrl,
         projectId: project.id,
         sessionId,
         rawJson: body.value,

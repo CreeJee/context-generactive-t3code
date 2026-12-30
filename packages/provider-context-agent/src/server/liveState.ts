@@ -1,8 +1,8 @@
 /**
- * Views of the context-agent app kept current while someone watches them: each part of a view is
+ * Views of the context-agent engine kept current while someone watches them: each part of a view is
  * read again after a change that can affect it, once for a whole burst of changes.
  *
- * @module provider-context-agent/server/refreshedView
+ * @module provider-context-agent/server/liveState
  */
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -20,12 +20,12 @@ const DEBOUNCE = Duration.millis(150);
 /** Leaving a view and coming back keeps it instead of reading it whole again. */
 const IDLE_TIME_TO_LIVE = Duration.seconds(5);
 
-export interface ViewOptions {
+export interface LiveStateOptions {
   readonly debounce?: Duration.Input;
   readonly idleTimeToLive?: Duration.Input;
 }
 
-export interface RefreshedView<Part, Value> {
+export interface LiveState<Part, Value> {
   /** The view now and after each change of it. */
   readonly values: Stream.Stream<Value>;
   /** Reads these parts again, as after a command changed them. */
@@ -33,7 +33,7 @@ export interface RefreshedView<Part, Value> {
 }
 
 /** Follows a view while the scope is open. */
-export const followView = Effect.fn("RefreshedView.follow")(function* <
+export const followLiveState = Effect.fn("LiveState.follow")(function* <
   Part extends string,
   State,
   Value,
@@ -47,8 +47,8 @@ export const followView = Effect.fn("RefreshedView.follow")(function* <
     /** What viewers see of the state; none until it is worth showing. */
     readonly shown: (state: State) => Option.Option<Value>;
   },
-  { debounce = DEBOUNCE }: ViewOptions = {},
-): Effect.fn.Return<RefreshedView<Part, Value>, never, Scope.Scope> {
+  { debounce = DEBOUNCE }: LiveStateOptions = {},
+): Effect.fn.Return<LiveState<Part, Value>, never, Scope.Scope> {
   const stale = yield* Queue.unbounded<Part>();
   const refresh = (parts: ReadonlyArray<Part>) => Effect.asVoid(Queue.offerAll(stale, parts));
   const parts = Record.keys(view.topics);
@@ -106,9 +106,9 @@ export const readParts = <State extends object, E = never>(
   );
 
 /** One followed view per key for all who watch it, closed soon after the last of them leaves. */
-export const shareViews = Effect.fnUntraced(function* <Key, Part, Value>(
-  follow: (key: Key) => Effect.Effect<RefreshedView<Part, Value>, never, Scope.Scope>,
-  { idleTimeToLive = IDLE_TIME_TO_LIVE }: ViewOptions = {},
+export const shareLiveState = Effect.fnUntraced(function* <Key, Part, Value>(
+  follow: (key: Key) => Effect.Effect<LiveState<Part, Value>, never, Scope.Scope>,
+  { idleTimeToLive = IDLE_TIME_TO_LIVE }: LiveStateOptions = {},
 ) {
   const views = yield* RcMap.make({ lookup: follow, idleTimeToLive });
   return {

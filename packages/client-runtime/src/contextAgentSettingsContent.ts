@@ -1,11 +1,11 @@
 /**
- * What web and mobile share to show the context-agent app's own settings and its improvements.
+ * What web and mobile share to show the context-agent engine's own settings and its improvements.
  *
  * @module client-runtime/contextAgentSettingsContent
  */
 import {
   type ContextAgentClaudeImageConsent,
-  type ContextAgentGoalRole,
+  type ContextAgentGoalModelRole,
   type ContextAgentGoalSettings,
   type ContextAgentImprovementFailure,
   type ContextAgentImprovementItem,
@@ -34,14 +34,14 @@ export const commandFailureMessage = (
   AsyncResult.isSuccess(result) || isAtomCommandInterrupted(result)
     ? null
     : (errorDisplayMessage(squashAtomCommandFailure(result), resolve) ??
-      resolve(msg("The context-agent app did not carry out the change.")));
+      resolve(msg("The context-agent engine did not carry out the change.")));
 
 /** The number typed, when it is a whole number. */
 export const wholeNumber = (text: string): number | null =>
   /^\d+$/.test(text.trim()) ? Number(text.trim()) : null;
 
-export const GOAL_ROLE_MODELS: ReadonlyArray<{
-  readonly role: ContextAgentGoalRole;
+export const GOAL_MODEL_ROLES: ReadonlyArray<{
+  readonly role: ContextAgentGoalModelRole;
   readonly title: string | Msg;
   readonly description: string | Msg;
 }> = [
@@ -51,8 +51,8 @@ export const GOAL_ROLE_MODELS: ReadonlyArray<{
     description: msg("The model of the thread that holds a Goal and writes its next Plan."),
   },
   {
-    role: "executor",
-    title: msg("Executor model"),
+    role: "goalTaskAgent",
+    title: msg("Goal task agent model"),
     description: msg(
       "The model of the Goal task agent that works on one Goal task in that Goal task's worktree.",
     ),
@@ -86,14 +86,14 @@ export const kagiProblemLabel = (kagi: ContextAgentKagiSettings): string | Msg |
     NoKey: () => msg("Register an API key below to turn it on."),
     KeychainUnavailable: () =>
       msg(
-        "The context-agent app could not read this computer's keychain, so it cannot tell whether a key is saved.",
+        "The context-agent engine could not read this computer's keychain, so it cannot tell whether a key is saved.",
       ),
     KeyRegistered: () => null,
   });
 
 const IMPROVEMENT_FAILURE_LABELS = {
-  storage: msg("The context-agent app could not read the projects' history."),
-  report: msg("The context-agent app could not write or read the improvement documents."),
+  storage: msg("The context-agent engine could not read the projects' history."),
+  report: msg("The context-agent engine could not write or read the improvement documents."),
   embedding: msg(
     "The embedding model could not group similar corrections. Check the embedding settings under Memory search.",
   ),
@@ -134,13 +134,13 @@ export const improvementsStatusText = (
     return resolve(
       query.error === null
         ? msg("Reading the improvements…")
-        : msg("Could not read the context-agent app's improvements."),
+        : msg("Could not read the context-agent engine's improvements."),
     );
   return ContextAgentImprovements.match(query.data, {
     Unreadable: ({ failure }) =>
       resolve(
         failure === "other"
-          ? msg("The context-agent app could not read its improvements.")
+          ? msg("The context-agent engine could not read its improvements.")
           : IMPROVEMENT_FAILURE_LABELS[failure],
       ),
     Read: ({ state, scan }) =>

@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { makeTestContextAgentApp } from "@t3tools/provider-context-agent/testing";
+import { makeTestContextAgentEngine } from "@t3tools/provider-context-agent/testing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
@@ -43,7 +43,7 @@ const makeApps = (asked: Array<string>) =>
 it.effect("lists the conversations of the enabled instances' running apps", () =>
   Effect.gen(function* () {
     const asked: Array<string> = [];
-    const app = yield* makeTestContextAgentApp({
+    const app = yield* makeTestContextAgentEngine({
       [MAIN]: "http://127.0.0.1:5173/",
       // No app runs and none could start: the import goes on without it.
       [WORK]: null,
