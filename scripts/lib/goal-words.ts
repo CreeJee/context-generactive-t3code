@@ -76,6 +76,11 @@ const OWN_SCREEN_WORDS = [
     english: /\bGoal verifications?\b/iu,
     korean: /Goal 검증(?!자)/u,
   },
+  {
+    pair: "Goal Task Rule = Goal 태스크 규칙",
+    english: /\bGoal task rules?\b/iu,
+    korean: /Goal 태스크 규칙/u,
+  },
   { pair: "Goal task = Goal 태스크", english: /\bGoal tasks?\b/iu, korean: /Goal 태스크/u },
   { pair: "Board = 보드", english: /\bboards?\b/iu, korean: /보드/u },
   {
