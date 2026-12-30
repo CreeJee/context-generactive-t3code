@@ -66,6 +66,16 @@ const OWN_SCREEN_WORDS = [
     english: /\bGoal schedulers?\b/iu,
     korean: /Goal 스케줄러/u,
   },
+  {
+    pair: "Goal Execution Order = Goal 실행 순서",
+    english: /\bGoal execution order\b/iu,
+    korean: /Goal 실행 순서/u,
+  },
+  {
+    pair: "Goal Verification = Goal 검증",
+    english: /\bGoal verifications?\b/iu,
+    korean: /Goal 검증(?!자)/u,
+  },
   { pair: "Goal task = Goal 태스크", english: /\bGoal tasks?\b/iu, korean: /Goal 태스크/u },
   { pair: "Board = 보드", english: /\bboards?\b/iu, korean: /보드/u },
   {
@@ -82,7 +92,7 @@ const OWN_SCREEN_WORDS = [
 
 /** Names Context Agent's own screens avoid for these words, in either language. */
 const AVOIDED_NAMES =
-  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\bboard checkpoints?\b|보드 체크포인트|\bproject schedulers?\b|프로젝트 스케줄러|\bboard loop\b|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
+  /\bcards?\b|\boutcomes?\b|\bdone when\b|\borchestrator\b|\bkanban\b|\bboard checkpoints?\b|보드 체크포인트|\bproject schedulers?\b|프로젝트 스케줄러|\bgoal order\b|Goal 순서|\bboard loop\b|\b(?:goal|task|spec) check\b|카드|목표|오케스트레이터|칸반|보드 루프|(?:Goal|태스크|스펙|결과) 확인/iu;
 
 /** A message's words. A value in it is a nested `[name]`, or `[name, "plural", branches]`. */
 const wordsOf = (message: unknown): ReadonlyArray<string> => {
