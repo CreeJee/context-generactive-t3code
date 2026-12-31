@@ -31,7 +31,7 @@ const PART_TOPICS: { readonly [Part in ContextAgentEngineSettingsPart]: Readonly
   embedding: ["embedding", "downloads"],
   modelDownloads: ["downloads"],
   interpretation: ["interpretation"],
-  imports: ["conversationImports"],
+  imports: ["conversation-imports"],
   kagi: [],
   image: [],
 };

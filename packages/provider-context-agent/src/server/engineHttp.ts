@@ -84,7 +84,7 @@ export const postToEngine = <E>(
 export const isRouteMissing = ({ status, body }: EngineAnswer): boolean => {
   if (status !== 404) return false;
   const code = Option.getOrUndefined(engineRefusalCode(body));
-  return code !== "project_not_found" && code !== "memory_entry_not_found";
+  return code !== "project_not_found" && code !== "memory_node_not_found";
 };
 
 /** Whether the app did what was asked: 200, 201 for something new, or 202 for a change under way. */

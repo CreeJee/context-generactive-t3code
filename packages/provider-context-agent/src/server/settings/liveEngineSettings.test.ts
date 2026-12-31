@@ -112,7 +112,7 @@ describe("context-agent engine settings feed", () => {
       const stream = yield* Queue.take(app.streams);
 
       // A change to another part reads that part alone; `ready` reads every part again.
-      stream.send(changed("conversationImports"));
+      stream.send(changed("conversation-imports"));
       yield* untilReads(app, 2, IMPORTS);
       assert.strictEqual(yield* app.readsOf(BOARD_SETTINGS), 1);
       stream.send(changed("embedding"));

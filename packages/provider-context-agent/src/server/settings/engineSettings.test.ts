@@ -339,6 +339,23 @@ describe("context-agent engine settings", () => {
     }),
   );
 
+  it.effect("reads import counts from engines that still send memoryEntries", () =>
+    Effect.gen(function* () {
+      const path = "/api/settings/conversation-imports";
+      const body = recorded[path].body;
+      const sources = body.sources.map(({ memoryNodes, ...source }) => ({
+        ...source,
+        memoryEntries: memoryNodes,
+      }));
+      const { client } = app({ routes: { [path]: { status: 200, body: { ...body, sources } } } });
+      const imports = yield* readers(client, ENGINE_URL).imports;
+      assert.deepEqual(
+        imports.sources.map((source) => source.memoryNodes),
+        [245933, 9120],
+      );
+    }),
+  );
+
   it.effect("sends each memory change to the app and names the part it changed", () =>
     Effect.gen(function* () {
       const commands: ReadonlyArray<ContextAgentEngineSettingsCommand> = [
