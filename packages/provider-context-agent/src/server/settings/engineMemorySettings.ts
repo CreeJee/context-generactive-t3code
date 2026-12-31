@@ -104,12 +104,18 @@ const EngineImportFailureReasons = readAs(
     ),
 );
 
+const ImportedSource = Schema.Struct({
+  ...ContextAgentImportedSource.fields,
+  source: EngineImportSource,
+});
+
 const EngineImportSettings = Schema.Struct({
   ...ContextAgentImportSettings.fields,
   sources: Schema.Array(
-    Schema.Struct({ ...ContextAgentImportedSource.fields, source: EngineImportSource }).pipe(
-      Schema.encodeKeys({ source: "name", memoryNodes: "memoryEntries" }),
-    ),
+    Schema.Union([
+      ImportedSource.pipe(Schema.encodeKeys({ source: "name" })),
+      ImportedSource.pipe(Schema.encodeKeys({ source: "name", memoryNodes: "memoryEntries" })),
+    ]),
   ),
   unplaced: Schema.Array(
     Schema.Struct({

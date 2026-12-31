@@ -43,6 +43,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as UrlParams from "effect/http/UrlParams";
 
@@ -99,7 +100,7 @@ const EngineProjectWiki = Schema.Struct({
       Schema.Struct({
         ...ContextAgentChallengedProvenance.fields,
         latestReason: Schema.NullOr(NoteText),
-      }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
+      }),
       100,
     ),
   ),
@@ -211,7 +212,7 @@ const EngineProjectMemory = Schema.Struct({
       supersededBy: ReadableItems(Schema.String, 20),
       unconfirmedChallenges: ReadableItems(Schema.String, 20),
       topics: ReadableItems(TitleText, 10),
-    }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
+    }),
     80,
   ),
 });
@@ -280,7 +281,7 @@ const EngineMemoryEvidence = Schema.Struct({
       20,
     ),
   }),
-}).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" }));
+});
 
 export const readMemoryEvidence = Effect.fn("EngineKnowledge.readMemoryEvidence")(function* (
   httpClient: HttpClient.HttpClient,
@@ -303,7 +304,7 @@ export const readMemoryEvidence = Effect.fn("EngineKnowledge.readMemoryEvidence"
   if (isRouteMissing(answer)) return ContextAgentMemoryEvidenceResult.cases.Unsupported.make({});
   if (
     answer.status === 404 &&
-    Option.contains(engineRefusalCode(answer.body), "memory_entry_not_found")
+    Option.contains(engineRefusalCode(answer.body), "memory_node_not_found")
   ) {
     return ContextAgentMemoryEvidenceResult.cases.NotFound.make({});
   }
@@ -354,10 +355,16 @@ const EngineMemoryBatches = Schema.Struct({
   ...ContextAgentProjectMemoryBatchesData.fields,
   tracking: engineUnionOf(ContextAgentMemoryTrackingState, jobFailure),
   wikiDrafting: engineUnionOf(ContextAgentWikiDraftingState, jobFailure),
-}).pipe(Schema.encodeKeys({ wikiDrafting: "wikiProposalJob" }));
+});
 
 const encodeMemoryBatchCommand = Schema.encodeEffect(
-  engineUnionOf(ContextAgentProjectMemoryBatchCommand),
+  engineUnionOf(ContextAgentProjectMemoryBatchCommand, {
+    nameOf: (tag) => {
+      if (tag === "StartWiki") return "start_wiki_drafting";
+      if (tag === "StopWiki") return "stop_wiki_drafting";
+      return String.pascalToSnake(tag);
+    },
+  }),
 );
 
 export const readProjectMemoryBatches = Effect.fn("EngineKnowledge.readProjectMemoryBatches")(
@@ -366,7 +373,7 @@ export const readProjectMemoryBatches = Effect.fn("EngineKnowledge.readProjectMe
     engineUrl: string,
     { projectId }: Omit<ContextAgentReadProjectMemoryBatchesInput, "instanceId">,
   ): Effect.fn.Return<ContextAgentProjectMemoryBatchesResult, ContextAgentEngineSettingsError> {
-    const path = projectPath(projectId, "knowledge-jobs");
+    const path = projectPath(projectId, "memory-batches");
     const answer = yield* getEngineSettingAnswer(httpClient, engineUrl, path);
     if (isRouteMissing(answer)) {
       return ContextAgentProjectMemoryBatchesResult.cases.Unsupported.make({});
@@ -385,7 +392,7 @@ export const runProjectMemoryBatch = Effect.fn("EngineKnowledge.runProjectMemory
   const answer = yield* postEngineSettingAnswer(
     httpClient,
     engineUrl,
-    projectPath(projectId, "knowledge-jobs"),
+    projectPath(projectId, "memory-batches"),
     yield* Effect.orDie(encodeMemoryBatchCommand(command)),
   );
   if (isRouteMissing(answer)) {

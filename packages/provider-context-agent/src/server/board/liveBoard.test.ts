@@ -1291,7 +1291,7 @@ describe("context-agent board feed", () => {
                   englishName: "Token",
                   meaning: "Lexical unit",
                   forbiddenSynonyms: ["Lexeme"],
-                  provenance: { source: "user", quote: "Use Token", memoryEntryId: null },
+                  provenance: { source: "user", quote: "Use Token", memoryNodeId: null },
                 },
                 fromOverlay: true,
               },

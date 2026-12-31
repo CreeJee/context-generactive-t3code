@@ -42,7 +42,7 @@ const EngineWikiProvenance = readAs(
     ...ContextAgentWikiProvenance.fields,
     quote: NoteText,
     memoryNodeId: AbsentAsNull(Schema.String),
-  }).pipe(Schema.encodeKeys({ memoryNodeId: "memoryEntryId" })),
+  }),
   Schema.toType(ContextAgentWikiProvenance),
   ({ memoryNodeId, ...source }) => (memoryNodeId === null ? source : { ...source, memoryNodeId }),
 );

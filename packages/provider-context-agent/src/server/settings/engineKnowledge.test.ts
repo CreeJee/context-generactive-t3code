@@ -72,7 +72,7 @@ describe("context-agent project wiki & knowledge base", () => {
                       slug: "refund",
                       ruleId: "r1",
                       body: "결제 후 7일 이내 환불 가능",
-                      provenance: { source: "memory", quote: "7일 이내", memoryEntryId: "n-1" },
+                      provenance: { source: "memory", quote: "7일 이내", memoryNodeId: "n-1" },
                     },
                   ],
                 },
@@ -125,7 +125,7 @@ describe("context-agent project wiki & knowledge base", () => {
           ],
           challengedProvenance: [
             {
-              memoryEntryId: "n-1",
+              memoryNodeId: "n-1",
               appliedCount: 1,
               unconfirmedCount: 0,
               latestReason: "정책 변경",
@@ -170,8 +170,8 @@ describe("context-agent project wiki & knowledge base", () => {
       assert.isTrue(ContextAgentProjectMemoryResult.guards.Unsupported(memory));
       assert.isTrue(ContextAgentMemoryEvidenceResult.guards.Unsupported(evidence));
 
-      const missingEntry = mockApp(404, { error: "memory_entry_not_found" });
-      const notFound = yield* readMemoryEvidence(missingEntry.client, ENGINE_URL, {
+      const missingNode = mockApp(404, { error: "memory_node_not_found" });
+      const notFound = yield* readMemoryEvidence(missingNode.client, ENGINE_URL, {
         projectId: "proj-1",
         memoryNodeId: "missing",
       });
@@ -272,7 +272,26 @@ describe("context-agent project wiki & knowledge base", () => {
                 activeTopic: "refund",
                 hasMore: true,
                 nextBeforeSeq: 1234,
-                items: [],
+                items: [
+                  {
+                    memoryNodeId: "n-1",
+                    projectId: "proj-1",
+                    projectName: "Shop",
+                    fromOtherProject: false,
+                    sessionId: null,
+                    sessionTitle: null,
+                    kind: "note",
+                    isNote: true,
+                    createdAt: "2026-12-20T00:00:00.000Z",
+                    snippet: "refund",
+                    matchedSpan: null,
+                    score: null,
+                    latest: "unchanged",
+                    supersededBy: [],
+                    unconfirmedChallenges: [],
+                    topics: ["refund"],
+                  },
+                ],
               }),
             );
           }),
@@ -293,6 +312,7 @@ describe("context-agent project wiki & knowledge base", () => {
         assert.isTrue(ContextAgentProjectMemoryResult.guards.Available(result));
         if (ContextAgentProjectMemoryResult.guards.Available(result)) {
           assert.equal(result.memory.counts.planCount, 4);
+          assert.equal(result.memory.items[0]?.memoryNodeId, "n-1");
           assert.equal(result.memory.topTopics[0]?.label, "refund");
           assert.equal(result.memory.activeTopic, "refund");
           assert.equal(result.memory.hasMore, true);
@@ -307,6 +327,7 @@ describe("context-agent project wiki & knowledge base", () => {
       const unsupported = yield* readProjectMemoryBatches(missing.client, ENGINE_URL, {
         projectId: "proj-1",
       });
+      assert.equal(missing.sent[0]?.path, "/api/projects/proj-1/memory-batches");
       assert.isTrue(ContextAgentProjectMemoryBatchesResult.guards.Unsupported(unsupported));
 
       const { client, sent } = mockApp(200, {
@@ -329,7 +350,7 @@ describe("context-agent project wiki & knowledge base", () => {
           correctionsAdded: 1,
           failedInRun: 0,
         },
-        wikiProposalJob: {
+        wikiDrafting: {
           type: "completed",
           startedAt: "2026-12-20T00:00:00.000Z",
           completedAt: "2026-12-20T00:01:00.000Z",
@@ -360,7 +381,7 @@ describe("context-agent project wiki & knowledge base", () => {
         }),
       });
       assert.equal(sent[0]?.method, "POST");
-      assert.equal(sent[0]?.path, "/api/projects/proj-1/knowledge-jobs");
+      assert.equal(sent[0]?.path, "/api/projects/proj-1/memory-batches");
       assert.equal(JSON.parse(sent[0]!.body).type, "start_tracking");
       assert.isTrue(ContextAgentProjectMemoryBatchesResult.guards.Available(started));
       if (ContextAgentProjectMemoryBatchesResult.guards.Available(started)) {
@@ -372,7 +393,7 @@ describe("context-agent project wiki & knowledge base", () => {
         projectId: "proj-1",
         command: ContextAgentProjectMemoryBatchCommand.cases.StartWiki.make({}),
       });
-      assert.equal(JSON.parse(sent[1]!.body).type, "start_wiki");
+      assert.equal(JSON.parse(sent[1]!.body).type, "start_wiki_drafting");
       assert.isTrue(ContextAgentProjectMemoryBatchesResult.guards.Available(wikiStarted));
       if (ContextAgentProjectMemoryBatchesResult.guards.Available(wikiStarted)) {
         assert.deepEqual(wikiStarted.jobs.pendingWikiProposals, [
@@ -405,6 +426,11 @@ describe("context-agent project wiki & knowledge base", () => {
         type: "discard_wiki_proposal",
         proposalId: "0198f3a2-7c41-7d10-9b6e-3f2a5c8d1e01",
       });
+      yield* runProjectMemoryBatch(client, ENGINE_URL, {
+        projectId: "proj-1",
+        command: ContextAgentProjectMemoryBatchCommand.cases.StopWiki.make({}),
+      });
+      assert.equal(JSON.parse(sent[4]!.body).type, "stop_wiki_drafting");
     }),
   );
 });
